@@ -2,7 +2,7 @@
 """Change the website and documents from "not released" to released wording.
 
 scripts/release_text/vX_Y_Z.py holds the changes that become true when X.Y.Z is
-published: exact text replacements, new task pages and their keyword rows.
+published: exact text replacements and new task pages.
 make-downloads-json.py applies them during the release sync, so nothing about a
 version appears before it is published.
 
@@ -82,14 +82,6 @@ def apply(root, previous, version, released, write=True):
                 files["website/guides.json"] = body[:stop] + f', "{new}"' + body[stop:]
         if text.get("RELATED"):
             json.loads(files["website/guides.json"])
-        rows = text.get("KEYWORDS", [])
-        if rows:
-            name = "docs/upgrade/keyword-map.md"
-            added = "".join(
-                f"| {query} | {intent} | /{slug} | {role} | {need} | {priority} | not measured |\n"
-                for query, intent, slug, role, need, priority in rows
-            )
-            files[name] = read(name).rstrip("\n") + "\n" + added
     if missing:
         sys.exit("\n".join(missing))
     if write:

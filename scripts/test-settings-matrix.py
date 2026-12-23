@@ -13,7 +13,7 @@ regardless of settings: invalid values refused with no output left behind,
 spaces and Unicode in paths, batches, outputs never replacing files, originals
 unchanged, progress events, and empty or damaged input.
 
-`--json OUT` writes the rows for docs/tool-settings-verification.md. The engine
+`--json OUT` writes the rows as JSON. The engine
 needs `filewirl-media` beside it for the audio and video rows; those rows are
 reported as unverified, not passed, when it is missing.
 """
@@ -2118,7 +2118,7 @@ def _():
     return f"a still (difference {diff:.1f}), audio extract and mute all read an H.264 MP4 through the system", "PyAV; picture difference"
 
 
-# ---- media routes found in the v1.0 audit (MP4 from WebM, MKV and AVI; split and merge; HEVC tags; Opus; Vorbis)
+# ---- media routes (MP4 from WebM, MKV and AVI; split and merge; HEVC tags; Opus; Vorbis)
 def make_avi(name, seconds=2, size=(320, 180), fps=24):
     path = src / name
     with av.open(str(path), "w", format="avi") as c:

@@ -64,4 +64,4 @@ with tempfile.TemporaryDirectory() as temporary:
 header = brand / "readme-header.svg"
 header.write_text(re.sub(r'data:image/png;base64,[A-Za-z0-9+/=]+', "data:image/png;base64," + base64.b64encode((brand/"filewirl-192.png").read_bytes()).decode(), header.read_text()))
 # The social preview (website/assets/social-preview.jpg) is a curated 1200x630 image,
-# not generated here; see docs/website.md for how it was prepared.
+# not generated here; see website/README.md.

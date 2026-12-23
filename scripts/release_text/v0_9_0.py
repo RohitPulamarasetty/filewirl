@@ -7,7 +7,6 @@ GUIDE = "website/guides.json"
 TOOLS = "website/tool-pages/pdf-documents.txt"
 README = "README.md"
 MATRIX = "docs/capability-matrix.md"
-ROADMAP = "docs/roadmap.md"
 
 SCANS_NOW = "Scanned pages stay pictures: Filewirl does not read text from them (OCR)."
 SCANS = "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux it needs Tesseract installed."
@@ -16,20 +15,11 @@ EDITS = [
     # Documents in the repository.
     ("CHANGELOG.md", "The published release is 0.8.0. Builds of this source are 0.9.0 release candidates until it is published.\n",
      "The published release is 0.9.0.\n\n## [0.9.0] - {isodate}\n"),
-    ("CHANGELOG.md", "compare/v0.8.0...HEAD", "compare/v0.9.0...HEAD"),
+    ("CHANGELOG.md", "compare/v0.8.0...HEAD\n", "compare/v0.9.0...HEAD\n[0.9.0]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.8.0...v0.9.0\n"),
     ("docs/release-notes-0.9.0.md", "> **Status:** not published.\n\n", ""),
-    ("docs/capability-matrix.md", "Coming in 0.9.0:\n", "New in 0.9.0:\n"),
-    (README, 'alt="Release 0.8.0"', 'alt="Release 0.9.0"'),
     (README, "desktop app with 87 tools", "desktop app with 89 tools"),
-    (README, "Filewirl 0.8.0 is available for all three systems:", "Filewirl 0.9.0 is available for all three systems:"),
-    (README, "page numbers, headers, watermarks, images and text in or out |", "page numbers, headers, watermarks, several pages per sheet, booklets, text from scans, images and text in or out |"),
-    (README, "### Does it have OCR or AI background removal?\n\nNo. Neither is built yet.",
-     "### Does it have OCR or AI background removal?\n\nRead text in scans turns scanned PDFs and pictures into searchable PDFs or text. It uses the recogniser of your system: Vision on macOS, Windows' own on Windows and an installed Tesseract on Linux. There is no background removal."),
-    (README, "See the [0.8.0 release notes](docs/release-notes-0.8.0.md)", "See the [0.9.0 release notes](docs/release-notes-0.9.0.md)"),
-    (MATRIX, "The published release is 0.8.0. New in 0.8.0:\n",
-     "The published release is 0.9.0. New in 0.9.0: Read text in scans and Pages per sheet. See the [0.9.0 notes](release-notes-0.9.0.md). New in 0.8.0:\n"),
-    (ROADMAP, "published release, 0.8.0: see its [notes](release-notes-0.8.0.md).", "published release, 0.9.0: see its [notes](release-notes-0.9.0.md)."),
-    (ROADMAP, "- Text recognition (OCR) for scans and pictures.\n", ""),
+    (README, "page numbers, headers, watermarks |", "page numbers, headers, watermarks, booklets, text from scans |"),
+    (MATRIX, "The published release is 0.8.0. Read text in scans and Pages per sheet arrive with 0.9.0.", "The published release is 0.9.0."),
     # The website.
     (PAGES, SCANS_NOW, SCANS),
     (PAGES, '"OCR, repair, PDF/A, signing and translation are offered."', '"PDF/A, certificate signing and translation are offered."'),
@@ -62,9 +52,6 @@ EDITS = [
     (GUIDE, "You mark each area yourself, and there is no text recognition.", "You mark each area yourself."),
     (GUIDE, "They cannot be turned into text, because there is no text recognition.", "They cannot be turned into text here."),
     ("website/llms.txt", "legacy .doc and .ppt files, OCR, camera RAW,", "legacy .doc and .ppt files, camera RAW,"),
-    # The keyword map follows the pages.
-    ("docs/upgrade/keyword-map.md", "228 queries mapped to 55 existing pages.", "234 queries mapped to 57 existing pages."),
-    ("docs/upgrade/keyword-map.md", "missing feature (OCR, RAR,", "missing feature (RAR,"),
 ]
 
 
@@ -109,12 +96,3 @@ RELATED = {
     "scan-to-searchable-pdf": ["pdf-to-text", "images-to-pdf", "convert-documents"],
     "pdf-pages-per-sheet": ["merge-pdf", "organize-pdf", "convert-presentations"],
 }
-
-KEYWORDS = [
-    (query, "Transactional", slug, role, need, "P2")
-    for slug, need, queries in [
-        ("scan-to-searchable-pdf", "System recogniser; accuracy limits", ["make scanned pdf searchable offline", "ocr pdf free without uploading", "copy text from scanned document"]),
-        ("pdf-pages-per-sheet", "Layouts and booklet printing", ["multiple pdf pages on one sheet", "make booklet from pdf free", "print 4 pdf pages per page"]),
-    ]
-    for role, query in zip(["primary", "supporting", "supporting"], queries)
-]

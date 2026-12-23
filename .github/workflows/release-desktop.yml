@@ -5,7 +5,7 @@ name: Release (add Windows and Linux)
 # unless both were built from the same commit, signs the Windows installer and
 # the Linux AppImage with the update key (when configured), writes ONE update
 # feed and ONE checksum list covering every platform, and uploads everything to
-# the macOS draft. It never publishes; the owner presses Publish after review.
+# the macOS draft. It never publishes; a maintainer does, after review.
 on:
   workflow_dispatch:
     inputs:

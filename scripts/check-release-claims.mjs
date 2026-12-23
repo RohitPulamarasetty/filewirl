@@ -70,7 +70,7 @@ function releasedLines(text) {
 const docs = (await readdir(join(root, "docs"))).map((f) => f.match(/^release-notes-(\d+\.\d+\.\d+)\.md$/)?.[1]).filter(Boolean);
 const notes = docs.filter((v) => !newer(published, v));
 const site = (await readdir(join(root, "website"))).filter((f) => /\.html$|^(llms\.txt|pages\.json|guides\.json|features\.json)$/.test(f));
-const counted = ["README.md", "CHANGELOG.md", "docs/installation.md", "docs/capability-matrix.md", "docs/platform-compatibility.md", ...notes.map((v) => `docs/release-notes-${v}.md`), ...site.map((f) => `website/${f}`)];
+const counted = ["README.md", "CHANGELOG.md", "docs/installation.md", "docs/capability-matrix.md", ...notes.map((v) => `docs/release-notes-${v}.md`), ...site.map((f) => `website/${f}`)];
 for (const file of counted) {
   let section = file.match(/release-notes-(\d+\.\d+\.\d+)/)?.[1];
   for (const [i, line] of (await read(file)).split("\n").entries()) {

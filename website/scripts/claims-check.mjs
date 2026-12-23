@@ -1,7 +1,7 @@
 // What the built site says must match the app and the published release: tool
 // counts from the app's registry, version and installer links from
 // downloads.json, nothing from unreleased work, working internal links, icons
-// of the declared sizes, honest comparison pages and a sound keyword map.
+// of the declared sizes, and comparison pages that cite their sources.
 //   node scripts/claims-check.mjs
 import { releasedTools } from "./released-tools.mjs";
 import assert from "node:assert/strict";
@@ -114,15 +114,8 @@ try {
       if (!html.includes(">Sources</h2>") || !html.includes(checked)) bad(file, "sources or check date missing");
       for (const [, src] of html.matchAll(/<img[^>]*?src="([^"]+)"/g)) if (!/^\/?assets\//.test(src)) bad(file, `foreign image ${src}`);
     }
-
-  // Keyword map: at least 200 unique queries, each pointing at a page that exists.
-  const map = await readFile(join(root, "docs/upgrade/keyword-map.md"), "utf8");
-  const rows = [...map.matchAll(/^\| ([^|]+) \| [^|]+ \| (\/[a-z0-9-]*) \|/gm)].map((m) => [m[1].trim(), m[2]]);
-  assert(rows.length >= 200, `keyword map has ${rows.length} queries`);
-  assert.equal(new Set(rows.map((r) => r[0].toLowerCase())).size, rows.length, "keyword map queries must be unique");
-  for (const [query, path] of rows) if (!pages.has(path === "/" ? "index.html" : `${path.slice(1)}.html`)) bad("keyword map", `${query} points at ${path}`);
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
 assert.deepEqual(problems, []);
-console.log(`Claims: version ${version}, ${registry.length} tools, installer links, internal links, structured data, icons, comparison sources and the keyword map agree.`);
+console.log(`Claims: version ${version}, ${registry.length} tools, installer links, internal links, structured data, icons, and comparison sources agree.`);

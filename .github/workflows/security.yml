@@ -54,7 +54,7 @@ jobs:
         if: steps.tools.outputs.cache-hit != 'true'
         run: cargo install --locked cargo-audit --version 0.23.0 && cargo install --locked cargo-deny --version 0.22.3
       # Fails on any advisory, yanked crate or unmaintained notice that is not
-      # reviewed in docs/security-audit.md and listed in the audit.toml files.
+      # reviewed in docs/security.md and listed in the audit.toml files.
       - name: Advisories, engine and CLI
         run: cargo audit --deny warnings
       - name: Advisories, Studio

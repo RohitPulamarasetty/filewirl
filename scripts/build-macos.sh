@@ -33,8 +33,7 @@ cp assets/brand/filewirl-192.png "$BUNDLE/Contents/Resources/filewirl.png"
 cp assets/brand/filewirl-template.png "$BUNDLE/Contents/Resources/filewirl-template.png"
 cp assets/brand/filewirl.icns LICENSE NOTICE assets/BRANDING.md \
   assets/licenses/RUST-NOTICES.txt "$BUNDLE/Contents/Resources/"
-# Optional media engine from scripts/build-media-engine.sh. Release builds leave
-# it out until its redistribution review is done (assets/licenses/MEDIA-ENGINE.md).
+# Optional media engine from scripts/build-media-engine.sh.
 if [[ -n "${FILEWIRL_MEDIA_ENGINE_DIR:-}" ]]; then
   # A release may only ever carry the open profile, judged by the program itself.
   if [[ -n "${FILEWIRL_RELEASE:-}" ]]; then
