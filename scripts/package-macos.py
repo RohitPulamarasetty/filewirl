@@ -38,7 +38,7 @@ def styled_image(payload, stage, image, distribution):
                 "symlinks": {"Applications": "/Applications"},
                 "background": str(background),
                 "icon": str(payload / "Filewirl.app/Contents/Resources/filewirl.icns"),
-                "window_rect": ((200, 120), (660, 420)),
+                "window_rect": ((200, 120), (660, 440)),
                 "default_view": "icon-view",
                 "show_toolbar": False,
                 "show_status_bar": False,
@@ -46,7 +46,7 @@ def styled_image(payload, stage, image, distribution):
                 "show_sidebar": False,
                 "icon_size": 96,
                 "text_size": 12,
-                "icon_locations": {"Filewirl.app": (170, 180), "Applications": (490, 180)},
+                "icon_locations": {"Filewirl.app": (170, 150), "Applications": (490, 150)},
             },
         )
         return True

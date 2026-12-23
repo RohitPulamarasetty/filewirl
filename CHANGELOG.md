@@ -26,6 +26,7 @@ Until it is published, builds made from this source are release candidates (`FIL
 - In file tools, the result stays on screen after extracting a password-protected archive, or when a table preview finishes loading after the job.
 - Dropping a PDF together with other files opened PDF tools without mentioning the rest; the page now offers to open them, and the drop area says it takes every kind of file.
 - In Settings, the sidebar, notification and support rows squeezed their descriptions into a narrow column.
+- The Mac installer window keeps the first-open instructions visible when Finder shows its path bar.
 - When an automatic image preview failed, the button to try again did not appear.
 - Segmented choices are even and centred in every tool, slider tracks line up, and refused, locked or online-only files say what to do about it.
 
