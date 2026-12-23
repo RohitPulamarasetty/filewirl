@@ -21,7 +21,10 @@ Filewirl for **macOS, Windows and Linux**: free, offline tools for images, PDFs,
 - A preview that is still loading never holds up a save.
 - When a setting makes a result impossible, the main button says why before anything runs.
 - Notifications count down only while the window is in view.
-- Reset clears every setting of a tool.
+- Settings and History stay open to visit while files are worked on. The notice leads back to the tool and says when the work is finished.
+- WebP quality works in Combine images and Split image; it was ignored before.
+- A video crop larger than the picture is refused with the reason, instead of being called a damaged file.
+- Reset clears every setting of a tool, and is in the same place in all of them.
 - The file list has one scroller and always shows its last file, tool cards show their whole description, and Home's light theme is softer.
 
 ### Download
@@ -38,7 +41,7 @@ Filewirl for **macOS, Windows and Linux**: free, offline tools for images, PDFs,
 
 - Redaction removes marked areas only; check the saved file. A visual signature does not prove who signed.
 - PDF repair cannot bring back lost data. Barcode reading needs a sharp, straight picture. Picture subtitles cannot be turned into text.
-- macOS is tested by hand on Apple silicon; the Intel half is built and checked automatically, not run on an Intel Mac by hand.
+- On macOS a test program works through every tool in the app's own window on Apple silicon, and the saved files are read by other software. The Intel half is built and checked automatically, not run on an Intel Mac by hand.
 - Windows and Linux are tested by automated checks on virtual machines, not by hand on physical desktops ([testing guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/testing-guide.md)). Wayland and ARM Linux are untested.
 - HEIC on Linux needs libheif and an HEVC plugin, and on Windows Microsoft's HEIF Image Extensions and HEVC Video Extensions. Video formats also depend on the computer: HEVC on Windows needs Microsoft's extension, Linux uses an installed FFmpeg, and ProRes outside a Mac needs an installed FFmpeg. On a Mac without FFmpeg, MP4 has size presets but no quality, bitrate or target size. HDR video is saved as standard 8-bit without tone mapping. AVIF works everywhere and is as small as HEIC.
 - Wirl on macOS suggests only some of the new tools; the rest are in Studio.

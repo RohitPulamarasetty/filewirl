@@ -69,6 +69,19 @@ def apply(root, previous, version, released, write=True):
                 added = "".join(",\n    " + json.dumps(g, ensure_ascii=False) for g in guides)
                 files[name] = body[: -len(end)] + added + end + "\n"
                 json.loads(files[name])
+        # A new guide is found from the guides people already read.
+        for new, places in text.get("RELATED", {}).items():
+            for place in places:
+                body = read("website/guides.json")
+                at = body.find(f'"slug": "{place}"')
+                start = body.find('"related": [', at)
+                stop = body.find("]", start)
+                if min(at, start, stop) < 0 or '"slug": "' in body[at + 8 : start]:
+                    missing.append(f"{path.name}: no guide named {place} to link {new} from")
+                    continue
+                files["website/guides.json"] = body[:stop] + f', "{new}"' + body[stop:]
+        if text.get("RELATED"):
+            json.loads(files["website/guides.json"])
         rows = text.get("KEYWORDS", [])
         if rows:
             name = "docs/upgrade/keyword-map.md"

@@ -13,6 +13,12 @@ The published release is 0.8.0. New in 0.8.0:
 
 - HEIC on Linux (system libheif) and on Windows (with Microsoft's HEIF and HEVC extensions); H.264, HEVC and AAC through Windows Media Foundation or an installed FFmpeg; and Sign and add to PDF, Fill PDF form, Redact PDF, Headers and footers, Image watermark on PDF, Resize PDF pages, Compress PDF to a size, Repair PDF, Add audio to video, Remove media metadata, the subtitle and barcode tools, AVIF size targets, loudness normalisation and video speed. See the [0.8.0 notes](release-notes-0.8.0.md).
 
+Coming in 0.9.0:
+
+- Read text in scans: PDF, JPEG, PNG, WebP, TIFF, BMP, GIF, AVIF and HEIC to searchable PDF, TXT, MD, DOCX and JSON, with Vision on macOS, Windows' own recogniser, or an installed Tesseract on Linux. The languages are those the system has. Handwriting is not promised.
+- Pages per sheet: 2, 4, 6, 8, 9 or 16 pages on A4, A3 or Letter, and booklets. Links, form fields and bookmarks are not carried over.
+- Photos with a wide colour profile to AVIF, HEIC, GIF, BMP, JXL and ICO, converted to sRGB with a note.
+
 ## Matrix
 
 | Family / input formats | Operation | Implementation | Processing evidence / limits | Native acceptance |

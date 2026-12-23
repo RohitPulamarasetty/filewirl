@@ -18,6 +18,7 @@ EDITS = [
      "The published release is 0.9.0.\n\n## [0.9.0] - {isodate}\n"),
     ("CHANGELOG.md", "compare/v0.8.0...HEAD", "compare/v0.9.0...HEAD"),
     ("docs/release-notes-0.9.0.md", "> **Status:** not published.\n\n", ""),
+    ("docs/capability-matrix.md", "Coming in 0.9.0:\n", "New in 0.9.0:\n"),
     (README, 'alt="Release 0.8.0"', 'alt="Release 0.9.0"'),
     (README, "desktop app with 87 tools", "desktop app with 89 tools"),
     (README, "Filewirl 0.8.0 is available for all three systems:", "Filewirl 0.9.0 is available for all three systems:"),
@@ -102,6 +103,12 @@ GUIDES = [
         ["merge-pdf", "add-pdf-page-numbers", "split-pdf"],
     ),
 ]
+
+# Existing guides that point to the new ones.
+RELATED = {
+    "scan-to-searchable-pdf": ["pdf-to-text", "images-to-pdf", "convert-documents"],
+    "pdf-pages-per-sheet": ["merge-pdf", "organize-pdf", "convert-presentations"],
+}
 
 KEYWORDS = [
     (query, "Transactional", slug, role, need, "P2")

@@ -75,6 +75,8 @@ for (const file of counted) {
   let section = file.match(/release-notes-(\d+\.\d+\.\d+)/)?.[1];
   for (const [i, line] of (await read(file)).split("\n").entries()) {
     if (file === "CHANGELOG.md") section = line.match(/^##+ \[?(\d+\.\d+\.\d+)/)?.[1] ?? section;
+    // What an earlier release had stays true in its own section.
+    if (file === "CHANGELOG.md" && section && newer(published, section)) continue;
     const named = file.startsWith("website/") ? [] : [...(line.match(/\d+\.\d+\.\d+/g) ?? []), ...(section ? [section] : [])];
     const allowed = new Set([released.length, ...named.filter((v) => newer(v, published)).map(total)]);
     for (const [, n] of line.matchAll(/\b(\d{2,4})(?:\/\d+)? (?:file )?tools\b/gi))
