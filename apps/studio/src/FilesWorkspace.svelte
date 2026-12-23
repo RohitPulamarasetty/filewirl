@@ -542,9 +542,13 @@
     }, 150);
     return () => clearTimeout(timer);
   });
-  // A result belongs to the settings that made it; changing them clears it.
+  // A result belongs to the settings that made it; changing them clears it. They
+  // are compared by value: a preview that arrives after a run sets some of them
+  // again to what they were. The sheet an edit saves follows the preview, so the
+  // person's own choice of sheet counts there.
+  const settingsKey = $derived(JSON.stringify([tool, to, tool === "sheet-edit" ? previewSheet : sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCropOn, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, symbology, barcodeText, subtitleLanguage, pattern, find, replaceWith, letterCase, startNumber, digits, numberStep, numberOrder, nameSpaces, dropStart, dropEnd, findAnyCase, compareSpace, compareCase, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, tags, picked, splitBy, equalParts, cuts, videoTargetMB, cellEdits]));
   $effect(() => {
-    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCropOn, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, symbology, barcodeText, subtitleLanguage, pattern, find, replaceWith, letterCase, startNumber, digits, numberStep, numberOrder, nameSpaces, dropStart, dropEnd, findAnyCase, compareSpace, compareCase, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked, splitBy, equalParts, cuts, videoTargetMB, JSON.stringify(cellEdits)];
+    void settingsKey;
     saved = null;
   });
   // Settings belong to the task they were set for. This runs before a search's
@@ -968,14 +972,19 @@
   $effect(() => {
     const id = browsable;
     const secret = password;
+    // A run forgets the password once it is used. What is listed and chosen stays,
+    // and the archive is not read again.
+    if (id && untrack(() => busy)) {
+      listing = false;
+      return;
+    }
     const ticket = ++listTicket;
     listProblem = "";
     listNotices = [];
     entries = [];
     picked = [];
     listing = false;
-    // Running forgets the password, which must not read the archive again.
-    if (!id || untrack(() => busy)) return;
+    if (!id) return;
     listing = true;
     const timer = setTimeout(() => {
       void inspectWith(id, secret ? { password: secret } : {})

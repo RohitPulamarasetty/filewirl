@@ -45,6 +45,7 @@ try {
         }
         if (command === "file_selection" || command === "pdf_selection" || command === "utility_selection") return [];
         if (command === "preview_text") return { text: `contents of ${args.id}`, truncated: false };
+        if (command === "preview_table") await new Promise((done) => setTimeout(done, window.__previewDelay ?? 0));
         if (command === "preview_table") return { sheets: ["one"], sheet: "one", rows: [["a"]], total_rows: 1, total_columns: 1, delimiter: ",", notices: [] };
         if (command === "history_list") return { enabled: false, retention_days: 30, available: true, entries: [] };
         if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a"];
@@ -301,6 +302,26 @@ try {
   await contents.getByRole("checkbox", { name: "docs/" }).check();
   assert.equal(await contents.getByRole("checkbox", { name: "a.txt" }).isDisabled(), true);
   assert.deepEqual((await run()).entries, ["docs"]);
+
+  // A result stays until the person changes something. Forgetting the archive's
+  // password, or a preview that arrives after the run, is not such a change.
+  const stays = async (what) => {
+    await page.locator(".tool-action-bar button.primary").click();
+    const again = page.getByRole("button", { name: "Change settings and run again" });
+    await again.waitFor();
+    await page.waitForTimeout(900);
+    assert.equal(await again.count(), 1, `${what}: the result went away by itself`);
+    await again.click();
+  };
+  await contents.getByRole("checkbox", { name: "docs/" }).check();
+  await settings.getByLabel("Password", { exact: false }).first().fill("secret");
+  await page.waitForTimeout(500);
+  await contents.getByRole("checkbox", { name: "top.txt" }).check();
+  await stays("a protected archive");
+  await page.evaluate(() => (window.__previewDelay = 500));
+  await open("Split CSV", "csv");
+  await stays("a slow table preview");
+  await page.evaluate(() => (window.__previewDelay = 0));
 
   await open("Check an archive", "zip", "check zip for damage");
   assert.deepEqual(await run(), {});

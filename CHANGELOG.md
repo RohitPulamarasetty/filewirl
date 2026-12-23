@@ -23,6 +23,7 @@ Until it is published, builds made from this source are release candidates (`FIL
 - Linux: the DEB asks for `curl`, which updates need; icons in every size and a listing for software centres.
 
 ### Fixed in the interface
+- In file tools, the result stays on screen after extracting a password-protected archive, or when a table preview finishes loading after the job.
 - When an automatic image preview failed, the button to try again did not appear.
 - Segmented choices are even and centred in every tool, slider tracks line up, and refused, locked or online-only files say what to do about it.
 
