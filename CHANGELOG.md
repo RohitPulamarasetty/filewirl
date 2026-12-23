@@ -17,8 +17,14 @@ The published release is 0.8.0. Builds of this source are 0.9.0 release candidat
 - Notifications count down only while the window is in view, and Reset clears every setting of a tool.
 - When a setting makes a result impossible, such as margins that leave nothing of a page or parts larger than the file, the reason is shown beside the main button before anything runs.
 - The buttons on PDF page tiles are always visible on touch screens.
+- WebP quality works in Combine images and Split image. It was ignored, and every WebP was saved without loss; now only 100% is.
+- A video crop larger than the picture is refused with the reason. It was reported as a damaged file.
+- Choosing a custom video bitrate starts from 4,000 kbps instead of an empty field that kept Save off.
+- Copying a checksum says when it is done, or that it couldn't be copied.
 
 ### Changed
+- Settings and History stay open to visit while files are worked on. The notice shows the progress, takes you back to the tool, and says when the work is finished; other tools say they open when it is.
+- Combine images and Split image have Reset at the top of their settings, like every other tool, and it resets the arrangement too.
 - The open file list has one scroller. Its toolbar, notes and document details stay put, the last file can always be scrolled fully into view, and the main action keeps its place, down to the smallest window.
 - Notes under the file list share one line, and picture tiles are shorter, so names and sizes show without scrolling. The "Turn an image" row scrolls sideways when there are many pictures.
 - Tool cards show their whole description, icons are centred in every card, and page headings, file chips and search line up.

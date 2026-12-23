@@ -14,6 +14,7 @@ import importlib.util
 import json
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -21,8 +22,8 @@ import traceback
 import wave
 from pathlib import Path
 
-from PIL import Image
-from pypdf import PdfReader
+from PIL import Image, ImageChops
+from pypdf import PdfReader, PdfWriter
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
@@ -458,6 +459,198 @@ def _(desk):
     time.sleep(0.4)
     assert "annual report" not in " ".join(s.d("text", "main")), "it is still listed"
     return "listed with Open and Use again; clearing asks first"
+
+
+def handed(desk, tool_id, files):
+    """Opens a tool whose files do not sit in the shared file list."""
+    t = real.Tool(desk.s, desk.fx, next(t for t in real.TOOLS if t["id"] == tool_id))
+    desk.s.fresh()
+    desk.s.open(t.title)
+    desk.s.pick(files)
+    desk.s.press(re.compile(r"^(Choose|Add|Open)\b", re.I), "main", "files", "preview", kinds=["button"])
+    desk.s.until(lambda: desk.look().get("off") is not None, "the files did not load", 10)
+    t.clean()
+    return t
+
+
+def picture_field(desk, label, path):
+    """Gives a file field a real picture, as its chooser would."""
+    import base64
+
+    data = base64.b64encode(path.read_bytes()).decode()
+    assert desk.s.js(f"""(() => {{ const e = [...document.querySelectorAll('input[type=file]')].find((i) => i.labels?.[0]?.textContent.includes({json.dumps(label)}) && i.getClientRects().length);
+        if (!e) return false; const bytes = Uint8Array.from(atob({json.dumps(data)}), (c) => c.charCodeAt(0));
+        const box = new DataTransfer(); box.items.add(new File([bytes], {json.dumps(path.name)}, {{ type: 'image/png' }})); e.files = box.files; e.dispatchEvent(new Event('change', {{ bubbles: true }})); return true }})()"""), f"no file field named {label}"
+
+
+@flow("Verify a file: sums match an independent reader, Compare says yes and no")
+def _(desk):
+    import hashlib
+
+    files = [desk.fx.photo(), desk.fx.report()]
+    handed(desk, "checksum", files)
+    s = desk.s
+    assert s.find("Compare", "settings", exact=True)["off"], "Compare works before there is a sum"
+    desk.go()
+    desk.finish()
+    sums = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+    shown = {c["name"].removeprefix("SHA-256 for "): c["state"] for c in s.controls("main") if c["name"].startswith("SHA-256 for ")}
+    assert shown == sums, shown
+    result = lambda: s.js("document.querySelector('.ck-result').textContent")
+    field = lambda: s.find("Expected checksum", "settings")["i"]
+    s.d("set", field(), sums[files[1].name].upper())
+    s.press("Compare", "settings", exact=True)
+    s.until(lambda: result().startswith("Match"), result, 2)
+    s.d("set", field(), "0" * 64)
+    assert not result(), "the old answer stayed beside a new checksum"
+    s.press("Compare", "settings", exact=True)
+    s.until(lambda: result().startswith("No match"), result, 2)
+    s.d("set", field(), "not a checksum")
+    s.press("Compare", "settings", exact=True)
+    time.sleep(0.2)
+    said = result() or desk.look()["problem"]
+    assert said and not said.startswith("Match"), said
+    s.press("Clear all", "main", exact=True)
+    s.until(lambda: "Verify a file" in s.d("text", "main h1") and s.find("Choose files", "main"), "it did not clear", 2)
+    return f"both sums right; Match, No match and “{said}”"
+
+
+@flow("GIF frames: the chosen frame and all frames are the right pictures")
+def _(desk):
+    from PIL import ImageSequence
+
+    source = desk.fx.gif()
+    frames = [f.convert("RGB") for f in ImageSequence.Iterator(Image.open(source))]
+    t = handed(desk, "animation", [source])
+    s = desk.s
+    s.d("set", s.find("Frame number", "settings")["i"], "4")
+    time.sleep(0.2)
+    assert s.find("Choose a frame", "main")["state"] == "4", "the slider did not follow the number"
+    s.press("Preview selected frame", "action")
+    s.until(lambda: s.js("document.querySelector('.anim-stage img')?.alt")or "", "no preview", 5)
+    desk.go()
+    desk.finish()
+    one = s.until(t.files, "nothing saved", 5)
+    assert Image.open(one[0]).convert("RGB").tobytes() == frames[3].tobytes(), "not frame 4"
+    t.clean()
+    every = s.find(re.compile("all", re.I), "action", "main", "settings", kinds=["button"])
+    assert every, [c["name"] for c in s.controls("action")]
+    s.d("click", every["i"])
+    folder = s.until(lambda: next((p for p in t.files() if p.is_dir()), None), "no folder of frames", 10)
+    desk.finish()
+    made = sorted(folder.glob("*.png"))
+    assert len(made) == len(frames) and all(Image.open(p).convert("RGB").tobytes() == f.tobytes() for p, f in zip(made, frames)), made
+    return f"frame 4 and all {len(made)} frames match, pixel for pixel"
+
+
+@flow("Colour palette: each size gives that many colours, taken from the picture")
+def _(desk):
+    def make(path):
+        image = Image.new("RGB", (400, 400))
+        for i, colour in enumerate(((220, 30, 40), (30, 90, 200), (240, 200, 40), (20, 140, 80))):
+            image.paste(colour, ((i % 2) * 200, (i // 2) * 200, (i % 2) * 200 + 200, (i // 2) * 200 + 200))
+        image.save(path)
+    t = desk.tool("palette", [desk.fx.file("four colours.png", make)])
+    desk.go()
+    desk.finish()
+    time.sleep(0.3)
+    found = {str(c["state"]) for c in desk.s.controls("settings") if re.fullmatch("#[0-9A-Fa-f]{6}", str(c["state"]))}
+    near = lambda h, c: all(abs(int(h[i:i + 2], 16) - v) <= 8 for i, v in zip((1, 3, 5), c))
+    assert all(any(near(h, c) for h in found) for c in ((220, 30, 40), (30, 90, 200), (240, 200, 40), (20, 140, 80))), found
+    assert not t.files(), "a preview saved a file"
+    return f"the four colours came back: {sorted(found)}"
+
+
+def page_picture(path, page):
+    """One page drawn by the system's own PDF renderer (Poppler elsewhere)."""
+    with tempfile.TemporaryDirectory() as room:
+        one, out = Path(room) / "one.pdf", Path(room) / "one.png"
+        writer = PdfWriter()
+        writer.append(str(path), pages=(page, page + 1))
+        writer.write(one)
+        command = ["sips", "-s", "format", "png", one, "--out", out] if sys.platform == "darwin" else ["pdftoppm", "-png", "-singlefile", "-r", "72", one, out.with_suffix("")]
+        subprocess.run([str(c) for c in command], check=True, capture_output=True, timeout=30)
+        image = Image.open(out).convert("RGBA")
+        return Image.alpha_composite(Image.new("RGBA", image.size, "white"), image).convert("L")
+
+
+def ink(before, after, page=0):
+    """How many dots of a page changed."""
+    changed = ImageChops.difference(page_picture(before, page), page_picture(after, page))
+    return sum(changed.histogram()[24:])
+
+
+@flow("Watermark from a picture: on every page, or only those chosen")
+def _(desk):
+    source = desk.fx.report()
+    t = desk.tool("pdf-image-watermark", [source])
+    s = desk.s
+    assert desk.look()["off"], "it can run without a picture"
+    picture_field(desk, "PNG, JPEG or WebP", desk.fx.logo())
+    s.until(lambda: desk.look()["off"] is False, lambda: desk.look(), 5)
+    s.d("set", s.find("Opacity, exact value", "settings")["i"], "80")
+    desk.go()
+    desk.finish()
+    made = s.until(t.files, "nothing saved", 5)[0]
+    pages = len(PdfReader(source).pages)
+    everywhere = [ink(source, made, i) for i in range(pages)]
+    assert all(n > 2000 for n in everywhere), everywhere
+    s.press("Change settings and run again")
+    s.press("Choose pages", "settings", exact=True)
+    time.sleep(0.2)
+    s.d("set", s.find("Range", "settings", exact=True)["i"], "2")
+    t.clean()
+    desk.go()
+    desk.finish()
+    made = s.until(t.files, "nothing saved", 5)[0]
+    some = [ink(source, made, i) > 0 for i in range(pages)]
+    assert some == [i == 1 for i in range(pages)], some
+    return f"{pages} pages marked, then page 2 only"
+
+
+@flow("Sign and add to PDF: every kind of mark is placed, drawn in the copy, undone and redone")
+def _(desk):
+    source = desk.fx.report()
+    done = {}
+    s = desk.s
+    for kind in ("Signature", "Initials", "Date", "Text", "Picture", "Highlight", "Underline", "Strike out", "Pen", "Line", "Arrow", "Rectangle", "Ellipse", "Note"):
+        t = desk.tool("pdf-sign", [source])
+        s.press(kind, "settings", exact=True, kinds=["toggle"])
+        time.sleep(0.15)
+        if kind in ("Signature", "Initials"):
+            s.press("Type", "settings", exact=True)
+            time.sleep(0.15)
+            field = next(c for c in s.controls("settings") if c["kind"] == "text" and "HEX" not in c["name"])
+            s.d("set", field["i"], "Asha Rao" if kind == "Signature" else "AR")
+            s.until(lambda: not s.find("Add to page", "settings")["off"], "Add to page stays off", 3)
+            s.press("Add to page", "settings", exact=True)
+        elif kind == "Picture":
+            picture_field(desk, "PNG, JPEG or WebP", desk.fx.logo())
+        elif kind == "Pen":
+            assert s.js("""(() => { const e = document.elementFromPoint(...(() => { const r = document.querySelector('[role=group][aria-label^="Page 1"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + Math.min(r.height, 400) / 2] })());
+                const r = e.getBoundingClientRect(), at = (x, y, type, buttons) => e.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, button: 0, buttons, pointerId: 1, isPrimary: true, pointerType: 'mouse', clientX: r.x + r.width / 2 + x, clientY: r.y + 200 + y }));
+                at(-60, 0, 'pointerdown', 1); for (let i = 1; i < 12; i++) at(-60 + i * 10, Math.sin(i) * 20, 'pointermove', 1); at(60, 0, 'pointerup', 0); return true })()""")
+        elif middle := s.find("Add in the middle of the page", "settings"):
+            assert (got := s.d("click", middle["i"])) is True, f"{kind}: {got}"
+        if kind == "Note":
+            assert desk.look()["off"], "an empty note can be saved"
+            s.d("set", s.find("Note", "settings", exact=True, kinds=["text"])["i"], "Check this figure")
+        s.until(lambda: desk.look()["off"] is False, lambda: f"{kind} was not added: {desk.look()}", 5)
+        s.press("Undo", "main", exact=True)
+        s.until(lambda: desk.look()["off"] or kind == "Note", f"{kind}: Undo left it", 3)
+        s.press("Redo", "main", exact=True)
+        s.until(lambda: desk.look()["off"] is False, f"{kind}: Redo did not bring it back", 3)
+        desk.go()
+        desk.finish()
+        made = s.until(t.files, f"{kind}: nothing saved", 5)[0]
+        amount = ink(source, made)
+        assert amount > 20, f"{kind} is not visible in the copy ({amount})"
+        assert ink(source, made, 1) == 0, f"{kind} also changed page 2"
+        if kind == "Note":
+            notes = [str(a.get_object().get("/Contents")) for a in PdfReader(made).pages[0].get("/Annots", [])]
+            assert "Check this figure" in notes, notes
+        done[kind] = amount
+    return f"{len(done)} kinds drawn: {done}"
 
 
 @flow("keyboard: search opens with its shortcut, Escape closes it")
