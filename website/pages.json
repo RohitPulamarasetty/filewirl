@@ -75,8 +75,8 @@
           "list": [
             "No browser or phone version: you install a desktop app first.",
             "No OCR, so scanned pages stay pictures.",
-            "No electronic signatures, sharing links or team features.",
-            "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
+            "No certificate-based or legally verified e-signatures: a signature added in Filewirl is a picture or typed name on the page. No sharing links or team features.",
+            "The installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval the first time."
           ]
         },
         {
@@ -184,8 +184,8 @@
           "list": [
             "No browser or phone version: you install a desktop app first.",
             "No OCR, so scanned pages stay pictures.",
-            "No electronic signatures, sharing links or team features.",
-            "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
+            "No certificate-based or legally verified e-signatures: a signature added in Filewirl is a picture or typed name on the page. No sharing links or team features.",
+            "The installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval the first time."
           ]
         },
         {
@@ -273,7 +273,7 @@
         {
           "heading": "Differences in the published tool sets",
           "list": [
-            "Electronic signatures and signature requests.",
+            "Signature requests sent to other people.",
             "Saving files to an account and reaching them from several devices.",
             "Works in any browser, including on phones."
           ]
@@ -283,8 +283,8 @@
           "list": [
             "No browser or phone version: you install a desktop app first.",
             "No OCR, so scanned pages stay pictures.",
-            "No electronic signatures, sharing links or team features.",
-            "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
+            "No certificate-based or legally verified e-signatures: a signature added in Filewirl is a picture or typed name on the page. No sharing links or team features.",
+            "The installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval the first time."
           ]
         },
         {
@@ -382,8 +382,8 @@
           "list": [
             "No browser or phone version: you install a desktop app first.",
             "No OCR, so scanned pages stay pictures.",
-            "No electronic signatures, sharing links or team features.",
-            "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
+            "No certificate-based or legally verified e-signatures: a signature added in Filewirl is a picture or typed name on the page. No sharing links or team features.",
+            "The installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval the first time."
           ]
         },
         {
@@ -482,8 +482,8 @@
           "list": [
             "No browser or phone version: you install a desktop app first.",
             "No OCR, so scanned pages stay pictures.",
-            "No electronic signatures, sharing links or team features.",
-            "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
+            "No certificate-based or legally verified e-signatures: a signature added in Filewirl is a picture or typed name on the page. No sharing links or team features.",
+            "The installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval the first time."
           ]
         },
         {
@@ -577,8 +577,8 @@
           "list": [
             "No browser or phone version: you install a desktop app first.",
             "No OCR, so scanned pages stay pictures.",
-            "No electronic signatures, sharing links or team features.",
-            "Filewirl {version} is a preview, and its installers are not signed with a paid Apple or Microsoft certificate."
+            "No certificate-based or legally verified e-signatures: a signature added in Filewirl is a picture or typed name on the page. No sharing links or team features.",
+            "The installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval the first time."
           ]
         },
         {
@@ -893,7 +893,7 @@
         {
           "heading": "Scope of the current release",
           "paragraphs": [
-            "Filewirl {version} is a desktop preview, not a browser or phone app. OCR, certificate signatures and AI background removal are not available in this release. Format and codec support depends on your operating system; see [system requirements](/download) and the [tool catalogue](/features). We are building toward a more complete everyday toolkit, but future tools are not counted here."
+            "Filewirl {version} is a desktop app, not a browser or phone app. OCR, certificate signatures and AI background removal are not available in this release. Format and codec support depends on your operating system; see [system requirements](/download) and the [tool catalogue](/features). We are building toward a more complete everyday toolkit, but future tools are not counted here."
           ]
         },
         {
@@ -972,7 +972,7 @@
           "steps": [
             "Choose your operating system on the [Download page](/download) and check the system requirements.",
             "Download only from Filewirl’s official GitHub release. Compare the installer SHA-256 with the release checksum before running it.",
-            "Follow the operating system’s installation prompts. The preview is not signed with a paid certificate; it is not notarized by Apple or signed with a Microsoft certificate. Only approve it if you have verified its source and checksum."
+            "Follow the operating system’s installation prompts. The installer is not signed with a paid certificate; it is not notarized by Apple or signed with a Microsoft certificate. Only approve it if you have verified its source and checksum."
           ]
         },
         {
@@ -999,10 +999,10 @@
         {
           "heading": "Differences between systems",
           "list": [
-            "HEIC photos open and save on macOS only.",
+            "HEIC photos open and save on macOS, and on Linux with the system's libheif. On Windows they need Microsoft's HEIF and HEVC extensions.",
             "On macOS, MP4, MOV, M4V and M4A go through Apple's converter.",
-            "On Windows and Linux, H.264 and HEVC video, which includes most phone recordings, cannot be opened. WebM and MKV work.",
-            "Saving M4A, AAC, Apple Lossless, AIFF and CAF uses macOS encoders."
+            "H.264 and HEVC video, which includes most phone recordings, opens on Windows through Windows' own decoders or an installed FFmpeg, and on Linux through an installed FFmpeg.",
+            "Apple Lossless, AIFF and CAF can be saved on every system. Saving M4A and AAC uses the encoder in macOS or Windows, and on Linux an installed FFmpeg."
           ]
         },
         {
@@ -1097,7 +1097,7 @@
             ],
             [
               "Why does my system warn me?",
-              "The preview installers are not signed with a paid Apple or Microsoft certificate. Download them only from this site or the project's GitHub releases, and check the SHA-256."
+              "The installers are not signed with a paid Apple or Microsoft certificate. Download them only from this site or the project's GitHub releases, and check the SHA-256."
             ],
             [
               "Is this a stable release?",
@@ -1122,7 +1122,7 @@
             ],
             [
               "Can it open iPhone photos and videos?",
-              "On a Mac, yes. On Windows and Linux, HEIC photos and H.264 or HEVC video cannot be opened."
+              "On a Mac, yes. On Linux, with libheif and FFmpeg installed. On Windows, video usually opens (HEVC needs Microsoft's extension); HEIC photos need Microsoft's HEIF and HEVC extensions."
             ],
             [
               "Can it recover a forgotten PDF password?",
@@ -1136,14 +1136,19 @@
     {
       "slug": "changelog",
       "link": "Changelog",
-      "title": "Filewirl Changelog: published preview releases",
-      "description": "What changed in each published Filewirl preview release, with links to the installers, checksums and full notes on GitHub.",
+      "title": "Filewirl Changelog: published releases",
+      "description": "What changed in each published Filewirl release, with links to the installers, checksums and full notes on GitHub.",
       "heading": "Changelog",
-      "lede": "See what changed in each release; the latest version is {version}. Each is a preview for testing. Unreleased development work is not listed here.",
+      "lede": "See what changed in each release; the latest version is {version}. Versions before 0.8.0 were previews. Unreleased development work is not listed here.",
       "type": "WebPage",
       "sections": [
         {
-          "heading": "Version 0.7.0, 13 December 2026",
+          "heading": "Version 0.8.0, 23 December 2026",
+     "list": ["15 new tools, 87 in all: sign, fill, redact, resize and repair PDFs, headers and footers, image watermarks, size targets, subtitles, adding sound to video, removing media metadata and barcodes.", "HEIC opens on Linux, and phone video (H.264 or HEVC) in every video tool, through what the computer has.", "Merging and splitting PDFs keeps bookmarks, form fields and links.", "One consistent set of controls on every settings screen."],
+     "links": [["Release 0.8.0 on GitHub", "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.8.0"]]
+    },
+    {
+     "heading": "Version 0.7.0, 13 December 2026",
           "list": [
             "Cancel now stops AVIF exports and large TAR archives straight away.",
             "A damaged AVIF picture is refused with a message instead of ending the whole job.",

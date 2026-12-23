@@ -10,7 +10,7 @@
       "heading": "Compress images without uploading them",
       "lede": "Reduce the size of one photo or a whole batch to fit an email, a form or a website, without sending it anywhere.",
       "facts": [
-        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC on macOS"],
+        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC where the system supports it"],
         ["Controls", "Quality for JPEG, WebP and AVIF; a size limit for JPEG and lossy WebP; compression level for PNG"],
         ["Runs on", "macOS, Windows and Linux"]
       ],
@@ -38,8 +38,8 @@
       "heading": "Convert images on your own computer",
       "lede": "Turn one picture, or a folder of them, into the format you were asked for.",
       "facts": [
-        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC on macOS"],
-        ["Saves", "JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF, ICO, and HEIC on macOS"],
+        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC where the system supports it"],
+        ["Saves", "JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF, ICO, and HEIC where the system supports it"],
         ["Runs on", "macOS, Windows and Linux"]
       ],
       "steps": [
@@ -66,15 +66,15 @@
     {
       "slug": "heic-to-jpg",
       "group": "Images",
-      "link": "HEIC to JPG on Mac",
-      "title": "HEIC to JPG on Mac — Free Offline Converter",
-      "description": "Convert iPhone HEIC photos to JPG or PNG on your Mac, in batches and without uploading them. Free and open source.",
-      "heading": "Convert HEIC photos to JPG on a Mac",
+      "link": "HEIC to JPG",
+      "title": "HEIC to JPG — Free Offline Converter",
+      "description": "Convert iPhone HEIC photos to JPG or PNG on your own computer, in batches and without uploading them. Free and open source.",
+      "heading": "Convert HEIC photos to JPG",
       "lede": "For the site, program or person that will not open an iPhone photo.",
       "facts": [
         ["Opens", "HEIC and HEIF photos"],
         ["Saves", "JPEG, PNG, WebP, TIFF and other image formats"],
-        ["Runs on", "macOS 13 or later only. Filewirl does not open HEIC on Windows or Linux."]
+        ["Runs on", "macOS 13 or later, and Linux with the system's libheif. Windows needs Microsoft's HEIF and HEVC extensions."]
       ],
       "steps": [
         "Drop your HEIC photos into Filewirl and choose Convert.",
@@ -82,7 +82,7 @@
         "Save. The JPG files appear beside your photos."
       ],
       "details": [
-        ["Why only on a Mac", "HEIC relies on patented video technology. Filewirl uses the support built into macOS and does not ship its own copy of that technology."],
+        ["Why it depends on the system", "HEIC relies on patented video technology. Filewirl uses the codec already on your computer and does not ship its own copy of that technology."],
         ["Location in photos", "iPhone photos can record where they were taken. Check a picture's details in Filewirl, and remove them from a copy before sharing it."],
         ["JPEG quality", "Quality runs from 1 to 100, with Small, Balanced and Best presets at 70, 85 and 93. Higher values keep more detail and make larger files. You can also set a maximum size in KB for the JPG."],
         ["Location is removed by default", "Saved JPG copies drop EXIF and XMP details, which includes GPS position. If you want the date or camera kept, tick the matching box in the Metadata panel before saving."],
@@ -90,7 +90,7 @@
       ],
       "questions": [
         ["Is there a limit on how many photos?", "There is no daily or per-batch fee. Very large batches simply take longer."],
-        ["What about Windows or Linux?", "Filewirl cannot open HEIC there. Export JPEG from the phone, or convert on a Mac."],
+        ["What about Windows or Linux?", "Linux works once libheif and an HEVC plugin are installed. Windows works once Microsoft's HEIF and HEVC extensions are installed. Otherwise, export JPEG from the phone."],
         ["Are my HEIC originals kept?", "Yes. The JPG files are new copies, and a name that already exists gets a number such as (2). The HEIC files remain unchanged."],
         ["Will the JPG look the same as the HEIC?", "JPEG is lossy, so some detail is lost. The Best preset, quality 93, stays closest to the original. Under Advanced the colour profile can be kept or converted to sRGB."]
       ],
@@ -161,7 +161,7 @@
         ["Is metadata removed when I just convert or resize?", "Yes. Every copy Filewirl saves drops EXIF and XMP unless you tick a keep option, so a plain conversion also removes location."],
         ["How can I check the new copy?", "Add the saved copy to Filewirl and open its Metadata panel. It lists the EXIF fields it finds, or tells you none were found."],
         ["Can I keep the copyright but drop the location?", "Yes. Tick only Keep artist, copyright and description. Camera details, dates and GPS data are then left out of the new copy."],
-        ["Can I remove the location from iPhone photos on a computer?", "Yes. Copy the photos to your computer and save new copies without metadata. JPEG photos work on every system; HEIC photos open on a Mac only."]
+        ["Can I remove the location from iPhone photos on a computer?", "Yes. Copy the photos to your computer and save new copies without metadata. JPEG photos work on every system; HEIC photos need a Mac, Linux with libheif, or Windows with Microsoft's HEIF and HEVC extensions."]
       ],
       "related": ["convert-images", "heic-to-jpg", "protect-pdf", "blur-and-redact-photos"]
     },
@@ -218,7 +218,7 @@
         "Save the combined document."
       ],
       "details": [
-        ["What does not carry over", "Merging keeps the pages and their content. Bookmarks, fillable form fields and accessibility tags from the sources are not carried into the new file."],
+        ["What does not carry over", "Merging keeps bookmarks, form fields, accessibility tags and internal links. Attachments, scripts and page labels are left out, and Filewirl lists what it could not carry over."],
         ["Other kinds of files", "To join Word documents, slides and spreadsheets with PDFs, use Merge documents. It lays their content out again, so complex layouts can change."],
         ["Document details", "The merged file takes its title and author from the first PDF. Under Advanced, the Document details choice lets you remove the title, author and other details instead, which is worth doing before sharing a combined file."],
         ["Limits per merge", "You can add up to 1,000 PDFs in one merge, with a total of 4 GB across them. A single PDF can have up to 50,000 pages. Larger jobs need to be split into more than one merge."],
@@ -231,7 +231,7 @@
         ["Is anything overwritten if I merge twice?", "No. A second run saves a new file with a number added to the name, and earlier results stay as they were."],
         ["Can I merge just one PDF?", "No. Studio asks for at least two PDFs. To rearrange or remove pages of a single file, use Organize pages instead."]
       ],
-      "related": ["split-pdf", "compress-pdf", "images-to-pdf", "organize-pdf"]
+      "related": ["split-pdf", "compress-pdf", "organize-pdf", "sign-pdf", "fill-pdf-form"]
     },
     {
       "slug": "split-pdf",
@@ -299,9 +299,9 @@
         ["Is a watermark added?", "No."],
         ["Can I compress a protected PDF?", "Yes, once you type its password. The compressed copy is saved without the password unless you add one afterwards with Protect PDF."],
         ["Is the original replaced?", "No. The smaller copy is saved as a new file."],
-        ["Can I ask for a target size such as 2 MB?", "No. You can choose lossless or one of three picture levels only. If the result is still too large, pick the next level down and check that text is readable."]
+        ["Can I ask for a target size such as 2 MB?", "Yes. Use Compress PDF to a size. It lowers picture quality step by step until the file fits, or says that it cannot."]
       ],
-      "related": ["merge-pdf", "compress-images", "split-pdf"]
+      "related": ["merge-pdf", "compress-images", "split-pdf", "repair-pdf", "redact-pdf"]
     },
     {
       "slug": "pdf-to-jpg",
@@ -446,7 +446,7 @@
       "lede": "Cut the part you need and make it small enough to send.",
       "facts": [
         ["On macOS", "Converts MP4, MOV and M4V, including phone video, using Apple's converter; also reads WebM and MKV with open codecs"],
-        ["On Windows and Linux", "Reads WebM and MKV with open codecs (VP8, VP9). It cannot open the H.264 or HEVC video most phones record"],
+        ["On Windows and Linux", "WebM and MKV always; H.264 and HEVC phone video through Windows' own decoders or an installed FFmpeg"],
         ["Controls", "Size, trim, crop, shape, rotation and GIF output"]
       ],
       "steps": [
@@ -455,26 +455,26 @@
         "Save, and watch the progress or cancel."
       ],
       "details": [
-        ["Why formats differ by system", "H.264, HEVC and AAC are covered by patent licences. Filewirl's own video engine includes only royalty-free technology, so in the current release those formats are handled only on a Mac, by Apple's converter. Filewirl's sound tools also read AAC with a decoder built into the app."],
-        ["Other video tools", "Split, join and save frames use the open engine on every system, so they need WebM or MKV with open codecs, even on a Mac. Silent copies and saving the soundtrack are also available."]
+        ["Why formats differ by system", "H.264, HEVC and AAC are covered by patent licences. Filewirl's own video engine includes only royalty-free technology, so Filewirl opens those formats with what your computer already has: Apple's converter, Windows' own codecs or an installed FFmpeg. Filewirl's sound tools also read AAC with a decoder built into the app."],
+        ["Other video tools", "Split, join and save frames use the open engine on every system, which opens phone video where your computer can decode it. Silent copies and saving the soundtrack are also available."]
       ],
       "questions": [
-        ["Will it open my iPhone video?", "On a Mac, Convert video does, to MP4 or MOV. On Windows and Linux it does not."],
+        ["Will it open my iPhone video?", "Usually. A Mac and Windows open it themselves (HEVC on Windows needs Microsoft's extension), and Linux needs FFmpeg installed."],
         ["Is HDR video supported?", "HDR is not tone-mapped, so converted HDR clips can look flat. Play a short exported clip on the target device before converting a whole batch, and check sound as well as picture."]
       ],
-      "related": ["audio-converter", "compress-images", "extract-audio-from-video"]
+      "related": ["audio-converter", "extract-audio-from-video", "subtitle-tools"]
     },
     {
       "slug": "audio-converter",
       "group": "Audio, video and archives",
       "link": "Audio converter",
       "title": "Offline Audio Converter — MP3, WAV, FLAC, Opus",
-      "description": "Convert, trim, join and tag audio files on your computer. Save MP3, WAV, FLAC or Opus on any system, and M4A on a Mac.",
+      "description": "Convert, trim, join and tag audio files on your computer. Save MP3, WAV, FLAC or Opus on any system, and M4A on a Mac or Windows.",
       "heading": "Convert and trim audio files",
       "lede": "Change a recording's format, cut it, or join several into one.",
       "facts": [
         ["Opens", "MP3, M4A, AAC, WAV, FLAC, Ogg, AIFF, CAF and the sound in video files"],
-        ["Saves", "MP3, WAV, FLAC and Opus on every system; M4A, AAC, ALAC, AIFF and CAF use macOS system encoders and are not guaranteed elsewhere"],
+        ["Saves", "MP3, WAV, FLAC, Opus, ALAC, AIFF and CAF on every system; M4A and AAC on macOS and Windows, and on Linux with an installed FFmpeg"],
         ["Also", "Trim, change speed or volume, fade, remove silence, join, split and edit tags"],
         ["Runs on", "macOS, Windows and Linux"]
       ],
@@ -493,7 +493,7 @@
       "questions": [
         ["Can I get the sound out of a video?", "Yes, with Save audio from video, subject to the video formats your system supports."],
         ["Can I join recordings?", "Yes. Add them in order and choose Join audio."],
-        ["Which formats can I save on Windows or Linux?", "WAV, FLAC, MP3 and Opus come from Filewirl itself. M4A, AAC, ALAC, AIFF and CAF use Apple's system encoders on a Mac, so they are not guaranteed elsewhere."],
+        ["Which formats can I save on Windows or Linux?", "WAV, FLAC, MP3 and Opus come from Filewirl itself. M4A and AAC use the system's encoder on a Mac and on Windows, or an installed FFmpeg on Linux. ALAC, AIFF and CAF can be saved on every system."],
         ["Does it change the speed without changing the pitch?", "Yes. Speed offers 0.5 to 3 times, and the pitch is kept. Slowing or speeding up changes the length of the result accordingly."],
         ["Can I shorten long silences?", "Yes. Shorten silences lets you pick how quiet counts as silence and how long a pause must last. Filewirl reports how much silence it removed."]
       ],
@@ -591,7 +591,7 @@
         ["Does removing a page take its content out of the file?", "The saved copy is rebuilt from only the pages you keep. Your original keeps all of its pages."],
         ["Can I split a PDF instead?", "Yes. Split PDF saves every page, every few pages or chosen ranges as separate files."]
       ],
-      "related": ["merge-pdf", "split-pdf", "add-pdf-page-numbers"]
+      "related": ["merge-pdf", "split-pdf", "add-pdf-page-numbers", "repair-pdf"]
     },
     {
       "slug": "pdf-to-text",
@@ -763,7 +763,7 @@
       "facts": [
         ["Ratios", "Freeform, 1:1, 4:3, 3:4, 3:2, 2:3, 16:9 and 9:16"],
         ["Controls", "Drag over the original, or type X, Y, width and height in pixels"],
-        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC on macOS"],
+        ["Opens", "JPEG, PNG, WebP, TIFF, BMP, GIF, ICO, SVG, AVIF, JPEG XL, JPEG 2000, and HEIC where the system supports it"],
         ["Runs on", "macOS, Windows and Linux"]
       ],
       "steps": [
@@ -779,7 +779,7 @@
       "questions": [
         ["Can I crop to a fixed ratio?", "Yes. Choose 1:1, 4:3, 3:4, 3:2, 2:3, 16:9 or 9:16, or leave it freeform."],
         ["Is the original photo changed?", "No. A new copy is saved."],
-        ["Does it work on iPhone photos?", "On a Mac, yes, including HEIC. On Windows and Linux, HEIC photos cannot be opened in Filewirl."]
+        ["Does it work on iPhone photos?", "Yes, including HEIC on a Mac, on Linux with libheif, and on Windows with Microsoft's HEIF and HEVC extensions."]
       ],
       "related": ["resize-images", "convert-images", "blur-and-redact-photos"]
     },
@@ -917,12 +917,12 @@
       "group": "Audio, video and archives",
       "link": "Extract audio from video",
       "title": "Extract Audio from Video Offline — MP4 to MP3, WAV, FLAC",
-      "description": "Save the soundtrack of a video as MP3, WAV, FLAC or Opus on your computer, trim it and set the quality. M4A on a Mac. Nothing is uploaded.",
+      "description": "Save the soundtrack of a video as MP3, WAV, FLAC or Opus on your computer, trim it and set the quality. M4A on a Mac or Windows. Nothing is uploaded.",
       "heading": "Save the sound from a video",
       "lede": "Keep a lecture, a recording or a song without the picture.",
       "facts": [
         ["Opens", "MP4, MOV, M4V, 3GP, MKV, WebM and AVI"],
-        ["Saves", "MP3, WAV, FLAC and Opus on every system; M4A, AAC, ALAC, AIFF and CAF use macOS system encoders and are not guaranteed elsewhere"],
+        ["Saves", "MP3, WAV, FLAC, Opus, ALAC, AIFF and CAF on every system; M4A and AAC on macOS and Windows, and on Linux with an installed FFmpeg"],
         ["Controls", "Start and end time, quality for lossy formats, volume, peak normalising, channels, sample rate, fades and silence shortening"],
         ["Runs on", "macOS, Windows and Linux"]
       ],
@@ -941,7 +941,7 @@
         ["Will it work with my iPhone video?", "Yes on a Mac. Phone videos carry AAC sound, which a built-in decoder reads on every system without decoding the picture, so Windows and Linux can read it too."],
         ["Is anything uploaded?", "No. The video is read and the audio is written on your computer."]
       ],
-      "related": ["audio-converter", "video-converter", "zip-and-7z"]
+      "related": ["audio-converter", "video-converter", "subtitle-tools"]
     },
     {
       "slug": "qr-code-generator",
@@ -954,7 +954,7 @@
       "facts": [
         ["Makes", "PNG or SVG, 512, 1024 or 2048 px, with low, medium, quartile or high error correction"],
         ["Capacity", "About 2,900 bytes of text per code, less at higher error correction; up to 10,000 codes from a list"],
-        ["Reads", "QR codes in PNG, JPEG, WebP, AVIF, TIFF, BMP and GIF pictures, and HEIC on macOS, saved as TXT, CSV or JSON"],
+        ["Reads", "QR codes in PNG, JPEG, WebP, AVIF, TIFF, BMP and GIF pictures, and HEIC where the system supports it, saved as TXT, CSV or JSON"],
         ["Runs on", "macOS, Windows and Linux"]
       ],
       "steps": [
@@ -1034,7 +1034,7 @@
         ["Can it find the same photo at different sizes?", "Yes, with Also find pictures that look alike turned on."],
         ["How many files do I need?", "At least two."]
       ],
-      "related": ["verify-file-checksum", "batch-rename-files", "compress-images", "qr-code-generator"]
+      "related": ["verify-file-checksum", "batch-rename-files", "qr-code-generator", "barcode-generator"]
     },
     {
       "slug": "batch-rename-files",
@@ -1065,7 +1065,13 @@
         ["Will it keep the file extension?", "Yes. The pattern is applied to the name, and the extension stays."],
         ["Can I number files with leading zeros?", "Yes. Choose 2, 3 or 4 digits to get 01, 001 or 0001."]
       ],
-      "related": ["find-duplicate-files", "verify-file-checksum", "convert-images"]
-    }
+      "related": ["find-duplicate-files", "verify-file-checksum", "barcode-generator"]
+    },
+    {"slug": "sign-pdf", "group": "PDF", "link": "Sign a PDF", "title": "Sign a PDF Offline — Free, Without Uploading", "description": "Draw, type or upload a signature and place it on a PDF on your own computer. A visual signature, not a certificate one. Free and open source.", "heading": "Sign a PDF without uploading it", "lede": "Put your signature, a date or a short note on a form or contract that someone sent you.", "facts": [["Adds", "Signatures, initials, dates, text, pictures, highlights and notes"], ["Kind of signature", "Visual only, not a certificate signature"], ["Runs on", "macOS, Windows and Linux"]], "steps": ["Add the PDF and choose Sign and add to PDF.", "Draw, type or upload your signature and drag it into place on the page.", "Save a new copy and check it before you send it."], "details": [["What a visual signature is", "It is a picture or typed name on the page. It does not prove who signed or show later changes, so use a certificate signing service when the recipient requires that."], ["Saved signatures", "A signature is kept on your computer only if you choose to keep it, and you can delete it again."]], "questions": [["Is my document uploaded to be signed?", "No. The page is drawn and the signature is added by the app on your computer."], ["Will an existing digital signature stay valid?", "No. Any edit breaks a certificate signature, and Filewirl warns you before you change such a file."]], "related": ["fill-pdf-form", "redact-pdf", "protect-pdf"]},
+    {"slug": "fill-pdf-form", "group": "PDF", "link": "Fill a PDF form", "title": "Fill a PDF Form Offline — Free and Private", "description": "Fill text boxes, tick boxes and lists in a PDF form on your computer, then flatten it if you like. Nothing is uploaded. Free and open source.", "heading": "Fill in a PDF form on your computer", "lede": "Complete applications and paperwork that hold personal details without handing them to a website.", "facts": [["Fills", "Text boxes, tick boxes, option buttons and lists"], ["Saves", "A new PDF, editable or flattened"], ["Runs on", "macOS, Windows and Linux"]], "steps": ["Add the form and choose Fill PDF form.", "Type into the fields that Filewirl finds.", "Flatten if the answers should no longer change, then save."], "details": [["Forms that do not work", "Forms built only with Adobe's XFA technology are refused. Buttons, signature fields and password fields are not filled."], ["Flattening", "Flattening turns the answers into page content, which is useful before sending a finished form to someone else."]], "questions": [["What if the PDF has no fields to click?", "Use Sign and add to PDF to type text anywhere on the page instead."], ["Are the values I type stored anywhere?", "Only in the new PDF that you save."]], "related": ["sign-pdf", "redact-pdf", "merge-pdf"]},
+    {"slug": "redact-pdf", "group": "PDF", "link": "Redact a PDF", "title": "Redact a PDF Offline — Remove Text for Good", "description": "Black out names, numbers and pictures in a PDF so the content underneath is removed, not just covered. Runs on your computer. Free.", "heading": "Redact a PDF so the text is really gone", "lede": "Share a statement or record without the account number, address or name that others should not read.", "facts": [["Removes", "Whatever lies under the areas you mark"], ["Marked pages", "Saved as pictures, so their text is no longer selectable"], ["Runs on", "macOS, Windows and Linux"]], "steps": ["Add the PDF and choose Redact PDF.", "Draw boxes over everything that must disappear, on every page where it appears.", "Save, then open the copy and read it through."], "details": [["What else is removed", "The new file drops document information, bookmarks, attachments, forms, links and notes, so hidden copies of the text do not travel with it."], ["The limit to remember", "Only marked areas are removed. The same name on another page stays unless you mark it there as well."]], "questions": [["Can the hidden text be copied out afterwards?", "No. A marked page is replaced by a picture of the page with the areas painted over."], ["Does it search for words to redact?", "No. You mark each area yourself, and there is no text recognition."]], "related": ["sign-pdf", "blur-and-redact-photos", "protect-pdf"]},
+    {"slug": "repair-pdf", "group": "PDF", "link": "Repair a PDF", "title": "Repair a Damaged PDF Offline — Free Tool", "description": "Rebuild a PDF that will not open and save the pages that can still be read, on your own computer. Lost data cannot be recovered.", "heading": "Repair a PDF that will not open", "lede": "For a download that was cut short or a file that a reader reports as damaged.", "facts": [["Rebuilds", "A lost or wrong index and a destroyed page list"], ["Saves", "A new file; the damaged one is left as it is"], ["Runs on", "macOS, Windows and Linux"]], "steps": ["Add the damaged file and choose Repair PDF.", "Run it and read how many pages came back.", "Open the new copy and compare it with what you expected."], "details": [["What cannot be fixed", "Bytes that are missing are gone. A file cut off part-way can give pages that look blank because their fonts or pictures were in the lost part."], ["Warnings", "The result names pages with missing content, fonts or pictures and says when the page order may have changed."]], "questions": [["Will it always work?", "No. It recovers what is still in the file, and some files hold nothing readable."], ["Can it remove a forgotten password?", "No. Repair is for damaged files, and a protected PDF still needs its password."]], "related": ["compress-pdf", "merge-pdf", "unlock-pdf"]},
+    {"slug": "barcode-generator", "group": "Files and utilities", "link": "Barcode generator", "title": "Offline Barcode Generator and Reader — Free", "description": "Make EAN, UPC, Code 128, Data Matrix and PDF417 barcodes as PNG or SVG, or read them from pictures, on your own computer.", "heading": "Make and read barcodes offline", "lede": "Label stock, prepare a sample or check what a photographed barcode says.", "facts": [["Makes", "Code 128, Code 39, EAN-13, EAN-8, UPC-A, ITF, Data Matrix and PDF417"], ["Saves", "PNG or SVG; reading saves the values as text"], ["Runs on", "macOS, Windows and Linux"]], "steps": ["Choose Make barcodes.", "Pick the kind and type a value, or give a list with one value on each line.", "Save the pictures and test one with your scanner."], "details": [["Check digits", "For EAN and UPC codes the check digit is calculated, or verified when you type it, and each code is read back before it is saved."], ["Reading from pictures", "Read barcodes needs a sharp and fairly straight picture. Glare and steep angles can stop it."]], "questions": [["Can I use these numbers to sell products?", "A barcode only draws a number. Retail numbers are issued by GS1, and Filewirl does not provide them."], ["Does it make QR codes too?", "Yes, with the separate QR code tools."]], "related": ["qr-code-generator", "batch-rename-files", "images-to-pdf"]},
+    {"slug": "subtitle-tools", "group": "Audio, video and archives", "link": "Subtitle converter", "title": "Subtitle Converter and Extractor — Offline", "description": "Convert SRT, VTT and ASS subtitles, shift their timing, save them out of a video or add them to one. Runs on your computer.", "heading": "Convert, extract and add subtitles", "lede": "Fix captions that run late, or keep the words from a video in a file of their own.", "facts": [["Formats", "SRT, WebVTT and ASS or SSA"], ["Adding", "Into MKV or WebM without re-encoding the picture"], ["Runs on", "macOS, Windows and Linux"]], "steps": ["Choose Convert, Extract or Add subtitles.", "Add your files, and enter a shift in seconds if the timing is off.", "Save the new file and play a few lines to check it."], "details": [["Styling", "Converting away from ASS keeps the words and timing only, and Filewirl says so when it happens."], ["Picture subtitles", "Subtitles from discs and broadcasts are images. They cannot be turned into text, because there is no text recognition."]], "questions": [["Can it burn subtitles into the picture?", "No. They are added as a track that the player can turn on or off."], ["Can it extract captions from any MP4?", "The usual MP4 subtitle kind needs an installed FFmpeg; the bundled engine says when it cannot read a track."]], "related": ["video-converter", "extract-audio-from-video", "audio-converter"]}
   ]
 }

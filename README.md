@@ -12,7 +12,7 @@
   <picture><img src="assets/badges/open-source.svg" height="24" alt="Open source"></picture>
   <picture><img src="assets/badges/license.svg" height="24" alt="Apache 2.0"></picture>
   <picture><img src="assets/badges/offline.svg" height="24" alt="Offline first"></picture>
-  <picture><img src="assets/badges/release.svg" height="24" alt="Preview release 0.7.0"></picture>
+  <picture><img src="assets/badges/release.svg" height="24" alt="Release 0.8.0"></picture>
 </p>
 
 <p align="center">
@@ -32,17 +32,17 @@
 </p>
 <p align="center"><sub>Studio, shown in an earlier published preview.</sub></p>
 
-Filewirl is a desktop app with 72 tools for images, PDFs, Word and Excel files, slides, data, archives, audio and video. It converts HEIC to JPG on a Mac, merges and compresses PDFs, turns Word into PDF, CSV into Excel, video into GIF or MP3, and more, without sending a file anywhere. It is an offline alternative to online converters for anyone who would rather not upload private documents.
+Filewirl is a desktop app with 87 tools for images, PDFs, Word and Excel files, slides, data, archives, audio and video. It converts HEIC to JPG, merges, signs and compresses PDFs, turns Word into PDF, CSV into Excel, video into GIF or MP3, and more, without sending a file anywhere. It is an offline alternative to online converters for anyone who would rather not upload private documents.
 
 ## Download
 
-Filewirl 0.7.0 is a preview for all three systems: [download it from the website](https://filewirl.app/download), which picks the right file for your computer, or take a file straight from the [release](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.7.0). Checksums are in `SHA256SUMS.txt` beside the files.
+Filewirl 0.8.0 is available for all three systems: [download it from the website](https://filewirl.app/download), which picks the right file for your computer, or take a file straight from the [release](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.8.0). Checksums are in `SHA256SUMS.txt` beside the files.
 
 | System | Needs | File |
 | --- | --- | --- |
-| macOS | macOS 13 or later, Apple silicon or Intel | [Universal DMG](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl-0.7.0-macos-universal.dmg) |
-| Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl.Studio_0.7.0_x64-setup.exe) |
-| Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl.Studio_0.7.0_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl.Studio_0.7.0_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl.Studio-0.7.0-1.x86_64.rpm) |
+| macOS | macOS 13 or later, Apple silicon or Intel | [Universal DMG](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.8.0/Filewirl-0.8.0-macos-universal.dmg) |
+| Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.8.0/Filewirl.Studio_0.8.0_x64-setup.exe) |
+| Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.8.0/Filewirl.Studio_0.8.0_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.8.0/Filewirl.Studio_0.8.0_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.8.0/Filewirl.Studio-0.8.0-1.x86_64.rpm) |
 
 <details>
 <summary>Terminal installation (checksum verified)</summary>
@@ -53,7 +53,7 @@ macOS (Terminal):
 
 <!-- install:macos -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "01d72d0e937c525f0354d7d50840e4e85cd2b8cb1a9e07a43d0f70f1e5617dd6  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "46eaff0d335bffbe9fc0bd9381d5f7d57b15637f85d6244b8c409c351b0d3e01  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -61,7 +61,7 @@ Windows (PowerShell):
 
 <!-- install:windows -->
 ```powershell
-$f="$env:TEMP\Filewirl-0.7.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl.Studio_0.7.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "a28ec7e4cc174e7a5365e95b1fe4e9edcd3032d04af7fe1da3f661b8a12af6e2") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
+$f="$env:TEMP\Filewirl-0.8.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.8.0/Filewirl.Studio_0.8.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "c96905867fc9d64fef2ab24aed3e8a437b81a1cf3725157aec5a32c4818cb551") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
 ```
 <!-- /install -->
 
@@ -69,13 +69,13 @@ Linux (x86-64):
 
 <!-- install:linux -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "01d72d0e937c525f0354d7d50840e4e85cd2b8cb1a9e07a43d0f70f1e5617dd6  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "46eaff0d335bffbe9fc0bd9381d5f7d57b15637f85d6244b8c409c351b0d3e01  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
 </details>
 
-macOS: open the DMG and drag Filewirl into Applications. Windows: run the installer. Linux: choose the package for your distribution. Preview builds are not notarized or signed with a paid certificate, so your system may ask for approval the first time; [installation](docs/installation.md) explains why and how. Updates inside the app are verified against Filewirl's own signing key. Want to help test? See the [testing guide](docs/testing-guide.md).
+macOS: open the DMG and drag Filewirl into Applications. Windows: run the installer. Linux: choose the package for your distribution. The installers are not notarized or signed with a paid certificate, so your system may ask for approval the first time; [installation](docs/installation.md) explains why and how. Updates inside the app are verified against Filewirl's own signing key. Want to help test? See the [testing guide](docs/testing-guide.md).
 
 ## Why I built it
 
@@ -90,15 +90,15 @@ I wanted one lightweight app that brings everyday file tools together, works ent
 | | Everyday jobs |
 | --- | --- |
 | Images | Convert, compress to a size, resize, crop, watermark, redact, adjust colours, combine and split |
-| PDFs | Merge, split, reorder, compress, protect and unlock, page numbers, watermarks, images and text in or out |
+| PDFs | Merge, split, reorder, compress, sign, fill forms, redact, repair, protect and unlock, page numbers, headers, watermarks, images and text in or out |
 | Documents | Word, OpenDocument, RTF, Markdown, HTML and EPUB conversion and merging |
 | Presentations | PowerPoint and OpenDocument slides to PDF or text |
 | Spreadsheets | Excel, ODS, CSV and TSV conversion, column edits, filtering, sorting, cleaning and splitting |
-| Audio | Convert, trim, join, split, change speed or volume, edit tags |
-| Video | Convert, trim, resize, join, extract sound or frames, make GIFs |
+| Audio | Convert, trim, join, split, change speed or volume, even out loudness, edit tags |
+| Video | Convert, trim, resize, join, extract sound or frames, add sound, convert and add subtitles, make GIFs |
 | Archives | Create, browse, extract and test ZIP, 7Z and TAR |
 | Data and text | JSON, YAML, TOML and XML conversion and formatting, text encodings |
-| File utilities | Checksums, duplicates, compare, batch rename, split and join, QR codes |
+| File utilities | Checksums, duplicates, compare, batch rename, split and join, QR codes and barcodes |
 
 Audio and video formats depend on the build and the operating system. The [feature catalogue](https://filewirl.app/features) lists the tools, and the [capability matrix](docs/capability-matrix.md) says what has been verified.
 
@@ -156,15 +156,15 @@ No. Every file is processed on your own computer, and the tools work with the ne
 
 ### How do I convert HEIC to JPG?
 
-On a Mac, open the photo in Filewirl, choose Convert images and pick JPEG. Filewirl 0.7.0 does not open HEIC on Windows or Linux.
+Open the photo in Filewirl, choose Convert images and pick JPEG. This works on macOS, and on Linux with the system's libheif. On Windows it uses Windows' own codec, which needs Microsoft's HEIF Image Extensions and HEVC Video Extensions.
 
 ### Can it merge, compress or password-protect PDFs offline?
 
-Yes. Filewirl merges, splits, reorders, rotates, compresses, protects, unlocks, numbers and watermarks PDFs. It does not edit the text of a PDF or sign it.
+Yes. Filewirl merges, splits, reorders, rotates, compresses, protects, unlocks, numbers and watermarks PDFs. It can also sign, fill forms in and redact PDFs; a signature is a picture or typed name, not a certificate. It does not edit a PDF's existing text.
 
 ### Which video formats work?
 
-WebM and MKV with open codecs, and GIF, work on all three systems. On macOS, Apple's converter also handles MP4, MOV and M4V. Filewirl 0.7.0 cannot open H.264 or HEVC video, which most phones record, on Windows or Linux. See the [capability matrix](docs/capability-matrix.md).
+WebM and MKV with open codecs, and GIF, work on all three systems. On macOS, Apple's converter also handles MP4, MOV and M4V. H.264 and HEVC video, which most phones record, opens on Windows through Windows' own decoders or an installed FFmpeg (HEVC needs Microsoft's HEVC Video Extensions), and on Linux through an installed FFmpeg. See the [capability matrix](docs/capability-matrix.md).
 
 ### Does it have OCR or AI background removal?
 
@@ -172,7 +172,7 @@ No. Neither is built yet.
 
 ### Is it safe to install if my system warns me?
 
-Preview builds are not notarized by Apple or signed with a Microsoft certificate, which is why the warning appears. Download from this repository's releases, compare the file with `SHA256SUMS.txt`, and follow [installation](docs/installation.md).
+The installers are not notarized by Apple or signed with a Microsoft certificate, which is why the warning appears. Download from this repository's releases, compare the file with `SHA256SUMS.txt`, and follow [installation](docs/installation.md).
 
 ## Build from source
 
@@ -197,15 +197,13 @@ The [development guide](docs/development.md) covers the rest.
 
 Bug reports, ideas, code, documentation, accessibility, performance and testing on real Windows and Linux machines are all welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
 
-## Not released yet
+## What's new
 
-The source is ahead of the published installers. Nothing here is in a download:
-
-- [0.8.0](docs/release-notes-0.8.0.md), with 87 tools.
+See the [0.8.0 release notes](docs/release-notes-0.8.0.md) and the [changelog](CHANGELOG.md).
 
 ## Where it's going
 
-0.7.0 builds on the full review of every tool: your data, documents, photos and audio keep what they held, and Filewirl appears under Open With. A stable 1.0 follows once Windows and Linux have had real-world testing and the packages are signed. See the [roadmap](docs/roadmap.md), which also lists what is not built yet.
+Next: hands-on testing on Windows and Linux desktops, and signed packages. See the [roadmap](docs/roadmap.md), which also lists what is not built yet.
 
 ## License
 

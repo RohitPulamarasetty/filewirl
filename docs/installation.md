@@ -1,6 +1,6 @@
 # Installing Filewirl
 
-These steps are for the published release, Filewirl 0.7.0.
+These steps are for the published release, Filewirl 0.8.0.
 
 Download the file for your system from the [download page](https://filewirl.app/download) or the [latest release](https://github.com/RohitPulamarasetty/filewirl/releases). Check it against `SHA256SUMS.txt` if you like.
 
@@ -11,24 +11,24 @@ Download the file for your system from the [download page](https://filewirl.app/
 | Linux (64-bit x86) | Choose the package for your distribution: AppImage (make it executable and run it), DEB (`sudo apt install ./file.deb`) or RPM (`sudo dnf install ./file.rpm`). |
 
 <!-- sizes:start -->
-### Download sizes (v0.7.0)
+### Download sizes (v0.8.0)
 
-The download page shows decimal megabytes (1 MB = 1,000,000 bytes), the unit macOS Finder and the GitHub asset list use, and the exact byte count appears when you hover or focus the size. Sizes are the byte counts of the published assets (`gh release view v0.7.0 --json assets`):
+The download page shows decimal megabytes (1 MB = 1,000,000 bytes), the unit macOS Finder and the GitHub asset list use, and the exact byte count appears when you hover or focus the size. Sizes are the byte counts of the published assets (`gh release view v0.8.0 --json assets`):
 
 | File | Bytes | MB (1,000,000 B) | MiB (1,048,576 B) |
 | --- | --- | --- | --- |
-| `Filewirl-0.7.0-macos-universal.dmg` | 61,643,264 | 61.6 | 58.8 |
-| `Filewirl.Studio_0.7.0_x64-setup.exe` | 23,034,373 | 23.0 | 22.0 |
-| `Filewirl.Studio_0.7.0_amd64.AppImage` | 106,658,296 | 106.7 | 101.7 |
-| `Filewirl.Studio_0.7.0_amd64.deb` | 30,698,990 | 30.7 | 29.3 |
-| `Filewirl.Studio-0.7.0-1.x86_64.rpm` | 30,705,484 | 30.7 | 29.3 |
+| `Filewirl-0.8.0-macos-universal.dmg` | 68,393,472 | 68.4 | 65.2 |
+| `Filewirl.Studio_0.8.0_x64-setup.exe` | 24,785,896 | 24.8 | 23.6 |
+| `Filewirl.Studio_0.8.0_amd64.AppImage` | 108,435,960 | 108.4 | 103.4 |
+| `Filewirl.Studio_0.8.0_amd64.deb` | 32,723,510 | 32.7 | 31.2 |
+| `Filewirl.Studio-0.8.0-1.x86_64.rpm` | 32,715,217 | 32.7 | 31.2 |
 <!-- /sizes -->
 
 `website/scripts/website-audit.mjs` checks that every size on the page matches `downloads.json`.
 
 ## Why your system may ask for approval
 
-Preview builds are not notarized by Apple or signed with a Microsoft certificate, because those need paid developer accounts. The first time you open the app, macOS or Windows may therefore say it cannot verify the publisher. This is the system doing its job; it does not mean the file is damaged. Use the system's own approval route:
+The installers are not notarized by Apple or signed with a Microsoft certificate, because those need paid developer accounts. The first time you open the app, macOS or Windows may therefore say it cannot verify the publisher. This is the system doing its job; it does not mean the file is damaged. Use the system's own approval route:
 
 - **macOS:** the disk image window shows the steps. In short, open System Settings, Privacy & Security and approve Filewirl under Security (macOS 14 or earlier: Control-click the app and choose Open). You do this once.
 - **Windows:** SmartScreen offers More info, then a button to continue.
@@ -43,7 +43,7 @@ Each command downloads the same package as the download page and refuses it unle
 
 <!-- install:macos -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "01d72d0e937c525f0354d7d50840e4e85cd2b8cb1a9e07a43d0f70f1e5617dd6  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "46eaff0d335bffbe9fc0bd9381d5f7d57b15637f85d6244b8c409c351b0d3e01  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -51,7 +51,7 @@ curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "01d72
 
 <!-- install:windows -->
 ```powershell
-$f="$env:TEMP\Filewirl-0.7.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl.Studio_0.7.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "a28ec7e4cc174e7a5365e95b1fe4e9edcd3032d04af7fe1da3f661b8a12af6e2") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
+$f="$env:TEMP\Filewirl-0.8.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.8.0/Filewirl.Studio_0.8.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "c96905867fc9d64fef2ab24aed3e8a437b81a1cf3725157aec5a32c4818cb551") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
 ```
 <!-- /install -->
 
@@ -59,7 +59,7 @@ $f="$env:TEMP\Filewirl-0.7.0-setup.exe"; curl.exe -fsSL -o $f https://github.com
 
 <!-- install:linux -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "01d72d0e937c525f0354d7d50840e4e85cd2b8cb1a9e07a43d0f70f1e5617dd6  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "46eaff0d335bffbe9fc0bd9381d5f7d57b15637f85d6244b8c409c351b0d3e01  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 

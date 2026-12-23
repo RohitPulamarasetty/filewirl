@@ -1,6 +1,6 @@
 # Keyword map (2026-12-16)
 
-210 queries mapped to 49 existing pages. The queries are reasoned from the app's tools and how people name those jobs; **no search volume, difficulty, ranking or click data was available, so every volume cell says "not measured"**. One page answers each intent; supporting queries are phrases for the same page, never new pages. Replace the guesses with Search Console queries once there are impressions.
+228 queries mapped to 55 existing pages. The queries are reasoned from the app's tools and how people name those jobs; **no search volume, difficulty, ranking or click data was available, so every volume cell says "not measured"**. One page answers each intent; supporting queries are phrases for the same page, never new pages. Replace the guesses with Search Console queries once there are impressions.
 
 Priority: P1 core job or decision page, P2 useful, P3 narrow. `website/scripts/claims-check.mjs` checks that queries are unique, that there are at least 200 and that every target exists. Terms that need a missing feature (OCR, RAR, HEIC on Windows, phone app) are only used where the page says the feature is missing.
 
@@ -97,11 +97,11 @@ Every query was compared by script with the visible text of `main` on its target
 | png to webp converter desktop | Transactional | /convert-images | supporting | Input and output formats | P1 | not measured |
 | tiff to jpg offline | Transactional | /convert-images | supporting | Input and output formats | P1 | not measured |
 | avif converter desktop | Transactional | /convert-images | supporting | Input and output formats | P1 | not measured |
-| heic to jpg mac | Transactional | /heic-to-jpg | primary | Mac only; say so | P1 | not measured |
-| convert iphone photos to jpg on mac | Transactional | /heic-to-jpg | supporting | Mac only; say so | P1 | not measured |
-| heic to png mac | Transactional | /heic-to-jpg | supporting | Mac only; say so | P1 | not measured |
-| batch heic converter mac | Transactional | /heic-to-jpg | supporting | Mac only; say so | P1 | not measured |
-| heic to jpg without upload | Transactional | /heic-to-jpg | supporting | Mac only; say so | P1 | not measured |
+| heic to jpg mac | Transactional | /heic-to-jpg | primary | Say which systems open HEIC | P1 | not measured |
+| convert iphone photos to jpg on mac | Transactional | /heic-to-jpg | supporting | Say which systems open HEIC | P1 | not measured |
+| heic to png mac | Transactional | /heic-to-jpg | supporting | Say which systems open HEIC | P1 | not measured |
+| batch heic converter mac | Transactional | /heic-to-jpg | supporting | Say which systems open HEIC | P1 | not measured |
+| heic to jpg without upload | Transactional | /heic-to-jpg | supporting | Say which systems open HEIC | P1 | not measured |
 | batch image resizer | Transactional | /resize-images | primary | Resize methods and limits | P2 | not measured |
 | resize photos offline | Transactional | /resize-images | supporting | Resize methods and limits | P2 | not measured |
 | change image dimensions | Transactional | /resize-images | supporting | Resize methods and limits | P2 | not measured |
@@ -220,3 +220,21 @@ Every query was compared by script with the visible text of `main` on its target
 | batch rename files | Transactional | /batch-rename-files | primary | Preview and patterns | P3 | not measured |
 | rename photos with numbers | Transactional | /batch-rename-files | supporting | Preview and patterns | P3 | not measured |
 | find and replace in file names | Transactional | /batch-rename-files | supporting | Preview and patterns | P3 | not measured |
+| sign pdf offline | Transactional | /sign-pdf | primary | Visual signature only; say so | P2 | not measured |
+| add signature to pdf without uploading | Transactional | /sign-pdf | supporting | Visual signature only; say so | P2 | not measured |
+| draw signature on pdf free | Transactional | /sign-pdf | supporting | Visual signature only; say so | P2 | not measured |
+| fill pdf form offline | Transactional | /fill-pdf-form | primary | AcroForm only; flatten | P2 | not measured |
+| fill pdf form without uploading | Transactional | /fill-pdf-form | supporting | AcroForm only; flatten | P2 | not measured |
+| flatten filled pdf form | Transactional | /fill-pdf-form | supporting | AcroForm only; flatten | P2 | not measured |
+| redact pdf offline | Transactional | /redact-pdf | primary | Removal and its limits | P2 | not measured |
+| black out text in pdf permanently | Transactional | /redact-pdf | supporting | Removal and its limits | P2 | not measured |
+| redact pdf without uploading | Transactional | /redact-pdf | supporting | Removal and its limits | P2 | not measured |
+| repair damaged pdf offline | Transactional | /repair-pdf | primary | What cannot be recovered | P2 | not measured |
+| fix pdf that will not open | Transactional | /repair-pdf | supporting | What cannot be recovered | P2 | not measured |
+| recover pages from corrupted pdf | Transactional | /repair-pdf | supporting | What cannot be recovered | P2 | not measured |
+| offline barcode generator | Transactional | /barcode-generator | primary | Kinds and limits | P2 | not measured |
+| ean 13 barcode maker free | Transactional | /barcode-generator | supporting | Kinds and limits | P2 | not measured |
+| read barcode from image offline | Transactional | /barcode-generator | supporting | Kinds and limits | P2 | not measured |
+| convert srt to vtt offline | Transactional | /subtitle-tools | primary | Formats and limits | P2 | not measured |
+| extract subtitles from video | Transactional | /subtitle-tools | supporting | Formats and limits | P2 | not measured |
+| add subtitles to mkv without re-encoding | Transactional | /subtitle-tools | supporting | Formats and limits | P2 | not measured |

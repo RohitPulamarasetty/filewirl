@@ -4,9 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
-The published release is 0.7.0. Nothing above the 0.7.0 heading has a published installer.
+The published release is 0.8.0.
 
-## [0.8.0] - not published
+## [0.8.0] - 2026-12-23
 
 Everything below is new since 0.7.0. The [release notes](docs/release-notes-0.8.0.md) describe it for users.
 
@@ -253,6 +253,6 @@ macOS developer preview (Apple silicon and Intel, not notarized). See the [relea
 
 First macOS developer preview. See the [release](https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.1).
 
-[Unreleased]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.8.0...HEAD
 [0.1.0-preview.2]: https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.2
 [0.1.0-preview.1]: https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.1.0-preview.1

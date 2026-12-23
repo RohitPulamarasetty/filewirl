@@ -2,7 +2,7 @@
 
 > Free, open-source desktop file tools (Apache-2.0) that convert, compress and edit images, PDFs, documents, spreadsheets, audio, video and archives offline. Files are processed on the user's computer and never uploaded; originals are preserved.
 
-Platform status: version 0.7.0 is a public preview for macOS 13 or later (universal DMG, Apple silicon and Intel), 64-bit Windows 11 (installer) and 64-bit x86 Linux (AppImage, DEB and RPM). Installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval on first launch. Wirl, the quick-action wheel (up to five actions chosen for your files, plus More tools, which opens Studio with the same files), ships on all three systems. There is no 1.0 release yet. The download page and the GitHub releases list show exactly which installers are published, with sizes and SHA-256 checksums. This file is a plain summary for automated readers; it does not influence search ranking or visibility.
+Platform status: version 0.8.0 is available for macOS 13 or later (universal DMG, Apple silicon and Intel), 64-bit Windows 11 (installer) and 64-bit x86 Linux (AppImage, DEB and RPM). Installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval on first launch. Wirl, the quick-action wheel (up to five actions chosen for your files, plus More tools, which opens Studio with the same files), ships on all three systems. There is no 1.0 release yet. The download page and the GitHub releases list show exactly which installers are published, with sizes and SHA-256 checksums. This file is a plain summary for automated readers; it does not influence search ranking or visibility.
 
 - [Home](https://filewirl.app/): What Filewirl is, the interactive Wirl demo and answered questions (privacy, formats, supported computers, licence, creator).
 - [Features](https://filewirl.app/features): Every working tool, searchable and grouped by file type.
@@ -21,20 +21,20 @@ Platform status: version 0.7.0 is a public preview for macOS 13 or later (univer
 - [Published installer metadata](https://filewirl.app/downloads.json): Verified download names, platforms and release versions.
 - Desktop app privacy differs from website analytics; see [Privacy](https://filewirl.app/privacy). The website does not process uploaded files.
 
-## Capabilities in version 0.7.0
+## Capabilities in version 0.8.0
 
-- Images: conversion, compression, target-size encoding, resizing, cropping, rotation, colour adjustments, text/image watermarking, metadata inspection/removal, permanent blurring, pixelation and redaction, colour extraction, ICO generation, GIF frame extraction, combining images into grids and contact sheets, splitting into tiles, and images to PDF. Still AVIF (including tiled), JPEG XL and JPEG 2000 open; images save as still AVIF or lossless JPEG XL. HEIC/HEIF opens and saves on macOS only, through the system codec.
-- PDF: organising pages, merging, splitting, extracting, rotation, compression, password protection and unlocking, properties, and saving pages as PNG or JPEG.
+- Images: conversion, compression, target-size encoding, resizing, cropping, rotation, colour adjustments, text/image watermarking, metadata inspection/removal, permanent blurring, pixelation and redaction, colour extraction, ICO generation, GIF frame extraction, combining images into grids and contact sheets, splitting into tiles, and images to PDF. Still AVIF (including tiled), JPEG XL and JPEG 2000 open; images save as still AVIF or lossless JPEG XL. HEIC/HEIF opens and saves on macOS through the system codec, on Linux with the system's libheif, and on Windows with Microsoft's HEIF and HEVC extensions.
+- PDF: organising pages, merging, splitting, extracting, rotation, compression, password protection and unlocking, properties, saving pages as PNG or JPEG, signing (a picture or typed name, not a certificate), filling forms, redaction, headers and footers, image watermarks, page resizing, size targets and repair.
 - Documents and slides: Word (DOCX), OpenDocument, RTF, Markdown, HTML, text and EPUB convert to PDF, DOCX, ODT, HTML, Markdown, RTF or text; PowerPoint (PPTX) and OpenDocument slides convert with speaker notes; documents merge into one file; embedded pictures and media can be saved. PDFs written by Filewirl embed subsets of installed fonts, so most scripts, including right-to-left text, appear correctly.
 - Spreadsheets and data: Excel (XLSX, XLSM, XLSB, XLS), OpenDocument sheets, CSV and TSV convert and merge; CSV files merge, split and clean; JSON, JSON Lines, YAML, TOML and XML convert and pretty-print; text encodings convert to UTF-8; Base64 encodes and decodes.
 - Archives: create ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 and TAR.XZ; extract those plus GZ, BZ2 and XZ; repack between them; AES-256 passwords for ZIP and 7Z.
-- Audio and video: audio reads MP3, M4A, AAC, WAV, FLAC, OGG Vorbis, Opus, AIFF and CAF and saves WAV, FLAC, MP3 and Opus on every system, plus M4A (AAC), Apple Lossless, AIFF and CAF on macOS, with trimming, volume, speed, silence removal and joining; video re-encodes, resizes, trims, joins and splits as WebM (VP9) and MKV on every system, and MP4, MOV and M4V on macOS through Apple's converter; soundtracks can be saved from video; GIF and frame export. Public builds cannot write H.264 or HEVC video, and on Windows and Linux cannot read it either, which includes most phone recordings. AAC audio is read by a built-in decoder on every system and written only on macOS.
-- File utilities: SHA-256/SHA-512/SHA-1/MD5 checksums and checksum-list verification, duplicate finding (never deletes), file comparison, batch renaming with a preview, file reports, and splitting and joining large files.
+- Audio and video: audio reads MP3, M4A, AAC, WAV, FLAC, OGG Vorbis, Opus, AIFF and CAF and saves WAV, FLAC, MP3 and Opus on every system, plus M4A (AAC), Apple Lossless, AIFF and CAF on macOS, with trimming, volume, speed, silence removal and joining; video re-encodes, resizes, trims, joins and splits as WebM (VP9) and MKV on every system, and MP4, MOV and M4V on macOS through Apple's converter; soundtracks can be saved from video; GIF and frame export; sound can be added to a video; subtitles can be converted, extracted and added; media metadata can be removed. Filewirl ships no H.264 or HEVC codec of its own: macOS and Windows use the system's (HEVC on Windows needs Microsoft's extension), and Linux an installed FFmpeg. AAC audio is read by a built-in decoder on every system and written only on macOS.
+- File utilities: SHA-256/SHA-512/SHA-1/MD5 checksums and checksum-list verification, duplicate finding (never deletes), file comparison, batch renaming with a preview, file reports, and splitting and joining large files, and making and reading barcodes.
 - Task search understands everyday requests offline, without a language model.
 
 ## Not implemented
 
-RAR archives, legacy .doc and .ppt files, OCR, camera RAW, lossy JPEG XL, HEIC on Windows/Linux and offline AI enhancement. Documents converted to PDF use Filewirl's own clean layout rather than the original page design.
+RAR archives, legacy .doc and .ppt files, OCR, camera RAW, lossy JPEG XL, certificate signatures, PDF/A and offline AI enhancement. Documents converted to PDF use Filewirl's own clean layout rather than the original page design.
 
 ## Privacy
 
@@ -53,7 +53,7 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 - [Compare](https://filewirl.app/compare): Compare Filewirl with iLovePDF, iLoveIMG, Smallpdf, CloudConvert, FreeConvert and PDF24 Creator on offline processing, file types, platforms and free limits.
 - [Docs](https://filewirl.app/docs): How to install Filewirl, run your first task, where results are saved, which formats work on each system and how to fix common problems.
 - [FAQ](https://filewirl.app/faq): Short answers about Filewirl: whether files are uploaded, what it costs, which systems and formats work, why installers show warnings and what it cannot do.
-- [Changelog](https://filewirl.app/changelog): What changed in each published Filewirl preview release, with links to the installers, checksums and full notes on GitHub.
+- [Changelog](https://filewirl.app/changelog): What changed in each published Filewirl release, with links to the installers, checksums and full notes on GitHub.
 <!-- pages:end -->
 
 ## Guides
@@ -61,7 +61,7 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 <!-- guides:start -->
 - [Compress images](https://filewirl.app/compress-images): Make photos smaller on your own computer. Choose a quality or a file-size limit, run a whole folder at once and keep every original.
 - [Convert images](https://filewirl.app/convert-images): Convert images between JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF and ICO on your computer. Batch convert, no upload and no account.
-- [HEIC to JPG on Mac](https://filewirl.app/heic-to-jpg): Convert iPhone HEIC photos to JPG or PNG on your Mac, in batches and without uploading them. Free and open source.
+- [HEIC to JPG](https://filewirl.app/heic-to-jpg): Convert iPhone HEIC photos to JPG or PNG on your own computer, in batches and without uploading them. Free and open source.
 - [Resize images](https://filewirl.app/resize-images): Resize one photo or hundreds by percentage or exact dimensions while keeping proportions. Works offline on macOS, Windows and Linux.
 - [Remove photo location data](https://filewirl.app/remove-photo-metadata): See what a photo records about you, including GPS location, and save a clean copy without it. Nothing is uploaded.
 - [JPG to PDF](https://filewirl.app/images-to-pdf): Turn photos and scans into a PDF on your computer. Order pages, choose paper size and margins, and put several pictures on a page.
@@ -73,7 +73,7 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 - [Convert documents](https://filewirl.app/convert-documents): Convert Word, OpenDocument, RTF, Markdown, HTML and text files, or save them as PDF, without uploading or installing an office suite.
 - [Excel and CSV converter](https://filewirl.app/excel-and-csv): Convert XLSX, XLS, ODS, CSV, TSV, JSON and XML tables on your computer, and clean, merge or split large CSV files.
 - [Video converter](https://filewirl.app/video-converter): Convert, compress, trim, crop and rotate video on your computer, or make a GIF. See which formats work on macOS, Windows and Linux.
-- [Audio converter](https://filewirl.app/audio-converter): Convert, trim, join and tag audio files on your computer. Save MP3, WAV, FLAC or Opus on any system, and M4A on a Mac.
+- [Audio converter](https://filewirl.app/audio-converter): Convert, trim, join and tag audio files on your computer. Save MP3, WAV, FLAC or Opus on any system, and M4A on a Mac or Windows.
 - [ZIP and 7Z](https://filewirl.app/zip-and-7z): Make password-protected ZIP or 7Z archives, open ZIP, 7Z and TAR files, test them and convert between formats.
 - [Remove PDF password](https://filewirl.app/unlock-pdf): Save a copy of a password-protected PDF that opens without a password, using the password you know. Done on your computer, never uploaded.
 - [Rearrange PDF pages](https://filewirl.app/organize-pdf): Reorder, rotate, duplicate or delete pages in a PDF on your computer. Drag page thumbnails, undo mistakes and keep the original untouched.
@@ -87,11 +87,17 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 - [EPUB converter](https://filewirl.app/epub-converter): Convert an EPUB e-book to PDF, Word, OpenDocument, HTML, Markdown, RTF or text on your computer. No upload. DRM-protected books are refused.
 - [PowerPoint to PDF or Word](https://filewirl.app/convert-presentations): Turn PPTX and ODP slides into PDF, Word, Markdown or text with speaker notes on your computer. A text export, not a visual slide render.
 - [JSON, YAML and XML converter](https://filewirl.app/json-yaml-converter): Convert and pretty-print JSON, YAML, TOML, XML, CSV and JSON Lines on your computer. Output is parsed back to check it. Nothing is uploaded.
-- [Extract audio from video](https://filewirl.app/extract-audio-from-video): Save the soundtrack of a video as MP3, WAV, FLAC or Opus on your computer, trim it and set the quality. M4A on a Mac. Nothing is uploaded.
+- [Extract audio from video](https://filewirl.app/extract-audio-from-video): Save the soundtrack of a video as MP3, WAV, FLAC or Opus on your computer, trim it and set the quality. M4A on a Mac or Windows. Nothing is uploaded.
 - [QR code generator](https://filewirl.app/qr-code-generator): Make QR codes from a link or text, or one per line of a list, as PNG or SVG. Read QR codes from photos. Runs on your computer; nothing is uploaded.
 - [Verify a file checksum](https://filewirl.app/verify-file-checksum): Calculate a file's SHA-256 and compare it with the published value, or check files against a .sha256, .md5 or SHA256SUMS list. Offline.
 - [Find duplicate files](https://filewirl.app/find-duplicate-files): Find identical files by their contents and photos that look alike, and save a CSV report. Filewirl never deletes or moves anything.
 - [Batch rename files](https://filewirl.app/batch-rename-files): Rename many files with a pattern, numbers, a find-and-replace and a case change, with a preview first. Saves copies unless you choose otherwise.
+- [Sign a PDF](https://filewirl.app/sign-pdf): Draw, type or upload a signature and place it on a PDF on your own computer. A visual signature, not a certificate one. Free and open source.
+- [Fill a PDF form](https://filewirl.app/fill-pdf-form): Fill text boxes, tick boxes and lists in a PDF form on your computer, then flatten it if you like. Nothing is uploaded. Free and open source.
+- [Redact a PDF](https://filewirl.app/redact-pdf): Black out names, numbers and pictures in a PDF so the content underneath is removed, not just covered. Runs on your computer. Free.
+- [Repair a PDF](https://filewirl.app/repair-pdf): Rebuild a PDF that will not open and save the pages that can still be read, on your own computer. Lost data cannot be recovered.
+- [Barcode generator](https://filewirl.app/barcode-generator): Make EAN, UPC, Code 128, Data Matrix and PDF417 barcodes as PNG or SVG, or read them from pictures, on your own computer.
+- [Subtitle converter](https://filewirl.app/subtitle-tools): Convert SRT, VTT and ASS subtitles, shift their timing, save them out of a video or add them to one. Runs on your computer.
 <!-- guides:end -->
 
 ## Tools
@@ -101,8 +107,8 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 - [Compress images](https://filewirl.app/tools/compress-images): Make pictures smaller for email, upload forms and web pages. Choose a quality level, or give a size limit and let Filewirl measure its output until the file fits.
 - [Resize images](https://filewirl.app/tools/resize-images): Change the pixel size of one picture or a batch while keeping the shape, or set an exact width and height.
 - [Crop images](https://filewirl.app/tools/crop-images): Draw a box over the part of a picture you want and save just that area.
-- [Rotate and flip](https://filewirl.app/tools/rotate-and-flip): Fix sideways phone photos and mirrored scans by turning or flipping them.
-- [Adjust colours](https://filewirl.app/tools/adjust-colours): Correct exposure, contrast and colour strength, or make a picture black and white.
+- [Rotate and flip](https://filewirl.app/tools/rotate-and-flip): Fix sideways phone photos, mirrored scans and tilted horizons by turning, flipping or straightening them.
+- [Adjust colours](https://filewirl.app/tools/adjust-colours): Correct light, contrast, warmth and colour strength, or start from a ready-made look.
 - [Enhance images](https://filewirl.app/tools/enhance-images): Sharpen soft pictures, reduce grain and lift flat, dull photos with three controls.
 - [Watermark images](https://filewirl.app/tools/watermark-images): Put your name, a notice or a logo on a batch of pictures in the same place on each.
 - [Canvas and borders](https://filewirl.app/tools/canvas-and-borders): Add space, a background colour or a border around pictures without scaling them.
@@ -116,23 +122,31 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 - [Extract GIF frames](https://filewirl.app/tools/extract-gif-frames): Save one frame, or every frame, of an animated GIF as PNG pictures.
 - [Organise PDF pages](https://filewirl.app/tools/organise-pdf-pages): Rearrange a PDF on a board of page thumbnails: drag pages, turn them, repeat them or take them out.
 - [Merge PDFs](https://filewirl.app/tools/merge-pdfs): Join two or more PDFs into a single document, in the order you set.
-- [Split PDF](https://filewirl.app/tools/split-pdf): Break a PDF into single pages, fixed-size chunks or ranges you type, each saved as its own file.
+- [Split PDF](https://filewirl.app/tools/split-pdf): Break a PDF into single pages, groups of pages, ranges you type, bookmarked chapters or parts under a file size.
 - [PDF to images](https://filewirl.app/tools/pdf-to-images): Save PDF pages as PNG or JPEG pictures at the resolution you choose.
 - [Extract PDF pages](https://filewirl.app/tools/extract-pdf-pages): Pick the pages you need and save them together as a new, smaller PDF.
 - [Rotate PDF](https://filewirl.app/tools/rotate-pdf): Turn all pages, or only the ones you choose, the right way up.
 - [Compress PDF](https://filewirl.app/tools/compress-pdf): Shrink a heavy PDF by re-compressing its pictures and repacking its structure, with a lossless choice when quality matters.
 - [PDF properties](https://filewirl.app/tools/pdf-properties): Edit or remove the title, author, subject and keywords stored inside a PDF.
 - [Protect PDF](https://filewirl.app/tools/protect-pdf): Require a password to open a PDF, using AES-256 encryption.
-- [Add page numbers](https://filewirl.app/tools/add-page-numbers): Add page numbers such as 3 or Page 3 of 12 in any corner.
-- [Watermark PDF](https://filewirl.app/tools/watermark-pdf): Stamp text such as DRAFT or CONFIDENTIAL across the pages of a PDF.
+- [Add page numbers](https://filewirl.app/tools/add-page-numbers): Add page numbers such as 3 or Page 3 of 12, or Bates numbers, in any corner.
+- [Watermark PDF](https://filewirl.app/tools/watermark-pdf): Stamp text such as DRAFT or CONFIDENTIAL across the pages of a PDF, once or repeated over the whole page.
+- [Sign and add to PDF](https://filewirl.app/tools/sign-and-add-to-pdf): Draw, type or upload a signature and place it on the page along with text, pictures, highlights and notes.
+- [Fill PDF form](https://filewirl.app/tools/fill-pdf-form): Fill the text boxes, ticks and lists of a PDF form and optionally flatten it so the answers cannot be edited casually.
+- [Redact PDF](https://filewirl.app/tools/redact-pdf): Permanently remove what is under marked areas. Pages with marks are rebuilt as pictures so hidden text cannot be copied out.
+- [Headers and footers](https://filewirl.app/tools/headers-and-footers): Add running text, page numbers or the date to the top and bottom of pages.
+- [Image watermark on PDF](https://filewirl.app/tools/image-watermark-on-pdf): Place a faint logo or picture on every page, or on a range of pages.
+- [Resize PDF pages](https://filewirl.app/tools/resize-pdf-pages): Change pages to A4, US Letter or another size, scaling the content to suit.
 - [Unlock PDF](https://filewirl.app/tools/unlock-pdf): Save a copy of a protected PDF without its password, when you know the password.
 - [Extract PDF text](https://filewirl.app/tools/extract-pdf-text): Save the text in a PDF as plain text, Markdown or JSON, page by page.
 - [Crop PDF](https://filewirl.app/tools/crop-pdf): Trim the margins from every page or from a range.
+- [Compress PDF to a size](https://filewirl.app/tools/compress-pdf-to-a-size): Make a PDF fit a size limit for email or an upload form, lowering picture quality only as far as needed.
 - [Convert documents](https://filewirl.app/tools/convert-documents): Turn Word, OpenDocument, RTF, Markdown, HTML or plain text files into another document format.
 - [Combine documents](https://filewirl.app/tools/combine-documents): Join documents, slides and spreadsheets of mixed types into one PDF, Word or text file.
 - [Convert ebooks](https://filewirl.app/tools/convert-ebooks): Save EPUB books as PDF, Word, Markdown, HTML or text.
 - [Extract embedded media](https://filewirl.app/tools/extract-embedded-media): Save the pictures, audio and video embedded inside PDF, Office, OpenDocument and EPUB files.
 - [Convert presentations](https://filewirl.app/tools/convert-presentations): Turn PowerPoint or OpenDocument slides into a PDF, Word, Markdown or text document, with speaker notes if you want them.
+- [Repair PDF](https://filewirl.app/tools/repair-pdf): Rebuild a damaged PDF and save the pages that can still be read.
 - [Convert spreadsheets](https://filewirl.app/tools/convert-spreadsheets): Save Excel, OpenDocument or data files as XLSX, CSV, JSON, HTML, PDF and more.
 - [Combine spreadsheets](https://filewirl.app/tools/combine-spreadsheets): Gather sheets from several files into one Excel workbook.
 - [Edit a table](https://filewirl.app/tools/edit-a-table): Clean and reshape a table without opening a spreadsheet program: choose columns, filter, sort, replace, fill gaps and remove duplicates.
@@ -140,7 +154,7 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 - [Split CSV](https://filewirl.app/tools/split-csv): Cut a CSV that is too big to open or upload into parts, each repeating the header row.
 - [Clean CSV](https://filewirl.app/tools/clean-csv): Trim stray spaces, drop empty rows and remove duplicate rows from CSV or TSV files.
 - [Convert data files](https://filewirl.app/tools/convert-data-files): Convert between JSON, YAML, TOML, XML, CSV and JSON Lines, or make a spreadsheet from them.
-- [Format or minify data](https://filewirl.app/tools/format-or-minify-data): Pretty-print or minify JSON, YAML, TOML and XML, and find out whether the file is valid.
+- [Format or minify data](https://filewirl.app/tools/format-or-minify-data): Pretty-print or minify JSON, YAML, TOML and XML, and see the line where a file stops being valid.
 - [Fix text encoding](https://filewirl.app/tools/fix-text-encoding): Fix garbled characters by converting Windows, Latin or UTF-16 text to UTF-8, and choose line endings.
 - [Base64 encode or decode](https://filewirl.app/tools/base64-encode-or-decode): Encode any file as Base64 text, or turn Base64 back into the original file.
 - [Create an archive](https://filewirl.app/tools/create-an-archive): Pack files into ZIP, 7Z or TAR archives, with an optional password.
@@ -149,24 +163,31 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 - [Convert archives](https://filewirl.app/tools/convert-archives): Repack an archive as ZIP, 7Z, TAR or compressed TAR.
 - [Convert audio](https://filewirl.app/tools/convert-audio): Convert audio, or take the sound from a video container, and trim, resample, fade or change volume and speed on the way.
 - [Join audio](https://filewirl.app/tools/join-audio): Put audio files one after another into a single track.
-- [Split audio](https://filewirl.app/tools/split-audio): Cut a long recording into parts of equal length, saved in a new folder.
+- [Split audio](https://filewirl.app/tools/split-audio): Cut a long recording by length, into equal parts or at points you mark, saved in a new folder.
 - [Edit audio tags](https://filewirl.app/tools/edit-audio-tags): Change title, artist, album and other tags on copies of music files without re-encoding the sound.
 - [Convert video](https://filewirl.app/tools/convert-video): Convert, compress, resize, crop, reshape, rotate or trim video, or turn a clip into a GIF.
-- [Split video](https://filewirl.app/tools/split-video): Cut a video into parts of equal length.
+- [Split video](https://filewirl.app/tools/split-video): Cut a video by length, into equal parts or at points you mark.
 - [Join videos](https://filewirl.app/tools/join-videos): Join clips end to end into one video.
 - [Edit a GIF](https://filewirl.app/tools/edit-a-gif): Resize an animated GIF, change its speed, or use fewer frames and colours to make it lighter.
 - [Video to pictures](https://filewirl.app/tools/video-to-pictures): Save a thumbnail or a series of frames from a video as JPG or PNG.
 - [Video to audio](https://filewirl.app/tools/video-to-audio): Save the soundtrack of a video as M4A, MP3, WAV, FLAC and more.
 - [Remove sound from video](https://filewirl.app/tools/remove-sound-from-video): Save a silent copy of a video without re-encoding the picture.
+- [Add audio to video](https://filewirl.app/tools/add-audio-to-video): Replace a video's sound or mix in music without re-encoding the picture.
+- [Remove media metadata](https://filewirl.app/tools/remove-media-metadata): Save copies of audio and video without tags, location and other details.
+- [Convert subtitles](https://filewirl.app/tools/convert-subtitles): Change SRT, VTT and ASS subtitle files from one to another, or shift their timing.
+- [Extract subtitles](https://filewirl.app/tools/extract-subtitles): Save the text subtitle tracks of a video as SRT, VTT or ASS files.
+- [Add subtitles to video](https://filewirl.app/tools/add-subtitles-to-video): Put subtitle files into a video as a selectable track, without re-encoding it.
 - [Verify a file](https://filewirl.app/tools/verify-a-file): Calculate a file's SHA-256 and compare it with the value a publisher gave you.
 - [Checksum manifest](https://filewirl.app/tools/checksum-manifest): Write SHA-256, SHA-512, SHA-1 or MD5 checksums for many files into one list.
 - [Verify a checksum list](https://filewirl.app/tools/verify-a-checksum-list): Check files against a .sha256, .md5 or SHA256SUMS list and see which match, differ or are missing.
 - [Find duplicates](https://filewirl.app/tools/find-duplicates): Find files with identical content, and pictures that look alike, then decide for yourself what to remove.
-- [Compare files](https://filewirl.app/tools/compare-files): See whether two files are identical and, for text, what changed.
+- [Compare files](https://filewirl.app/tools/compare-files): See whether two files are identical and what changed, side by side, in text files, documents and PDFs.
 - [Rename files](https://filewirl.app/tools/rename-files): Rename many files with a pattern, numbering and find and replace, seeing the new names first.
 - [File information](https://filewirl.app/tools/file-information): List types, sizes, dates and checksums of files, and spot extensions that do not match content.
 - [Split a file](https://filewirl.app/tools/split-a-file): Cut a large file into numbered parts for email limits or small drives.
 - [Make QR codes](https://filewirl.app/tools/make-qr-codes): Make QR codes for links, Wi-Fi notes or any short text, or a separate code for every line of a list.
 - [Read QR codes](https://filewirl.app/tools/read-qr-codes): Pull the text out of QR codes in photos and screenshots without pointing a phone at your screen.
+- [Make barcodes](https://filewirl.app/tools/make-barcodes): Turn a number or text into a printable barcode, including EAN, UPC, Code 128 and Data Matrix.
+- [Read barcodes](https://filewirl.app/tools/read-barcodes): Find barcodes in photos and screenshots and save their numbers or text.
 - [Join file parts](https://filewirl.app/tools/join-file-parts): Put numbered parts such as .001 and .002 back into one file.
 <!-- tools:end -->
