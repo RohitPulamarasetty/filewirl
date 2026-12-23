@@ -3,5 +3,10 @@
     "imageFormats": {
       "heic": ["macOS"]
     }
+  },
+  "0.8.0": {
+    "imageFormats": {
+      "heic": ["macOS", "Windows", "Linux"]
+    }
   }
 }

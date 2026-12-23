@@ -16,12 +16,13 @@ Done: the Ed25519 key pair exists, `apps/studio/src-tauri/updater/filewirl-updat
 3. Run **Release (draft)** on the same commit with `release=<version>` and `media_engine` ticked, plus `unnotarized` while there is no Developer ID (macOS DMG and update archive; creates draft `v<version>`).
 4. Run **Release (add Windows and Linux)** with `release=<version>` and `candidate=candidate-<sha>`. It refuses mismatched commits, signs the Windows installer and Linux AppImage, writes one `latest.json` and one `SHA256SUMS.txt`, and uploads them to the draft.
 Run the joining workflow from the commit that was built: if main has moved (bot commits update the website counters), dispatch it from a temporary branch at that commit. Write `docs/release-notes-<version>.md` first; it becomes the release notes and the update feed notes.
-5. Install each platform from the draft, then publish it as a pre-release and run `scripts/make-downloads-json.py v<version>` for the website.
+5. Install each platform from the draft, then publish it and run `scripts/make-downloads-json.py v<version>` for the website.
 
 Without the key, steps 3 and 4 still work: no feed is written and the notes say updates are by hand.
 
 ## Where things stand
 
+- Release 0.8.0 is a full public release with the same signing status: ad-hoc signed and not notarized on macOS, unsigned on Windows and Linux.
 - Release 0.7.0 is a public pre-release with the same signing status as 0.6.0 (checked on the published DMG on 14 December 2026: `codesign` reports `Signature=adhoc`, `TeamIdentifier=not set`, and `spctl --assess` says `rejected`, which is what an unnotarized app does). Windows is an unsigned NSIS installer and Linux is unsigned.
 - Release 0.6.0 was a public pre-release for macOS (universal DMG, ad-hoc signed, not notarized), Windows (unsigned NSIS installer) and Linux (unsigned AppImage, DEB, RPM).
 - The update signing key exists; its public half is committed and the private key and password are Actions secrets. Feeds are signed with it and checked against the committed key before publishing.
@@ -30,8 +31,9 @@ Without the key, steps 3 and 4 still work: no feed is written and the notes say 
 ## Budget decision (14 December 2026)
 
 The owner has no budget for an Apple Developer Program membership, a Windows
-certificate or any other paid signing service, so Filewirl stays a pre-release
-with unsigned downloads. Nothing here may be bought, and nothing is allowed to
+certificate or any other paid signing service, so downloads stay
+unsigned. On 23 December 2026 the owner chose to publish 0.8.0 as a full release
+with that stated on the download page, in the notes and in the disk image. Nothing here may be bought, and nothing is allowed to
 weaken or work around an operating system's protection. What is in place
 instead, all free:
 
