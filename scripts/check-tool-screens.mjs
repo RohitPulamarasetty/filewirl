@@ -67,6 +67,24 @@ if (shots) await mkdir(shots, { recursive: true });
 const allSizes = [["normal", window_.width, window_.height], ["tablet", 760, 800], ["min", window_.minWidth, window_.minHeight], ["wide", 1440, 900]];
 // FILEWIRL_SIZES=tablet,min limits a run to some of them.
 const sizes = allSizes.filter(([name]) => !process.env.FILEWIRL_SIZES || process.env.FILEWIRL_SIZES.split(",").includes(name));
+/** Runs in the page, list open: the last file can be brought fully into view, only the list
+    itself scrolls, its toolbar stays, and the main action keeps its place in the window. */
+function openList() {
+  const found = [];
+  const panel = document.querySelector(".tw-tray.open .tw-tray-panel"), list = panel?.querySelector(".fm-scroll"), inner = panel?.querySelector(".tw-tray-inner");
+  if (!list) return found;
+  if (inner.scrollHeight - inner.clientHeight > 1) found.push(`the file panel hides ${inner.scrollHeight - inner.clientHeight}px outside its list`);
+  list.scrollTop = list.scrollHeight;
+  const box = panel.getBoundingClientRect(), view = list.getBoundingClientRect(), last = [...list.querySelectorAll(".fm-row")].at(-1)?.getBoundingClientRect(), bar = panel.querySelector(".fm-bar").getBoundingClientRect();
+  if (view.bottom > box.bottom + 1) found.push("the file list runs past its panel");
+  if (last && last.bottom > view.bottom + 1) found.push(`the last file is cut off by ${Math.round(last.bottom - view.bottom)}px`);
+  if (bar.top < box.top - 1) found.push("the list toolbar scrolls away");
+  if (view.height < 84) found.push(`the file list is only ${Math.round(view.height)}px tall`);
+  const action = [...document.querySelectorAll(".tw .tool-action-bar")].find((e) => e.offsetParent)?.getBoundingClientRect();
+  if (action && innerHeight > 560 && action.bottom > innerHeight + 1) found.push("the open file list pushes the main action out of the window");
+  list.scrollTop = 0;
+  return found;
+}
 const runs = '.tool-action-bar button.primary:visible, button.run:visible, .utility-actions button.choose:visible';
 const problems = [];
 let browser;
@@ -224,6 +242,7 @@ try {
               return top && list ? Math.round(Math.abs(top.width - list.width)) : 0;
             });
             if (gap > 1) problems.push(`${where}: the open file list is ${gap}px narrower than the window`);
+            for (const what of await page.evaluate(openList)) problems.push(`${where}: ${what}`);
             if (sizeName === "normal") await check("list open");
             // The image panel's own "Collapse" button replaces the strip toggle while it is open.
             await page.locator("button.tw-tray-toggle:visible, button.image-file-collapse:visible").first().click(); await page.waitForTimeout(260);

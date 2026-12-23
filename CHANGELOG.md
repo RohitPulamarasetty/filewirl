@@ -6,6 +6,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 The published release is 0.8.0.
 
+### Changed
+- The open file list has one scroller. Its toolbar, notes and document details stay put, the last file can always be scrolled fully into view, and the main action keeps its place, down to the smallest window.
+- Notes under the file list share one line, and picture tiles are shorter, so names and sizes show without scrolling. The "Turn an image" row scrolls sideways when there are many pictures.
+- Tool cards show their whole description, icons are centred in every card, and page headings, file chips and search line up.
+- Home's light theme is softer, and the tool menu in the top bar no longer touches the category beside it.
+
 ## [0.8.0] - 2026-12-23
 
 Everything below is new since 0.7.0. The [release notes](docs/release-notes-0.8.0.md) describe it for users.
