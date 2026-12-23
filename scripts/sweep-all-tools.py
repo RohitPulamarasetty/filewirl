@@ -292,7 +292,12 @@ def _():
     expect("Invoice number 2041" in text(tool("ocr", [scan], "txt")[0]))
     expect("Invoice number 2041" in PdfReader(tool("ocr", [scan], "pdf")[0]).pages[0].extract_text())
 
-simple("pdf-sheets", lambda: expect("Alpha" in PdfReader(tool("pdf-sheets", [two])[0]).pages[0].extract_text() and len(PdfReader(tool("pdf-sheets", [two])[0]).pages) == 1))
+@check("pdf-sheets")
+def _():
+    sheets = [page.extract_text() for page in PdfReader(tool("pdf-sheets", [two])[0]).pages]
+    expect(len(sheets) == 2 and "Alpha" in sheets[0] and "Beta" in sheets[0] and "Gamma" in sheets[1])
+
+
 simple("pdf-crop", lambda: expect(float(PdfReader(tool("pdf-crop", [two], options={"margins": [10, 10, 10, 10]})[0]).pages[0].cropbox.width) < 300))
 
 # Documents, sheets, data
