@@ -323,6 +323,22 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "pdf text extract copy txt markdown json selectable",
         ),
         (
+            "pdf-sheets",
+            "Pages per sheet",
+            "Put 2 to 16 PDF pages on each sheet to save paper, or lay them out as a booklet.",
+            "Documents",
+            "combine",
+            "pdf pages per sheet n-up nup 2-up 4-up multiple pages print booklet fold imposition handout save paper",
+        ),
+        (
+            "ocr",
+            "Read text in scans",
+            "Turn scans, photos and screenshots into a searchable PDF, text or a Word document.",
+            "Documents",
+            "text",
+            "ocr text recognition recognise recognize scan scanned photo picture image screenshot searchable pdf copy words",
+        ),
+        (
             "pdf-crop",
             "Crop PDF",
             "Trim margins from every page or a chosen range.",
@@ -813,8 +829,9 @@ fn categories_of(id: &str, group: &str) -> Vec<&'static str> {
     let extra: &[&'static str] = match id {
         "images-pdf" => &["pdf"],
         "pdf-images" => &["images"],
-        "document-convert" | "document-merge" | "pdf-text" | "pdf-crop" | "pdf-target-size"
-        | "pdf-repair" => &["pdf"],
+        "document-convert" | "document-merge" | "pdf-text" | "pdf-crop" | "pdf-sheets"
+        | "pdf-target-size" | "pdf-repair" => &["pdf"],
+        "ocr" => &["pdf", "images"],
         "office-media" => &["presentations", "spreadsheets"],
         "slides-convert" => &["documents"],
         "ebook-convert" => &[],
@@ -880,10 +897,10 @@ mod tests {
                 tool.id
             );
             if tool.categories.contains(&"images") {
-                // Reads images, or writes them (PDF to images).
+                // Reads images, or writes them (PDF to images), or reads scans of both kinds.
                 let reads_images = tool.input_formats.iter().all(|f| image_inputs.contains(f));
                 assert!(
-                    reads_images || tool.id == "pdf-images",
+                    reads_images || matches!(tool.id, "pdf-images" | "ocr"),
                     "{} is not an image tool",
                     tool.id
                 );

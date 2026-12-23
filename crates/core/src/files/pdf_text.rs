@@ -1,8 +1,7 @@
 //! Text from the text layer of PDFs, saved as TXT, Markdown or JSON by page.
 //!
 //! Only text that is really in the file is returned. Scanned pages hold
-//! pictures, not text, and are reported as having none; reading them needs OCR,
-//! which Filewirl does not offer yet.
+//! pictures, not text, and are reported as having none; `ocr_tool` reads those.
 use super::{Context, FileToolCompleted, display_name, read_bounded, stem};
 use crate::Error;
 use hayro::hayro_interpret::font::Glyph;
@@ -384,13 +383,13 @@ pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
             .collect();
         if blank.len() == pages.len() {
             return Err(Error::InvalidInput(format!(
-                "{} has no text to extract. It may be a scan, which needs OCR (not available yet).",
+                "{} has no text to extract. It may be a scan: use Read text in scans.",
                 display_name(input)
             )));
         }
         if !blank.is_empty() {
             done.notices.push(format!(
-                "{}: no text on page{} {}. They may be pictures or scans.",
+                "{}: no text on page{} {}. If they are scans, use Read text in scans.",
                 display_name(input),
                 if blank.len() == 1 { "" } else { "s" },
                 blank.join(", ")
@@ -593,7 +592,7 @@ mod tests {
         blank.save_to(&mut bytes).unwrap();
         let scan = write(dir.path(), "scan.pdf", &bytes);
         let error = run(&request("pdf-text", vec![scan], FileToolOptions::default())).unwrap_err();
-        assert!(error.to_string().contains("OCR"), "{error}");
+        assert!(error.to_string().contains("Read text in scans"), "{error}");
         assert!(!dir.path().join("scan text.txt").exists());
     }
 }

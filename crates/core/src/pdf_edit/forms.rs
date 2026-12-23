@@ -959,7 +959,7 @@ pub(super) fn fill(
 }
 
 /// Turns visible annotations of the chosen kind into page content.
-pub(super) fn flatten_page(
+pub(crate) fn flatten_page(
     doc: &mut Document,
     page_id: ObjectId,
     widgets_only: bool,

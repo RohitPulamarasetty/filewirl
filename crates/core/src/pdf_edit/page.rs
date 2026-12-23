@@ -35,13 +35,13 @@ pub(super) fn rect_of(doc: &Document, object: &Object) -> Option<[f32; 4]> {
     })
 }
 
-pub(super) fn reals(values: &[f32]) -> Object {
+pub(crate) fn reals(values: &[f32]) -> Object {
     Object::Array(values.iter().map(|&v| v.into()).collect())
 }
 
 /// The visible part of a page and how it is turned.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Frame {
+pub(crate) struct Frame {
     /// Crop box within the media box, in page space.
     pub bounds: [f32; 4],
     pub rotate: u16,
@@ -142,22 +142,22 @@ impl Frame {
     }
 }
 
-pub(super) fn op(name: &str, operands: &[f32]) -> Operation {
+pub(crate) fn op(name: &str, operands: &[f32]) -> Operation {
     Operation::new(name, operands.iter().map(|&v| v.into()).collect())
 }
 
-pub(super) fn named(name: &str, resource: &[u8]) -> Operation {
+pub(crate) fn named(name: &str, resource: &[u8]) -> Operation {
     Operation::new(name, vec![Object::Name(resource.to_vec())])
 }
 
-pub(super) fn encode(operations: Vec<Operation>) -> Result<Vec<u8>, Error> {
+pub(crate) fn encode(operations: Vec<Operation>) -> Result<Vec<u8>, Error> {
     Content { operations }
         .encode()
         .map_err(|e| Error::Pdf(e.to_string()))
 }
 
 /// The page's resources as a private direct dictionary.
-pub(super) fn resources(doc: &Document, page: ObjectId) -> Dictionary {
+pub(crate) fn resources(doc: &Document, page: ObjectId) -> Dictionary {
     inherited(doc, page, b"Resources")
         .and_then(|o| o.as_dict().ok().cloned())
         .unwrap_or_default()
@@ -173,7 +173,7 @@ pub(super) fn category(doc: &Document, resources: &Dictionary, key: &[u8]) -> Di
 }
 
 /// The page's content streams in order.
-pub(super) fn contents(doc: &Document, page: ObjectId) -> Vec<Object> {
+pub(crate) fn contents(doc: &Document, page: ObjectId) -> Vec<Object> {
     let Some(value) = doc
         .get_dictionary(page)
         .ok()
@@ -187,12 +187,12 @@ pub(super) fn contents(doc: &Document, page: ObjectId) -> Vec<Object> {
     }
 }
 
-pub(super) fn stream(doc: &mut Document, bytes: Vec<u8>) -> Object {
+pub(crate) fn stream(doc: &mut Document, bytes: Vec<u8>) -> Object {
     Object::Reference(doc.add_object(Stream::new(Dictionary::new(), bytes)))
 }
 
 /// Draws `ops` over the page. `added` is `(category, name, object)`.
-pub(super) fn append(
+pub(crate) fn append(
     doc: &mut Document,
     page: ObjectId,
     ops: Vec<Operation>,

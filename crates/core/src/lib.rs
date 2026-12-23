@@ -31,6 +31,8 @@ pub mod memory;
 pub use isolate::isolate_decoders;
 mod metadata;
 mod naming;
+mod ocr;
+pub use ocr::ocr_languages;
 mod output;
 mod overlay;
 mod palette;

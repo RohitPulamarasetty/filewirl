@@ -26,11 +26,13 @@ mod html;
 mod media;
 mod media_preview;
 pub use media_preview::{MediaPreview, media_preview};
+mod ocr_tool;
 mod office;
 mod pdf_crop;
 pub(crate) mod pdf_fonts;
 mod pdf_media;
 mod pdf_repair;
+mod pdf_sheets;
 mod pdf_target;
 pub(crate) mod pdf_text;
 mod pdf_writer;
@@ -123,7 +125,7 @@ pub struct FileToolOptions {
     pub password: Option<String>,
     /// Include speaker notes when converting slides.
     pub notes: Option<bool>,
-    /// Page size for PDF output: `a4` or `letter`.
+    /// Page size for PDF output: `a4` or `letter`, and `a3` for sheets of pages.
     pub page: Option<String>,
     /// Start time in seconds for audio and video.
     pub start: Option<f64>,
@@ -250,7 +252,8 @@ pub struct FileToolOptions {
     pub symbology: Option<String>,
     /// Print the text under a barcode made of bars.
     pub show_text: Option<bool>,
-    /// Three-letter language of subtitles added to a video.
+    /// Three-letter language of subtitles added to a video, or the language
+    /// of the text to recognise, as `ocr_languages` names it.
     pub language: Option<String>,
     /// Largest size in bytes a compressed PDF or a converted video may have.
     pub target_bytes: Option<u64>,
@@ -258,6 +261,14 @@ pub struct FileToolOptions {
     pub min_quality: Option<u8>,
     /// PDF pages to use, such as `1-3, 5`; every page when empty.
     pub pages: Option<String>,
+    /// PDF pages on each side of a sheet: 2, 4, 6, 8, 9 or 16.
+    pub per_sheet: Option<u8>,
+    /// Order PDF pages so the printed sheets fold into a booklet.
+    pub booklet: Option<bool>,
+    /// Draw a thin line round each page on a sheet.
+    pub border: Option<bool>,
+    /// Millimetres left between pages on a sheet, 0 to 30.
+    pub gap_mm: Option<f64>,
     /// Millimetres to trim from a PDF page: top, right, bottom, left.
     pub margins: Option<Vec<f64>>,
 }
@@ -603,6 +614,8 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
         "file-split" => (&["any_regular_file"], &[]),
         "file-join" => (&["any_regular_file"], &[]),
         "pdf-text" => (&["pdf"], pdf_text::WRITES),
+        "pdf-sheets" => (&["pdf"], &[]),
+        "ocr" => (ocr_tool::READS, ocr_tool::WRITES),
         "pdf-crop" => (&["pdf"], &[]),
         "pdf-target-size" => (&["pdf"], &[]),
         "video-mute" => (video_mute::READS, &[]),
@@ -760,6 +773,16 @@ fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
         "file-compare" => &["ignore_case", "ignore_space"],
         "file-split" => &["part_bytes"],
         "pdf-text" => &["pages", "password"],
+        "pdf-sheets" => &[
+            "pages",
+            "password",
+            "per_sheet",
+            "booklet",
+            "border",
+            "gap_mm",
+            "page",
+        ],
+        "ocr" => &["language", "pages", "password", "combine"],
         "pdf-crop" => &["pages", "margins"],
         "pdf-target-size" => &["target_bytes", "min_quality", "password"],
         "qr-create" => &["text", "size", "error_correction"],
@@ -910,6 +933,8 @@ pub fn run_file_tool(
         "file-split" => utilities::split(&ctx, &mut done)?,
         "file-join" => utilities::join(&ctx, &mut done)?,
         "pdf-text" => pdf_text::extract(&ctx, &mut done)?,
+        "pdf-sheets" => pdf_sheets::run(&ctx, &mut done)?,
+        "ocr" => ocr_tool::run(&ctx, &mut done)?,
         "pdf-crop" => pdf_crop::crop(&ctx, &mut done)?,
         "pdf-target-size" => pdf_target::run(&ctx, &mut done)?,
         "video-mute" => video_mute::mute(&ctx, &mut done)?,
