@@ -87,7 +87,7 @@
     {#snippet wsNotices()}{#if busy&&["reading","encoding"].includes(stage)&&total>0}<progress class="pdf-progress" value={completed} max={total} aria-label="Images prepared"></progress>{/if}{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}{/snippet}
     {#snippet wsTray()}
       <FileTray items={trayItems} activeId="" bind:expanded={trayOpen} total={`${ordered.length} ${ordered.length===1?"image":"images"}`} ordered={true} busy={busy} selectable={false} canReplace={false}
-        note="Drag to reorder. The first image becomes the first page."
+        note="The first image becomes the first page."
         onmove={moveTo} onremove={(ids)=>{removed=[...removed,...ids];}} onadd={()=>onchoose(true)} onclear={onclear}>
         {#snippet extra()}
           <div class="pdf-turn" role="group" aria-label="Turn images">

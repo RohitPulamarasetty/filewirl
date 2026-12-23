@@ -346,7 +346,7 @@
     {#snippet wsNotices()}{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}{/snippet}
     {#snippet wsTray()}
       <FileTray items={trayItems} activeId="" bind:expanded={trayOpen} total={`${ordered.length} ${ordered.length === 1 ? "image" : "images"}`} ordered={true} busy={busy} selectable={false} canReplace={false}
-        note="Drag to reorder. Images appear on the sheet in this order."
+        note="Images appear on the sheet in this order."
         onmove={moveTo} onremove={(ids) => { removed = [...removed, ...ids]; }} onadd={() => onchoose(true)} onclear={onclear}>
         {#snippet extra()}
           <div class="pdf-turn" role="group" aria-label="Sort images">

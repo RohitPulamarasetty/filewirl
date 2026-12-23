@@ -14,9 +14,9 @@
 .catalog-grid { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: var(--s-2); }
 .catalog-tool { border-radius: var(--r-lg); background: var(--fw-panel); box-shadow: var(--elev-1); border: 0; transition: box-shadow var(--dur-hover) var(--ease), transform var(--dur-hover) var(--ease); }
 .catalog-tool:hover { background: var(--fw-panel); box-shadow: var(--elev-2); transform: translateY(-1px); }
-.catalog-open { min-height: 0; padding: var(--s-3) 40px var(--s-3) var(--s-3); align-items: center; gap: var(--s-3); }
+.catalog-open { min-height: 0; height: 100%; padding: var(--s-3) 40px var(--s-3) var(--s-3); align-items: center; gap: var(--s-3); }
 .catalog-open strong { font-size: var(--t-sm); font-weight: 600; }
-.catalog-open small { font-size: var(--t-xs); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.catalog-open small { font-size: var(--t-xs); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .catalog-open > svg.op-icon, .catalog-open .op-icon { width: 36px; height: 36px; flex: none; }
 .catalog-favourite { top: 50%; transform: translateY(-50%); right: 10px; }
 

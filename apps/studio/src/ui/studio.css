@@ -44,7 +44,20 @@
 .tw-tray-actions { gap: 6px; }
 .tw-tray-panel { background: color-mix(in srgb, var(--fw-canvas) 55%, var(--fw-panel)); }
 .tw-tray.open .tw-tray-panel { box-shadow: inset 0 1px 0 var(--hairline); }
-.tw-tray.open .tw-tray-inner { padding: var(--s-3) var(--pad-x) var(--s-4); max-height: min(36vh, 340px); }
+/* One scroller: the list. Its toolbar, hint and document facts stay put, and the
+   whole panel keeps to a share of the window, so the preview and the action below
+   it are always in reach. */
+.tw-tray.open .tw-tray-inner { display: flex; flex-direction: column; padding: var(--s-3) var(--pad-x) var(--s-3); max-height: clamp(268px, 44vh, 420px); overflow: hidden; }
+.tw-tray-inner > * { flex: none; }
+.tw-tray-inner > .fm { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.tw-tray-inner > .fm > * { flex: none; }
+/* Shorter pictures, so names and sizes show without scrolling. */
+.tw-tray-inner .grid .fm-tile:has(img) { aspect-ratio: auto; height: 84px; }
+.tw-tray-inner .grid .fm-tile:not(:has(img)) { height: 84px; min-height: 0; flex: none; }
+/* One row however many pictures there are; it scrolls sideways. */
+.tw-tray-inner > .pdf-turn { flex-wrap: nowrap; overflow-x: auto; margin-top: var(--s-2); padding: var(--s-2) 0 2px; }
+.tw-tray-inner > .pdf-turn > * { flex: none; }
+.tw-tray-inner > .fm > .fm-scroll { flex: 0 1 auto; min-height: 0; max-height: none; }
 .tw-btn { height: 34px; padding: 0 14px; border-radius: var(--r-md); }
 
 /* ── Body: canvas | inspector ──────────────────────────────────────── */
@@ -320,7 +333,8 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 
 /* Controls scrolled into view (keyboard focus, find) clear the sticky panel head and the footer dock */
 .tw-settings, .tw-panel, .tw-panel-body, .tw-stage { scroll-padding-block: 64px 120px; }
-@media (max-height: 700px) { .tw-tray.open .tw-tray-inner { max-height: 26vh; } }
+@media (max-height: 700px) { .tw-tray-inner .fm-hint { display: none; } }
+@media (max-height: 560px) { .tw-tray-inner .grid .fm-tile:is(:has(img), :not(:has(img))) { height: 56px; } }
 
 /* Short windows: the header band and file strip tighten so the canvas keeps its room */
 @media (max-height: 700px) {
@@ -456,7 +470,7 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 /* The files a category page was handed: quiet chips, not a bulleted list. */
 .studio .opened-file-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--s-3, 12px); padding: 0; list-style: none; }
 /* Under a page heading the list lines up with the heading's text. */
-.studio .opened-file-list[aria-label] { padding-inline: 24px; }
+.studio .opened-file-list[aria-label] { padding-inline: var(--s-8); }
 @media (max-width: 760px) { .studio .opened-file-list[aria-label] { padding-inline: 18px; } }
 .studio .opened-file-list li { max-width: 260px; padding: 3px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--hairline); border-radius: var(--r-pill); background: var(--fw-panel); font-size: var(--t-xs); color: var(--fw-muted); }
 /* Tool descriptions get a second line before they are cut. */
@@ -503,5 +517,6 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .pref-sub + .pref-row { border-top-left-radius: var(--r-lg); border-top-right-radius: var(--r-lg); }
 
 /* Opened files and category pages: notices and groups share the heading's edges. */
-.studio main { --edge: clamp(16px, 2.4vw, 32px); }
-.studio main .catalog-notice, .studio main .opened-file-group { margin-inline: var(--edge); }
+.studio main { --edge: var(--s-8); }
+@media (max-width: 760px) { .studio main { --edge: var(--s-4); } }
+.studio main .catalog-notice, .studio main .opened-file-group, .studio main .set-aside:not(.tw-notices *) { margin-inline: var(--edge); }
