@@ -20,6 +20,7 @@
 </script>
 
 <script lang="ts">
+  import { noSaving } from "./savings";
   import { explain } from "./errors";
   import { invoke } from "@tauri-apps/api/core";
   import { tick } from "svelte";
@@ -184,10 +185,8 @@
     if (entry.cancelled) parts.push("stopped early");
     return parts.join(" · ");
   }
-  /** Creating or cutting new files is not a size saving. */
-  const unsized = new Set(["combine", "split", "images-pdf", "animation", "icons", "palette"]);
   function saving(entry: HistoryEntry) {
-    if (unsized.has(entry.operation)) return "";
+    if (noSaving.has(entry.operation)) return "";
     if (!entry.input_bytes || !entry.output_bytes || entry.outputs.length !== entry.files) return "";
     const change = 1 - entry.output_bytes / entry.input_bytes;
     return change > 0.005 ? `${Math.round(change * 100)}% smaller` : "";

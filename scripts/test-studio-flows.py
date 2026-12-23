@@ -205,6 +205,43 @@ FLOWS.append(("away from a file tool while it works", leave_and_return("ocr", la
 FLOWS.append(("away from an image tool while it works", leave_and_return("convert", lambda d: [noise(d, f"small wall {i}.png", (1600, 1200)) for i in range(6)], pictures(6), lambda s: s.press("AVIF", "settings"))))
 
 
+@flow("a photo of a page is shown before it is read")
+def _(desk):
+    page = desk.fx.file("page photo.png", lambda p: words_picture(p))
+    desk.tool("ocr", [page])
+    seen = lambda: desk.s.js("(() => { const e = document.querySelector('.picture-preview img'); return e && e.naturalWidth ? [e.naturalWidth, e.naturalHeight] : null })()")
+    desk.s.until(seen, "the picture is not on the page", 15)
+    width, height = seen()
+    with Image.open(page) as original:
+        assert abs(width / height - original.width / original.height) < 0.02, (width, height, original.size)
+    desk.s.until(lambda: desk.s.js("!!document.querySelector('.tw-tile img')?.naturalWidth"), "no small picture in the file tray", 15)
+    return f"shown at {width} by {height}, and small in the tray"
+
+
+@flow("a tool used earlier does not announce another tool's work")
+def _(desk):
+    s = desk.s
+    desk.tool("document-convert")
+    desk.go()
+    desk.finish()
+    seen = []
+    # Without a new page: the first tool stays open behind the second.
+    for tool_id in ("pdf-compress", "compress"):
+        s.open(next(t for t in real.TOOLS if t["id"] == tool_id)["title"])
+        s.pick(desk.fx.for_tool(tool_id))
+        s.press(re.compile(r"^(Choose|Add|Open)\b", re.I), "main", "files", "preview", kinds=["button"])
+        s.until(lambda: s.js("[...document.querySelectorAll('.tw-tray')].some((e) => e.getClientRects().length)"), "the files did not load", 15)
+        s.until(lambda: desk.look().get("off") is False, lambda: f"not ready: {desk.look()}", 10)
+        desk.go()
+        end = time.monotonic() + 2.5
+        while time.monotonic() < end:
+            seen += [x["text"] for x in desk.toasts()]
+            time.sleep(0.05)
+        desk.finish()
+    assert not seen, f"announced though its own page shows it: {sorted(set(seen))}"
+    return "two more tools ran after it, and nothing was announced twice"
+
+
 @flow("a failure gives its reason on the page and can be run again")
 def _(desk):
     broken = desk.fx.file("cut short.docx", lambda p: p.write_bytes(desk.fx.docx().read_bytes()[:900]))

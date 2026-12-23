@@ -245,6 +245,11 @@ impl Inner {
             .iter()
             .find(|file| file.id == id)
             .map(|file| file.path.clone())
+            // Pictures chosen in the file tools, such as a photo of a page to read.
+            .or_else(|| {
+                let document = self.documents.iter().find(|file| file.id == id)?;
+                Some(document.path.clone())
+            })
             .or_else(|| self.outputs.get(id).cloned())
             .ok_or_else(|| "This image token expired.".to_owned())
     }
@@ -3131,6 +3136,13 @@ pub fn start() {
                 }
                 _ => crate::notify::Notifications::default(),
             });
+            if let (false, Ok(folder)) = (smoke, app.path().app_data_dir()) {
+                let place = crate::place::Place::new(folder.join("window.json"));
+                if let Some(window) = app.get_webview_window("studio") {
+                    place.restore(&window);
+                }
+                app.manage(place);
+            }
             #[cfg(feature = "ui-driver")]
             crate::driver::start(app.handle().clone());
             if !smoke {
@@ -3282,6 +3294,17 @@ pub fn start() {
             if let tauri::WindowEvent::DragDrop(event) = event {
                 dropped(window, event);
             }
+            if window.label() == "studio"
+                && let Some(place) = window.try_state::<crate::place::Place>()
+            {
+                match event {
+                    tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) => {
+                        place.note(window)
+                    }
+                    tauri::WindowEvent::CloseRequested { .. } => place.save(),
+                    _ => {}
+                }
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<Workspace>();
                 if wirl::wirl_is_working(&state) || crate::tray::close_to_tray(window.app_handle())
@@ -3367,6 +3390,9 @@ pub fn start() {
                 wirl::show_studio(app);
             }
             if let tauri::RunEvent::Exit = event {
+                if let Some(place) = app.try_state::<crate::place::Place>() {
+                    place.save();
+                }
                 updater::apply_on_exit(app);
                 return;
             }

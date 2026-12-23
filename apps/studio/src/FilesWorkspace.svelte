@@ -29,6 +29,8 @@
   import SheetGrid from "./SheetGrid.svelte";
   import { type TablePreview, type TableView } from "./sheetGrid";
   import TextPreview from "./TextPreview.svelte";
+  import PicturePreview from "./PicturePreview.svelte";
+  import { requestPreview } from "./previewClient";
   import DiffView from "./DiffView.svelte";
   import DuplicateGroups from "./DuplicateGroups.svelte";
   import DocumentPreview from "./DocumentPreview.svelte";
@@ -1181,8 +1183,20 @@
       error = explain(e);
     }
   }
+  const pictureInputs = ["png", "jpg", "jpeg", "webp", "heic", "heif", "avif", "tiff", "tif", "bmp", "gif", "ico", "svg", "jxl", "jp2"];
+  const isPicture = (f: { report: { format: string } }) => pictureInputs.includes(f.report.format);
+  /** Small pictures for the tray, for as many files as it shows at a glance. */
+  let thumbs = $state<Record<string, string>>({});
+  const thumbIds = $derived(files.filter(isPicture).slice(0, 24).map((f) => f.id).join("|"));
+  $effect(() => {
+    const wait = new AbortController();
+    for (const id of thumbIds ? thumbIds.split("|") : [])
+      if (!untrack(() => thumbs[id])) void requestPreview(id, 192, wait.signal, true).then((made) => { if (made && !wait.signal.aborted) thumbs[id] = made; });
+    return () => wait.abort();
+  });
   const managerItems = $derived<ManagerItem[]>(files.map((f) => ({
     id: f.id,
+    thumb: thumbs[f.id],
     name: f.name,
     kind: f.report.format.toUpperCase(),
     meta: `${f.report.format.toUpperCase()} · ${formatBytes(f.report.bytes)}${f.report.items.length ? ` · ${plural(f.report.items.length, "item")}` : ""}`,
@@ -1418,6 +1432,8 @@
         : stage === "packing" ? "Packing…"
         : "Working…";
     };
+    // The system prepares its recogniser on first use, which can take a while.
+    const preparing = tool === "ocr" ? setTimeout(() => { if (busy && !completed) status = "Preparing the text reader. Only the first time takes this long."; }, 3000) : undefined;
     // The video goes first, whatever order the two were chosen in.
     const used = tool === "video-add-audio" ? [...files].sort((a, b) => Number(b.report.family === "video") - Number(a.report.family === "video")) : files;
     try {
@@ -1470,7 +1486,7 @@
     : tool === "audio-tags" ? "Save tagged copies"
     : tool === "archive-create" ? `Create ${formatLabel(to)}`
     : tool === "office-media" ? "Extract media"
-    : tool === "ocr" ? manyIntoOne ? `Combine into ${to === "pdf" ? "one searchable PDF" : formatLabel(to)}` : to === "pdf" ? "Make searchable PDF" : `Save text as ${formatLabel(to)}`
+    : tool === "ocr" ? manyIntoOne ? `Combine into ${to === "pdf" ? "one searchable PDF" : formatLabel(to)}` : to === "pdf" ? multi ? `Make ${files.length} searchable PDFs` : "Make searchable PDF" : `Save text as ${formatLabel(to)}`
     : tool === "pdf-text" ? to === "txt" ? "Save as plain text" : `Save as ${formatLabel(to)}`
     : tool === "pdf-sheets" ? sheetLayout === "booklet" ? "Make booklet" : `Put ${perSheet} pages on each sheet`
     : tool === "pdf-crop" ? "Crop PDF"
@@ -1560,7 +1576,7 @@
   const readable = $derived(
     previewTools.includes(tool) || previewKinds.includes(tool) || namesOnly.includes(tool)
       ? []
-      : files.filter((f) => textInputs.includes(f.report.format)),
+      : files.filter((f) => textInputs.includes(f.report.format) || isPicture(f)),
   );
   const textFile = $derived(readable.find((f) => f.id === textId) ?? readable[0]);
   /** The file the preview shows; the tray highlights it and a click on another file chip switches to it. */
@@ -1762,7 +1778,9 @@
         {/if}
         {#if textFile}
           <div class="table-preview">
-            {#if drawn(textFile.report.format)}
+            {#if isPicture(textFile)}
+              <PicturePreview id={textFile.id} name={textFile.name} />
+            {:else if drawn(textFile.report.format)}
               {#key textFile.id}
                 <DocumentPreview id={textFile.id} name={textFile.name} format={textFile.report.format} password={textFile.report.format === "pdf" ? password : ""} overlay={tool === "pdf-crop" ? pageFrame : undefined} onpages={(p) => (cropPages = p)} />
               {/key}

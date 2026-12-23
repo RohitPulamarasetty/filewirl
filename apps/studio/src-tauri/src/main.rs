@@ -10,6 +10,7 @@ mod install;
 mod integrate;
 mod notify;
 mod performance;
+mod place;
 mod platform;
 mod runner;
 mod tray;

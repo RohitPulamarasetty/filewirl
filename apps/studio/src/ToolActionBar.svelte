@@ -72,6 +72,12 @@
   // screen this bar and the result already say both, so only a failure gets a toast there.
   const runKey = "tool-run";
   let toasted = false;
+  // Tools opened earlier stay mounted and share one busy flag. A run belongs to the bar that
+  // was on screen when it began, or whose own notice started it again; the others stay silent.
+  let running = false;
+  let mine = false;
+  let again = false;
+  const retry = () => { again = true; onprimary(); };
   let bar = $state<HTMLElement>();
   // Watched, not asked once: someone can leave or come back while the work says nothing new.
   let inView = $state(true);
@@ -84,7 +90,10 @@
   const onScreen = () => inView && !!bar?.getClientRects().length;
   $effect(() => {
     const what = `${headline}${parts[0] ? ` → ${parts[0]}` : ""}`;
+    if (busy && !running) { running = true; mine = again || onScreen(); again = false; }
+    if (!busy) running = false;
     if (busy) {
+      if (!mine) return;
       toasted = true;
       if (onScreen()) dismissKey(runKey);
       else notify("processing", "Working on " + what, undefined, runKey, { actions: [{ label: "Show", run: () => showWork.run?.() }], ...(progressMax > 0 ? { progress: { value: progress, max: progressMax } } : {}) });
@@ -92,8 +101,8 @@
       toasted = false;
       if (stopped) dismissKey(runKey); // a choice, not a failure: the dock says it
       else if (failure && !problem && onScreen()) dismissKey(runKey); // the tool's own message is in view
-      else if (failed) notify("error", "That didn’t finish", failed, runKey, primaryDisabled ? {} : { actions: [{ label: "Try again", run: onprimary }] });
-      else if (partialNote) notify("partial", "Finished with some problems", partialNote, runKey, primaryDisabled ? {} : { actions: [{ label: "Run again", run: onprimary }] });
+      else if (failed) notify("error", "That didn’t finish", failed, runKey, primaryDisabled ? {} : { actions: [{ label: "Try again", run: retry }] });
+      else if (partialNote) notify("partial", "Finished with some problems", partialNote, runKey, primaryDisabled ? {} : { actions: [{ label: "Run again", run: retry }] });
       else if (onScreen()) dismissKey(runKey);
       else notify("success", "Finished " + what, undefined, runKey);
     }

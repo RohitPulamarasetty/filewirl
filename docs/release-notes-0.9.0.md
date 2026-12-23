@@ -18,6 +18,11 @@ Filewirl for **macOS, Windows and Linux**: free, offline tools for images, PDFs,
 **Better and fixed**
 
 - Joining videos into MP4 on a Mac without FFmpeg works from Studio; it was refused before.
+- After opening a list with the mouse on a Mac, the arrow keys, Return and Escape work in it.
+- A tool used earlier no longer announces the work of another one.
+- Pictures are shown before their text or codes are read, and appear small in the file list.
+- Studio opens where it was and as large as it was.
+- The first use of Read text in scans on a Mac can take about 15 seconds while macOS prepares its recogniser, and the app says so.
 - A preview that is still loading never holds up a save.
 - When a setting makes a result impossible, the main button says why before anything runs.
 - Notifications count down only while the window is in view.

@@ -21,8 +21,14 @@ The published release is 0.8.0. Builds of this source are 0.9.0 release candidat
 - A video crop larger than the picture is refused with the reason. It was reported as a damaged file.
 - Choosing a custom video bitrate starts from 4,000 kbps instead of an empty field that kept Save off.
 - Copying a checksum says when it is done, or that it couldn't be copied.
+- A list opened with the mouse on a Mac answers the arrow keys, Return, Escape and typed letters. WebKit gives a clicked button no focus, so they did nothing.
+- A tool that was used earlier no longer shows "Finished" for work done in another tool.
+- Home and History call a result smaller only where making files smaller is the point, not for text taken out of a scan.
 
 ### Changed
+- Read text in scans and the QR and barcode readers show the chosen picture, and pictures appear small in the file list of every file tool.
+- Studio opens where it was and as large as it was, unless that display is no longer connected.
+- Read text in scans says when the system is preparing its recogniser, which can take a while the first time.
 - Settings and History stay open to visit while files are worked on. The notice shows the progress, takes you back to the tool, and says when the work is finished; other tools say they open when it is.
 - Combine images and Split image have Reset at the top of their settings, like every other tool, and it resets the arrangement too.
 - The open file list has one scroller. Its toolbar, notes and document details stay put, the last file can always be scrolled fully into view, and the main action keeps its place, down to the smallest window.

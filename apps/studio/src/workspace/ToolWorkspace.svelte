@@ -85,5 +85,5 @@
     {/if}
   </div>
   {#if footer}{@render footer()}{/if}
-  {#if hovering}<div class="tw-veil" aria-hidden="true"><span>Drop to add {hoverCount > 1 ? `${hoverCount} files` : "the file"}</span></div>{/if}
+  {#if hovering}<div class="tw-veil" aria-hidden="true"><span>{hoverCount > 1 ? `Drop to add ${hoverCount} items` : "Drop to add"}</span></div>{/if}
 </div>

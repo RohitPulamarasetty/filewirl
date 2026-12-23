@@ -9,11 +9,11 @@ use filewirl_core::files::{FileReport, FileToolOptions, FileToolRequest, OPEN_EX
 
 #[derive(Clone, Serialize)]
 pub(super) struct OpenFile {
-    id: String,
+    pub(super) id: String,
     name: String,
     report: FileReport,
     #[serde(skip)]
-    path: PathBuf,
+    pub(super) path: PathBuf,
     /// The chosen folder this file came with, so an archive keeps its layout.
     #[serde(skip)]
     root: Option<PathBuf>,
