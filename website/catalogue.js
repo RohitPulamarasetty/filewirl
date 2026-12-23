@@ -102,7 +102,6 @@
         if (tool.guide) {
           const link = create("a", "tool-card-link");
           link.href = `/${tool.guide}`;
-          link.setAttribute("aria-label", `Read the ${tool.name} guide`);
           link.append(...contents);
           item.append(link);
         } else item.append(...contents);

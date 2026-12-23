@@ -2,7 +2,7 @@
 
 > Free, open-source desktop file tools (Apache-2.0) that convert, compress and edit images, PDFs, documents, spreadsheets, audio, video and archives offline. Files are processed on the user's computer and never uploaded; originals are preserved.
 
-Platform status: version 0.8.0 is available for macOS 13 or later (universal DMG, Apple silicon and Intel), 64-bit Windows 11 (installer) and 64-bit x86 Linux (AppImage, DEB and RPM). Installers are not signed with a paid Apple or Microsoft certificate, so the system asks for approval on first launch. Wirl, the quick-action wheel (up to five actions chosen for your files, plus More tools, which opens Studio with the same files), ships on all three systems. There is no 1.0 release yet. The download page and the GitHub releases list show exactly which installers are published, with sizes and SHA-256 checksums. This file is a plain summary for automated readers; it does not influence search ranking or visibility.
+Platform status: version 0.8.0 is available for macOS 13 or later (universal DMG, Apple silicon and Intel), 64-bit Windows 11 (installer) and 64-bit x86 Linux (AppImage, DEB and RPM). The macOS app is not notarized and the Windows installer is not signed with a Microsoft-trusted certificate, so the system may ask for confirmation on first launch; https://filewirl.app/docs#first-launch has the steps. Wirl, the quick-action wheel (up to five actions chosen for your files, plus More tools, which opens Studio with the same files), ships on all three systems. There is no 1.0 release yet. The download page and the GitHub releases list show exactly which installers are published, with sizes and SHA-256 checksums. This file is a plain summary for automated readers; it does not influence search ranking or visibility.
 
 - [Home](https://filewirl.app/): What Filewirl is, the interactive Wirl demo and answered questions (privacy, formats, supported computers, licence, creator).
 - [Features](https://filewirl.app/features): Every working tool, searchable and grouped by file type.
@@ -16,7 +16,7 @@ Platform status: version 0.8.0 is available for macOS 13 or later (universal DMG
 ## Product facts and discovery
 
 - [Compare](https://filewirl.app/compare): Evidence-linked matrix of offline processing, file-category breadth, desktop platforms and free-plan limits.
-- [Questions and answers](https://filewirl.app/faq): Clear answers about file privacy, supported formats and release limitations.
+- [Questions and answers](https://filewirl.app/faq): Clear answers about file privacy, supported formats and installing.
 - [Published tool catalogue data](https://filewirl.app/features.json): Structured list of released tools and categories.
 - [Published installer metadata](https://filewirl.app/downloads.json): Verified download names, platforms and release versions.
 - Desktop app privacy differs from website analytics; see [Privacy](https://filewirl.app/privacy). The website does not process uploaded files.
@@ -52,7 +52,7 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 - [Offline alternatives](https://filewirl.app/offline-file-converters): Free software that converts and edits files on your own computer: Filewirl, PDF24 Creator, PDFsam Basic, HandBrake, ImageMagick and LibreOffice.
 - [Compare](https://filewirl.app/compare): Compare Filewirl with iLovePDF, iLoveIMG, Smallpdf, CloudConvert, FreeConvert and PDF24 Creator on offline processing, file types, platforms and free limits.
 - [Docs](https://filewirl.app/docs): How to install Filewirl, run your first task, where results are saved, which formats work on each system and how to fix common problems.
-- [FAQ](https://filewirl.app/faq): Short answers about Filewirl: whether files are uploaded, what it costs, which systems and formats work, why installers show warnings and what it cannot do.
+- [FAQ](https://filewirl.app/faq): Short answers about Filewirl: whether files are uploaded, what it costs, which systems and formats work, and how installing and first launch work.
 - [Changelog](https://filewirl.app/changelog): What changed in each published Filewirl release, with links to the installers, checksums and full notes on GitHub.
 <!-- pages:end -->
 
