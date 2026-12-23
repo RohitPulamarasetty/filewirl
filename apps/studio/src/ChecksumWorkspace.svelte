@@ -146,6 +146,17 @@
       }
     })();
   });
+
+  let copied = $state("");
+  async function copy(id: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      copied = id;
+      setTimeout(() => { if (copied === id) copied = ""; }, 1600);
+    } catch {
+      status = "It couldn’t be copied. Select the checksum and copy it from there.";
+    }
+  }
 </script>
 {#snippet headerActions()}<button class="secondary" onclick={choose} disabled={busy || choosing}>{choosing ? "Opening chooser…" : "Choose files"}</button>{/snippet}
 
@@ -173,7 +184,7 @@
           <small>{sizes(result?.bytes ?? file.bytes)}</small>
           {#if result}
             <div class="ck-hash"><input class="hash-value" aria-label={`SHA-256 for ${file.name}`} readonly value={result.sha256} onclick={(event) => event.currentTarget.select()} onfocus={(event) => event.currentTarget.select()} spellcheck="false" />
-              <button type="button" class="ck-copy" onclick={() => navigator.clipboard?.writeText(result.sha256)} aria-label={`Copy SHA-256 for ${file.name}`}>Copy</button></div>
+              <button type="button" class="ck-copy" onclick={() => copy(file.id, result.sha256)} aria-label={copied === file.id ? `Copied SHA-256 for ${file.name}` : `Copy SHA-256 for ${file.name}`}>{copied === file.id ? "Copied" : "Copy"}</button></div>
           {/if}
         </div>
         <span class="ck-state">{#if result}Calculated{:else if failed}Failed{:else if busy}Working…{:else}Ready{/if}</span>

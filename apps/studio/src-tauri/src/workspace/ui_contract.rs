@@ -924,7 +924,11 @@ fn check_tool(name: &str, args: &Value, done: &Value, output: &Path) {
         "pdf-sheets" => {
             // The sample's three pages share one sheet, or two sides of a booklet.
             let booklet = options["booklet"] == true;
-            assert_eq!(words(output, None).len(), if booklet { 2 } else { 1 }, "{name}");
+            assert_eq!(
+                words(output, None).len(),
+                if booklet { 2 } else { 1 },
+                "{name}"
+            );
         }
         // The sample is a barcode with its number printed below.
         "ocr" => {
