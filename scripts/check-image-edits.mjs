@@ -30,6 +30,12 @@ try {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.addInitScript(toolDoubles);
+    // Previews can be made to fail, from the moment the page loads or later.
+    await page.addInitScript(() => {
+      window.__failPreviews = sessionStorage.getItem("fail-previews") === "yes";
+      const native = window.__TAURI_INTERNALS__, real = native.invoke;
+      native.invoke = (command, ...rest) => (command === "preview_edits" && window.__failPreviews ? Promise.reject("The picture could not be read.") : real(command, ...rest));
+    });
     const open = async (id, title, ready = ".tool-action-bar:visible") => {
       await page.goto(`http://127.0.0.1:${server.address().port}`);
       await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
@@ -121,21 +127,22 @@ try {
     await page.getByText("Preview only. Nothing saved.").waitFor();
     await shot("watermark");
 
-    // A preview that fails says why and brings back the button to try again.
-    await open("rotate", "Rotate and flip");
-    await page.evaluate(() => {
-      const native = window.__TAURI_INTERNALS__, real = native.invoke;
-      native.invoke = (command, ...rest) => (command === "preview_edits" && window.__failPreviews ? Promise.reject("The picture could not be read.") : real(command, ...rest));
-      window.__failPreviews = true;
-    });
-    const again = page.locator(".tool-action-bar:visible").getByRole("button", { name: "Preview selected image" });
-    assert.equal(await again.count(), 0, "previews refresh by themselves until one fails");
-    await set("Straighten", 2);
-    await again.waitFor();
-    await page.evaluate(() => (window.__failPreviews = false));
-    await again.click();
-    await page.getByText("Preview only. Nothing saved.").waitFor();
-    await again.waitFor({ state: "detached" });
+    // A preview that fails says why and brings back the button to try again. The tool makes a
+    // first preview by itself; the button is named for whether one is already shown.
+    for (const [shown, name] of [[false, "Preview selected image"], [true, "Update edit preview"]]) {
+      await page.evaluate((fail) => sessionStorage.setItem("fail-previews", fail), shown ? "" : "yes");
+      await open("rotate", "Rotate and flip");
+      if (shown) await page.getByText("Preview only. Nothing saved.").waitFor();
+      await page.evaluate(() => (window.__failPreviews = true));
+      const again = page.locator(".tool-action-bar:visible").getByRole("button", { name });
+      if (shown) assert.equal(await again.count(), 0, "previews refresh by themselves until one fails");
+      await set("Straighten", 2);
+      await again.waitFor();
+      await page.evaluate(() => (window.__failPreviews = false));
+      await again.click();
+      await page.getByText("Preview only. Nothing saved.").waitFor();
+      await again.waitFor({ state: "detached" });
+    }
 
     assert.deepEqual(errors, []);
     await page.context().close();
