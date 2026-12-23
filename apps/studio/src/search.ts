@@ -7,7 +7,7 @@
  * The approach is deliberately deterministic: normalise → rewrite known
  * phrases → recognise intents with their parameters → score every tool by
  * weighted word matches → prune weak results. Requests for work Filewirl does
- * not do yet get an honest notice instead of a misleading list.
+ * not do yet get a notice instead of a misleading list.
  */
 export type SearchTool = {
   id: string;

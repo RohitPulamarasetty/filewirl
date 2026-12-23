@@ -1,7 +1,7 @@
 //! Opening files and revealing them in the platform's file manager.
 //!
 //! macOS is runtime verified. The Windows and Linux branches use the
-//! documented system entry points but still need runtime acceptance there.
+//! documented system entry points but still need testing on a real desktop.
 use std::path::Path;
 use std::process::Command;
 
