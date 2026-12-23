@@ -12,6 +12,8 @@ export type Toast = {
   /** Real progress only: set by whoever is doing the work. */
   progress?: { value: number; max: number };
   actions?: ToastAction[];
+  /** Kept until dismissed, for a message whose details are shown nowhere else. */
+  stay?: boolean;
 };
 
 let next = 1;
@@ -21,12 +23,13 @@ export const toasts = $state<{ items: Toast[] }>({ items: [] });
     room first, so a new message never hides a problem nobody has read. */
 const LIMIT = 4;
 
-type Options = { progress?: Toast["progress"]; actions?: ToastAction[] };
+type Options = { progress?: Toast["progress"]; actions?: ToastAction[]; stay?: boolean };
 
 /**
  * Shows a notification. A repeated `key` replaces the earlier one in place (same slot, same id)
  * instead of stacking a copy, so a "Working" toast turns into "Done" without a second card.
- * Success and info close themselves; warnings, errors, partial results and work in progress stay.
+ * Success and info close after a few seconds and a plain warning after a longer read; errors,
+ * partial results, work in progress and anything with a choice to make stay.
  */
 export function notify(kind: ToastKind, title: string, body?: string, key?: string, options: Options = {}): number {
   return untrack(() => put(kind, title, body, key, options));
@@ -57,7 +60,8 @@ export function dismissKey(key: string) {
 
 /** Milliseconds a toast stays, or 0 when it must be dismissed by the user. Long text stays longer. */
 export function lifetime(t: Toast): number {
-  if (t.kind !== "success" && t.kind !== "info") return 0;
+  if (t.stay || t.actions?.length || !["success", "info", "warning"].includes(t.kind)) return 0;
   const words = `${t.title} ${t.body ?? ""}`.trim().split(/\s+/).length;
-  return Math.min(6000, Math.max(4500, 2500 + words * 330));
+  if (t.kind === "warning") return Math.min(14000, Math.max(9000, 4000 + words * 330));
+  return Math.min(6000, Math.max(5000, 2500 + words * 330));
 }

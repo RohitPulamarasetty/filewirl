@@ -323,11 +323,18 @@
 
   /** What this installation can write; the safe minimum until it answers. */
   let audioOutputs = $state<string[]>(["wav", "flac"]);
-  void invoke<string[]>("audio_outputs").then((list) => { if (Array.isArray(list) && list.length) audioOutputs = list; }).catch(() => {});
+  /** The engine has said what it can write. Until then only a guess is offered, and nothing is decided by it. */
+  let knowsOutputs = $state(false);
+  const askedAudio = invoke<string[]>("audio_outputs").then((list) => { if (Array.isArray(list) && list.length) audioOutputs = list; }).catch(() => {});
 
   /** Video formats the engine says it can write; null until it answers. */
   let videoOutputs = $state<string[] | null>(null);
-  void invoke<string[]>("video_outputs").then((list) => { if (Array.isArray(list) && list.length) videoOutputs = list; }).catch(() => {});
+  const askedVideo = invoke<string[]>("video_outputs").then((list) => { if (Array.isArray(list) && list.length) videoOutputs = list; }).catch(() => {});
+  void Promise.all([askedAudio, askedVideo]).then(() => {
+    // A media tool opened in the meantime picked from the guess: choose its usual format now.
+    if (!toTouched && mediaTools.includes(tool)) to = "";
+    knowsOutputs = true;
+  });
 
   const mediaTools = ["audio-convert", "audio-merge", "audio-split", "video-convert", "video-split", "video-merge", "video-audio", "video-add-audio"];
   const videoWriters = ["video-convert", "video-split", "video-merge", "video-add-audio"];
@@ -359,6 +366,8 @@
     (current?.output_formats ?? []).filter(
       (f) =>
         !(systemCannotRead && systemVideo.includes(f)) &&
+        // Converting every file to the format it already has would do nothing.
+        !(pureConverters.includes(tool) && files.length > 0 && files.every((file) => file.report.format === f)) &&
         // The bundled engine has no MP4 subtitle encoder, so only the containers it can write are offered.
         !(tool === "subtitle-add" && !["mkv", "webm"].includes(f)) &&
         (!mediaTools.includes(tool) ||
@@ -499,7 +508,7 @@
     const kept = editColumns.map((_, i) => i).filter((i) => !hiddenCols.includes(i));
     // Named by what to leave out: the editor lists only the first columns.
     if (hiddenCols.length) e.drop_columns = hiddenCols.map((i) => `#${i + 1}`);
-    const rn = kept.flatMap((i, n) => (renames[i]?.trim() && renames[i].trim() !== editColumns[i] ? [{ from: `#${n + 1}`, to: renames[i].trim() }] : []));
+    const rn = !header ? [] : kept.flatMap((i, n) => (renames[i]?.trim() && renames[i].trim() !== editColumns[i] ? [{ from: `#${n + 1}`, to: renames[i].trim() }] : []));
     if (rn.length) e.rename = rn;
     if (edFind) {
       e.find = edFind;
@@ -565,6 +574,8 @@
   let appliedRequest: object | undefined;
   $effect(() => {
     if (!request || request === appliedRequest || !current) return;
+    // "wav to mp3" must wait for the engine to say it writes MP3.
+    if (mediaTools.includes(tool) && !knowsOutputs) return;
     appliedRequest = request;
     if (request.format && targets.includes(request.format)) { to = request.format; toTouched = true; }
     if (request.preset) {
@@ -798,7 +809,8 @@
       case "video-merge":
         if (tool === "video-split") splitOptions(o);
         o.preset = videoSize;
-        o.quality = ["custom", "size"].includes(videoQuality) ? "balanced" : videoQuality;
+        // A Mac's own converter has no quality setting and refuses one.
+        if (fullVideo) o.quality = ["custom", "size"].includes(videoQuality) ? "balanced" : videoQuality;
         if (videoMute) o.mute = true;
         if (tool === "video-merge" && videoFps !== "keep") o.fps = Number(videoFps);
         break;
@@ -1138,7 +1150,10 @@
     opened = [...next, ...setAside];
   }
   /** Every setting back to how the tool opens; the chosen files stay. */
+  /** Counts resets, so a control with a state of its own, such as a unit, starts over too. */
+  let resets = $state(0);
   function resetSettings() {
+    resets++;
     combine = false;
     notes = true;
     page = "a4";
@@ -1775,7 +1790,7 @@
                 {#each editColumns as c, i}
                   <div class="edit-col">
                     <label class="check"><input type="checkbox" checked={!hiddenCols.includes(i)} onchange={(e) => (hiddenCols = e.currentTarget.checked ? hiddenCols.filter((x) => x !== i) : [...hiddenCols, i])} /><span class="sr-only">Keep </span>{c}</label>
-                    {#if !hiddenCols.includes(i)}<input aria-label={`New name for ${c}`} placeholder="Rename" bind:value={renames[i]} />{/if}
+                    {#if header && !hiddenCols.includes(i)}<input aria-label={`New name for ${c}`} placeholder="Rename" bind:value={renames[i]} />{/if}
                   </div>
                 {/each}
                 {#if (tablePreview?.total_columns ?? 0) > editColumns.length}<p class="help">Showing the first {editColumns.length} of {tablePreview?.total_columns} columns; the others are kept.</p>{/if}
@@ -1855,7 +1870,7 @@
           {/if}
           {#if tool === "pdf-target-size"}
             <Segmented label="Common limits" bind:value={targetKB} options={[{ value: 100, label: "100 KB" }, { value: 200, label: "200 KB" }, { value: 500, label: "500 KB" }, { value: 1000, label: "1 MB" }, { value: 2000, label: "2 MB" }]} />
-            <SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={1} max={1000000} help="1 KB is 1,000 bytes." />
+            {#key resets}<SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={1} max={1000000} help="1 KB is 1,000 bytes." />{/key}
             <SliderField label="Lowest picture quality" min={20} max={95} bind:value={minQuality} defaultValue={30} />
             <TextField label="PDF password" type="password" autocomplete="off" bind:value={password} help="Only for a protected PDF. The copy is saved without protection." />
             <p class="help">Lossless first, then pictures are reduced step by step. Text is never removed. If the limit can't be met, nothing is saved.</p>
@@ -1873,7 +1888,7 @@
           {#if ["document-convert", "slides-convert", "ebook-convert", "audio-convert"].includes(tool) && multi}
             <Toggle label="Combine into one file" bind:checked={combine} />
           {/if}
-          {#if tool === "slides-convert" || tool === "document-merge"}
+          {#if tool === "slides-convert" || (tool === "document-merge" && files.some((f) => familyForReport(f.report.family).id === "presentations"))}
             <Toggle label="Include speaker notes" bind:checked={notes} />
           {/if}
           {#if to === "pdf"}
@@ -1943,7 +1958,11 @@
             <p class="help">The parts go in a new folder.{tool === "video-split" ? " The video is re-encoded so cuts fall exactly on time." : ""}</p>
           {/if}
           {#if tool === "video-split" || tool === "video-merge"}
-            <PresetCards label="Quality" bind:value={videoQuality} options={qualityCards} />
+            {#if fullVideo}
+              <PresetCards label="Quality" bind:value={videoQuality} options={qualityCards} />
+            {:else if engineReady}
+              <p class="help">Your Mac saves {to.toUpperCase()} at its own quality. To choose the quality, save as WebM or MKV, or install FFmpeg.</p>
+            {/if}
             <Toggle label="Remove sound" bind:checked={videoMute} />
             <div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...["2160p", "1080p", "720p", "480p"].map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
             {#if tool === "video-merge"}<p class="help">Videos are fitted into the first one’s shape, with black bars where they differ.</p>{/if}
@@ -1975,7 +1994,7 @@
             {:else if to !== "gif"}
             <PresetCards label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[...qualityCards, { value: "size", label: "Target size", note: "Never larger than you choose" }, { value: "custom", label: "Custom bitrate", note: "Set under Advanced" }]} />
               {#if videoQuality === "size"}
-                <SizeField label="Largest size" bind:value={videoTargetMB} units={[{ id: "KB", factor: 0.001 }, { id: "MB", factor: 1 }]} min={0.1} max={100000} help={files.length > 1 ? "For each video. 1 MB is 1,000,000 bytes." : "1 MB is 1,000,000 bytes."} />
+                {#key resets}<SizeField label="Largest size" bind:value={videoTargetMB} units={[{ id: "KB", factor: 0.001 }, { id: "MB", factor: 1 }]} min={0.1} max={100000} help={files.length > 1 ? "For each video. 1 MB is 1,000,000 bytes." : "1 MB is 1,000,000 bytes."} />{/key}
                 <Segmented label="Common sizes" hideLabel bind:value={videoTargetMB} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB", title: "Fits most email" }, { value: 100, label: "100 MB" }]} />
                 <p class="help">Long videos may be encoded more than once to fit. A smaller resolution looks clearer at small sizes.</p>
               {/if}
@@ -2023,7 +2042,7 @@
             <p class="help">Every byte is checked. Text files, and the words in documents and PDFs, are also compared line by line.</p>
           {/if}
           {#if tool === "file-split"}
-            <SizeField label="Part size" bind:value={partMb} units={[{ id: "MB", factor: 1 }, { id: "GB", factor: 1000 }]} min={0.001} max={1000000} help="1 MB is 1,048,576 bytes; 1 GB is 1,000 MB." />
+            {#key resets}<SizeField label="Part size" bind:value={partMb} units={[{ id: "MB", factor: 1 }, { id: "GB", factor: 1000 }]} min={0.001} max={1000000} help="1 MB is 1,048,576 bytes; 1 GB is 1,000 MB." />{/key}
             <Segmented label="Common part sizes" hideLabel bind:value={partMb} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB", title: "Fits most email" }, { value: 100, label: "100 MB" }, { value: 650, label: "650 MB", title: "Fits a CD" }, { value: 2000, label: "2 GB" }, { value: 4000, label: "4 GB", title: "Fits FAT32 drives" }]} />
           {/if}
           {#if tool === "qr-create"}

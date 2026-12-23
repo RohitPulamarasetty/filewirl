@@ -55,6 +55,8 @@
   import { untrack } from "svelte";
   import { notify, dismissKey } from "./toast.svelte";
   let finished = $state(false);
+  /** Something still to fill in, such as the password a finished run has just cleared, is no failure. */
+  const failed = $derived(failure || (primaryDisabled ? "" : problem));
   const stopped = $derived([problem, failure, status].some((text) => /\b(stopped|stopping|cancell?ed)\b/i.test(text)));
   let wasBusy = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -62,7 +64,7 @@
     if (busy) { wasBusy = true; finished = false; clearTimeout(timer); }
     else if (wasBusy) {
       wasBusy = false;
-      if (!untrack(() => problem || failure || stopped)) { finished = true; timer = setTimeout(() => (finished = false), 1800); }
+      if (!untrack(() => failed || stopped)) { finished = true; timer = setTimeout(() => (finished = false), 1800); }
     }
     return () => clearTimeout(timer);
   });
@@ -82,7 +84,7 @@
       toasted = false;
       if (stopped) dismissKey(runKey); // a choice, not a failure: the dock says it
       else if (failure && !problem && onScreen()) dismissKey(runKey); // the tool's own message is in view
-      else if (problem || failure) notify("error", "That didn’t finish", problem || failure, runKey, primaryDisabled ? {} : { actions: [{ label: "Try again", run: onprimary }] });
+      else if (failed) notify("error", "That didn’t finish", failed, runKey, primaryDisabled ? {} : { actions: [{ label: "Try again", run: onprimary }] });
       else if (partialNote) notify("partial", "Finished with some problems", partialNote, runKey, primaryDisabled ? {} : { actions: [{ label: "Run again", run: onprimary }] });
       else if (onScreen()) dismissKey(runKey);
       else notify("success", "Finished " + what, undefined, runKey);

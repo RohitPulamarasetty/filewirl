@@ -61,6 +61,22 @@ for (const engine of engines) {
       await page.keyboard.press("Escape");
       await toast.waitFor({ state: "detached", timeout: 2000 });
 
+      // Once per engine, at a natural pace: a message that replaces another gets its own full
+      // time, and dismissing one from the keyboard does not leave the next one open for good.
+      if (width === sizes[0][0] && theme === "light") {
+        const copy = page.getByRole("button", { name: "Copy", exact: true });
+        await page.mouse.move(5, height - 5);
+        await copy.click();
+        await page.mouse.move(5, height - 5);
+        await toast.waitFor();
+        await page.waitForTimeout(3500);
+        await copy.click();
+        await page.mouse.move(5, height - 5);
+        await page.waitForTimeout(3000);
+        assert(await toast.isVisible(), `${where}: a replaced notification closed on the old one's timer`);
+        await toast.waitFor({ state: "detached", timeout: 4500 });
+      }
+
       // An error stays put until dismissed.
       await page.evaluate(() => {
         const invoke = window.__TAURI_INTERNALS__.invoke;

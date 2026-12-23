@@ -733,10 +733,13 @@
     void [home, allTools, settings, activity, utilities, filesIndex];
     void tick().then(() => document.querySelector('.tool-navigation [aria-current="page"]')?.scrollIntoView({ block: "nearest" }));
   });
+  /** Counts resets, so a control with a state of its own, such as an open Custom, starts over too. */
+  let imageResets = $state(0);
   function resetImageSettings() {
     if (busy || !initialSettings) return;
     const folder = outputFolder, mode = outputMode;
     restoreSettings(initialSettings);
+    imageResets++;
     outputFolder = folder;
     outputMode = mode;
     if (outputDefault.folder) { outputFolder = outputDefault.folder; outputMode = "folder"; }
@@ -1162,6 +1165,52 @@
           minQuality >= 1 &&
           minQuality <= maximumQuality)),
   );
+  /** What to change when the settings can't be used, naming the field and the picture. */
+  const settingsHelp = $derived.by(() => {
+    if (settingsValid) return outputMode === "folder" && !outputFolder ? "Choose an output folder." : "";
+    if (textWatermarkEnabled && !watermarkText.trim()) return "Enter the watermark text.";
+    if (redacting && redactCount === 0) return "Mark at least one area to blur or cover.";
+    if (metadataBlocked) return `${formatLabels[format]} cannot retain EXIF.`;
+    const size = (f: FileItem) => `${f.name} is ${f.info.width} × ${f.info.height}`;
+    if (!cropValid) {
+      const numbers = [cropX, cropY, cropWidth, cropHeight];
+      if (!numbers.every(Number.isInteger) || cropX < 0 || cropY < 0 || cropWidth < 1 || cropHeight < 1) return "Write the crop in whole pixels, at least 1 wide and 1 high.";
+      const small = files.find((f) => cropX + cropWidth > f.info.width || cropY + cropHeight > f.info.height);
+      if (small) return `The crop reaches past the edge: ${size(small)}.`;
+      return "The crop doesn’t match the chosen shape. Pick the shape again, or choose Freeform.";
+    }
+    if (!iconSizesValid) return "Write icon sizes from 1 to 256 with commas between, such as 16, 32, 48.";
+    if (!gifAlphaValid) return "Choose an alpha cutoff from 1 to 255.";
+    if (!webpQualityValid) return "Choose a quality from 1 to 100.";
+    if (!dpiValid) return "Choose a print resolution from 1 to 10,000.";
+    if (!imageMarkValid) return watermarkImage ? "Check the picture’s width, opacity and margin." : "Choose the watermark picture.";
+    if (!watermarkValid) return "Check the watermark: up to 8 lines and 512 characters, 8 to 512 px.";
+    if (!namingValid) return "Check the filename template and sequence number.";
+    if (canvasEnabled) {
+      const whole = [canvasWidth, canvasHeight].every((n) => Number.isInteger(n) && n > 0 && n <= 16384);
+      if (!whole) return "Write the canvas in whole pixels, 1 to 16,384 on each side.";
+      if (canvasWidth * canvasHeight > 40000000) return "That canvas is over 40 megapixels. Choose a smaller one.";
+    }
+    if (borderEnabled && !(Number.isInteger(borderWidth) && borderWidth > 0 && borderWidth <= 8192)) return "Choose a border from 1 to 8,192 px.";
+    if (!/^#[0-9a-f]{6}$/i.test(background)) return "Write the background colour as six digits, such as #ffffff.";
+    if (resize) {
+      if (resizeMode === "percent") {
+        if (!Number.isInteger(percent) || percent < 1 || percent > 65535) return "Choose a scale from 1 to 65,535%.";
+        if (percent > 100 && !allowUpscale) return "Turn on Allow enlargement to go above 100%.";
+      } else {
+        const good = (n: number) => Number.isInteger(n) && n > 0 && n <= 16384;
+        if (!good(width)) return "Choose a width from 1 to 16,384 px.";
+        if (resizeMode !== "width" && !good(height)) return "Choose a height from 1 to 16,384 px.";
+        const small = resizeMode === "exact" && !allowUpscale && files.find((f) => width > (cropping ? cropWidth : f.info.width) || height > (cropping ? cropHeight : f.info.height));
+        if (small) return `${size(small)}. Turn on Allow enlargement, or choose a smaller size.`;
+      }
+    }
+    if (targetEnabled && targetSupported) {
+      if (!(Number.isFinite(targetKB) && targetBytes >= 1 && targetBytes <= 134217728)) return "Choose a maximum size up to 134 MB.";
+      if (!(Number.isInteger(minQuality) && minQuality >= 1 && minQuality <= maximumQuality)) return `Choose a minimum quality from 1 to ${maximumQuality}.`;
+    }
+    return "Check the settings above and their displayed limits.";
+  });
   const optionsValid = $derived(
     settingsValid && (outputMode === "originals" || !!outputFolder),
   );
@@ -1453,7 +1502,7 @@
       openedFolders = handed.folders ?? [];
       if (handed.problems?.length) {
         skippedNote = [handed.problems.join(" "), skippedNote].filter(Boolean).join(" ");
-        if (announce) notify("warning", handed.inputs.length ? "Some of the folder was left out" : "The folder wasn’t opened", handed.problems.join(" "), "folder");
+        if (announce) notify("warning", handed.inputs.length ? "Some of the folder was left out" : "The folder wasn’t opened", handed.problems.join(" "), "folder", { stay: true });
       }
       handedInputs = handed.inputs;
       if (handed.files) acceptImages(handed.files);
@@ -3264,19 +3313,19 @@
               {#if format === "webp"}
                 <h3 class="set-title">Compression</h3>
                 <Segmented label="Compression" hideLabel bind:value={webpCompression} onchange={() => (webpChosen = true)} options={[{ value: "lossless", label: "Lossless" }, { value: "lossy", label: "Smaller file" }]} />
-                {#if webpCompression === "lossy"}<PresetChoice label="Quality" bind:value={webpQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />
+                {#if webpCompression === "lossy"}{#key imageResets}<PresetChoice label="Quality" bind:value={webpQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />{/key}
                   <p class="help">Colours change slightly to save space. Use Preview to compare sizes.</p>
                 {:else}<p class="help">Keeps every pixel exactly. Files are larger.</p>{/if}
               {/if}
-              {#if format === "avif"}<h3 class="set-title">Compression</h3><PresetChoice label="Quality" bind:value={avifQuality} presets={qualityPresets(55, 70, 85)} min={1} max={100} />{/if}
-              {#if format === "heic"}<h3 class="set-title">Compression</h3><PresetChoice label="Quality" bind:value={heicQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />{/if}
-              {#if format === "jpeg"}<h3 class="set-title">Compression</h3><PresetChoice label="Quality" bind:value={quality} presets={qualityPresets(70, 85, 93)} min={1} max={100} />{/if}
+              {#if format === "avif"}<h3 class="set-title">Compression</h3>{#key imageResets}<PresetChoice label="Quality" bind:value={avifQuality} presets={qualityPresets(55, 70, 85)} min={1} max={100} />{/key}{/if}
+              {#if format === "heic"}<h3 class="set-title">Compression</h3>{#key imageResets}<PresetChoice label="Quality" bind:value={heicQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />{/key}{/if}
+              {#if format === "jpeg"}<h3 class="set-title">Compression</h3>{#key imageResets}<PresetChoice label="Quality" bind:value={quality} presets={qualityPresets(70, 85, 93)} min={1} max={100} />{/key}{/if}
               {#if targetSupported}
                 <Toggle label="Set a size limit" bind:checked={targetEnabled} />
                 {#if targetEnabled}
                   <Segmented label="Common limits" bind:value={targetKB} options={[{ value: 100, label: "100 KB" }, { value: 200, label: "200 KB" }, { value: 500, label: "500 KB" }, { value: 1000, label: "1 MB" }]} />
                   {#if format === "avif"}<p class="help">AVIF is slow to encode, and a size limit takes several tries.</p>{/if}
-                  <SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={0.001} max={134217.728} help="1 KB is 1,000 bytes." />
+                  {#key imageResets}<SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={0.001} max={134217.728} help="1 KB is 1,000 bytes." />{/key}
                   <Toggle label="Allow smaller dimensions" bind:checked={allowDownscale} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
                   <p class="help">
                     The chosen quality is the maximum; the search keeps the best
@@ -3612,7 +3661,7 @@
               count={files.length}
               outputSummary={imageToolId === "palette" ? "Colour palette · Preview only" : `${formatLabels[format]} · ${outputMode === 'folder' ? 'Chosen folder' : 'Original folder'}`}
               {status}
-              problem={imageToolId === "palette" ? error : !optionsValid ? (textWatermarkEnabled && !watermarkText.trim() ? "Enter the watermark text." : redacting && redactCount === 0 ? "Mark at least one area to blur or cover." : metadataBlocked ? `${formatLabels[format]} cannot retain EXIF.` : !namingValid ? "Check the filename template and sequence number." : outputMode === "folder" && !outputFolder ? "Choose an output folder." : "Check the settings above and their displayed limits.") : ""}
+              problem={imageToolId === "palette" ? error : !optionsValid ? settingsHelp : ""}
               problemRole={imageToolId === "palette" ? "alert" : "status"}
               primaryLabel={imageToolId === 'palette' ? 'Extract colours' : imageToolId === 'all' ? `Create ${files.length === 1 ? 'new copy' : `${files.length} new copies`}` : imageToolId === 'compress' ? 'Compress images' : imageToolId === 'convert' ? 'Convert images' : `Export ${files.length === 1 ? 'image' : `${files.length} images`}`}
               primaryDisabled={imageToolId === "palette" ? choosing || !selected?.info.editable : choosing || flattenBlocked || exportBlocked || !optionsValid}

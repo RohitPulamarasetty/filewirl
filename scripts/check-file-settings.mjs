@@ -48,6 +48,7 @@ try {
         if (command === "preview_table") await new Promise((done) => setTimeout(done, window.__previewDelay ?? 0));
         if (command === "preview_table") return { sheets: ["one"], sheet: "one", rows: [["a"]], total_rows: 1, total_columns: 1, delimiter: ",", notices: [] };
         if (command === "history_list") return { enabled: false, retention_days: 30, available: true, entries: [] };
+        if (command === "audio_outputs") await new Promise((done) => setTimeout(done, window.__slowEngine ?? 0));
         if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a"];
         // Fewer than the registry lists, as an engine without some encoders would.
         if (command === "video_outputs") return ["webm", "mkv", "mp4", "gif"];
@@ -258,8 +259,19 @@ try {
   await settings.getByLabel("Length of each part").fill("1:30");
   assert.equal((await run()).segment, 90);
 
-  await open("Join videos", "mp4", "join videos");
-  assert.equal("segment" in (await run()), false);
+  // MP4 is saved by the Mac's converter here. The engine refuses a quality with it, so none is
+  // offered or sent; formats the engine writes itself keep the choice.
+  const qualities = settings.getByRole("radiogroup", { name: "Quality" });
+  for (const [title, search] of [["Split video", "split video into parts"], ["Join videos", "join videos"]]) {
+    await open(title, "mp4", search);
+    sent = await run();
+    assert.equal(sent.to, "mp4");
+    assert.equal("quality" in sent, false, `${title} sends a quality the Mac's converter refuses`);
+    assert.equal(await qualities.count(), 0, `${title} offers a quality that cannot be used`);
+    await chooseOption(settings.getByLabel("Save as"), "mkv");
+    assert.equal((await run()).quality, "balanced", title);
+  }
+  assert.equal("segment" in sent, false);
 
   await open("Convert audio", "wav");
   await advanced();
@@ -363,6 +375,7 @@ try {
   assert.equal((await run()).trim, false);
   await page.evaluate(() => (window.__count = 2));
   await open("Join videos", "mp4", "join videos");
+  await chooseOption(settings.getByLabel("Save as"), "mkv");
   const quality = settings.getByRole("radiogroup", { name: "Quality" });
   await quality.getByRole("radio", { name: "Balanced" }).focus();
   await page.keyboard.press("ArrowRight");
@@ -379,6 +392,18 @@ try {
       .map((el) => el.outerHTML.slice(0, 80));
   });
   assert.deepEqual(spill, []);
+
+  // A search opens the tool before the engine has said what it can write. Its answer decides:
+  // "wav to mp3" saves MP3, and a tool opened by name gets its usual format, not the first guess.
+  await context.addInitScript(() => (window.__slowEngine = 500));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const [query, format] of [["wav to mp3", "mp3"], ["Convert audio", "m4a"]]) {
+    await page.reload();
+    await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+    await open("Convert audio", "wav", query);
+    await page.waitForTimeout(700);
+    assert.equal((await run()).to, format, `“${query}” with a slow engine`);
+  }
 
   assert.deepEqual(errors, []);
   console.log("File tool settings contracts passed.");
