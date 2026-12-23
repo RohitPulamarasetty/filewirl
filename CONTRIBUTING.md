@@ -1,20 +1,36 @@
 # Contributing
 
-Filewirl welcomes focused fixes, reproducible bug reports and small improvements to verified tools. Discuss broad changes in an issue before adding dependencies or new formats.
+Thanks for helping. Bug reports, small fixes, documentation and testing on real computers are all useful.
 
-Set up, build and test from source with the [development guide](docs/development.md). In short, before opening a pull request:
+For anything larger, such as a new tool, a new format or a new dependency, please open an issue first so we can agree on the approach.
 
-```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace --locked
-node scripts/check-website.mjs
-```
+## Making a change
 
-Preserve inputs, validate real outputs and test collision/cancellation paths. Claims about native integration, accessibility and performance need separate runtime evidence. Add only operations the installed engine can actually execute. See the [implemented architecture](docs/architecture.md).
+1. Fork the repository and create a branch.
+2. Set up your build with the [development guide](docs/development.md).
+3. Make the change with a test that fails without it.
+4. Run the checks:
 
-Keep pull requests focused and review staged files for credentials, local paths and temporary artifacts. Include dependency licenses and required notices with dependency changes. Original software contributions are Apache-2.0; [branding](assets/BRANDING.md) has separate terms.
+   ```sh
+   cargo fmt --all --check
+   cargo clippy --workspace --all-targets -- -D warnings
+   cargo test --workspace --locked
+   ```
 
-The website catalogue and availability live in `website/features.json`; platform artifacts live in `website/downloads.json`. Mark working source routes only after processing verification, and add installer links only after checking the release, version and SHA-256. The website itself stays buildless.
+5. Add a line to the Unreleased section of [CHANGELOG.md](CHANGELOG.md) if users will notice.
+6. Open a pull request that does one thing.
 
-Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). User-visible changes go in the Unreleased section of [CHANGELOG.md](CHANGELOG.md).
+## Rules the code follows
+
+- **Never touch the original.** Results are new files, and nothing that exists is overwritten.
+- **Check before saving.** Read the result back before it gets its final name. Clean up after a failure or a cancel.
+- **Stay offline.** The engine has no network code, and a dependency that adds some will fail CI.
+- **Offer only what works.** If a codec is missing on this computer, say so instead of failing halfway.
+- **Refuse clearly.** An option that can't be applied is an error that says why, not something to ignore.
+- **Keep the interface usable** with a keyboard, a screen reader and a small window.
+
+If you add a dependency, include its licence; see [licensing](docs/licensing.md). GPL, AGPL and SSPL code can't be accepted.
+
+## Licence and conduct
+
+Contributions are licensed under [Apache-2.0](LICENSE). The [logo](assets/BRANDING.md) has its own terms. Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security problems [privately](SECURITY.md).

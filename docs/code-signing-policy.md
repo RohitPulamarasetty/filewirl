@@ -1,35 +1,23 @@
-# Code signing policy (draft, do not publish until SignPath approves)
+# Code signing policy
 
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
+Filewirl has applied to [SignPath Foundation](https://signpath.org) for a free code signing certificate. **Windows installers are not signed yet.** This policy applies from the first signed release.
 
-This applies to the Windows installer (`Filewirl.Studio_<version>_x64-setup.exe`).
-macOS and Linux downloads are not signed by SignPath.
+Once approved: free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-## What is signed
+## What gets signed
 
-Only builds made by this project's GitHub Actions workflow from the public source at
-<https://github.com/RohitPulamarasetty/filewirl>. Nothing built elsewhere is submitted.
+The Windows installer, `Filewirl.Studio_<version>_x64-setup.exe`, built by this repository's GitHub Actions from its public source. Nothing built elsewhere is submitted. macOS and Linux downloads are not signed through SignPath.
 
-## Team and roles
+## Roles
 
-- **Author, reviewer and approver:** Rohit Kumar Pulamarasetty
-  ([@RohitPulamarasetty](https://github.com/RohitPulamarasetty)). Every signing request is
-  approved by hand before the installer is published. Multi-factor authentication is on
-  for the GitHub and SignPath accounts.
+- Author, reviewer and approver: Rohit Kumar Pulamarasetty ([@RohitPulamarasetty](https://github.com/RohitPulamarasetty))
 
-(Update this list if more maintainers join; reviewers must not approve their own
-changes once there is more than one.)
+Every signing request is approved by hand.
 
 ## Privacy
 
-Filewirl does not collect or send any information about you or your files. Files are
-processed on your computer. The only network use is optional: if you press *Check for
-updates* (or enable update notifications), Filewirl asks GitHub's public releases API
-for the newest version, without any identifier. See the
-[GitHub privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
-for how GitHub handles that request.
+Filewirl does not transfer any information to other systems unless you ask it to. Files are processed on your computer. The only network request is the check for new versions, which goes to GitHub, carries no identifier and can be turned off. See [updates](updates.md) and [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## Reporting a problem
 
-Security issues: see [SECURITY.md](../SECURITY.md). Anything else: GitHub Issues.
+See the [security policy](../SECURITY.md), or open an issue.

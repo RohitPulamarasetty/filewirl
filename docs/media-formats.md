@@ -1,0 +1,48 @@
+# Media formats
+
+Audio and video support is split between code Filewirl ships and codecs your system already has.
+
+## What ships with Filewirl
+
+`filewirl-media` is a minimal build of FFmpeg 8.1.4 with LAME, Opus and libvpx. It is configured with `--disable-everything` and then only the open formats:
+
+- reads VP8, VP9, MP3, Vorbis, Opus, FLAC, ALAC, PCM, MJPEG, PNG and GIF
+- writes VP9, MP3, Opus, FLAC, ALAC, PCM, MJPEG, PNG and GIF
+
+Filewirl's own sound decoder also reads AAC-LC, which covers most M4A files and phone video soundtracks.
+
+## H.264, HEVC, AAC and ProRes
+
+These are not in the media engine. Filewirl uses what is on the computer, in this order: its own engine if it can do the job, then the system, then an FFmpeg you installed.
+
+| | macOS | Windows | Linux |
+| --- | --- | --- | --- |
+| Open H.264 | AVFoundation | Media Foundation | Installed FFmpeg |
+| Open HEVC | AVFoundation | Media Foundation with HEVC Video Extensions | Installed FFmpeg |
+| Save H.264 | `avconvert` | Media Foundation | FFmpeg with libx264 or libopenh264 |
+| Save HEVC | `avconvert` | A Windows or graphics card encoder, or FFmpeg | FFmpeg with libx265 |
+| Save ProRes (MOV) | `avconvert` | Installed FFmpeg | Installed FFmpeg |
+| Save AAC and M4A | `afconvert` | Media Foundation | Installed FFmpeg |
+
+Settings › Advanced shows which of these your computer has. An installed FFmpeg is found on `PATH` and in the usual folders. Filewirl never downloads one.
+
+## Limits
+
+- On a Mac without FFmpeg, MP4, MOV and M4V take a size preset only. Quality, bitrate and target size need FFmpeg, because Apple's converter has no such setting.
+- A clip that is already smaller than the chosen preset may come out of Apple's converter unchanged.
+- Converting WebM, MKV or AVI to MP4 on a Mac goes through a large temporary file. Filewirl checks for free space first.
+- HDR video is saved as standard 8-bit without tone mapping.
+- A bitrate is a target. Noisy footage can land above it.
+- HE-AAC needs the system or FFmpeg.
+- MPEG-4 in AVI (DivX and similar) needs FFmpeg on a Mac.
+- VP9 encoding runs on the CPU.
+
+## Replacing the engine
+
+`filewirl-media` is an ordinary file next to the app. You can build your own with `scripts/build-media-engine.sh`, which holds the pinned sources, their checksums and the configure line, and put it in the same place. Each release also attaches the sources as `media-engine-sources.tar.gz`.
+
+## Licences and patents
+
+FFmpeg and LAME are LGPL, Opus and libvpx are BSD. [MEDIA-ENGINE.md](../assets/licenses/MEDIA-ENGINE.md) lists the versions and what a release has to include.
+
+A copyright licence is not a patent licence. H.264, HEVC and AAC are licensed through patent pools. That is why Filewirl ships no H.264 or HEVC code and no AAC encoder. The AAC-LC decoder comes from [symphonia](https://github.com/pdeljanov/Symphonia) under MPL-2.0, which does not cover other parties' patents. VP9 comes with a patent grant from Google, though others have claimed patents on it. None of this has been reviewed by a lawyer. If you redistribute Filewirl, check what applies where you are.
