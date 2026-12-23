@@ -722,10 +722,17 @@ pub(super) async fn run_file_tool<R: tauri::Runtime>(
     if filewirl_core::files::file_tool_formats(&tool).is_none() {
         return Err("This tool isn't available.".into());
     }
-    let job = Arc::new(ActiveJob::saving());
+    // A preview writes nothing, so it is never announced and never in the way:
+    // pressing the main button while one is still reading must simply work.
+    let preview = options.preview == Some(true);
+    let job = Arc::new(if preview {
+        ActiveJob::default()
+    } else {
+        ActiveJob::saving()
+    });
     let (request, directory) = {
         let mut inner = state.inner.lock().unwrap();
-        if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
+        if !preview && (inner.active.is_some() || state.choosing.load(Ordering::Acquire)) {
             return Err("Finish or cancel the current operation first.".into());
         }
         // A QR code or barcode from typed text has no input, only a chosen folder.
@@ -778,12 +785,17 @@ pub(super) async fn run_file_tool<R: tauri::Runtime>(
         {
             return Err("These file paths exceed the worker request budget of 4 MiB. Choose fewer files or shorter paths.".into());
         }
-        inner.active = Some(job.clone());
+        if preview {
+            // Only the latest look matters.
+            if let Some(earlier) = inner.looking.replace(job.clone()) {
+                earlier.cancel();
+            }
+        } else {
+            inner.active = Some(job.clone());
+        }
         (request, directory)
     };
     let worker = job.clone();
-    // A preview writes nothing, so it is never announced.
-    let preview = request.options.preview == Some(true);
     let result = tauri::async_runtime::spawn_blocking(move || {
         runner::run_file_tool(&request, &worker, |stage, completed, total| {
             let _ = progress.send(PdfProgress {
@@ -801,7 +813,11 @@ pub(super) async fn run_file_tool<R: tauri::Runtime>(
         _ => crate::notify::finished(&app, 0, 1, job.cancelled()),
     }
     let mut inner = state.inner.lock().unwrap();
-    inner.active = None;
+    if !preview {
+        inner.active = None;
+    } else if inner.looking.as_ref().is_some_and(|j| Arc::ptr_eq(j, &job)) {
+        inner.looking = None;
+    }
     let (done, request) = result.map_err(|_| "The task ended unexpectedly.".to_owned())??;
     let mut outputs = Vec::with_capacity(done.outputs.len());
     for output in done.outputs {

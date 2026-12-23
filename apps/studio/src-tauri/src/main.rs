@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #[cfg(test)]
 mod colour;
+#[cfg(feature = "ui-driver")]
+mod driver;
 mod handoff;
 mod history;
 mod install;

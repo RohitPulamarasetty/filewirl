@@ -9,6 +9,13 @@ fn main() {
             "the update-testing feature is only for builds versioned X.Y.Z-updatetest.N"
         );
     }
+    if std::env::var_os("CARGO_FEATURE_UI_DRIVER").is_some() {
+        let release = std::env::var("FILEWIRL_RELEASE").unwrap_or_default();
+        assert!(
+            release.contains("-uitest."),
+            "the ui-driver feature is only for builds versioned X.Y.Z-uitest.N"
+        );
+    }
     let attributes =
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "selection",

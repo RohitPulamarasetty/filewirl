@@ -18,6 +18,7 @@ use std::{
     time::Duration,
 };
 use tauri::{Manager, State, ipc::Channel};
+#[cfg(not(feature = "ui-driver"))]
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
@@ -196,6 +197,9 @@ struct Inner {
     documents: Vec<files::OpenFile>,
     outputs: HashMap<String, PathBuf>,
     active: Option<Arc<ActiveJob>>,
+    /// A look at files that writes nothing, such as the new names of a rename.
+    /// It holds nothing up: work the person starts goes ahead beside it.
+    looking: Option<Arc<ActiveJob>>,
 }
 const MAX_REMEMBERED_OUTPUTS: usize = 20_000;
 impl Inner {
@@ -606,6 +610,14 @@ fn finish_image_drop(
         Err(message) => ImageDropUpdate::Failed { message },
     }
 }
+/// Each open workspace takes the drops meant for it; Home and image tools the rest.
+pub fn dropped(window: &tauri::Window, event: &tauri::DragDropEvent) {
+    if window.label() != "studio"
+        || (!pdf::pdf_drop(window, event) && !files::file_drop(window, event))
+    {
+        image_drop(window, event);
+    }
+}
 fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
     if window.label() != "studio" {
         return;
@@ -804,6 +816,11 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
 }
 // Parent OS dialogs to the live Studio window so focus, modality and accessible
 // window ownership stay consistent, including when Studio was opened in background.
+#[cfg(feature = "ui-driver")]
+fn studio_picker(_: &tauri::AppHandle) -> crate::driver::Picker {
+    crate::driver::Picker
+}
+#[cfg(not(feature = "ui-driver"))]
 fn studio_picker(app: &tauri::AppHandle) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
     let dialog = app.dialog().file();
     if let Some(window) = app.get_webview_window("studio") {
@@ -3109,6 +3126,8 @@ pub fn start() {
                 }
                 _ => crate::notify::Notifications::default(),
             });
+            #[cfg(feature = "ui-driver")]
+            crate::driver::start(app.handle().clone());
             if !smoke {
                 crate::tray::setup(app.handle());
             }
@@ -3254,11 +3273,8 @@ pub fn start() {
                 }
                 return;
             }
-            if let tauri::WindowEvent::DragDrop(event) = event
-                && (window.label() != "studio"
-                    || (!pdf::pdf_drop(window, event) && !files::file_drop(window, event)))
-            {
-                image_drop(window, event);
+            if let tauri::WindowEvent::DragDrop(event) = event {
+                dropped(window, event);
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<Workspace>();
