@@ -18,7 +18,7 @@ Until it is published, builds made from this source are release candidates (`FIL
 - Merging or cleaning an empty CSV is refused instead of writing an empty result.
 
 ### Installers
-- macOS: releases are built to be signed with a Developer ID, notarized and stapled, both the app and its disk image; a final version cannot be built without that. The disk image holds only Filewirl and the Applications shortcut.
+- macOS: this release is not notarized by Apple, so macOS stops it the first time it is opened; the disk image and the release page say so. The build can sign with a Developer ID, notarize and staple once a certificate is available, and refuses to make a final version without that unless it is asked for. The disk image holds only Filewirl and the Applications shortcut.
 - Windows: the installer names its publisher and carries Filewirl's icon and artwork.
 - Linux: the DEB asks for `curl`, which updates need; icons in every size and a listing for software centres.
 
