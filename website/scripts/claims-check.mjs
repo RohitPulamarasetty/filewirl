@@ -76,7 +76,7 @@ try {
     for (const tool of category.tools)
       if (tool.guide) {
         assert(pages.has(`${tool.guide}.html`), `Guide for ${tool.id} must be published`);
-        assert(features.includes(`href="/${tool.guide}" aria-label="Read the ${tool.name} guide"`), `Static card for ${tool.id} must link to its guide`);
+        assert(features.includes(`<a class="tool-card-link" href="/${tool.guide}">`), `Static card for ${tool.id} must link to its guide`);
       }
   assert(features.includes(`All tools<small>${registry.length}</small>`), "the All tools chip must show the registry count");
 

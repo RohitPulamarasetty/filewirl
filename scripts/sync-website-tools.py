@@ -137,7 +137,7 @@ def card(tool,category):
     content=(f'<span class="tool-operation-icon" aria-hidden="true">{tool["icon_svg"]}</span>'
              f'<h3>{e(tool["name"])}</h3><p>{e(tool["short"])}</p>')
     if tool.get('guide'):
-        content=f'<a class="tool-card-link" href="/{e(tool["guide"])}" aria-label="Read the {e(tool["name"])} guide">{content}</a>'
+        content=f'<a class="tool-card-link" href="/{e(tool["guide"])}">{content}</a>'
     else:
         content=f'<a class="tool-card-link" href="/tools/{slug(tool["name"])}" aria-label="About {e(tool["name"])}">{content}</a>'
     cls='tool-card has-guide' if tool.get('guide') else 'tool-card'
