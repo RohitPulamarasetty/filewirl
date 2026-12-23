@@ -2726,6 +2726,11 @@ fn audio_outputs() -> Vec<&'static str> {
 fn video_outputs() -> Vec<&'static str> {
     filewirl_core::files::video_outputs_with(runner::media_engine().as_deref())
 }
+/// The languages this computer's own text recogniser reads, if it has one.
+#[tauri::command(async)]
+fn ocr_languages() -> Vec<String> {
+    filewirl_core::ocr_languages()
+}
 /// HEVC and ProRes, where an encoder on this computer can save them.
 #[tauri::command(async)]
 fn video_codecs() -> Vec<&'static str> {
@@ -3189,6 +3194,7 @@ pub fn start() {
             audio_outputs,
             video_outputs,
             system_video_outputs,
+            ocr_languages,
             video_codecs,
             media_codecs,
             check_for_updates,

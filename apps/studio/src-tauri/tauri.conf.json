@@ -32,8 +32,8 @@
     "copyright": "Copyright © 2026 Rohit Kumar Pulamarasetty.",
     "category": "Utility",
     "linux": {
-      "deb": { "depends": ["curl"], "recommends": ["ffmpeg", "libheif1", "libheif-plugin-libde265", "libheif-plugin-x265"], "desktopTemplate": "linux/filewirl.desktop", "files": { "/usr/share/metainfo/filewirl-studio.metainfo.xml": "linux/filewirl-studio.metainfo.xml", "/usr/share/kio/servicemenus/filewirl-wirl.desktop": "linux/filewirl-wirl.desktop" } },
-      "rpm": { "depends": ["curl"], "recommends": ["ffmpeg", "libheif"], "desktopTemplate": "linux/filewirl.desktop", "files": { "/usr/share/metainfo/filewirl-studio.metainfo.xml": "linux/filewirl-studio.metainfo.xml", "/usr/share/kio/servicemenus/filewirl-wirl.desktop": "linux/filewirl-wirl.desktop" } }
+      "deb": { "depends": ["curl"], "recommends": ["ffmpeg", "tesseract-ocr", "libheif1", "libheif-plugin-libde265", "libheif-plugin-x265"], "desktopTemplate": "linux/filewirl.desktop", "files": { "/usr/share/metainfo/filewirl-studio.metainfo.xml": "linux/filewirl-studio.metainfo.xml", "/usr/share/kio/servicemenus/filewirl-wirl.desktop": "linux/filewirl-wirl.desktop" } },
+      "rpm": { "depends": ["curl"], "recommends": ["ffmpeg", "tesseract", "libheif"], "desktopTemplate": "linux/filewirl.desktop", "files": { "/usr/share/metainfo/filewirl-studio.metainfo.xml": "linux/filewirl-studio.metainfo.xml", "/usr/share/kio/servicemenus/filewirl-wirl.desktop": "linux/filewirl-wirl.desktop" } }
     },
     "windows": { "nsis": { "installerHooks": "windows/wirl-hooks.nsh" } },
     "shortDescription": "Offline file tools",

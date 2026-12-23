@@ -921,6 +921,21 @@ fn check_tool(name: &str, args: &Value, done: &Value, output: &Path) {
             let read = String::from_utf8(bytes).unwrap();
             assert!(read.contains("4006381333931"), "{name}: {read}");
         }
+        "pdf-sheets" => {
+            // The sample's three pages share one sheet, or two sides of a booklet.
+            let booklet = options["booklet"] == true;
+            assert_eq!(words(output, None).len(), if booklet { 2 } else { 1 }, "{name}");
+        }
+        // The sample is a barcode with its number printed below.
+        "ocr" => {
+            let read = if options["to"] == "pdf" {
+                words(output, None).concat()
+            } else {
+                String::from_utf8(bytes).unwrap()
+            };
+            let digits: String = read.chars().filter(char::is_ascii_digit).collect();
+            assert!(digits.contains("4006381333931"), "{name}: {read}");
+        }
         "subtitle-convert" => {
             let written = String::from_utf8(bytes).unwrap();
             assert!(written.starts_with("WEBVTT"), "{name}: {written}");
@@ -1104,6 +1119,13 @@ fn run_requests(wanted: impl Fn(&Value) -> bool) {
                 error.contains("can't apply those settings"),
                 "{name}: {error}"
             );
+            ran += 1;
+            continue;
+        }
+        // A computer without a recogniser says what to install.
+        if args["tool"] == "ocr" && filewirl_core::ocr_languages().is_empty() {
+            let error = studio.call(command, args).expect_err(&name);
+            assert!(error.contains("nstall"), "{name}: {error}");
             ran += 1;
             continue;
         }

@@ -60,6 +60,7 @@
     "pdf-rotate": "Arrange",
     "pdf-resize": "Arrange",
     "pdf-crop": "Arrange",
+    "pdf-sheets": "Arrange",
     "pdf-compress": "Optimise",
     "pdf-target-size": "Optimise",
     "pdf-repair": "Optimise",
@@ -131,7 +132,7 @@
   const outcome = $derived(searchTools(query, pool, recent));
   const hints = $derived(new Map(outcome.results.filter((r) => r.summary).map((r) => [r.tool.id, r])));
   /** Side tools follow a page's main ones: they read only some of its files. */
-  const sideTools = ["pdf-text", "pdf-crop", "office-media"];
+  const sideTools = ["ocr", "pdf-text", "pdf-crop", "office-media"];
   /** 0 when the tool is made for a chosen format, 1 when it takes any file. */
   const fit = (t: CatalogTool) =>
     !formats.length || t.input_formats.some((f) => formats.includes(f)) ? 0 : t.input_formats.includes("any_regular_file") ? 1 : 4;

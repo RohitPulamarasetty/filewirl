@@ -222,12 +222,14 @@
     ico: "Icons up to 256 px.",
     gif: "Up to 256 colours. Colours may change.",
   };
-  const exportBlocked = $derived(
-    ((format === "bmp" || format === "ico" || format === "gif" || format === "avif" || format === "jxl" || format === "heic") &&
-      colourPolicy === "preserve" &&
-      files.some((f) => f.info.icc)) ||
-      (colourPolicy === "srgb" &&
-        files.some((f) => f.info.icc && !f.info.editable)),
+  /** The chosen format has no place for a photo's colour profile, so its colours are converted instead. */
+  const profileLost = $derived(
+    ["bmp", "ico", "gif", "avif", "jxl", "heic"].includes(format) && colourPolicy === "preserve" && files.some((f) => f.info.icc),
+  );
+  const colourOut = $derived(profileLost ? "srgb" : colourPolicy);
+  const exportBlocked = $derived(colourOut === "srgb" && files.some((f) => f.info.icc && !f.info.editable));
+  const profileProblem = $derived(
+    exportBlocked ? `${files.find((f) => f.info.icc && !f.info.editable)?.name} has a colour profile that can’t be converted to sRGB. Choose ${profileLost ? "JPEG, PNG, WebP or TIFF" : "Keep original"} instead.` : "",
   );
   let width = $state(1200);
   const commonSizes = [1920, 1280, 800];
@@ -702,6 +704,17 @@
   }
   let exportAdvanced = $state(false), resizeAdvanced = $state(false);
   $effect(() => { if (exportBlocked || !dpiValid) exportAdvanced = true; });
+  // A canvas opened before its picture starts at the picture's own size, as it does when opened after.
+  let canvasFitted = false;
+  $effect(() => {
+    if (!selected) { canvasFitted = false; return; }
+    if (canvasFitted) return;
+    canvasFitted = true;
+    if (imageToolId === "canvas" && untrack(() => canvasWidth === 1200 && canvasHeight === 1200)) {
+      canvasWidth = selected.info.width;
+      canvasHeight = selected.info.height;
+    }
+  });
   $effect(() => { if (!allowUpscale && resize && resizeMode === "percent" && percent > 100) resizeAdvanced = true; });
   /** How a tool opens: other tools' edits are switched off. */
   function applyToolDefaults(id: string) {
@@ -970,7 +983,7 @@
   );
   const colourBlocked = $derived(files.some((f) => !f.info.editable));
   const imageOptions = $derived({
-    colour_policy: colourPolicy,
+    colour_policy: colourOut,
     metadata: metadataPolicy,
     name_template: namingEnabled ? nameTemplate : null,
     name_index: namingEnabled ? nameIndex : 1,
@@ -3290,11 +3303,8 @@
               <h3 class="set-title">Format</h3>
               <FormatPicker bind:value={format} formats={conversionOutputChoices} describe={false} />
               <p class="help">{formatHelp[format]}</p>
-              {#if exportBlocked}<p class="error">
-                  {colourPolicy === "preserve"
-                    ? `${formatLabels[format]} cannot retain ICC data. Choose Convert to sRGB or another output format.`
-                    : "This profile cannot be converted safely yet."}
-                </p>{/if}
+              {#if exportBlocked}<p class="error">{profileProblem}</p>
+              {:else if profileLost}<p class="help">{formatLabels[format]} can’t hold a photo’s colour profile, so colours are converted to sRGB. They look the same on most screens.</p>{/if}
               {#if format === "gif"}
                 <div class="input-row"><span aria-hidden="true">GIF transparency</span><ChoiceSelect label="GIF transparency" bind:value={gifAlpha} options={[{ value: "threshold", label: "Hard edges" }, { value: "matte", label: "Matte background" }, { value: "preserve", label: "Keep binary transparency" }]} /></div>
                 {#if gifAlpha === "threshold"}
@@ -3646,14 +3656,10 @@
               <div class="policy" hidden={imageToolId==="palette"}>
                 <div class="policy-row"><span>Metadata</span><strong>{metadataKept ? `Kept: ${metadataLabels}` : "Removed for privacy"}</strong></div>
                 <details class="policy-details"><summary>Details</summary>
-                  <p>{metadataKept ? `Keeping ${metadataLabels}; other metadata is removed.` : "Camera, location and editing details are removed."} {colourPolicy === "srgb" ? "Colours are converted to sRGB." : "Supported colour profiles are kept."} {format === "jpeg" ? "JPEG saves a re-encoded copy." : "Rotation is applied to the pixels."}</p>
+                  <p>{metadataKept ? `Keeping ${metadataLabels}; other metadata is removed.` : "Camera, location and editing details are removed."} {colourOut === "srgb" ? "Colours are converted to sRGB." : "Supported colour profiles are kept."} {format === "jpeg" ? "JPEG saves a re-encoded copy." : "Rotation is applied to the pixels."}</p>
                 </details>
               </div>
             </fieldset>
-            {#if flattenBlocked}<p class="error">
-                Profiled transparency cannot be flattened safely yet. Choose PNG
-                or WebP.
-              </p>{/if}
             </SettingsPanel>
           {/snippet}
           {#snippet wsFooter()}
@@ -3661,7 +3667,7 @@
               count={files.length}
               outputSummary={imageToolId === "palette" ? "Colour palette · Preview only" : `${formatLabels[format]} · ${outputMode === 'folder' ? 'Chosen folder' : 'Original folder'}`}
               {status}
-              problem={imageToolId === "palette" ? error : !optionsValid ? settingsHelp : ""}
+              problem={imageToolId === "palette" ? error : exportBlocked ? profileProblem : flattenBlocked ? "A see-through picture with this colour profile can’t be saved as JPEG. Choose PNG or WebP." : !optionsValid ? settingsHelp : ""}
               problemRole={imageToolId === "palette" ? "alert" : "status"}
               primaryLabel={imageToolId === 'palette' ? 'Extract colours' : imageToolId === 'all' ? `Create ${files.length === 1 ? 'new copy' : `${files.length} new copies`}` : imageToolId === 'compress' ? 'Compress images' : imageToolId === 'convert' ? 'Convert images' : `Export ${files.length === 1 ? 'image' : `${files.length} images`}`}
               primaryDisabled={imageToolId === "palette" ? choosing || !selected?.info.editable : choosing || flattenBlocked || exportBlocked || !optionsValid}

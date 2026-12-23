@@ -74,6 +74,7 @@ fn main() {
             "audio_outputs",
             "video_outputs",
             "system_video_outputs",
+            "ocr_languages",
             "video_codecs",
             "check_for_updates",
             "open_filewirl_page",
