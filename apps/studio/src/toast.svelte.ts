@@ -26,6 +26,9 @@ export const toasts = $state<{ items: Toast[] }>({ items: [] });
     room first, so a new message never hides a problem nobody has read. */
 const LIMIT = 4;
 
+/** Work whose notice was closed by hand. Its next progress message must not bring it back; its result still shows. */
+const closed = new Set<string>();
+
 type Options = { progress?: Toast["progress"]; actions?: ToastAction[]; stay?: boolean };
 
 /**
@@ -38,6 +41,10 @@ export function notify(kind: ToastKind, title: string, body?: string, key?: stri
   return untrack(() => put(kind, title, body, key, options));
 }
 function put(kind: ToastKind, title: string, body: string | undefined, key: string | undefined, options: Options): number {
+  if (key && closed.has(key)) {
+    if (kind === "processing") return -1;
+    closed.delete(key);
+  }
   const at = key ? toasts.items.findIndex((t) => t.key === key) : -1;
   if (at >= 0) {
     const id = toasts.items[at].id;
@@ -54,10 +61,14 @@ function put(kind: ToastKind, title: string, body: string | undefined, key: stri
 }
 
 export function dismiss(id: number) {
+  const gone = toasts.items.find((t) => t.id === id);
+  if (gone?.key && gone.kind === "processing") closed.add(gone.key);
   toasts.items = toasts.items.filter((t) => t.id !== id);
 }
 
+/** Said by the work itself, when it ends or its tool is in view again: a later notice is a new one. */
 export function dismissKey(key: string) {
+  closed.delete(key);
   untrack(() => { toasts.items = toasts.items.filter((t) => t.key !== key); });
 }
 

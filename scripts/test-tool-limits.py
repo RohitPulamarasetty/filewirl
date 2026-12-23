@@ -178,7 +178,7 @@ scanned = src / "scanned.pdf"
 _sheet = Image.open(words_picture(src / "sheet.png", size=(2480, 3508)))
 _sheet.save(scanned, save_all=True, append_images=[_sheet] * 19, resolution=300)
 subprocess.run([ENGINE, "images-to-pdf", *map(str, photos[:20]), "--output-dir", str(src)], check=True, capture_output=True)
-next(p for p in src.glob("*.pdf") if p != manypages).rename(photopdf)
+next(p for p in src.glob("*.pdf") if p not in (manypages, scanned)).rename(photopdf)
 
 paragraphs = [f"Paragraph {i}: " + "words that fill a long document. " * 6 for i in range(6000)]
 doc = src / "long.docx"

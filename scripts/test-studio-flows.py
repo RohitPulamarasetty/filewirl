@@ -70,6 +70,14 @@ class Desk:
         self.s.until(lambda: (r := self.look()) and not r["busy"], lambda: f"still working: {self.look()}", seconds)
         return self.look()
 
+    def saved(self, tool, seconds=10):
+        """What a run saved, once it is in place. Work in progress has a hidden name, and none may stay behind."""
+        self.s.until(lambda: any(not p.name.startswith(".") for p in tool.files()), "nothing saved", seconds)
+        self.finish()
+        made = tool.files()
+        assert not [p.name for p in made if p.name.startswith(".")], f"left behind: {[p.name for p in made]}"
+        return made
+
     def tray(self):
         return [c["name"] for c in self.s.controls("files")]
 
@@ -176,7 +184,11 @@ def leave_and_return(tool_id, files, check, setup=None):
         s.press("History", "sidebar", exact=True)
         s.until(lambda: kinds(desk) == ["processing"], "no working notice in History", 3)
         s.press(re.compile("^Dismiss"), "toast")
-        s.until(lambda: "success" in kinds(desk), lambda: f"the result was not announced: {desk.toasts()}", 120)
+        # It fades for a moment, and quick work may already say it is finished.
+        returned = lambda: "processing" in kinds(desk)
+        s.until(lambda: not returned(), "the notice did not close", 2)
+        s.until(lambda: "success" in kinds(desk) or returned(), lambda: f"the result was not announced: {desk.toasts()}", 120)
+        assert not returned(), f"the closed notice came back: {desk.toasts()}"
         begun = time.monotonic()
         assert kinds(desk) == ["success"], desk.toasts()
         s.until(lambda: not desk.toasts(), "the success notice stayed", 9)
@@ -567,14 +579,14 @@ def _(desk):
     s.until(lambda: s.js("document.querySelector('.anim-stage img')?.alt")or "", "no preview", 5)
     desk.go()
     desk.finish()
-    one = s.until(t.files, "nothing saved", 5)
+    one = desk.saved(t, 5)
     assert Image.open(one[0]).convert("RGB").tobytes() == frames[3].tobytes(), "not frame 4"
     t.clean()
     every = s.find(re.compile("all", re.I), "action", "main", "settings", kinds=["button"])
     assert every, [c["name"] for c in s.controls("action")]
     s.d("click", every["i"])
-    folder = s.until(lambda: next((p for p in t.files() if p.is_dir()), None), "no folder of frames", 10)
-    desk.finish()
+    folder = next((p for p in desk.saved(t) if p.is_dir()), None)
+    assert folder, "no folder of frames"
     made = sorted(folder.glob("*.png"))
     assert len(made) == len(frames) and all(Image.open(p).convert("RGB").tobytes() == f.tobytes() for p, f in zip(made, frames)), made
     return f"frame 4 and all {len(made)} frames match, pixel for pixel"
@@ -628,7 +640,7 @@ def _(desk):
     s.d("set", s.find("Opacity, exact value", "settings")["i"], "80")
     desk.go()
     desk.finish()
-    made = s.until(t.files, "nothing saved", 5)[0]
+    made = desk.saved(t, 5)[0]
     pages = len(PdfReader(source).pages)
     everywhere = [ink(source, made, i) for i in range(pages)]
     assert all(n > 2000 for n in everywhere), everywhere
@@ -639,7 +651,7 @@ def _(desk):
     t.clean()
     desk.go()
     desk.finish()
-    made = s.until(t.files, "nothing saved", 5)[0]
+    made = desk.saved(t, 5)[0]
     some = [ink(source, made, i) > 0 for i in range(pages)]
     assert some == [i == 1 for i in range(pages)], some
     return f"{pages} pages marked, then page 2 only"
