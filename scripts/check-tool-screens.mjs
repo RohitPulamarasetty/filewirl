@@ -8,12 +8,12 @@
 //
 //   node scripts/check-tool-screens.mjs
 //   FILEWIRL_SHOTS=/tmp/screens FILEWIRL_ONLY=convert,pdf-merge node scripts/check-tool-screens.mjs
-//   FILEWIRL_TEST_BROWSER=webkit …
+//   FILEWIRL_TEST_BROWSER=webkit|firefox …  FILEWIRL_SIZES=tablet …
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { mkdir, readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep, join } from "node:path";
-import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
+import { chromium, firefox, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
 
@@ -23,9 +23,33 @@ const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRe
 const window_ = JSON.parse(await readFile(resolve(root, "apps/studio/src-tauri/tauri.conf.json"), "utf8")).app.windows[0];
 const shots = process.env.FILEWIRL_SHOTS && resolve(process.env.FILEWIRL_SHOTS);
 const only = process.env.FILEWIRL_ONLY?.split(",");
-const engine = process.env.FILEWIRL_TEST_BROWSER === "webkit" ? "webkit" : "chromium";
+const engine = ["webkit", "firefox"].includes(process.env.FILEWIRL_TEST_BROWSER) ? process.env.FILEWIRL_TEST_BROWSER : "chromium";
+const launcher = { chromium, firefox, webkit }[engine];
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
+let playable = null;
+if (process.env.FILEWIRL_PLAYABLE) {
+  // A short real WebM, recorded from a canvas, so the player, seek bar and trim band can be driven.
+  const maker = await chromium.launch();
+  const page = await maker.newPage();
+  const b64 = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas"); canvas.width = 640; canvas.height = 360;
+    const g = canvas.getContext("2d"); let n = 0;
+    const draw = setInterval(() => { g.fillStyle = `hsl(${(n++ * 4) % 360} 55% 38%)`; g.fillRect(0, 0, 640, 360); g.fillStyle = "#fff"; g.font = "48px sans-serif"; g.fillText(String(n), 40, 200); }, 33);
+    const rec = new MediaRecorder(canvas.captureStream(30), { mimeType: "video/webm" }); const parts = [];
+    rec.ondataavailable = (e) => parts.push(e.data);
+    const done = new Promise((r) => (rec.onstop = r)); rec.start(); setTimeout(() => rec.stop(), 1500); await done; clearInterval(draw);
+    const buf = new Uint8Array(await new Blob(parts).arrayBuffer()); let bin = ""; for (const x of buf) bin += String.fromCharCode(x); return btoa(bin);
+  });
+  await maker.close();
+  playable = Buffer.from(b64, "base64");
+}
 const server = createServer(async (req, res) => {
+  if (playable && req.url === "/__playable.webm") {
+    const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range ?? "");
+    const from = range?.[1] ? Number(range[1]) : 0, to = range?.[2] ? Number(range[2]) : playable.length - 1;
+    res.writeHead(range ? 206 : 200, { "content-type": "video/webm", "accept-ranges": "bytes", "content-length": to - from + 1, ...(range ? { "content-range": `bytes ${from}-${to}/${playable.length}` } : {}) });
+    return res.end(playable.subarray(from, to + 1));
+  }
   try {
     const path = resolve(web, "." + new URL(req.url, "http://localhost").pathname.replace(/^\/$/, "/index.html"));
     if (!path.startsWith(web + sep) || !types[extname(path)] || !(await stat(path)).isFile()) throw Error();
@@ -40,8 +64,10 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 if (shots) await mkdir(shots, { recursive: true });
 
-const sizes = [["normal", window_.width, window_.height], ["min", window_.minWidth, window_.minHeight]];
-const runs = 'button.run:visible, .utility-actions button.choose:visible, .animation-workspace button.run:visible';
+const allSizes = [["normal", window_.width, window_.height], ["tablet", 760, 800], ["min", window_.minWidth, window_.minHeight], ["wide", 1440, 900]];
+// FILEWIRL_SIZES=tablet,min limits a run to some of them.
+const sizes = allSizes.filter(([name]) => !process.env.FILEWIRL_SIZES || process.env.FILEWIRL_SIZES.split(",").includes(name));
+const runs = '.tool-action-bar button.primary:visible, button.run:visible, .utility-actions button.choose:visible';
 const problems = [];
 let browser;
 
@@ -49,6 +75,13 @@ let browser;
 function measure() {
   const found = [];
   if (document.documentElement.scrollWidth > innerWidth + 1) found.push(`page scrolls sideways by ${document.documentElement.scrollWidth - innerWidth}px`);
+  // Settings scroll down only. A sideways bar means something in them is too wide.
+  for (const el of document.querySelectorAll(".tw-panel-body, .pdf-settings"))
+    if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) {
+      const edge = el.getBoundingClientRect().left + el.clientLeft + el.clientWidth;
+      const wide = [...el.querySelectorAll("*")].find((c) => c.getBoundingClientRect().right > edge + 1);
+      found.push(`settings scroll sideways by ${el.scrollWidth - el.clientWidth}px (${wide?.tagName.toLowerCase()}.${wide?.className})`);
+    }
   const shown = (el) => {
     const r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== "hidden" && !el.closest(".sr-only, [inert], dialog:not([open])");
@@ -125,11 +158,13 @@ async function keyboard(page, where) {
 }
 
 try {
-  browser = await (engine === "webkit" ? webkit : chromium).launch({ headless: true });
+  browser = await launcher.launch({ headless: true });
   for (const [sizeName, width, height] of sizes)
     for (const theme of ["light", "dark"]) {
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce", locale: "en-US" });
       await context.addInitScript(toolDoubles);
+      // FILEWIRL_PLAYABLE=1 points every media id at a real recording served below.
+      if (playable) await context.addInitScript(() => { window.__playable = () => "/__playable.webm"; });
       const page = await context.newPage();
       let errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
@@ -150,7 +185,7 @@ try {
           await page.getByRole("heading", { level: 1, name: tool.title }).waitFor({ timeout: 5000 });
           await page.waitForTimeout(80);
         };
-        const chooser = () => page.locator("main button.choose:visible").filter({ hasText: /^(Choose (files|images|image|PDFs|PDF|GIF)|Use a list of lines)$/ }).first();
+        const chooser = () => page.locator("main :is(button.choose, button.text-link):visible").filter({ hasText: /^(Choose (files|images|image|PDFs|PDF|GIF)|Use a list of lines( instead)?)$/ }).first();
         const load = async () => {
           if (tool.id === "qr-create") await page.getByLabel("Text or link").fill("https://example.com");
           if (tool.id === "barcode-create") await page.getByLabel("Text or number").fill("4006381333931");
@@ -176,6 +211,23 @@ try {
           await load();
           await shot("loaded");
           await check("loaded");
+          // The file section opened: the same screen with the managed list.
+          const toggle = page.locator("button.tw-tray-toggle:visible, button.image-file-context-toggle:visible").first();
+          if (await toggle.count()) {
+            const title = () => page.evaluate(() => document.querySelector(".tw-top .tw-header")?.getBoundingClientRect().height ?? 0);
+            const closed = await title();
+            await toggle.click(); await page.waitForTimeout(260);
+            await shot("expanded");
+            if (Math.abs((await title()) - closed) > 1) problems.push(`${where}: the title block stretches when the file list opens`);
+            const gap = await page.evaluate(() => {
+              const top = document.querySelector(".tw-top.with-files")?.getBoundingClientRect(), list = document.querySelector(".tw-top .tw-tray-panel")?.getBoundingClientRect();
+              return top && list ? Math.round(Math.abs(top.width - list.width)) : 0;
+            });
+            if (gap > 1) problems.push(`${where}: the open file list is ${gap}px narrower than the window`);
+            if (sizeName === "normal") await check("list open");
+            // The image panel's own "Collapse" button replaces the strip toggle while it is open.
+            await page.locator("button.tw-tray-toggle:visible, button.image-file-collapse:visible").first().click(); await page.waitForTimeout(260);
+          }
           await page.evaluate(toBottom);
           await page.waitForTimeout(80);
           await shot("loaded-bottom");
@@ -215,6 +267,7 @@ try {
               const message = page.getByRole("alert").filter({ hasText: "The disk is full" }).first();
               const seen = await message.evaluate((el) => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el.contains(top); }, null, { timeout: 2000 }).catch(() => false);
               if (!seen) problems.push(`${where}: the failure message is not in view after running`);
+              if (await page.locator(".tool-action-bar .is-done").count()) problems.push(`${where}: a failed run is shown as done`);
             }
             await check(state, mode !== "hang" || sizeName === "normal");
             if (mode !== "hang") {
@@ -224,7 +277,7 @@ try {
             }
           }
         } catch (e) {
-          problems.push(`${where}: ${e.message.split("\n")[0]}`);
+          problems.push(`${where}: ${e.message.split("\n").slice(0, 4).join(" | ") + (process.env.FILEWIRL_STACK ? " @ " + String(e.stack).split("\n").find((l) => l.includes("check-tool-screens")) : "")}`);
         } finally {
           for (const e of errors) problems.push(`${where}: ${e}`);
         }
@@ -305,4 +358,4 @@ async function fill(page, id) {
 }
 
 assert.deepEqual(problems, []);
-console.log(`${registry.length} tool screens are clean at ${sizes.map(([, w, h]) => `${w}×${h}`).join(" and ")} in ${engine}.`);
+console.log(`${registry.filter((t) => !only || only.includes(t.id)).length} tool screens are clean at ${sizes.map(([, w, h]) => `${w}×${h}`).join(" and ")} in ${engine}.`);

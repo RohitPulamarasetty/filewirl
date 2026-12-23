@@ -4,6 +4,8 @@ import importlib.util
 import json
 import shutil
 import tempfile
+import os
+import subprocess
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +25,7 @@ def load(name, file):
 version = load("version", "version.py")
 feed = load("make_update_feed", "make-update-feed.py")
 security = load("check_security_config", "check-security-config.py")
+notes = load("release_notes", "release-notes.py")
 
 
 class VersionTests(unittest.TestCase):
@@ -124,14 +127,90 @@ class PackagedNoticeTests(unittest.TestCase):
         names = source.split("fn license_text", 1)[1].split("return Ok(text)", 1)[0]
         wanted = [n for n in ("RUST-NOTICES.txt", "STUDIO-RUST-NOTICES.txt", "STUDIO-WEB-NOTICES.txt") if f'"{n}"' in names]
         self.assertEqual(len(wanted), 3)
-        windows_linux = (ROOT / ".github/workflows/desktop-packages.yml").read_text()
+        windows_linux = (ROOT / "apps/studio/src-tauri/tauri.bundle.conf.json").read_text()
         macos = (ROOT / "scripts/build-studio-macos.sh").read_text()
         for name in wanted:
             self.assertIn(f'"{name}"', windows_linux, f"Windows and Linux installers omit {name}")
             self.assertIn(name, macos, f"The macOS app omits {name}")
 
 
+class InstallerTests(unittest.TestCase):
+    def test_installers_carry_no_readme(self):
+        bundle = (ROOT / "apps/studio/src-tauri/tauri.bundle.conf.json").read_text()
+        self.assertNotIn("readme", bundle.lower())
+        self.assertNotIn("Read me", (ROOT / "scripts/package-macos.py").read_text())
+
+    def test_packaging_does_not_override_the_declared_dependencies(self):
+        # Tauri merges configs by replacing lists, which once dropped curl from the DEB.
+        base = json.loads((ROOT / "apps/studio/src-tauri/tauri.conf.json").read_text())["bundle"]
+        extra = json.loads((ROOT / "apps/studio/src-tauri/tauri.bundle.conf.json").read_text())["bundle"]
+        self.assertIn("curl", base["linux"]["deb"]["depends"])
+        self.assertIn("curl", base["linux"]["rpm"]["depends"])
+        self.assertNotIn("linux", extra)
+        self.assertEqual(base["publisher"], "Rohit Kumar Pulamarasetty")
+
+    def test_a_final_macos_release_needs_apple_credentials(self):
+        text = (ROOT / ".github/workflows/release.yml").read_text()
+        script = text.split("id: apple\n", 1)[1].split("run: |\n", 1)[1].split("      - name:", 1)[0]
+        names = ["CERTIFICATE", "CERTIFICATE_PASSWORD", "SIGNING_IDENTITY", "ID", "TEAM_ID", "APP_PASSWORD"]
+
+        def outcome(release, count, unnotarized="false"):
+            with tempfile.TemporaryDirectory() as folder:
+                out = Path(folder) / "out"
+                env = {"PATH": os.environ["PATH"], "RELEASE": release, "UNNOTARIZED": unnotarized, "GITHUB_OUTPUT": str(out)}
+                env.update({f"APPLE_{n}": "x" if i < count else "" for i, n in enumerate(names)})
+                code = subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True).returncode
+                return code, out.read_text().strip() if out.exists() else ""
+
+        self.assertEqual(outcome("0.8.0", 6), (0, "notarized=true"))
+        self.assertEqual(outcome("0.8.0-rc.1", 0), (0, "notarized=false"))
+        self.assertEqual(outcome("0.8.0", 0)[0], 1)
+        self.assertEqual(outcome("0.8.0-rc.1", 3)[0], 1)
+        # Only the owner's explicit choice lets a final version through, and it is still recorded as not notarized.
+        self.assertEqual(outcome("0.8.0", 0, "true"), (0, "notarized=false"))
+        self.assertEqual(outcome("0.8.0", 3, "true")[0], 1)
+
+
 PINNED = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+
+
+class ReleaseNotesTests(unittest.TestCase):
+    """The notes say how the files are signed, read from the files themselves."""
+
+    def program(self, folder, signed):
+        import struct
+        data = bytearray(1024)
+        data[:2] = b"MZ"
+        struct.pack_into("<I", data, 0x3C, 128)
+        data[128:132] = b"PE\0\0"
+        struct.pack_into("<H", data, 152, 0x20B)
+        if signed:
+            struct.pack_into("<II", data, 152 + 112 + 32, 512, 256)
+        path = Path(folder) / f"setup-{signed}.exe"
+        path.write_bytes(data)
+        return path
+
+    def test_the_signature_block_is_read_from_the_installer(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertTrue(notes.has_signature(self.program(folder, True)))
+            self.assertFalse(notes.has_signature(self.program(folder, False)))
+
+    def test_every_combination_is_described_as_it_is(self):
+        text = "a\n> **Status:** not published.\n<!-- signing -->x<!-- /signing --> b\n"
+        for notarized in ("yes", "no"):
+            for signed in (True, False, None):
+                out = notes.render(text, notarized, signed)
+                self.assertNotIn("Status:", out)
+                self.assertNotIn("<!--", out)
+                self.assertEqual("not notarized by Apple" in out, notarized == "no")
+                self.assertEqual("installer is not signed" in out, signed is False)
+                self.assertEqual("installer is signed" in out, signed is True)
+        with self.assertRaises(SystemExit):
+            notes.render("no markers", "yes", True)
+
+    def test_the_next_release_has_the_markers(self):
+        version = (ROOT / "VERSION").read_text().strip()
+        notes.render((ROOT / f"docs/release-notes-{version}.md").read_text("utf-8"), "no", False)
 
 
 class SecurityConfigTests(unittest.TestCase):

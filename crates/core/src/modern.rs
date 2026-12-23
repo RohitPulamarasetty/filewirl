@@ -1279,6 +1279,94 @@ fn standard_alpha(file: &[u8]) -> Result<Option<Vec<u8>>, Error> {
     Ok(Some(result))
 }
 
+/// The `meta` box's children in a HEIF file.
+#[cfg(any(windows, test))]
+fn meta_spans(file: &[u8]) -> Result<Vec<Span>, Error> {
+    let top = spans(file, 0, file.len())?;
+    let (start, header, end) =
+        first(&top, b"meta").ok_or_else(|| invalid("The image has no properties."))?;
+    spans(file, start + header + 4, end)
+}
+
+/// A copy of a HEIF file whose rotation and mirroring properties say "none",
+/// for a decoder that applies them itself. No box changes size.
+#[cfg(any(windows, test))]
+pub(crate) fn without_turns(file: &[u8]) -> Result<Vec<u8>, Error> {
+    let mut out = file.to_vec();
+    let meta = meta_spans(file)?;
+    let Some((ps, ph, pe)) = first(&meta, b"iprp") else {
+        return Ok(out);
+    };
+    let Some((cs, ch, ce)) = first(&spans(file, ps + ph, pe)?, b"ipco") else {
+        return Ok(out);
+    };
+    for (kind, start, header, end) in spans(file, cs + ch, ce)? {
+        let body = start + header;
+        if (&kind == b"irot" || &kind == b"imir") && end == body + 1 {
+            // A mirror has no "none", so it becomes a turn by nothing.
+            out[start + 4..start + 8].copy_from_slice(b"irot");
+            out[body] = 0;
+        }
+    }
+    Ok(out)
+}
+
+/// A copy of a HEIF file whose main picture is the transparency plane of the
+/// original's. `None` when it has no such plane.
+#[cfg(any(windows, test))]
+pub(crate) fn alpha_as_primary(file: &[u8]) -> Result<Option<Vec<u8>>, Error> {
+    let boxes = meta_spans(file)?;
+    let Some((ms, mh, me)) = first(&spans(file, 0, file.len())?, b"meta") else {
+        return Ok(None);
+    };
+    let meta = &file[ms + mh + 4..me];
+    let primary = primary_item(meta)?;
+    let Some(iref) = child(meta, b"iref")? else {
+        return Ok(None);
+    };
+    let wide = iref.first().is_some_and(|v| *v >= 1);
+    let id = |data: &[u8], at: usize| -> Result<u32, Error> {
+        if wide {
+            be32(data, at)
+        } else {
+            be16(data, at).map(u32::from)
+        }
+    };
+    let size = if wide { 4 } else { 2 };
+    for entry in Boxes(iref.get(4..).unwrap_or_default()) {
+        let (kind, body) = entry?;
+        if &kind != b"auxl" {
+            continue;
+        }
+        let from = id(body, 0)?;
+        let count = usize::from(be16(body, size)?);
+        let targets = (0..count)
+            .map(|i| id(body, size + 2 + i * size))
+            .collect::<Result<Vec<_>, _>>()?;
+        let is_alpha = associated(meta, from)?.iter().any(|(kind, body)| {
+            kind == b"auxC"
+                && body
+                    .get(4..)
+                    .is_some_and(|urn| urn.starts_with(HEVC_ALPHA) || urn.starts_with(AV1_ALPHA))
+        });
+        if !is_alpha || !targets.contains(&primary) {
+            continue;
+        }
+        let (start, header, _) =
+            first(&boxes, b"pitm").ok_or_else(|| invalid("The image has no primary item."))?;
+        let mut out = file.to_vec();
+        let at = start + header + 4;
+        if file[start + header] == 0 {
+            let small = u16::try_from(from).map_err(|_| Error::Unsupported)?;
+            out[at..at + 2].copy_from_slice(&small.to_be_bytes());
+        } else {
+            out[at..at + 4].copy_from_slice(&from.to_be_bytes());
+        }
+        return Ok(Some(out));
+    }
+    Ok(None)
+}
+
 /// Positions and widths of the absolute file offsets in an `iloc` body
 /// (construction method 0 only).
 fn iloc_offsets(file: &[u8], from: usize, to: usize) -> Result<Vec<(usize, usize)>, Error> {
@@ -1514,8 +1602,53 @@ fn items_within(file: &[u8]) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Transform, clean_aperture};
+    use super::{
+        Transform, alpha_as_primary, child, clean_aperture, item_properties, primary_item,
+        without_turns,
+    };
     use crate::Error;
+
+    fn fixture(name: &str) -> Vec<u8> {
+        std::fs::read(format!(
+            "{}/tests/fixtures/modern/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_heif_copy_without_turns_keeps_its_stored_shape() {
+        let mut turned = fixture("gps.heic");
+        // Whatever turn the fixture has, give it a quarter turn.
+        let at = turned.windows(4).position(|w| w == b"irot").unwrap();
+        turned[at + 4] = 1;
+        let before = item_properties(&turned).unwrap();
+        let copy = without_turns(&turned).unwrap();
+        assert_eq!(copy.len(), turned.len());
+        let after = item_properties(&copy).unwrap();
+        assert_ne!(before.display_size(), after.display_size());
+        assert_eq!(after.display_size(), after.clean_size());
+        // A mirror becomes a turn by nothing.
+        let mut mirrored = turned.clone();
+        mirrored[at..at + 4].copy_from_slice(b"imir");
+        assert_eq!(without_turns(&mirrored).unwrap(), copy);
+    }
+
+    #[test]
+    fn the_transparency_plane_can_be_made_the_main_picture() {
+        let file = fixture("alpha.heic");
+        let copy = alpha_as_primary(&file).unwrap().unwrap();
+        let main = |f: &[u8]| {
+            let meta = child(f, b"meta").unwrap().unwrap()[4..].to_vec();
+            primary_item(&meta).unwrap()
+        };
+        assert_ne!(main(&file), main(&copy));
+        assert_eq!(
+            item_properties(&file).unwrap().display_size(),
+            item_properties(&copy).unwrap().display_size()
+        );
+        assert!(alpha_as_primary(&fixture("gps.heic")).unwrap().is_none());
+    }
 
     fn clap(fields: [i64; 8]) -> Vec<u8> {
         fields

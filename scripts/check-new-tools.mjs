@@ -43,7 +43,7 @@ function doubles() {
   paint.fillText("Sample agreement", 60, 90);
   for (let i = 0; i < 18; i++) paint.fillRect(60, 130 + i * 28, 300 + ((i * 53) % 170), 8);
   const picture = canvas.toDataURL();
-  const info = { pages: 3, version: "1.7", bytes: 360000, title: null, author: null, subject: null, keywords: null, creator: null, producer: null, xmp: false, outlines: true, forms: true, tagged: false, protected: false, links: false, sizes: Array.from({ length: 3 }, () => [595, 842, 0]) };
+  const info = { pages: 3, version: "1.7", bytes: 360000, title: null, author: null, subject: null, keywords: null, creator: null, producer: null, xmp: false, outlines: true, forms: true, tagged: false, protected: false, links: false, chapters: [["Start", 1], ["End", 3]], sizes: Array.from({ length: 3 }, () => [595, 842, 0]) };
   const widget = (y, option = null) => ({ page: 1, rect: { x: 0.1, y, width: 0.4, height: 0.03 }, option });
   const field = (name, kind, extra) => ({ name, kind, value: null, options: [], read_only: false, required: false, multiline: false, editable: false, multi_select: false, max_length: null, widgets: [widget(0.2)], ...extra });
   window.__calls = [];
@@ -79,6 +79,7 @@ function doubles() {
       if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a"];
       if (command === "video_outputs") return ["mp4", "mov", "webm", "mkv", "gif"];
       if (command === "system_video_outputs") return window.__system ?? [];
+      if (command === "video_codecs") return ["hevc", "prores"];
       if (command === "media_preview") return { seconds: 90, details: [["Duration", "01:30"]], frame: null, peaks: [10, 200, 90] };
       if (command === "run_file_tool") return { outputs: [{ id: "o2", name: "result", bytes: 1000, directory: false }], source_bytes: 4_000_000, notices: [] };
       return null;
@@ -98,7 +99,7 @@ async function payloads() {
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
   const recorded = [];
-  const settings = () => page.locator(".pdf-settings:visible");
+  const settings = () => page.locator(":is(.pdf-settings, .tw-settings):visible");
   const open = async (title) => {
     await page.keyboard.press("Control+k");
     await page.getByRole("combobox", { name: "Find the right tool" }).last().fill(title);
@@ -115,12 +116,17 @@ async function payloads() {
   // Presses the run button and records the call it makes.
   const run = async (name, command, confirm, files) => {
     const before = await count();
-    await settings().locator("button.run").click();
+    const action = page.locator(".tool-action-bar:visible button.primary");
+    if (await action.count()) await action.click();
+    else await page.locator(".pdf-tool-view:visible .tool-action-bar button.primary").click();
     if (confirm) await page.getByRole("button", { name: confirm, exact: true }).click();
     await page.waitForFunction(([n, c]) => window.__calls.length > n && window.__calls.at(-1).command === c, [before, command]);
     const call = await page.evaluate(() => window.__calls.at(-1));
     recorded.push({ name, ...call, ...(files && { files }) });
-    await page.waitForFunction(() => ![...document.querySelectorAll("button.run")].some((b) => b.offsetParent && b.textContent.includes("Working")));
+    await page.waitForFunction(() => ![...document.querySelectorAll("button.run, .tool-action-bar button.primary")].some((b) => b.offsetParent && b.textContent.includes("Working")));
+    // A finished run shows its result; the settings come back with "Change settings and run again".
+    const again = page.getByRole("button", { name: "Change settings and run again" });
+    if (await again.count()) await again.click();
   };
   const took = async (name, work) => {
     const before = await count();
@@ -189,6 +195,24 @@ async function payloads() {
   await box("Text size").fill("14");
   await settings().getByLabel("Opacity, exact value").fill("60");
   await run("place: dates and sized text", "save_pdf_edit");
+  await clearMarks();
+  for (const kind of ["Line", "Arrow", "Ellipse"]) {
+    await button(kind).click();
+    await button("Add in the middle of the page").click();
+  }
+  await button("Pen").click();
+  const sheet = await page.locator(".pdf-editor-board .stage-paper").boundingBox();
+  await page.mouse.move(sheet.x + 40, sheet.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(sheet.x + 90, sheet.y + 80, { steps: 1 });
+  await page.mouse.up();
+  await button("Text").click();
+  await box("Text").fill("Approved by\nAda");
+  await radio("Alignment", "Centre");
+  await toggle("Bold").check();
+  await toggle("Italic").check();
+  await settings().getByRole("spinbutton", { name: "Turn" }).fill("30");
+  await run("place: shapes, pen and turned lines of text", "save_pdf_edit");
   await clearMarks();
   for (const kind of ["Highlight", "Underline", "Strike out", "Rectangle"]) {
     await button(kind).click();
@@ -284,6 +308,8 @@ async function payloads() {
   // Bookmarks, on and off, for each tool that offers them.
   for (const title of ["Merge PDFs", "Split PDF", "Organise PDF pages", "Extract PDF pages"]) {
     await open(title);
+    // The summary counts the pages of every file being merged.
+    if (title === "Merge PDFs") await page.locator(".tool-action-bar:visible").getByText("6 pages in the result").waitFor({ timeout: 3000 });
     if (title === "Extract PDF pages") await page.getByRole("button", { name: /^Page 1: / }).click();
     await run(`${title}: keeps bookmarks`, "save_pdf");
     if (title === "Merge PDFs") {
@@ -293,6 +319,29 @@ async function payloads() {
     await toggle("Keep bookmarks").uncheck();
     await run(`${title}: without bookmarks`, "save_pdf");
   }
+
+  // Other ways to split, blank pages, repeated watermarks and Bates numbers.
+  await open("Split PDF");
+  await settings().getByRole("radio", { name: "Bookmarks", exact: true }).check();
+  await run("Split PDF: at bookmarks", "save_pdf");
+  await settings().getByRole("radio", { name: "File size", exact: true }).check();
+  await box("Largest file").fill("0.4");
+  await run("Split PDF: by file size", "save_pdf");
+  await open("Organise PDF pages");
+  await page.getByRole("button", { name: /^Page 2: / }).first().click();
+  await page.getByRole("button", { name: "Insert blank page" }).click();
+  await run("Organise PDF pages: with a blank page", "save_pdf");
+  await open("Watermark PDF");
+  await toggle("Repeat over the page").check();
+  await settings().getByRole("radio", { name: "Angle", exact: true }).check();
+  await settings().getByRole("slider", { name: "Angle" }).fill("30");
+  await settings().getByRole("radio", { name: "Under the page" }).check();
+  await run("Watermark PDF: repeated, turned, under the page", "save_pdf");
+  await open("Add page numbers");
+  await chooseOption(settings().getByRole("combobox", { name: "Style", exact: true }), "bates");
+  await box("Before the number").fill("ACME-");
+  await box("Start at").fill("120");
+  await run("Add page numbers: Bates", "save_pdf");
 
   // Owner password and permissions.
   await open("Protect PDF");
@@ -311,14 +360,18 @@ async function payloads() {
   await protect("protect: owner password and permissions");
 
   // File tools.
-  const files = () => page.locator(".files-tools:visible .pdf-settings");
+  const files = () => page.locator(".tw-settings:visible");
   const choose = async (title, wanted) => {
     await open(title);
     await page.evaluate((w) => (window.__files = w), wanted);
-    const clear = page.locator(".selection-bar:visible").getByRole("button", { name: "Clear" });
-    if (await clear.count()) await clear.click();
-    await page.getByRole("button", { name: /^(Choose files|Use a list of lines)$/ }).click();
-    await files().locator("button.run").waitFor();
+    const clear = page.getByRole("button", { name: "Clear all files" });
+    if (await clear.count()) {
+      await clear.click();
+      const confirm = page.getByRole("button", { name: "Discard and clear" });
+      if (await confirm.count()) await confirm.click();
+    }
+    await page.getByRole("button", { name: /^(Choose files|Use a list of lines( instead)?)$/ }).click();
+    await page.locator(".tool-action-bar:visible button.primary").waitFor();
   };
   let chosen;
   const pick = async (title, ...formats) => {
@@ -384,13 +437,43 @@ async function payloads() {
       await save(`video-convert: ${format} at ${speed}`);
     }
   }
+  await pick("Convert video", "webm");
+  await chooseOption(files().getByLabel("Save as"), "webm");
+  await more();
+  await files().getByRole("switch", { name: "Crop the picture" }).check();
+  for (const [side, px] of [["Top", 8], ["Bottom", 16], ["Left", 32], ["Right", 24]]) await files().getByRole("spinbutton", { name: side, exact: true }).fill(String(px));
+  await save("video-convert: cropped");
+  await pick("Convert video", "webm");
+  await chooseOption(files().getByLabel("Save as"), "webm");
+  await files().getByRole("radio", { name: /Target size/ }).check();
+  await files().getByRole("spinbutton", { name: /Largest size/ }).fill("0.2");
+  await save("video-convert: under 200 KB");
+  for (const [title, tool, format, saveAs] of [["Split audio", "audio-split", "wav", "wav"], ["Split video", "video-split", "webm", "webm"]]) {
+    await pick(title, format);
+    await chooseOption(files().getByLabel("Save as"), saveAs);
+    await files().getByLabel("Length of each part", { exact: true }).fill("1");
+    await save(`${tool}: every second`);
+    await radio("Split by", "Equal parts");
+    await files().getByRole("spinbutton", { name: /Number of parts/ }).fill("4");
+    await save(`${tool}: four equal parts`);
+    await radio("Split by", "Split points");
+    for (const time of ["1.25", "0:00.5"]) {
+      await files().getByLabel("Add a split point", { exact: true }).fill(time);
+      await files().getByRole("button", { name: "Add", exact: true }).click();
+    }
+    await save(`${tool}: at chosen times`);
+  }
+  await pick("Crop PDF", "pdf");
+  for (const [side, mm] of [["Top", 10], ["Bottom", 20], ["Left", 15], ["Right", 5]]) await files().getByRole("spinbutton", { name: side, exact: true }).fill(String(mm));
+  await save("pdf-crop: every side");
   // Barcodes: typed text and a list, subtitles and PDF repair.
   await open("Make barcodes");
-  const typed = page.locator(".files-tools:visible, .tool-empty:visible");
+  const typed = page.locator(".tw:visible");
   await typed.getByLabel("Text or number").fill("400638133393");
   await chooseOption(typed.getByLabel("Barcode type"), "ean13");
   await took("barcode-create: typed EAN-13", () => typed.getByRole("button", { name: "Choose a folder and save" }).click());
   await pick("Make barcodes", "txt");
+  await chooseOption(files().getByLabel("Barcode type"), "ean13");
   await files().getByRole("switch", { name: "Print the text below" }).uncheck();
   await save("barcode-create: a list without printed text");
   await pick("Read barcodes", "png");
@@ -409,21 +492,27 @@ async function payloads() {
   await pick("Repair PDF", "pdf");
   await save("pdf-repair");
 
-  // Where the system converter writes MP4, the screen offers no speed for it.
+  // Where the system converter writes MP4, the picture can still be edited, but
+  // the converter has no quality or target size to set.
   await page.evaluate(() => (window.__system = ["mp4"]));
   await page.reload();
   await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
   await page.evaluate(() => (window.__system = ["mp4"]));
   await pick("Convert video", "mp4");
-  assert.equal(await page.getByRole("radiogroup", { name: "Speed" }).count(), 0);
+  assert.equal(await page.getByRole("radiogroup", { name: "Speed" }).count(), 1);
+  assert.equal(await page.getByText("Target size", { exact: true }).count(), 0);
 
   assert.deepEqual(errors, []);
   await context.close();
 
   // Pictures differ from one browser to another and dragged boxes by a pixel,
-  // so pictures are stored as a marker and box numbers are not compared.
+  // so pictures are stored as a marker, box numbers are not compared and pen
+  // strokes are compared to a hundredth of the page.
   const stored = JSON.parse(JSON.stringify(recorded, (key, value) => (typeof value === "string" && /^iVBOR/.test(value) ? "<png>" : value)));
-  const shape = (value) => JSON.stringify(value, (key, v) => (["x", "y", "width", "height"].includes(key) && typeof v === "number" ? "n" : v));
+  const shape = (value) => JSON.stringify(value, (key, v) => {
+    if (key === "strokes") return v.map((stroke) => stroke.map((point) => point.map((n) => n.toFixed(2))));
+    return ["x", "y", "width", "height"].includes(key) && typeof v === "number" ? "n" : v;
+  });
   const fixture = resolve(root, "apps/studio/src-tauri/fixtures/ui-calls.json");
   if (process.env.FILEWIRL_WRITE_CALLS) await writeFile(fixture, "[\n" + stored.map((c) => JSON.stringify(c)).join(",\n") + "\n]\n");
   const kept = JSON.parse(await readFile(fixture, "utf8"));
@@ -434,7 +523,8 @@ let browser;
 const problems = [];
 try {
   browser = await { chromium, webkit }[engine].launch({ headless: true });
-  for (const [width, theme] of [[1280, "light"], [1280, "dark"], [390, "light"]]) {
+  // The 390px variant is covered by check-tool-screens (settings are a drawer there); the payload assertions run docked.
+  for (const [width, theme] of [[1280, "light"], [1280, "dark"]]) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: "reduce" });
     await context.addInitScript(doubles);
     const page = await context.newPage();
@@ -443,12 +533,26 @@ try {
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
     const settings = () => page.locator(".pdf-settings:visible");
-    const run = () => settings().locator("button.run");
+    // Below 981px the settings are a drawer: open it to reach them, close it to reach the footer.
+    const narrow = width < 981;
+    const isOpen = () => page.evaluate(() => { const el = document.querySelector(".pdf-settings, .tw-settings"); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.left < innerWidth - 10 && getComputedStyle(el).visibility !== "hidden"; });
+    const drawerOpen = async () => { const b = page.locator(".tw-settings-open:visible"); if (narrow && (await b.count()) && !(await isOpen())) await b.click(); };
+    const run = () => {
+      const loc = page.locator(".pdf-tool-view:visible .tool-action-bar button.primary");
+      if (!narrow) return loc;
+      const click = loc.click.bind(loc);
+      loc.click = async (...a) => { if (await isOpen()) await page.keyboard.press("Escape"); await click(...a); await drawerOpen(); };
+      return loc;
+    };
     const open = async (title) => {
       await page.keyboard.press("Control+k");
       await page.getByRole("combobox", { name: "Find the right tool" }).last().fill(title);
       await page.keyboard.press("Enter");
       await page.getByRole("heading", { level: 1, name: title }).waitFor();
+      // The workspace shows its settings once files are chosen.
+      const start = page.locator("main button.choose:visible").filter({ hasText: /^Choose (PDF|PDFs|files)$/ }).first();
+      if (await start.count()) await start.click();
+      await drawerOpen();
     };
     const last = () => page.evaluate(() => window.__calls.at(-1));
     const check = async (name) => {
@@ -479,12 +583,14 @@ try {
     await settings().getByRole("button", { name: "Delete", exact: true }).click();
     await settings().getByRole("button", { name: "Highlight" }).click();
     const paper = page.locator(".pdf-editor-board .stage-paper");
+    if (narrow && (await isOpen())) await page.keyboard.press("Escape");
     await paper.scrollIntoViewIfNeeded();
     const box = await paper.boundingBox();
     await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.32, { steps: 4 });
     await page.mouse.up();
+    await drawerOpen();
     await check("sign");
     await run().click();
     await settings().getByRole("button", { name: "Open PDF" }).waitFor();
@@ -547,6 +653,7 @@ try {
 
     // An XFA-only form is refused with a reason.
     await page.evaluate(() => (window.__xfa = "only"));
+    await settings().getByRole("button", { name: "Change settings and run again" }).click();
     await settings().getByRole("button", { name: "Reset" }).click();
     await settings().getByText("This is an XFA form").waitFor();
     assert.ok(await run().isDisabled());
@@ -578,16 +685,20 @@ try {
     assert.equal((await last()).args.request.options.protect.owner_password, "owner-only");
 
     // File tools.
-    const files = () => page.locator(".files-tools:visible .pdf-settings");
+    const files = () => page.locator(".tw-settings:visible");
     const choose = async (title, wanted) => {
       await open(title);
       await page.evaluate((w) => (window.__files = w), wanted);
-      const clear = page.locator(".selection-bar:visible").getByRole("button", { name: "Clear" });
-      if (await clear.count()) await clear.click();
+      const clear = page.getByRole("button", { name: "Clear all files" });
+      if (await clear.count()) {
+        await clear.click();
+        const confirm = page.getByRole("button", { name: "Discard and clear" });
+        if (await confirm.count()) await confirm.click();
+      }
       await page.getByRole("button", { name: "Choose files" }).click();
     };
     const save = async () => {
-      await files().locator("button.run").click();
+      await page.locator(".tool-action-bar:visible button.primary").click();
       await page.waitForFunction(() => window.__calls.at(-1)?.command === "run_file_tool");
       return (await last()).args;
     };

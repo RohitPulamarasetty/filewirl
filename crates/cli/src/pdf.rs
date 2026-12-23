@@ -125,6 +125,9 @@ pub enum PdfCommand {
         /// Leave the first page (a cover) unnumbered.
         #[arg(long)]
         skip_first: bool,
+        /// Pad numbers with zeros to this many digits, as in Bates numbering.
+        #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u8).range(0..=12))]
+        digits: u8,
         /// Text colour, RRGGBB.
         #[arg(long, value_parser = parse_colour, default_value = "000000")]
         colour: [u8; 3],
@@ -145,6 +148,18 @@ pub enum PdfCommand {
         /// Horizontal instead of corner to corner.
         #[arg(long)]
         straight: bool,
+        /// Turn the text by this many degrees anticlockwise.
+        #[arg(long, conflicts_with = "straight", allow_negative_numbers = true)]
+        angle: Option<f32>,
+        /// Repeat the text over the whole page.
+        #[arg(long)]
+        tile: bool,
+        /// Space between repeated texts in points.
+        #[arg(long, default_value_t = 80.0, requires = "tile")]
+        gap: f32,
+        /// Draw under the page's own content.
+        #[arg(long)]
+        behind: bool,
         #[arg(long, value_parser = parse_position, default_value = "center")]
         position: PdfStampPosition,
         /// Text colour, RRGGBB.
@@ -165,6 +180,12 @@ pub enum PdfCommand {
         /// One file per range, such as `1-3,4,5-9`.
         #[arg(long)]
         ranges: Option<String>,
+        /// One file per top-level bookmark, named after it.
+        #[arg(long, conflicts_with_all = ["every", "ranges", "max_size"])]
+        bookmarks: bool,
+        /// Fill files up to this many megabytes.
+        #[arg(long, value_name = "MB", conflicts_with_all = ["every", "ranges"])]
+        max_size: Option<f64>,
         #[command(flatten)]
         write: WriteArgs,
     },
@@ -519,6 +540,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
             size,
             start,
             skip_first,
+            digits,
             colour,
             write,
         } => {
@@ -535,6 +557,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
                     skip_first,
                     margin: 28.0,
                     color: colour,
+                    digits,
                 }),
                 watermark: None,
                 header_footer: None,
@@ -550,6 +573,10 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
             size,
             opacity,
             straight,
+            angle,
+            tile,
+            gap,
+            behind,
             position,
             colour,
             pages,
@@ -578,6 +605,10 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
                     margin: 28.0,
                     color: colour,
                     pages: ranges,
+                    angle,
+                    tile,
+                    gap,
+                    behind,
                 }),
                 header_footer: None,
             });
@@ -590,6 +621,8 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
             input,
             every,
             ranges,
+            bookmarks,
+            max_size,
             write,
         } => {
             let mut request = request(PdfToolOperation::PdfSplit, vec![input], &write);
@@ -605,6 +638,10 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
                         Err(message) => return fail(message, "invalid_options"),
                     }
                 }
+                _ if bookmarks => PdfSplit::Bookmarks,
+                _ if max_size.is_some() => PdfSplit::MaxSize {
+                    bytes: (max_size.unwrap_or(0.0) * 1_048_576.0) as u64,
+                },
                 (Some(pages), None) => PdfSplit::Every { pages },
                 (None, None) => PdfSplit::EveryPage,
             });

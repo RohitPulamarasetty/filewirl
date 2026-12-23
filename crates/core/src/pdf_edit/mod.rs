@@ -12,11 +12,16 @@ mod page;
 mod place;
 mod redact;
 mod resize;
+mod text;
 
 pub use forms::{PdfFieldInfo, PdfFieldKind, PdfFieldValue, PdfWidgetInfo, PdfXfa};
 pub use place::{PdfImageSource, PdfItem, PdfTextAlign};
 pub use redact::PdfRedactArea;
 pub use resize::{PdfPageSize, PdfResizeFit, PdfResizeOrientation};
+pub use text::{
+    PdfEditTextRequest, PdfTextFind, PdfTextFound, PdfTextKind, PdfTextMatch, PdfTextWord,
+    read_pdf_text,
+};
 
 use crate::{
     Cancellation, Error, PdfProtection, PdfToolProgress, PdfWriteOptions, codec, output,
@@ -163,6 +168,8 @@ pub enum PdfEditOperation {
     PdfEdit,
     /// Reports pages, fields and signature state; writes nothing.
     PdfEditInspect,
+    /// Reports words or matches with their positions; writes nothing.
+    PdfEditText,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

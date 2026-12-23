@@ -279,16 +279,19 @@ pub fn inspect_file(
     )
 }
 
-/// The first rows of a table, read in the worker with the chosen settings.
+/// Part of a table, read in the worker with the chosen settings.
 pub fn table_preview(
     input: &Path,
     options: &filewirl_core::files::FileToolOptions,
+    view: &filewirl_core::files::TableView,
     job: &ActiveJob,
 ) -> Result<filewirl_core::files::TablePreview, String> {
     execute(
         &serde_json::json!({
-            "protocol": 1, "operation": "table_preview", "path": input,
-            "options": options, "max_rows": 25, "max_columns": 20,
+            "protocol": 1, "operation": "table_preview", "path": input, "options": options,
+            "first_row": view.first_row, "max_rows": view.max_rows,
+            "max_columns": view.max_columns, "find": view.find,
+            "column": view.column, "header": view.header,
         }),
         job,
         |_, _, _| {},
@@ -376,6 +379,24 @@ pub fn inspect_pdf_edit(
         operation: filewirl_core::PdfEditOperation::PdfEditInspect,
         input: input.to_path_buf(),
         password: password.map(str::to_owned),
+    };
+    execute(&request, job, |_, _, _| {})
+}
+
+pub fn read_pdf_text(
+    input: &Path,
+    password: Option<&str>,
+    page: Option<u32>,
+    find: Option<filewirl_core::PdfTextFind>,
+    job: &ActiveJob,
+) -> Result<filewirl_core::PdfTextFound, String> {
+    let request = filewirl_core::PdfEditTextRequest {
+        protocol: 1,
+        operation: filewirl_core::PdfEditOperation::PdfEditText,
+        input: input.to_path_buf(),
+        password: password.map(str::to_owned),
+        page,
+        find,
     };
     execute(&request, job, |_, _, _| {})
 }
@@ -669,6 +690,9 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn cancelling_stops_every_running_worker() {
+        // Shells start background jobs with SIGINT ignored, and children inherit
+        // that. The real engine installs its own handler; this stand-in can't.
+        unsafe { libc::signal(libc::SIGINT, libc::SIG_DFL) };
         let folder = tempfile::tempdir().unwrap();
         let engine = fake_engine(folder.path(), "exec sleep 30");
         let job = ActiveJob::default();
@@ -698,7 +722,11 @@ mod tests {
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
-                .status();
+                .spawn()
+                .map(|mut child| {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                });
             match probe {
                 Err(error) if error.raw_os_error() == Some(26) => {
                     std::thread::sleep(std::time::Duration::from_millis(10))

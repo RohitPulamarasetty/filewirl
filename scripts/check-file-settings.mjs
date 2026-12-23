@@ -45,6 +45,7 @@ try {
         }
         if (command === "file_selection" || command === "pdf_selection" || command === "utility_selection") return [];
         if (command === "preview_text") return { text: `contents of ${args.id}`, truncated: false };
+        if (command === "preview_table") await new Promise((done) => setTimeout(done, window.__previewDelay ?? 0));
         if (command === "preview_table") return { sheets: ["one"], sheet: "one", rows: [["a"]], total_rows: 1, total_columns: 1, delimiter: ",", notices: [] };
         if (command === "history_list") return { enabled: false, retention_days: 30, available: true, entries: [] };
         if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a"];
@@ -52,6 +53,7 @@ try {
         if (command === "video_outputs") return ["webm", "mkv", "mp4", "gif"];
         // As on macOS, where the system rather than the engine writes MP4.
         if (command === "system_video_outputs") return ["mp4"];
+        if (command === "video_codecs") return ["hevc", "prores"];
         if (command === "media_preview") return { seconds: 90, details: [["Duration", "01:30"]], frame: null, peaks: [10, 200, 90] };
         if (command === "clear_documents") return null;
         // Previews list contents or tags without writing, as the engine does.
@@ -73,7 +75,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("complementary", { name: "Settings", exact: true });
   const saveAs = settings.getByLabel("Save as");
   const open = async (title, format, query = title) => {
     await page.keyboard.press("Control+k");
@@ -85,15 +87,20 @@ try {
     else await page.getByRole("option", { name: new RegExp(`^\\s*${title}`) }).click();
     await page.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
     await page.evaluate((f) => (window.__format = f), format);
-    const choose = page.getByRole("button", { name: /^(Choose files|\+ Add files)$/ }).first();
+    const choose = page.getByRole("button", { name: /^(Choose files|\+? ?Add files)$/ }).first();
     await choose.click();
+    // Under 980px the settings are a drawer opened from the workspace.
+    if ((page.viewportSize()?.width ?? 1280) < 980) await page.locator(".tw-settings-open").click();
     await settings.waitFor();
   };
   const run = async () => {
     await page.evaluate(() => (window.__run = null));
-    await settings.locator("button.run").click();
+    await page.locator(".tool-action-bar button.primary").click();
     await page.waitForFunction(() => window.__run);
-    return page.evaluate(() => window.__run.options);
+    const options = await page.evaluate(() => window.__run.options);
+    // The result replaces the form; go back to the settings before the next change.
+    await page.getByRole("button", { name: "Change settings and run again" }).click();
+    return options;
   };
 
   const advanced = () => settings.locator("summary", { hasText: "Advanced" }).click();
@@ -146,26 +153,27 @@ try {
   // A long settings panel keeps its action on screen.
   await open("Edit a table", "csv");
   await page.evaluate(() => scrollTo(0, 0));
-  const action = await settings.locator("button.run").boundingBox();
+  const action = await page.locator(".tool-action-bar button.primary").boundingBox();
   assert.ok(action.y + action.height <= 720, `action below the window at ${action.y}`);
-  // The sticky run bar sits inside the rounded panel; it used to overhang its edge by 4 px.
+  // The shared action bar is anchored under the workspace, outside the scrolling settings panel,
+  // and never covers the panel's own controls.
   const bar = await page.evaluate(() => {
-    const b = document.querySelector(".pdf-settings .run-bar").getBoundingClientRect();
-    const q = document.querySelector(".pdf-settings").getBoundingClientRect();
-    return { left: b.left - q.left, right: q.right - b.right, bottom: q.bottom - b.bottom };
+    const b = document.querySelector(".tool-action-bar").getBoundingClientRect();
+    const q = document.querySelector("[aria-label=Settings]").getBoundingClientRect();
+    return { inWindow: b.bottom <= innerHeight + 0.5 && b.left >= -0.5 && b.right <= innerWidth + 0.5, coversPanel: b.top < q.bottom - 1 && b.bottom > q.top && b.left < q.right && b.right > q.left };
   });
-  assert.ok(bar.left >= -0.5 && bar.right >= -0.5 && bar.bottom >= -0.5, `the run bar overhangs its panel ${JSON.stringify(bar)}`);
+  assert.ok(bar.inWindow, `the action bar leaves the window ${JSON.stringify(bar)}`);
+  assert.ok(!bar.coversPanel, `the action bar covers the settings panel ${JSON.stringify(bar)}`);
 
   // Video: only writable formats, a keyboard trim bar and honest quality.
   await open("Convert video", "mp4");
   assert.deepEqual(await offeredOptions(saveAs), ["mp4", "webm", "mkv", "gif"]);
-  // macOS reads only its own formats, so MP4 is not offered for an MKV.
+  // The engine hands other videos to a Mac's converter, so an MKV can become an MP4.
   await open("Convert video", "mkv");
-  assert.deepEqual(await offeredOptions(saveAs), ["webm", "mkv", "gif"]);
-  await settings.getByText("can be saved only from MP4, MOV or M4V").waitFor();
+  assert.deepEqual(await offeredOptions(saveAs), ["mp4", "webm", "mkv", "gif"]);
   // A file the tool can't read is named in a notice inside the page's margins.
   await page.evaluate(() => (window.__format = "csv"));
-  await page.getByRole("button", { name: "+ Add files" }).click();
+  await page.getByRole("button", { name: /^\+? ?Add files$/ }).click();
   const notice = page.locator(".set-aside");
   await notice.waitFor();
   const [box, title] = [await notice.boundingBox(), await page.locator("section.heading:visible .heading-icon").boundingBox()];
@@ -179,13 +187,14 @@ try {
   await page.keyboard.press("ArrowRight");
   await preview.getByRole("slider", { name: "Trim end" }).focus();
   await page.keyboard.press("PageDown");
+  await chooseOption(saveAs, "webm");
   let sent = await run();
   assert.equal(sent.start, 5.1);
   assert.equal(sent.end, 85);
   assert.equal(sent.quality, "balanced");
   assert.equal("video_bitrate" in sent, false);
   await chooseOption(settings.getByRole("radiogroup", { name: "Quality" }), "custom");
-  assert.equal(await settings.locator("button.run").isDisabled(), true, "a custom bitrate is required");
+  assert.equal(await page.locator(".tool-action-bar button.primary").isDisabled(), true, "a custom bitrate is required");
   await settings.getByLabel("Bitrate (kbps)").fill("4000");
   sent = await run();
   assert.deepEqual([sent.quality, sent.video_bitrate], ["high", 4000]);
@@ -231,7 +240,7 @@ try {
   assert.equal((await run()).start, 0.1);
   await chooseOption(settings.getByLabel("Save", { exact: true }), "many");
   await settings.getByLabel("Pictures per second").fill("60");
-  assert.equal(await settings.locator("button.run").isDisabled(), true, "not silently lowered to 30");
+  assert.equal(await page.locator(".tool-action-bar button.primary").isDisabled(), true, "not silently lowered to 30");
 
   // Aspect ratio is sent with how to reach it, and only when chosen.
   await open("Convert video", "mkv");
@@ -277,7 +286,7 @@ try {
   await page.evaluate(() => (window.__count = 1));
   await open("Edit audio tags", "mp3", "id3 tags");
   await page.waitForFunction(() => [...document.querySelectorAll("input")].some((i) => i.value === "Old"));
-  assert.equal(await settings.locator("button.run").isDisabled(), true);
+  assert.equal(await page.locator(".tool-action-bar button.primary").isDisabled(), true);
   await settings.getByLabel("Title").fill("New");
   await settings.getByLabel("Artist", { exact: true }).fill("");
   assert.deepEqual((await run()).tags, { title: "New", artist: "" });
@@ -293,6 +302,26 @@ try {
   await contents.getByRole("checkbox", { name: "docs/" }).check();
   assert.equal(await contents.getByRole("checkbox", { name: "a.txt" }).isDisabled(), true);
   assert.deepEqual((await run()).entries, ["docs"]);
+
+  // A result stays until the person changes something. Forgetting the archive's
+  // password, or a preview that arrives after the run, is not such a change.
+  const stays = async (what) => {
+    await page.locator(".tool-action-bar button.primary").click();
+    const again = page.getByRole("button", { name: "Change settings and run again" });
+    await again.waitFor();
+    await page.waitForTimeout(900);
+    assert.equal(await again.count(), 1, `${what}: the result went away by itself`);
+    await again.click();
+  };
+  await contents.getByRole("checkbox", { name: "docs/" }).check();
+  await settings.getByLabel("Password", { exact: false }).first().fill("secret");
+  await page.waitForTimeout(500);
+  await contents.getByRole("checkbox", { name: "top.txt" }).check();
+  await stays("a protected archive");
+  await page.evaluate(() => (window.__previewDelay = 500));
+  await open("Split CSV", "csv");
+  await stays("a slow table preview");
+  await page.evaluate(() => (window.__previewDelay = 0));
 
   await open("Check an archive", "zip", "check zip for damage");
   assert.deepEqual(await run(), {});
@@ -311,7 +340,7 @@ try {
   assert.equal((await run()).part_bytes, 2000 * 1048576);
   await size.fill("0");
   assert.equal(await size.getAttribute("aria-invalid"), "true");
-  assert(await settings.locator("button.run").isDisabled());
+  assert(await page.locator(".tool-action-bar button.primary").isDisabled());
 
   // A stepper moves by buttons and keys, explains a bad value and resets.
   await open("Split CSV", "csv");
@@ -322,7 +351,7 @@ try {
   await rows.fill("0");
   assert.equal(await rows.getAttribute("aria-invalid"), "true");
   await settings.getByText("Use 1 to 100,000,000.", { exact: true }).waitFor();
-  assert(await settings.locator("button.run").isDisabled(), "never silently raised");
+  assert(await page.locator(".tool-action-bar button.primary").isDisabled(), "never silently raised");
   await settings.getByRole("button", { name: "Reset Rows per file to 1000" }).click();
   assert.equal(await rows.inputValue(), "1000");
 
@@ -344,8 +373,8 @@ try {
   await open("Convert audio", "wav");
   await advanced();
   const spill = await page.evaluate(() => {
-    const panel = document.querySelector(".pdf-settings").getBoundingClientRect();
-    return [...document.querySelectorAll(".pdf-settings :is(input, button, label, .segmented, .preset-card)")]
+    const panel = document.querySelector(".tw-settings").getBoundingClientRect();
+    return [...document.querySelectorAll(".tw-settings :is(input, button, label, .segmented, .preset-card)")]
       .filter((el) => { const box = el.getBoundingClientRect(); return box.width > 1 && (box.right > panel.right + 1 || box.left < panel.left - 1); })
       .map((el) => el.outerHTML.slice(0, 80));
   });

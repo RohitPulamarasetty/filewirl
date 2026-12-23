@@ -21,8 +21,10 @@ function formatTable(catalogue, capabilities) {
   const heicLabel = !heicPlatforms ? "HEIC (check system requirements)" : heicPlatforms.length === 3 ? "HEIC" : `HEIC (${heicPlatforms.join(", ")} only)`;
   const inputs = new Map(catalogue.studio_tools.map((t) => [t.id, t.input_formats]));
   const rows = catalogue.categories.map((category) => {
-    const formats = [...new Set(category.tools.flatMap((t) => inputs.get(t.id)))].map((f) => (f === "heic" ? heicLabel : FORMATS[f]) ?? f.toUpperCase());
-    return [`<a href="/features?category=${category.id}">${escape(category.name)}</a>`, String(category.tools.length), escape(formats.join(", "))];
+    // Upcoming tools are listed on the features page but are not yet offered.
+    const tools = category.tools.filter((t) => t.status === "source");
+    const formats = [...new Set(tools.flatMap((t) => inputs.get(t.id)))].map((f) => (f === "heic" ? heicLabel : FORMATS[f]) ?? f.toUpperCase());
+    return [`<a href="/features?category=${category.id}">${escape(category.name)}</a>`, String(tools.length), escape(formats.join(", "))];
   });
   return table(["Category", "Tools", "Opens"], rows);
 }
@@ -89,7 +91,7 @@ function render(page, shell, catalogue, capabilities) {
     <meta name="description" content="${escape(page.description)}" />
     <title>${escape(page.title)}</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
-    <link rel="icon" href="assets/filewirl-96.png" type="image/png" />
+    <link rel="icon" href="assets/favicon-96.png" type="image/png" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>

@@ -97,7 +97,7 @@ browser contract scripts run in the Studio workflow on macOS.
 | `audio-merge` | audio | Verified | CI: open engine formats only | Two 4 s files give 8 s; gain and sample rate applied. |
 | `audio-split` | audio | Verified | CI: open engine formats only | 1.5 s parts of 4 s give 3 parts (1.5, 1.5, 1.0); segments under 1 s are refused (Studio and CLI agree). |
 | `audio-tags` | audio | Verified | CI: open engine formats only | Title written to an MP3 and read back by PyAV. WAV is refused with a message (tags can be edited in MP3, M4A, FLAC, Ogg and Opus). |
-| `video-convert` | video | Partial (engine) / Verified (macOS MP4) | CI: open engine formats only | Built `filewirl-media` locally and checked WebM, MKV and GIF: PyAV reads size, frame rate, duration (exact), rotation, crop, aspect crop and pad, mute, trim, bitrate and CRF presets; odd sizes are rounded down to even. macOS saves MP4, MOV and M4V with its own encoder: H.264 plus AAC checked. Limits: with the open engine, video settings other than trimming (preset quality, mute, rotate, crop, fps, bitrate) cannot be applied to MP4, MOV or M4V; the error now says so. MP4, MOV, AVI and 3GP inputs holding H.264, HEVC or MPEG-4 cannot be read by the engine. |
+| `video-convert` | video | Partial (engine) / Verified (macOS MP4) | CI: open engine formats only | Built `filewirl-media` locally and checked WebM, MKV and GIF: PyAV reads size, frame rate, duration (exact), rotation, crop, aspect crop and pad, mute, trim, bitrate and CRF presets; odd sizes are rounded down to even. macOS saves MP4, MOV and M4V with its own encoder: H.264 plus AAC checked. Limits: on a Mac without FFmpeg, MP4, MOV and M4V take a size preset but no quality, bitrate or target size; the error says so. From 0.8.0, crop, rotate, flip, speed, frame rate, shape, mute and trim all apply, and H.264, HEVC, ProRes and MPEG-4 inputs open through the system's decoders. |
 | `video-split` | video | Partial | CI: open engine formats only | WebM split into 1.5 s parts verified (3 parts, exact durations). MP4 output on macOS is refused with the open engine (Studio offers only formats this computer can write). |
 | `video-merge` | video | Partial | CI: open engine formats only | WebM join of two clips (8.0 s), clips of different sizes, and a join with `fps` and `mute` verified. A clip with sound joined to one without is refused with advice. MP4 output needs an engine that can write it. |
 | `video-gif-edit` | video | Verified | CI: open engine formats only | GIF resized to the requested width. |
@@ -155,16 +155,18 @@ Nothing was removed, disabled or reduced, and no limit was lowered.
 
 These are real and stay, either by design or because they need a decision.
 
-- **MP4-family video with the shipped engine.** A release carries only the
-  open-formats engine, which has no H.264, HEVC, AAC or MPEG-4. Where it is the
-  only thing available (Windows, Linux, and macOS for engine-backed tools), MP4,
-  MOV, M4V, 3GP and AVI inputs cannot be read by `video-frames`, `video-split`,
-  `video-merge`, and `video-convert` to WebM, MKV or GIF. On macOS,
-  `video-convert`, `video-mute` and `video-audio` read and write MP4, MOV and M4V
-  through the system. The error messages say this; the audit confirmed it on a
-  real H.264 file. `scripts/test-tool-matrix.py` reports these as LIMIT.
-- **No video settings on macOS MP4 output** except trimming and the system size
-  presets (see the fix above).
+- **Phone video depends on the computer.** A release carries only the
+  open-formats engine, which has no H.264, HEVC, AAC or MPEG-4. From 0.8.0 every
+  video tool opens them through macOS or Windows (HEVC on Windows needs
+  Microsoft's HEVC Video Extensions), and on Linux through an FFmpeg the person
+  installed. DivX-style MPEG-4 in AVI is opened by neither macOS nor Windows, so
+  it needs an installed FFmpeg everywhere; `scripts/test-tool-matrix.py` reports
+  it as LIMIT. Version 0.7.0 opens phone video only in Convert video, Mute video
+  and Extract audio, on a Mac.
+- **No quality, bitrate or target size on macOS MP4 output** without an installed
+  FFmpeg: Apple's converter takes only a size preset.
+- **HDR video is not tone-mapped.** It is converted to 8-bit as it is, so it can
+  look flatter than on the phone.
 - **Odd video sizes** are rounded down to even for WebM (321x181 becomes
   320x180), as the codec requires.
 - **Mono sources joined with `video-merge` become stereo.**
@@ -173,10 +175,10 @@ These are real and stay, either by design or because they need a decision.
 - **Image enlargement** needs `allow-upscale`; CLI `--width` larger than the
   source otherwise returns the original size without a message.
 - **WebP is lossless by default**, so `--quality` needs `--webp-lossy`.
-- **HEIC and HEIF input** is decoded on macOS only; Windows and Linux report the
-  codec as unavailable.
-- **M4A, AAC, ALAC, AIFF and CAF** audio come from macOS system codecs; elsewhere
-  the engine writes WAV, FLAC, MP3 and Opus.
+- **HEIC and HEIF input** uses the system's codec: macOS has one, Windows needs
+  Microsoft's HEIF and HEVC extensions, and Linux needs libheif with its HEVC plugin.
+- **M4A and AAC** are saved by the system's encoder on macOS and Windows, and by
+  an installed FFmpeg on Linux. ALAC, AIFF and CAF are saved on every system.
 - **Batches that read every file** (`file-hashes`, `file-report`) stop on the
   first unreadable file instead of skipping it.
 - **Very large text to PDF** uses about 35 times the file size in memory

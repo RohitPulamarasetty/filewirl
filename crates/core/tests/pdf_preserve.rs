@@ -247,3 +247,85 @@ fn extracting_and_splitting_keep_what_belongs_to_the_pages() {
         [("name".to_owned(), "value A".to_owned())]
     );
 }
+
+#[test]
+fn logical_labels_follow_pages_through_reorder_duplicate_delete_merge_and_split() {
+    use filewirl_core::inspect_pdfs;
+    let (_dir, a, b) = folder();
+    let mut doc = Document::load(&a).unwrap();
+    let roman = doc.add_object(dictionary! {
+        "Nums" => vec![0.into(), dictionary! { "S" => "r" }.into()],
+        "Limits" => vec![0.into(), 0.into()],
+    });
+    let appendix = doc.add_object(dictionary! {
+        "Nums" => vec![1.into(), dictionary! {
+            "S" => "A", "St" => 26, "P" => lopdf::text_string("Annexe Δ-")
+        }.into()],
+        "Limits" => vec![1.into(), 1.into()],
+    });
+    doc.catalog_mut().unwrap().set(
+        "PageLabels",
+        dictionary! { "Kids" => vec![roman.into(), appendix.into()] },
+    );
+    doc.save(&a).unwrap();
+    let before = std::fs::read(&a).unwrap();
+    let inspect = |path: PathBuf| {
+        inspect_pdfs(
+            &PdfToolRequest::new(PdfToolOperation::PdfInspect, vec![path]),
+            &Cancellation::default(),
+        )
+        .unwrap()
+        .documents
+        .remove(0)
+    };
+    let labels = |values: &[&str]| {
+        values
+            .iter()
+            .map(|value| Some(value.to_string()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        inspect(a.clone()).labels,
+        labels(&["i", "Annexe Δ-Z", "Annexe Δ-AA"])
+    );
+    let mut request = PdfToolRequest::new(PdfToolOperation::PdfOrganize, vec![a.clone()]);
+    request.pages = vec![PdfPageRun(0, 3, 3, 90), PdfPageRun(0, 1, 2, 0)];
+    let done = edit_pdfs(&request, &Cancellation::default(), &|_| {}).unwrap();
+    let output = Document::load(&done.output).unwrap();
+    assert!(output.extract_text(&[1]).unwrap().contains("A 2"));
+    assert!(output.extract_text(&[2]).unwrap().contains("A 0"));
+    let info = inspect(done.output);
+    assert_eq!(info.labels, labels(&["Annexe Δ-AA", "i", "Annexe Δ-Z"]));
+    assert_eq!(info.sizes[0].2, 90);
+
+    request.inputs.push(b);
+    request.pages = vec![
+        PdfPageRun(0, 2, 2, 0),
+        PdfPageRun(1, 1, 2, 0),
+        PdfPageRun(0, 2, 2, 270),
+    ];
+    let done = edit_pdfs(&request, &Cancellation::default(), &|_| {}).unwrap();
+    let output = Document::load(&done.output).unwrap();
+    for (position, printed) in ["A 1", "B 0", "B 1", "A 1"].into_iter().enumerate() {
+        assert!(
+            output
+                .extract_text(&[position as u32 + 1])
+                .unwrap()
+                .contains(printed)
+        );
+    }
+    let info = inspect(done.output);
+    assert_eq!(info.labels, labels(&["Annexe Δ-Z", "2", "3", "Annexe Δ-Z"]));
+    assert_eq!(info.sizes[3].2, 270);
+
+    let mut request = PdfToolRequest::new(PdfToolOperation::PdfSplit, vec![a.clone()]);
+    request.split = Some(PdfSplit::Ranges {
+        ranges: vec![[2, 3]],
+    });
+    let done = edit_pdfs(&request, &Cancellation::default(), &|_| {}).unwrap();
+    assert_eq!(
+        inspect(done.output).labels,
+        labels(&["Annexe Δ-Z", "Annexe Δ-AA"])
+    );
+    assert_eq!(std::fs::read(&a).unwrap(), before);
+}

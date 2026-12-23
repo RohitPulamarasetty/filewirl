@@ -44,7 +44,7 @@ try {
 }
 
 // Features other than tools that arrived after a version.
-const FEATURES = { "1.0.0": [/libheif/i, /Media Foundation/i, /installed FFmpeg|FFmpeg you have installed/i, /--allow-edit/] };
+const FEATURES = { "0.8.0": [/libheif/i, /Media Foundation/i, /installed FFmpeg|FFmpeg you have installed/i, /--allow-edit/] };
 const titles = (list) => list.map((id) => registry.find((t) => t.id === id)?.title).filter(Boolean);
 const unreleased = [
   ...Object.entries(FEATURES).filter(([v]) => newer(v, published)).flatMap(([, list]) => list),
@@ -116,10 +116,10 @@ try {
 } catch (error) {
   bad("scripts/release_text", error.stderr.toString().trim());
 }
-if (!newer("1.0.0", published))
+if (!newer("0.8.0", published))
   for (const file of ["README.md", "docs/installation.md", "docs/capability-matrix.md", "docs/roadmap.md", `docs/release-notes-${published}.md`, "CHANGELOG.md", ...site.map((f) => `website/${f}`)])
     for (const [i, line] of (await read(file)).split("\n").entries())
-      if (/not (yet )?(been )?(released|published)|unreleased (source|work)|unpublished|there is no 1\.0/i.test(line)) bad(`${file}:${i + 1}`, `still calls ${published} unreleased`);
+      if (/not (yet )?(been )?(released|published)|unreleased (source|work)|unpublished/i.test(line)) bad(`${file}:${i + 1}`, `still calls ${published} unreleased`);
 
 if (problems.length) {
   console.error(problems.join("\n"));

@@ -1,0 +1,39 @@
+{
+  "bundle": {
+    "active": true,
+    "externalBin": [
+      "binaries/filewirl-engine",
+      "binaries/filewirl-media"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/256x256.png",
+      "../../../assets/brand/filewirl-512.png",
+      "../../../assets/brand/filewirl.ico"
+    ],
+    "resources": {
+      "../../../LICENSE": "LICENSE",
+      "../../../NOTICE": "NOTICE",
+      "../../../assets/BRANDING.md": "BRANDING.md",
+      "../../../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+      "../../../assets/licenses/RUST-NOTICES.txt": "RUST-NOTICES.txt",
+      "../../../assets/licenses/STUDIO-RUST-NOTICES.txt": "STUDIO-RUST-NOTICES.txt",
+      "../../../assets/licenses/STUDIO-WEB-NOTICES.txt": "STUDIO-WEB-NOTICES.txt",
+      "../../../media-engine/licenses": "media-licenses",
+      "../../../assets/licenses/MEDIA-ENGINE.md": "media-licenses/MEDIA-ENGINE.md"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false,
+        "installerIcon": "../../../assets/brand/filewirl.ico",
+        "headerImage": "windows/header.bmp",
+        "sidebarImage": "windows/sidebar.bmp"
+      }
+    }
+  }
+}

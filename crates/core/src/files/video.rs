@@ -3,10 +3,12 @@
 //! validated number, so nothing typed by a person reaches the engine's syntax.
 use super::media::{engine_decoders, engine_encoders, media_engine, mp4_info, run_program};
 use super::system_video::{
-    self, SystemFfmpeg, clean_command, pick_aac, pick_h264, streams, system_ffmpeg,
+    self, SystemFfmpeg, clean_command, pick_aac, pick_h264, pick_hevc, pick_prores, streams,
+    system_ffmpeg,
 };
 use super::{Context, FileToolCompleted, display_name, stem};
-use crate::Error;
+use crate::system_frames::Span;
+use crate::{Cancellation, Error};
 use image::AnimationDecoder;
 use std::{
     io::{BufRead, BufReader},
@@ -23,6 +25,13 @@ pub(crate) const ENGINE_READS: &[&str] = &["mp4", "mov", "m4v", "3gp", "mkv", "w
 pub(crate) const ENGINE_WRITES: &[&str] = &["mp4", "mov", "m4v", "webm", "mkv", "gif"];
 pub(crate) const JOIN_WRITES: &[&str] = &["mp4", "mov", "m4v", "webm", "mkv"];
 pub(crate) const FRAME_WRITES: &[&str] = &["jpg", "png"];
+const INSTALL_FFMPEG: &str = if cfg!(windows) {
+    "Install FFmpeg (for example `winget install ffmpeg`)"
+} else if cfg!(target_os = "macos") {
+    "Install FFmpeg (for example `brew install ffmpeg`)"
+} else {
+    "Install FFmpeg from your distribution (for example `sudo apt install ffmpeg`)"
+};
 /// The most pictures one "every frame" run writes.
 const MAX_FRAMES: u32 = 3000;
 
@@ -33,13 +42,86 @@ enum Quality {
     High,
 }
 
+/// What the picture is saved as. `Usual` is the container's own choice: H.264
+/// (or MPEG-4) in MP4, MOV and M4V, VP9 in WebM.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Codec {
+    Usual,
+    Hevc,
+    ProRes,
+}
+
+impl Codec {
+    /// Whether a program with these encoders can write the codec into `to`.
+    fn written_by(self, encoders: &[String], to: &str) -> bool {
+        match self {
+            Self::Usual => true,
+            Self::Hevc => {
+                matches!(to, "mp4" | "mov" | "m4v")
+                    && pick_hevc(encoders).is_some()
+                    && pick_aac(encoders).is_some()
+            }
+            Self::ProRes => to == "mov" && pick_prores(encoders).is_some(),
+        }
+    }
+
+    fn of(preset: Option<&str>) -> Self {
+        match preset {
+            Some(p) if p.starts_with("hevc") => Self::Hevc,
+            Some("prores") => Self::ProRes,
+            _ => Self::Usual,
+        }
+    }
+}
+
+/// Whether the preset names HEVC or ProRes.
+pub(crate) fn special_preset(preset: Option<&str>) -> bool {
+    Codec::of(preset) != Codec::Usual
+}
+
+/// Whether an FFmpeg installed on this computer writes this preset into `to`.
+pub(crate) fn ffmpeg_writes_preset(preset: Option<&str>, to: &str) -> bool {
+    system_ffmpeg().is_some_and(|f| f.writes(to) && Codec::of(preset).written_by(&f.encoders(), to))
+}
+
+/// The extra picture codecs Convert video can save here (`hevc`, `prores`),
+/// through the system's encoders or an FFmpeg the person installed.
+pub fn video_codecs_with(engine: Option<&Path>) -> Vec<&'static str> {
+    // Without the engine only Apple's own converter runs.
+    let system = super::system_media_available();
+    let own = engine.map(engine_encoders).unwrap_or_default();
+    [("hevc", Codec::Hevc), ("prores", Codec::ProRes)]
+        .into_iter()
+        .filter(|(preset, codec)| {
+            system
+                || (engine.is_some()
+                    && (codec.written_by(&own, "mov") || ffmpeg_writes_preset(Some(preset), "mov")))
+        })
+        .map(|(preset, _)| preset)
+        .collect()
+}
+
 struct Plan {
+    codec: Codec,
     height: Option<u32>,
     quality: Quality,
+    /// Picture and sound rates in kilobits per second, worked out from a
+    /// target size.
+    rates: Option<(u32, u32)>,
+}
+
+/// A plan for a tool that writes the container's usual codec.
+fn plan(preset: Option<&str>, quality: Option<&str>) -> Result<Plan, Error> {
+    if special_preset(preset) {
+        return Err(Error::InvalidOptions(
+            "HEVC and ProRes are offered by Convert video.".into(),
+        ));
+    }
+    convert_plan(preset, quality)
 }
 
 /// The size menu is shared with the macOS system presets.
-fn plan(preset: Option<&str>, quality: Option<&str>) -> Result<Plan, Error> {
+fn convert_plan(preset: Option<&str>, quality: Option<&str>) -> Result<Plan, Error> {
     let (height, implied) = match preset.unwrap_or("best") {
         "best" => (None, Quality::High),
         "medium" => (None, Quality::Balanced),
@@ -49,6 +131,9 @@ fn plan(preset: Option<&str>, quality: Option<&str>) -> Result<Plan, Error> {
         "720p" => (Some(720), Quality::Balanced),
         "540p" => (Some(540), Quality::Balanced),
         "480p" => (Some(480), Quality::Balanced),
+        "hevc-1080p" => (Some(1080), Quality::Balanced),
+        "hevc-2160p" => (Some(2160), Quality::Balanced),
+        "hevc-best" | "prores" => (None, Quality::High),
         other => {
             return Err(Error::InvalidOptions(format!(
                 "{other} isn't a video size Filewirl offers here."
@@ -66,7 +151,12 @@ fn plan(preset: Option<&str>, quality: Option<&str>) -> Result<Plan, Error> {
             ));
         }
     };
-    Ok(Plan { height, quality })
+    Ok(Plan {
+        codec: Codec::of(preset),
+        height,
+        quality,
+        rates: None,
+    })
 }
 
 /// Crop, rotate, flip, frame rate and size, in the order people expect.
@@ -245,6 +335,29 @@ pub(crate) fn writes_with_engine_or_ffmpeg(engine: &Path, to: &str) -> bool {
     engine_or_ffmpeg_outputs(engine).contains(&to)
 }
 
+/// Why HEVC or ProRes can't be saved, and what would add it.
+fn cannot_write(codec: Codec, to: &str) -> Error {
+    match codec {
+        Codec::ProRes if to != "mov" => Error::InvalidOptions("ProRes is saved as MOV.".into()),
+        Codec::Hevc if !matches!(to, "mp4" | "mov" | "m4v") => {
+            Error::InvalidOptions("HEVC is saved as MP4, MOV or M4V.".into())
+        }
+        Codec::ProRes => Error::CodecUnavailable(format!(
+            "Saving ProRes needs an encoder this computer doesn't have. {INSTALL_FFMPEG} to add it, or choose H.264."
+        )),
+        _ => Error::CodecUnavailable(if cfg!(windows) {
+            format!(
+                "Saving HEVC needs an encoder this computer doesn't have. Install Microsoft's \"HEVC Video Extensions\" from the Microsoft Store, or {}, or choose H.264.",
+                "install FFmpeg (for example `winget install ffmpeg`)"
+            )
+        } else {
+            format!(
+                "Saving HEVC needs an encoder this computer doesn't have. {INSTALL_FFMPEG} to add it, or choose H.264."
+            )
+        }),
+    }
+}
+
 fn encoder_args(
     ctx: &Context,
     encoders: &[String],
@@ -258,6 +371,11 @@ fn encoder_args(
             "Choose a video bitrate from 100 to 100,000 kbps.".into(),
         ));
     }
+    let bitrate = plan.rates.map(|r| r.0).or(bitrate);
+    let sound = |kbps: &str| {
+        plan.rates
+            .map_or_else(|| kbps.to_string(), |r| format!("{}k", r.1))
+    };
     let pick = |a: &'static str, b: &'static str, c: &'static str| match plan.quality {
         Quality::Smaller => a,
         Quality::Balanced => b,
@@ -265,6 +383,62 @@ fn encoder_args(
     };
     let mut args: Vec<String> = Vec::new();
     let mut add = |list: &[&str]| args.extend(list.iter().map(|s| (*s).to_string()));
+    if plan.codec == Codec::ProRes {
+        let encoder = pick_prores(encoders).ok_or_else(|| cannot_write(Codec::ProRes, to))?;
+        add(&["-c:v", encoder]);
+        if encoder != "prores_aw" {
+            // "standard" is ProRes 422, the kind Apple's converter saves.
+            add(&["-profile:v", "standard"]);
+        }
+        add(&["-vendor", "apl0", "-c:a", "pcm_s16le"]);
+        return Ok(args);
+    }
+    let lines = plan.height.map_or(source_height, |h| h.min(source_height));
+    if plan.codec == Codec::Hevc {
+        let encoder = pick_hevc(encoders).ok_or_else(|| cannot_write(Codec::Hevc, to))?;
+        add(&["-c:v", encoder]);
+        if encoder == "libx265" {
+            add(&["-preset", "medium", "-x265-params", "log-level=error"]);
+        }
+        match bitrate {
+            Some(b) => add(&[
+                "-b:v",
+                &format!("{b}k"),
+                "-maxrate",
+                &format!("{}k", b + b / 2),
+                "-bufsize",
+                &format!("{}k", b * 2),
+            ]),
+            None if encoder == "libx265" => add(&["-crf", pick("32", "27", "21")]),
+            // System encoders work from a rate; HEVC needs about 60% of H.264's.
+            None => {
+                let full: f64 = match plan.quality {
+                    Quality::Smaller => 1500.0,
+                    Quality::Balanced => 3000.0,
+                    Quality::High => 6000.0,
+                };
+                let b = (full * (f64::from(lines) / 1080.0).powf(1.5)).clamp(200.0, 30_000.0);
+                add(&["-b:v", &format!("{}k", b as u32)]);
+            }
+        }
+        if encoder == "hevc_videotoolbox" {
+            add(&["-allow_sw", "1"]);
+        }
+        if encoder == "hevc_mf"
+            && system_video::media_foundation_hevc() == Some(system_video::WindowsHevc::Hardware)
+        {
+            add(&["-hw_encoding", "1"]);
+        }
+        // Apple's players open HEVC only with this tag.
+        add(&["-tag:v", "hvc1"]);
+        let aac = pick_aac(encoders).unwrap_or("aac");
+        add(&["-c:a", aac, "-b:a", &sound(pick("96k", "128k", "192k"))]);
+        if aac == "aac_mf" {
+            add(&["-ar", "48000", "-ac", "2"]);
+        }
+        add(&["-movflags", "+faststart"]);
+        return Ok(args);
+    }
     let mpeg = h264(encoders).is_some() || encoders.iter().any(|e| e == "mpeg4");
     // MKV holds either family; without the MPEG one it is VP9 and Opus.
     // Where the only H.264 encoder is Windows' (whose output the bundled engine
@@ -289,7 +463,7 @@ fn encoder_args(
             Some(b) => add(&["-b:v", &format!("{b}k")]),
             None => add(&["-crf", pick("40", "33", "26"), "-b:v", "0"]),
         }
-        add(&["-c:a", "libopus", "-b:a", "96k"]);
+        add(&["-c:a", "libopus", "-b:a", &sound("96k")]);
     } else {
         if !mpeg {
             return Err(Error::CodecUnavailable(format!(
@@ -320,7 +494,6 @@ fn encoder_args(
             }
             // The system encoders work from a bitrate, scaled to the picture.
             Some(encoder) => {
-                let lines = plan.height.map_or(source_height, |h| h.min(source_height));
                 let full: f64 = match plan.quality {
                     Quality::Smaller => 2500.0,
                     Quality::Balanced => 5000.0,
@@ -355,7 +528,7 @@ fn encoder_args(
             }
         }
         let aac = pick_aac(encoders).unwrap_or("aac");
-        add(&["-c:a", aac, "-b:a", pick("96k", "128k", "192k")]);
+        add(&["-c:a", aac, "-b:a", &sound(pick("96k", "128k", "192k"))]);
         if aac == "aac_mf" {
             // Windows' AAC encoder takes 44.1 or 48 kHz, in one or two channels.
             add(&["-ar", "48000", "-ac", "2"]);
@@ -367,7 +540,10 @@ fn encoder_args(
     Ok(args)
 }
 
-fn trim_args(ctx: &Context) -> Vec<String> {
+fn trim_args(ctx: &Context, job: &Job) -> Vec<String> {
+    if job.trimmed {
+        return Vec::new();
+    }
     let o = ctx.options();
     let mut args = Vec::new();
     if let Some(start) = o.start {
@@ -385,8 +561,10 @@ pub(crate) struct Job {
     program: PathBuf,
     pub(crate) encoders: Vec<String>,
     /// What to read in place of each input: the input itself, or a temporary
-    /// copy that Windows decoded first.
+    /// copy that the system decoded first.
     reads: Vec<PathBuf>,
+    /// The copy already holds only the part asked for.
+    trimmed: bool,
     _temps: Vec<tempfile::TempPath>,
 }
 
@@ -397,6 +575,7 @@ impl Job {
             program: engine,
             encoders,
             reads: inputs.iter().map(|i| i.to_path_buf()).collect(),
+            trimmed: false,
             _temps: Vec::new(),
         }
     }
@@ -406,6 +585,7 @@ impl Job {
             program: ffmpeg.path.clone(),
             encoders: ffmpeg.encoders(),
             reads: inputs.iter().map(|i| i.to_path_buf()).collect(),
+            trimmed: false,
             _temps: Vec::new(),
         }
     }
@@ -426,12 +606,98 @@ fn missing_codecs(input: &Path, decoders: &[String], sound: bool) -> Vec<String>
 /// or sound only, nothing is encoded to video).
 ///
 /// 1. The bundled engine, when it can open every input and write the result.
-/// 2. Windows' own decoders feeding the bundled engine, for H.264 and HEVC.
+/// 2. macOS' or Windows' own decoders feeding the bundled engine, for phone video.
 /// 3. An FFmpeg the person installed, when it can open every input and write
 ///    the result.
 ///
 /// When none can, the error says what is missing on this computer.
 fn job(ctx: &Context, inputs: &[&Path], to: Option<&str>) -> Result<Job, Error> {
+    job_for(ctx, inputs, to, Codec::Usual)
+}
+
+/// A job for the bundled engine whose `missing` codecs the system decodes
+/// first. `None` when nothing is missing or the system lacks a decoder; the
+/// inner error is why a decoder it has refused a file.
+fn bridged(
+    engine: &Path,
+    inputs: &[&Path],
+    missing: &[Vec<String>],
+    span: Span,
+    cancel: &Cancellation,
+) -> Result<Option<Result<Job, Error>>, Error> {
+    let opens = |(input, missing): (&&Path, &Vec<String>)| {
+        // A picture the system opens may still have sound it refuses; opening
+        // it says so. Otherwise only the sound needs the system.
+        match streams(&header(input).unwrap_or_default()).video {
+            Some(c) if missing.contains(&c) => system_video::system_decodes(&c),
+            _ => missing.iter().all(|c| system_video::system_decodes(c)),
+        }
+    };
+    if missing.iter().all(Vec::is_empty) || !inputs.iter().zip(missing).all(opens) {
+        return Ok(None);
+    }
+    let mut job = Job::bundled(engine.to_path_buf(), inputs);
+    let decoders = engine_decoders(engine);
+    for (i, input) in inputs.iter().enumerate() {
+        if missing[i].is_empty() {
+            continue;
+        }
+        let text = header(input).unwrap_or_default();
+        // An untouched picture can only be cut at a key picture, so a copy that
+        // keeps it holds the whole video and the engine trims it.
+        let kept = streams(&text)
+            .video
+            .is_some_and(|codec| decoders.contains(&codec));
+        let span = if kept { Span::default() } else { span };
+        match system_video::bridge_with_system_decoder(engine, input, &text, span, cancel) {
+            Ok(copy) => {
+                job.trimmed = !span.whole();
+                job.reads[i] = copy.to_path_buf();
+                job._temps.push(copy);
+            }
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(e) => return Ok(Some(Err(e))),
+        }
+    }
+    Ok(Some(Ok(job)))
+}
+
+/// The bundled engine reading `inputs`, through the system's decoders where it
+/// has none of its own. For Mac jobs that end in Apple's converter.
+fn readable(ctx: &Context, inputs: &[&Path], sound: bool) -> Result<Job, Error> {
+    let engine = media_engine().ok_or_else(|| {
+        Error::CodecUnavailable("This needs Filewirl's media engine, which isn't installed.".into())
+    })?;
+    let decoders = engine_decoders(&engine);
+    let missing: Vec<Vec<String>> = inputs
+        .iter()
+        .map(|i| missing_codecs(i, &decoders, sound))
+        .collect();
+    let Some(first) = missing.iter().position(|m| !m.is_empty()) else {
+        return Ok(Job::bundled(engine, inputs));
+    };
+    let o = ctx.options();
+    let span = Span {
+        start: o.start,
+        end: o.end,
+        single: false,
+    };
+    bridged(&engine, inputs, &missing, span, ctx.cancel)?.unwrap_or_else(|| {
+        Err(Error::CodecUnavailable(system_video::cannot_open(
+            inputs[first],
+            &missing[first][0],
+        )))
+    })
+}
+
+fn job_for(ctx: &Context, inputs: &[&Path], to: Option<&str>, codec: Codec) -> Result<Job, Error> {
+    let o = ctx.options();
+    let span = Span {
+        start: o.start,
+        end: o.end,
+        // A picture without a rate is one still, taken at the start time.
+        single: matches!(to, Some("jpg" | "png")) && o.fps.is_none(),
+    };
     let engine = media_engine().ok_or_else(|| {
         Error::CodecUnavailable("This needs Filewirl's media engine, which isn't installed.".into())
     })?;
@@ -439,7 +705,10 @@ fn job(ctx: &Context, inputs: &[&Path], to: Option<&str>) -> Result<Job, Error> 
     let writable = engine_video_outputs(&engine);
     let video_container = matches!(to, Some("mp4" | "mov" | "m4v" | "webm" | "mkv"));
     let sound = video_container && ctx.options().mute != Some(true);
-    let bundled_writes = to.is_none_or(|t| matches!(t, "jpg" | "png") || writable.contains(&t));
+    let bundled_writes = to.is_none_or(|t| {
+        matches!(t, "jpg" | "png")
+            || (writable.contains(&t) && codec.written_by(&engine_encoders(&engine), t))
+    });
     let missing: Vec<Vec<String>> = inputs
         .iter()
         .map(|i| missing_codecs(i, &decoders, sound))
@@ -449,45 +718,17 @@ fn job(ctx: &Context, inputs: &[&Path], to: Option<&str>) -> Result<Job, Error> 
     }
     let first = missing.iter().position(|m| !m.is_empty());
     let mut bridge_error = None;
-    // Windows' decoders, for what Filewirl's engine can't read.
-    let windows_opens = |i: usize| {
-        let streams = streams(&header(inputs[i]).unwrap_or_default());
-        missing[i].is_empty()
-            || streams.video.as_deref().is_some_and(|c| {
-                missing[i].iter().any(|m| m == c)
-                    && matches!(c, "h264" | "hevc")
-                    && system_video::media_foundation_decodes(c)
-            })
-    };
-    if first.is_some() && bundled_writes && (0..inputs.len()).all(windows_opens) {
-        let mut job = Job::bundled(engine.clone(), inputs);
-        let mut failure = None;
-        for (i, input) in inputs.iter().enumerate() {
-            if missing[i].is_empty() {
-                continue;
-            }
-            let text = header(input).unwrap_or_default();
-            match system_video::bridge_with_media_foundation(&engine, input, &text, ctx.cancel) {
-                Ok(copy) => {
-                    job.reads[i] = copy.to_path_buf();
-                    job._temps.push(copy);
-                }
-                Err(Error::Cancelled) => return Err(Error::Cancelled),
-                Err(e) => {
-                    failure = Some(e);
-                    break;
-                }
-            }
-        }
-        match failure {
-            None => return Ok(job),
-            Some(e) => bridge_error = Some(e),
+    if bundled_writes {
+        match bridged(&engine, inputs, &missing, span, ctx.cancel)? {
+            Some(Ok(job)) => return Ok(job),
+            Some(Err(e)) => bridge_error = Some(e),
+            None => {}
         }
     }
     // An FFmpeg installed on this computer does the whole job.
     if let Some(ffmpeg) = system_ffmpeg() {
         let opens = missing.iter().flatten().all(|c| ffmpeg.can_decode(c));
-        if opens && to.is_none_or(|t| ffmpeg.writes(t)) {
+        if opens && to.is_none_or(|t| ffmpeg.writes(t) && codec.written_by(&ffmpeg.encoders(), t)) {
             return Ok(Job::system(ffmpeg, inputs));
         }
     }
@@ -501,6 +742,9 @@ fn job(ctx: &Context, inputs: &[&Path], to: Option<&str>) -> Result<Job, Error> 
         )));
     }
     let to = to.unwrap_or_default();
+    if codec != Codec::Usual {
+        return Err(cannot_write(codec, to));
+    }
     Err(Error::CodecUnavailable(format!(
         "This computer can't save {} video yet: the bundled engine has no H.264 or AAC encoder and none was found on this computer. {}",
         to.to_uppercase(),
@@ -732,24 +976,76 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
         ));
     }
     let o = ctx.options();
-    let plan = plan(o.preset.as_deref(), o.quality.as_deref())?;
+    let mut plan = convert_plan(o.preset.as_deref(), o.quality.as_deref())?;
+    match plan.codec {
+        Codec::Hevc if !matches!(to, "mp4" | "mov" | "m4v") => {
+            return Err(cannot_write(Codec::Hevc, to));
+        }
+        Codec::ProRes if to != "mov" => return Err(cannot_write(Codec::ProRes, to)),
+        Codec::ProRes if o.target_bytes.is_some() || o.video_bitrate.is_some() => {
+            return Err(Error::InvalidOptions(
+                "ProRes has a fixed quality, so it takes no size or bitrate. Choose H.264 or HEVC for those.".into(),
+            ));
+        }
+        _ => {}
+    }
+    if let Some(target) = o.target_bytes {
+        if to == "gif" {
+            return Err(Error::InvalidOptions(
+                "A target size works for video, not for GIF.".into(),
+            ));
+        }
+        if o.video_bitrate.is_some() || o.quality.is_some() {
+            return Err(Error::InvalidOptions(
+                "Choose a target size, or a quality or bitrate, not both.".into(),
+            ));
+        }
+        if !(100_000..=100_000_000_000).contains(&target) {
+            return Err(Error::InvalidOptions(
+                "Choose a size from 100 KB to 100 GB.".into(),
+            ));
+        }
+    }
     let total = ctx.inputs().len();
     for input in ctx.inputs() {
         ctx.cancel.check()?;
-        let job = job(ctx, &[input.as_path()], Some(to))?;
+        let job = job_for(ctx, &[input.as_path()], Some(to), plan.codec)?;
         let read = &job.reads[0];
-        let (seconds, lines) = source(read);
+        let (seconds, lines) = source(input);
         check_start(ctx, input, seconds)?;
         let seconds =
             (o.end.unwrap_or(seconds) - o.start.unwrap_or(0.0)) / speed(ctx)?.unwrap_or(1.0);
         // Trim before the input is read, so times stay the source's own when
         // the speed changes.
         let (before, mut options) = if speed(ctx)?.is_some() {
-            (trim_args(ctx), Vec::new())
+            (trim_args(ctx, &job), Vec::new())
         } else {
-            (Vec::new(), trim_args(ctx))
+            (Vec::new(), trim_args(ctx, &job))
         };
         let staged = ctx.stage(input)?;
+        if let Some(target) = o.target_bytes {
+            fit(
+                ctx,
+                done,
+                &mut plan,
+                &Fit {
+                    job: &job,
+                    input,
+                    before: &before,
+                    trim: &options,
+                    output: staged.path(),
+                    to,
+                    lines,
+                    seconds,
+                    target,
+                },
+            )?;
+            verify(ctx, staged.path(), to)?;
+            note_dropped_tracks(done, input, to);
+            let name = if total == 1 { o.name.clone() } else { None };
+            ctx.publish_stage(done, staged, input, to, name.as_deref())?;
+            continue;
+        }
         if to == "gif" {
             let mut chain = filters(ctx, Some(plan.height.unwrap_or(480)))?;
             chain.insert(0, SQUARE_PIXELS.into());
@@ -792,6 +1088,117 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
     Ok(())
 }
 
+/// One video to be saved under a size.
+struct Fit<'a> {
+    job: &'a Job,
+    input: &'a Path,
+    before: &'a [String],
+    trim: &'a [String],
+    output: &'a Path,
+    to: &'a str,
+    lines: u32,
+    seconds: f64,
+    target: u64,
+}
+
+/// The least the picture gets; below this nothing is recognisable.
+const LEAST_VIDEO_KBPS: f64 = 60.0;
+
+/// Encode at the rate that fills `target`, then again at a lower one while the
+/// file is still too large. A video is never saved over the size asked for.
+fn fit(ctx: &Context, done: &mut FileToolCompleted, plan: &mut Plan, f: &Fit) -> Result<(), Error> {
+    let name = display_name(f.input);
+    if f.seconds <= 0.0 {
+        return Err(Error::InvalidInput(format!(
+            "{name} doesn't say how long it is, so a size can't be worked out. Choose a quality instead."
+        )));
+    }
+    let o = ctx.options();
+    let clip = clip(&f.job.reads[0], f.input).ok();
+    let silent = o.mute == Some(true) || clip.as_ref().is_some_and(|c| !c.sound);
+    // Filling a large target from a smaller file only adds weight.
+    let whole = o.start.is_none() && o.end.is_none() && speed(ctx)?.is_none();
+    let aim = if whole {
+        f.target.min(std::fs::metadata(f.input)?.len())
+    } else {
+        f.target
+    };
+    // Two percent goes to the container.
+    let kbps = |bytes: u64| bytes as f64 * 8.0 * 0.98 / f.seconds / 1000.0;
+    let sound = if silent {
+        0.0
+    } else if pick_aac(&f.job.encoders) == Some("aac_mf") && matches!(f.to, "mp4" | "mov" | "m4v") {
+        96.0 // the least Windows' AAC encoder takes
+    } else {
+        (kbps(aim) * 0.15).clamp(32.0, 128.0)
+    };
+    let least = ((LEAST_VIDEO_KBPS + sound) * 1000.0 * f.seconds / 8.0 / 0.98).ceil();
+    let too_small = |least: f64| {
+        Error::InvalidOptions(format!(
+            "{name} is too long to fit in {}. The smallest it can be is about {}. Choose a larger size, or trim it.",
+            size_text(f.target as f64),
+            size_text(least)
+        ))
+    };
+    if kbps(f.target) < LEAST_VIDEO_KBPS + sound {
+        return Err(too_small(least));
+    }
+    let mut picture = (kbps(aim) - sound).clamp(LEAST_VIDEO_KBPS, 100_000.0);
+    let mut size = 0;
+    for _ in 0..5 {
+        plan.rates = Some((picture as u32, sound.max(32.0) as u32));
+        let mut options = f.trim.to_vec();
+        options.extend(video_args(ctx, f.job, f.to, plan, f.lines)?);
+        encode(
+            ctx,
+            f.job,
+            f.input,
+            &[(f.before.to_vec(), f.job.reads[0].as_path())],
+            &options,
+            f.output,
+            f.seconds,
+        )?;
+        size = std::fs::metadata(f.output)?.len();
+        if size <= f.target {
+            if let Some(clip) = clip {
+                let lines = f64::from(clip.width.min(clip.height));
+                let shown = plan.height.map_or(lines, |h| lines.min(f64::from(h)));
+                let pixels =
+                    f64::from(clip.width) * f64::from(clip.height) * (shown / lines).powi(2);
+                let rate = o.fps.or(clip.fps).unwrap_or(30.0);
+                // Under a fiftieth of a bit per pixel, blocks are plain to see.
+                if picture * 1000.0 / (pixels * rate) < 0.02 && shown > 360.0 {
+                    done.notices.push(format!(
+                        "{name} fits, but very little is left for each picture. A smaller resolution would look clearer at this size."
+                    ));
+                }
+            }
+            return Ok(());
+        }
+        if picture <= LEAST_VIDEO_KBPS {
+            break;
+        }
+        // Take the overshoot off the picture, and a little more.
+        let over = (size - f.target) as f64 * 8.0 / f.seconds / 1000.0;
+        picture = (picture - over * 1.1)
+            .min(picture * 0.93)
+            .max(LEAST_VIDEO_KBPS);
+    }
+    Err(Error::InvalidOptions(format!(
+        "{name} came out at {} at best, over the {} you chose. Choose a smaller resolution or a larger size.",
+        size_text(size as f64),
+        size_text(f.target as f64)
+    )))
+}
+
+fn size_text(bytes: f64) -> String {
+    if bytes >= 1e6 {
+        format!("{:.1} MB", bytes / 1e6)
+    } else {
+        format!("{:.0} KB", (bytes / 1e3).ceil())
+    }
+}
+
 /// The size, in short-side lines, a picture is brought to before Apple's
 /// converter sees it. Apple's presets never enlarge, so nothing is lost by
 /// reducing a 4K source first when the preset is 1080p or smaller.
@@ -810,7 +1217,7 @@ fn movie_for_apple_bytes(seconds: f64, lines: u32, fps: f64) -> u64 {
 }
 
 /// A temporary MOV (Motion JPEG and 16-bit sound) made by the bundled engine
-/// from a WebM, MKV or AVI, which Apple's converter can open. It carries the
+/// from any video this Mac opens, which Apple's converter then reads. It carries the
 /// settings only the engine applies (trim, crop, rotate, flip, shape, frame
 /// rate, no sound). It sits beside the output, is removed when dropped, and is
 /// large: roughly 0.3 bytes per pixel, so free space is checked first.
@@ -818,16 +1225,6 @@ pub(crate) fn movie_for_apple(
     ctx: &Context,
     input: &Path,
 ) -> Result<tempfile::NamedTempFile, Error> {
-    let engine = media_engine().ok_or_else(|| {
-        Error::CodecUnavailable("This needs Filewirl's media engine, which isn't installed.".into())
-    })?;
-    let job = Job::bundled(engine, &[input]);
-    let missing = missing_codecs(input, &engine_decoders(&job.program), true);
-    if let Some(codec) = missing.first() {
-        return Err(Error::CodecUnavailable(system_video::cannot_open(
-            input, codec,
-        )));
-    }
     let o = ctx.options();
     let (seconds, lines) = source(input);
     check_start(ctx, input, seconds)?;
@@ -848,16 +1245,20 @@ pub(crate) fn movie_for_apple(
             )));
         }
     }
+    let job = readable(ctx, &[input], o.mute != Some(true))?;
     let target = tempfile::Builder::new()
         .prefix(".filewirl-")
         .suffix(".mov")
         .tempfile_in(&directory)?;
     let mut chain = filters(ctx, height)?;
+    // MKV and AVI often don't say what shape their pixels are. The movie must:
+    // on macOS 15 Apple's converter leaves the picture out when it doesn't.
+    chain.push("setsar=r='if(sar,sar,1)':max=65535".into());
     chain.push("format=yuvj420p".into());
     let (before, mut options) = if speed(ctx)?.is_some() {
-        (trim_args(ctx), Vec::new())
+        (trim_args(ctx, &job), Vec::new())
     } else {
-        (Vec::new(), trim_args(ctx))
+        (Vec::new(), trim_args(ctx, &job))
     };
     options.extend(["-map".into(), "0:v:0".into()]);
     if o.mute != Some(true) {
@@ -883,7 +1284,7 @@ pub(crate) fn movie_for_apple(
         ctx,
         &job,
         input,
-        &[(before, input)],
+        &[(before, job.reads[0].as_path())],
         &options,
         target.path(),
         seconds,
@@ -901,7 +1302,13 @@ fn video_args(
 ) -> Result<Vec<String>, Error> {
     let o = ctx.options();
     let mut chain = filters(ctx, plan.height)?;
-    chain.push("format=yuv420p".into());
+    chain.push(
+        match plan.codec {
+            Codec::ProRes => "format=yuv422p10le",
+            _ => "format=yuv420p",
+        }
+        .into(),
+    );
     let mut options: Vec<String> = vec!["-map".into(), "0:v:0".into()];
     if o.mute != Some(true) {
         options.extend(["-map".into(), "0:a:0?".into()]);
@@ -961,7 +1368,7 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
         return split_with_apple(ctx, done, &to);
     }
     let to = join_target(ctx)?;
-    let length = super::media::segment(ctx)?;
+    let chosen = super::media::Parts::chosen(ctx)?;
     let o = ctx.options();
     if o.start.is_some() || o.end.is_some() {
         return Err(Error::InvalidOptions(
@@ -980,21 +1387,19 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
                 display_name(input)
             )));
         }
-        // A last sliver under a tenth of a second isn't worth a file.
-        let parts = ((seconds - 0.1) / length).ceil().max(1.0) as u32;
-        if parts > 500 {
-            return Err(Error::InvalidOptions(
-                "That would make more than 500 parts. Choose longer parts.".into(),
-            ));
-        }
+        let starts = chosen.starts(&display_name(input), seconds)?;
         let folder = ctx.stage_directory(input)?;
-        for n in 0..parts {
+        for (n, start) in starts.iter().enumerate() {
             ctx.cancel.check()?;
             let path = folder
                 .path()
                 .join(format!("{} part {:03}.{to}", stem(input), n + 1));
-            let seek = vec!["-ss".to_string(), format!("{:.3}", f64::from(n) * length)];
-            let mut options = vec!["-t".to_string(), format!("{length:.3}")];
+            let seek = vec!["-ss".to_string(), format!("{start:.3}")];
+            // The last part runs to the end.
+            let mut options = match starts.get(n + 1) {
+                Some(next) => vec!["-t".to_string(), format!("{:.3}", next - start)],
+                None => Vec::new(),
+            };
             options.extend(video_args(ctx, &job, &to, &plan, lines)?);
             encode(
                 ctx,
@@ -1006,7 +1411,7 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
                 0.0,
             )?;
             verify(ctx, &path, &to)?;
-            ctx.step("encoding", (n + 1) as usize, parts as usize);
+            ctx.step("encoding", n + 1, starts.len());
         }
         ctx.publish_directory(done, folder, input, &format!("{} parts", stem(input)))?;
     }
@@ -1031,7 +1436,7 @@ fn apple_target(ctx: &Context) -> Option<String> {
 /// opens. `quality`, `video_bitrate` and settings the engine applies to
 /// a source Apple opens itself are refused: they cannot be honoured here.
 fn split_with_apple(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> Result<(), Error> {
-    let length = super::media::segment(ctx)?;
+    let chosen = super::media::Parts::chosen(ctx)?;
     let o = ctx.options();
     if o.start.is_some() || o.end.is_some() {
         return Err(Error::InvalidOptions(
@@ -1057,19 +1462,19 @@ fn split_with_apple(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> Re
         ctx.step("encoding", i, total);
         let format = super::detect_format(input)?;
         let apple_reads = super::media::VIDEO_READS.contains(&format.as_str());
-        if apple_reads && engine_settings {
-            return Err(Error::CodecUnavailable(format!(
-                "This computer saves {} with Apple's video converter, which can't apply crop, rotate, flip, shape, frame rate or mute to {}. Save as WebM or MKV to use them, or turn them off.",
-                to.to_uppercase(),
-                display_name(input)
-            )));
-        }
-        let copy = if apple_reads {
+        let copy = if apple_reads && !engine_settings {
             None
         } else {
             Some(movie_for_apple(ctx, input)?)
         };
+        #[cfg(target_os = "macos")]
+        let holder = match copy {
+            None => system_video::relabelled(input, ctx.cancel)?,
+            Some(_) => None,
+        };
         let read = copy.as_ref().map_or(input.as_path(), |c| c.path());
+        #[cfg(target_os = "macos")]
+        let read = holder.as_ref().map_or(read, |h| h.path.as_path());
         let seconds = super::media::mp4_info(read)
             .map_err(|_| Error::InvalidOutput)?
             .seconds;
@@ -1079,22 +1484,21 @@ fn split_with_apple(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> Re
                 display_name(input)
             )));
         }
-        let parts = ((seconds - 0.1) / length).ceil().max(1.0) as u32;
-        if parts > 500 {
-            return Err(Error::InvalidOptions(
-                "That would make more than 500 parts. Choose longer parts.".into(),
-            ));
-        }
+        let starts = chosen.starts(&display_name(input), seconds)?;
         let folder = ctx.stage_directory(input)?;
-        for n in 0..parts {
+        for (n, start) in starts.iter().enumerate() {
             ctx.cancel.check()?;
             let part = super::media::avconvert_range(
                 ctx,
                 read,
                 preset,
                 to,
-                Some(f64::from(n) * length),
-                Some(length),
+                Some(*start),
+                Some(
+                    starts
+                        .get(n + 1)
+                        .map_or(seconds - start, |next| next - start),
+                ),
             )?;
             let info = super::media::mp4_info(part.path()).map_err(|_| Error::InvalidOutput)?;
             if info.seconds <= 0.0 {
@@ -1156,7 +1560,7 @@ pub(super) fn clip(input: &Path, shown: &Path) -> Result<Clip, Error> {
 pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     // MP4, MOV or M4V on a Mac with no H.264 encoder besides Apple's: the
     // engine joins to a temporary Motion JPEG movie and Apple's converter
-    // saves it. Only videos the engine itself opens can be joined that way.
+    // saves it.
     let apple = apple_target(ctx);
     let to = match &apple {
         Some(to) => to.clone(),
@@ -1178,25 +1582,12 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
                 to.to_uppercase()
             )));
         }
-        let engine = media_engine().ok_or_else(|| {
-            Error::CodecUnavailable(
-                "This needs Filewirl's media engine, which isn't installed.".into(),
-            )
-        })?;
-        let job = Job::bundled(engine, &paths);
-        for input in &paths {
-            if let Some(codec) = missing_codecs(input, &engine_decoders(&job.program), true).first()
-            {
-                return Err(Error::CodecUnavailable(format!(
-                    "{} uses {}, which Filewirl's open media engine can't decode, and joining videos needs to decode them: Apple's converter can only convert one file at a time. Install FFmpeg (for example `brew install ffmpeg`) to join it, or join videos saved as WebM or MKV.",
-                    display_name(input),
-                    system_video::codec_name(codec)
-                )));
-            }
-        }
+        let job = readable(ctx, &paths, o.mute != Some(true))?;
         let plan = Plan {
+            codec: Codec::Usual,
             height: apple_prescale(o.preset.as_deref()),
             quality: Quality::Balanced,
+            rates: None,
         };
         super::media::preset(o.preset.as_deref(), &to)?;
         (plan, job)
@@ -1371,8 +1762,8 @@ fn verify(ctx: &Context, path: &Path, to: &str) -> Result<(), Error> {
         };
     }
     // Decode it with whichever program can: the bundled engine for open
-    // formats, an installed FFmpeg, or Windows' own decoders for H.264 and
-    // AAC that Windows' encoder wrote.
+    // formats, an installed FFmpeg, or the system's own decoders for H.264 and
+    // AAC that the system's encoder wrote.
     let found = streams(&header(path).unwrap_or_default());
     let codecs: Vec<String> = [found.video, found.audio].into_iter().flatten().collect();
     let invalid = |e: Error| match e {
@@ -1391,11 +1782,8 @@ fn verify(ctx: &Context, path: &Path, to: &str) -> Result<(), Error> {
     {
         return run_program(&ffmpeg.path, path, &[], None, ctx.cancel).map_err(invalid);
     }
-    if codecs
-        .iter()
-        .all(|c| system_video::media_foundation_decodes(c))
-    {
-        return system_video::verify_with_media_foundation(path, ctx.cancel).map_err(invalid);
+    if codecs.iter().all(|c| system_video::system_decodes(c)) {
+        return system_video::verify_with_system_decoder(path, ctx.cancel).map_err(invalid);
     }
     // Nothing on this computer can read the result back, so it is not
     // published unchecked.
@@ -1430,9 +1818,9 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         let read = job.reads[0].clone();
         let mut chain = filters(ctx, height)?;
         chain.insert(0, SQUARE_PIXELS.into());
-        let (seconds, _) = source(&read);
+        let (seconds, _) = source(input);
         check_start(ctx, input, seconds)?;
-        let mut options = trim_args(ctx);
+        let mut options = trim_args(ctx, &job);
         if o.fps.is_none() {
             // A single picture, taken at the start time.
             options.extend(["-an".into(), "-vf".into(), chain.join(",")]);
@@ -1647,6 +2035,34 @@ mod tests {
             assert!((seconds - 1.0).abs() < 0.15, "{seconds}");
         }
 
+        for (name, chosen, expected) in [
+            (
+                "equal",
+                FileToolOptions {
+                    parts: Some(4),
+                    ..options()
+                },
+                vec![0.5; 4],
+            ),
+            (
+                "points",
+                FileToolOptions {
+                    cuts: Some(vec![0.4, 1.6]),
+                    ..options()
+                },
+                vec![0.4, 1.2, 0.4],
+            ),
+        ] {
+            let done = run(&request("video-split", vec![video.clone()], chosen)).unwrap();
+            let folder = &done.outputs[0].path;
+            for (n, seconds) in expected.iter().enumerate() {
+                let part = folder.join(format!("clip part {:03}.{to}", n + 1));
+                let found = clip(&part, &part).unwrap().seconds;
+                assert!((found - seconds).abs() < 0.1, "{name} {n}: {found}");
+            }
+            assert_eq!(std::fs::read_dir(folder).unwrap().count(), expected.len());
+        }
+
         let done = run(&request(
             "video-merge",
             vec![video.clone(), parts[0].clone()],
@@ -1711,6 +2127,79 @@ mod tests {
         ["-c:v", video, "-pix_fmt", "yuv420p", "-b:v", "400k"]
             .map(String::from)
             .to_vec()
+    }
+
+    #[test]
+    fn a_target_size_is_never_exceeded() {
+        let Some(engine) = media_engine() else {
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        // Four seconds of moving noise, the hardest thing to compress.
+        let mut seed = 7u32;
+        for n in 0..100u32 {
+            image::RgbImage::from_fn(320, 180, |x, y| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let grain = (seed >> 25) as u8;
+                image::Rgb([
+                    grain + (x / 3) as u8,
+                    grain + (y / 2) as u8,
+                    grain + n as u8,
+                ])
+            })
+            .save(dir.path().join(format!("n{n:03}.png")))
+            .unwrap();
+        }
+        let to = if engine_encoders(&engine).iter().any(|e| e == "libvpx-vp9") {
+            "webm"
+        } else {
+            "mp4"
+        };
+        let video = dir.path().join(format!("noise.{to}"));
+        let mut args = encoder_args_for_test(to);
+        args.truncate(4);
+        args.extend(["-b:v", "8000k", "-an", "-f", container(to)].map(String::from));
+        run_engine(
+            &dir.path().join("n%03d.png"),
+            &args,
+            Some(&video),
+            &Default::default(),
+        )
+        .unwrap();
+        let original = std::fs::read(&video).unwrap();
+        let fitted = |target: u64, more: FileToolOptions| {
+            run(&request(
+                "video-convert",
+                vec![video.clone()],
+                FileToolOptions {
+                    to: Some(to.into()),
+                    target_bytes: Some(target),
+                    ..more
+                },
+            ))
+        };
+        for target in [400_000, 1_000_000] {
+            let done = fitted(target, Default::default()).unwrap();
+            let bytes = done.outputs[0].bytes;
+            assert!(bytes <= target, "{bytes} for {target}");
+            assert!(bytes > target / 2, "{bytes} leaves {target} mostly unused");
+            let kept = clip(&done.outputs[0].path, &video).unwrap();
+            assert_eq!((kept.width, kept.height), (320, 180));
+            assert!((kept.seconds - 4.0).abs() < 0.2);
+        }
+        // Not possible, not both, and not for GIF.
+        assert!(fitted(1_000, Default::default()).is_err());
+        assert!(
+            fitted(
+                400_000,
+                FileToolOptions {
+                    quality: Some("high".into()),
+                    ..Default::default()
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(std::fs::read(&video).unwrap(), original);
     }
 
     #[test]

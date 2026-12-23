@@ -40,6 +40,17 @@ or licence clearance (see "Licensing and patents").
   Filewirl behaves with an FFmpeg that has H.264, HEVC, AAC and VideoToolbox,
   not what a particular distribution's build does.
 
+## Changed since this audit (0.8.0)
+
+The audit found that a Mac without FFmpeg refused H.264, HEVC, MPEG-4 and ProRes
+in every tool except Convert video to MP4, MOV or M4V. That is no longer so:
+macOS's own decoders now feed the bundled engine. Where the matrices below say
+such an input is "refused", "Convert video only" or "VP9 sources only" on a
+default Mac, they record the audit, not 0.8.0. The new route is checked by
+`crates/core/src/files/codec_tests.rs` (1080p, 10-bit HDR HEVC, `hev1`, phone
+codecs in MKV, colours to the last row, trimming, joining) and by the two matrix
+scripts in `scripts/`. DivX-style MPEG-4 in AVI still needs an installed FFmpeg.
+
 ## What does the work on macOS
 
 | Job | Default Mac | With an installed FFmpeg |
@@ -50,9 +61,9 @@ or licence clearance (see "Licensing and patents").
 | Write MP3, Opus | bundled engine (LAME, libopus) | same |
 | Write M4A, AAC, ALAC, AIFF, CAF | `afconvert` (Apple's encoders) | same (FFmpeg only if `afconvert` is missing) |
 | Decode VP8, VP9, MJPEG, GIF video | bundled engine | same |
-| Decode H.264, HEVC, MPEG-4, ProRes video | `avconvert` (AVFoundation), only inside Convert video to MP4, MOV or M4V | FFmpeg, for every video tool |
+| Decode H.264, HEVC, MPEG-4, ProRes video | AVFoundation, in every video tool (from 0.8.0): `avf.rs` pipes pictures into the bundled engine, or `avconvert` reads the file for a plain conversion | FFmpeg, for every video tool |
 | Write VP9 WebM or MKV, GIF | bundled engine (libvpx) | same |
-| Write H.264/AAC MP4, MOV, M4V | `avconvert` size presets. From a WebM, MKV or AVI the engine first writes a temporary Motion JPEG movie (applying trim, crop, rotate, flip, shape, frame rate, mute), then `avconvert` saves it. `quality` and `video_bitrate` are refused | FFmpeg `h264_videotoolbox` with `aac`, with all settings |
+| Write H.264/AAC MP4, MOV, M4V | `avconvert` size presets. For edits, or a WebM, MKV or AVI, the engine first writes a temporary Motion JPEG movie (applying trim, crop, rotate, flip, shape, speed, frame rate, mute), then `avconvert` saves it. `quality`, `video_bitrate` and `target_bytes` are refused | FFmpeg `h264_videotoolbox` with `aac`, with all settings |
 | Write HEVC, ProRes | `avconvert` presets (`hevc-1080p`, `hevc-2160p`, `hevc-best`, `prores`) | same (the FFmpeg route never writes HEVC) |
 
 `system_codec.rs` is only the HEIC (image) codec bridge and has nothing to do
@@ -182,9 +193,9 @@ MP4 output on a **default Mac** (Apple's converter):
 | --- | --- |
 | `preset` | 480p gives 640x360 at 2,776 kbps; 720p, 1080p and best leave a 720p clip unchanged (5,063 kbps, 100 dB); medium 568x320 at 876 kbps; small 224x128, 15 fps, 159 kbps |
 | `start`, `end` | 1.0 to 2.0 s gives 1.00 s, 30 frames, 100 dB |
-| `quality`, `video_bitrate`, `fps`, `mute`, `crop`, `rotate`, `flip`, `aspect` on an **MP4, MOV or M4V source** | refused with: "This computer saves MP4 with its own video engine, which can't apply those settings. Save as WebM or MKV..." (the engine cannot decode H.264, so it cannot apply them to it) |
+| `fps`, `mute`, `crop`, `rotate`, `flip`, `aspect`, `start`, `end` on an **MP4, MOV or M4V source** (from 0.8.0) | apply, checked by `scripts/test-settings-matrix.py`: sizes, frame counts, mirrored picture and missing sound are read back with PyAV. The audit of 14 December 2026 found them refused |
 | `fps`, `mute`, `crop`, `rotate`, `flip`, `aspect`, `start`, `end` on a **WebM, MKV or AVI source** (v1.0 audit) | apply, measured: crop 10/20/30/40 on 640x360 gives 580x320; rotate 90 gives 360x640; aspect 1:1 crop gives 360x360; fps 10 gives 30 frames from 3 s; mute leaves no audio stream; flip horizontal mirrors the picture; 1 to 2 s gives 1.0 s |
-| `quality`, `video_bitrate` on a WebM, MKV or AVI source | refused: "...Apple's video converter, which has no quality or bitrate setting for this file. Choose a size preset instead, save as WebM or MKV, or install FFmpeg." Apple's converter takes a size preset only; nothing in Filewirl can make it apply a rate |
+| `quality`, `video_bitrate`, `target_bytes` | refused, with the reason: Apple's converter takes a size preset only, and nothing in Filewirl can make it apply a rate |
 
 MP4 output **with FFmpeg** (`h264_videotoolbox`): `quality` smaller 1,524 kbps
 (31.4 dB); `video_bitrate` 1,000 gives 1,228 kbps total (about +10% video);

@@ -21,11 +21,12 @@ fn capabilities_are_machine_readable_and_truthful() {
         .unwrap();
     assert!(out.status.success());
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    // HEIC output depends on the system encoder.
-    assert_eq!(
-        v["capabilities"].as_array().unwrap().len(),
-        if cfg!(target_os = "macos") { 10 } else { 9 }
-    );
+    // HEIC output depends on the system encoder: macOS always has one, Linux
+    // when libheif is installed. Nothing else may vary between machines.
+    let routes = v["capabilities"].as_array().unwrap();
+    let heic = routes.iter().any(|route| route["output_format"] == "heif");
+    assert!(heic || !cfg!(target_os = "macos"));
+    assert_eq!(routes.len(), 9 + usize::from(heic));
     let webp = v["capabilities"]
         .as_array()
         .unwrap()

@@ -30,7 +30,7 @@ try {
     bad("release-capabilities.json", `verified HEIC platform support is missing for ${version}`);
   }
   execFileSync(process.execPath, [join(web, "scripts/prepare-site.mjs"), dist], { env: { ...process.env, VERCEL_ENV: "production", GA_MEASUREMENT_ID: "", SITE_URL: "" }, stdio: "pipe" });
-  const files = (await readdir(dist)).filter((f) => f.endsWith(".html"));
+  const files = (await readdir(dist, { recursive: true })).filter((f) => f.endsWith(".html")).map((f) => f.replaceAll("\\", "/"));
   const pages = new Map(await Promise.all(files.map(async (f) => [f, await readFile(join(dist, f), "utf8")])));
   const llms = await readFile(join(dist, "llms.txt"), "utf8");
   // Versions that have release notes but no published installer, and the tools
@@ -43,12 +43,16 @@ try {
   const changelog = pages.get("changelog.html");
   if (!changelog.includes(`Version ${version},`)) bad("changelog", `no entry for the published release ${version}`);
 
+  // A reference page for a tool that is not out yet says so, and may name it.
+  const announced = (file, html) => file.startsWith("tools/") && html.includes('class="tool-soon"');
   for (const [file, html] of [...pages, ["llms.txt", llms]]) {
+    if (announced(file, html)) continue;
     const text = html.replace(/<script[\s\S]*?<\/script>|<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ");
     // Unreleased work must not be advertised.
-    const before1 = older(version, "1.0.0") ? [/libheif/i, /Media Foundation/i, /FFmpeg you have installed|installed FFmpeg/i, /--allow-edit/i] : [];
-    for (const term of [...before1, /after 0\.\d\.\d/i, ...ahead.map((v) => new RegExp(`\\b${v.replaceAll(".", "\\.")}\\b`)), ...hidden])
-      if (term.test(html)) bad(file, `mentions unreleased work: ${term}`);
+    const before08 = older(version, "0.8.0") ? [/libheif/i, /Media Foundation/i, /FFmpeg you have installed|installed FFmpeg/i, /--allow-edit/i] : [];
+    for (const term of [...before08, /after 0\.\d\.\d/i, ...ahead.map((v) => new RegExp(`\\b${v.replaceAll(".", "\\.")}\\b`)), ...hidden])
+      // The one exception: directory cards labelled as not yet released.
+      if (term.test(html.replace(/<li class="tool-card[^"]*" data-tool="[^"]+" data-status="upcoming"[\s\S]*?<\/li>/g, ""))) bad(file, `mentions unreleased work: ${term}`);
     // Versions named as Filewirl's own.
     if (file !== "changelog.html")
       for (const [, named] of text.matchAll(/(?:Filewirl|version) (\d+\.\d+\.\d+)/gi)) if (named !== version) bad(file, `names version ${named}, published is ${version}`);
@@ -62,8 +66,12 @@ try {
   const docs = pages.get("docs.html");
   const expectedHeic = heicPlatforms?.length === 3 ? "HEIC" : `HEIC (${heicPlatforms?.join(", ")} only)`;
   if (!docs.includes(expectedHeic)) bad("docs.html", `format table lacks release-verified ${expectedHeic} support`);
-  const cards = [...features.matchAll(/class="tool-card(?: has-guide)?" data-tool="([^"]+)"/g)].map((m) => m[1]).sort();
-  assert.deepEqual(cards, registry.map((t) => t.id).sort(), "features page must list exactly the app's tools");
+  const cards = [...features.matchAll(/class="tool-card(?: has-guide)?" data-tool="([^"]+)" data-status="([^"]+)"/g)];
+  const byStatus = (status) => cards.filter((m) => m[2] === status).map((m) => m[1]).sort();
+  const everything = JSON.parse(await readFile(resolve(import.meta.dirname, "../../apps/studio/src/toolRegistry.json"), "utf8"));
+  const released = new Set(registry.map((t) => t.id));
+  assert.deepEqual(byStatus("source"), [...released].sort(), "features page offers exactly the released tools");
+  assert.deepEqual(byStatus("upcoming"), everything.map((t) => t.id).filter((id) => !released.has(id)).sort(), "unreleased tools are listed only as upcoming");
   for (const category of catalogue.categories)
     for (const tool of category.tools)
       if (tool.guide) {
@@ -92,7 +100,7 @@ try {
   }
 
   // Icons: present, and the PNGs are the size they claim.
-  for (const [name, size] of [["assets/filewirl-48.png", 48], ["assets/filewirl-96.png", 96], ["assets/filewirl-192.png", 192], ["assets/filewirl-512.png", 512], ["apple-touch-icon.png", 180]]) {
+  for (const [name, size] of [["assets/filewirl-48.png", 48], ["assets/filewirl-96.png", 96], ["assets/filewirl-192.png", 192], ["assets/filewirl-512.png", 512], ["apple-touch-icon.png", 180], ["assets/favicon-96.png", 96], ["assets/icon-192.png", 192], ["assets/icon-512.png", 512]]) {
     const bytes = await readFile(join(dist, name));
     if (bytes.readUInt32BE(16) !== size || bytes.readUInt32BE(20) !== size) bad(name, `is not ${size}x${size}`);
   }

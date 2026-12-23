@@ -5,12 +5,12 @@
 //! H.264 or HEVC with AAC sound, so these routes fill the gap without
 //! bundling anything patent-encumbered:
 //!
-//! - **macOS**: the system converter (`avconvert`, `afconvert`: AVFoundation
-//!   and VideoToolbox) for the Convert video presets and AAC output, wired up in
-//!   `media.rs`.
-//! - **Windows**: Media Foundation, the decoders Windows provides. Frames and
-//!   sound are decoded to uncompressed data and handed to the bundled engine
-//!   (`mf.rs`). The bundled engine writes H.264 and AAC through Media
+//! - **macOS**: AVFoundation, the decoders macOS provides, for opening
+//!   (`avf.rs`), and the system converter (`avconvert`, `afconvert`) for the
+//!   Convert video presets and AAC output, wired up in `media.rs`.
+//! - **Windows**: Media Foundation, the decoders Windows provides (`mf.rs`).
+//!   On both, frames and sound are decoded to uncompressed data and handed to
+//!   the bundled engine. The bundled engine writes H.264 and AAC through Media
 //!   Foundation's own encoders where its build has the wrappers.
 //! - **Anywhere**: an FFmpeg the person has installed (`apt install ffmpeg`,
 //!   `brew install ffmpeg`, a winget or Chocolatey package). It is found by
@@ -21,6 +21,7 @@
 //! When none of these can do what was asked, the tool says exactly what is
 //! missing on this computer.
 use super::display_name;
+use crate::system_frames::Span;
 use crate::{Cancellation, Error};
 use serde::Serialize;
 use std::{
@@ -79,6 +80,21 @@ pub(crate) fn streams(header: &str) -> Streams {
     found
 }
 
+/// The first picture's size in a header summary, as the file stores it:
+/// `Video: hevc (Main) (hvc1 / 0x31637668), yuv420p(tv), 1920x1080 [SAR 1:1 …`.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn picture_size(header: &str) -> Option<(u32, u32)> {
+    let line = header
+        .lines()
+        .find(|l| l.contains("Video: ") && !l.contains("(attached pic)"))?;
+    line.split([' ', ',']).find_map(|word| {
+        let (w, h) = word.split_once('x')?;
+        // `0x31637668` is the codec's tag, not a size.
+        let (w, h) = (w.parse().ok()?, h.parse().ok()?);
+        (w > 0 && h > 0).then_some((w, h))
+    })
+}
+
 /// The turn a file's display matrix asks for, in degrees counter-clockwise, as
 /// FFmpeg reports it (`displaymatrix: rotation of -90.00 degrees` in older
 /// versions, `Display Matrix: rotation of -90.00 degrees` in newer ones).
@@ -94,7 +110,7 @@ pub(crate) fn display_degrees(header: &str) -> Option<f64> {
 
 /// A filter that turns a picture upright when the file stores it sideways
 /// with a display matrix, as phones do. `-90` is a quarter turn clockwise.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub(crate) fn upright_filter(header: &str) -> Option<&'static str> {
     let turn = (display_degrees(header)?.round() as i64).rem_euclid(360);
     match turn {
@@ -127,6 +143,23 @@ const AAC_ENCODERS: [&str; 3] = ["aac", "aac_at", "aac_mf"];
 
 pub(crate) fn pick_h264(encoders: &[String]) -> Option<&'static str> {
     H264_ENCODERS
+        .into_iter()
+        .find(|name| encoders.iter().any(|e| e == name))
+}
+
+/// The HEVC encoder to use. Windows' is listed by any FFmpeg with the wrapper,
+/// so it counts only when Windows really has one.
+pub(crate) fn pick_hevc(encoders: &[String]) -> Option<&'static str> {
+    ["hevc_videotoolbox", "libx265", "hevc_mf"]
+        .into_iter()
+        .find(|name| {
+            encoders.iter().any(|e| e == name)
+                && (*name != "hevc_mf" || media_foundation_hevc().is_some())
+        })
+}
+
+pub(crate) fn pick_prores(encoders: &[String]) -> Option<&'static str> {
+    ["prores_ks", "prores_aw"]
         .into_iter()
         .find(|name| encoders.iter().any(|e| e == name))
 }
@@ -306,11 +339,11 @@ pub(crate) fn system_ffmpeg() -> Option<&'static SystemFfmpeg> {
         .as_ref()
 }
 
-// Media Foundation --------------------------------------------------------------
+// The system's own decoders ------------------------------------------------------
 
-/// Whether Windows lists a decoder for the codec. A listed decoder may still
-/// refuse a particular file.
-pub(crate) fn media_foundation_decodes(codec: &str) -> bool {
+/// Whether macOS or Windows has a decoder for the codec that Filewirl can use.
+/// A decoder may still refuse a particular file.
+pub(crate) fn system_decodes(codec: &str) -> bool {
     #[cfg(windows)]
     {
         use crate::mf::{Kind, can_decode};
@@ -334,70 +367,230 @@ pub(crate) fn media_foundation_decodes(codec: &str) -> bool {
             _ => false,
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        // Every supported macOS has these.
+        matches!(codec, "h264" | "hevc" | "aac" | "prores" | "mpeg4")
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = codec;
         false
     }
 }
 
-/// Decodes a file with Windows' own decoders into a Matroska file of
+/// How Windows encodes HEVC on this computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) enum WindowsHevc {
+    /// Microsoft's own encoder.
+    Software,
+    /// The graphics chip's encoder.
+    Hardware,
+}
+
+/// The HEVC encoder Windows really has. Windows can list an encoder that then
+/// refuses every frame, so each kind counts only after it has encoded a few.
+/// Done once per run of the program, and only when HEVC is asked about.
+pub(crate) fn media_foundation_hevc() -> Option<WindowsHevc> {
+    #[cfg(windows)]
+    {
+        static CACHE: OnceLock<Option<WindowsHevc>> = OnceLock::new();
+        if cfg!(debug_assertions)
+            && std::env::var_os("FILEWIRL_MEDIA_FOUNDATION").is_some_and(|v| v == "off")
+        {
+            return None;
+        }
+        *CACHE.get_or_init(|| {
+            let program =
+                super::media_engine().or_else(|| system_ffmpeg().map(|f| f.path.clone()))?;
+            [WindowsHevc::Software, WindowsHevc::Hardware]
+                .into_iter()
+                .find(|kind| {
+                    let hardware = *kind == WindowsHevc::Hardware;
+                    crate::mf::lists_hevc_encoder(hardware) && encodes_hevc(&program, hardware)
+                })
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+/// Whether `program` can encode five plain frames with Windows' HEVC encoder.
+#[cfg(windows)]
+fn encodes_hevc(program: &Path, hardware: bool) -> bool {
+    use std::io::Write;
+    use std::time::{Duration, Instant};
+    let mut command = clean_command(program);
+    command
+        .args(["-hide_banner", "-nostdin", "-loglevel", "error"])
+        .args(["-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "640x360"])
+        .args(["-r", "30", "-i", "pipe:0", "-c:v", "hevc_mf"]);
+    if hardware {
+        command.args(["-hw_encoding", "1"]);
+    }
+    let Ok(mut child) = command
+        .args(["-b:v", "1000k", "-f", "null", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    // Mid-grey 4:2:0 frames. A refusal closes the pipe, which ends the write.
+    if let Some(mut input) = child.stdin.take() {
+        std::thread::spawn(move || {
+            let _ = input.write_all(&vec![128u8; 640 * 360 * 3 / 2 * 5]);
+        });
+    }
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return false;
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+const SYSTEM: &str = "Windows";
+#[cfg(target_os = "macos")]
+const SYSTEM: &str = "macOS";
+
+/// Decodes a file with the system's own decoders into a Matroska file of
 /// high-quality JPEG pictures and 16-bit sound that the bundled engine can read.
 /// The copy is temporary: it is deleted when the returned path is dropped.
-#[cfg(windows)]
-pub(crate) fn bridge_with_media_foundation(
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) fn bridge_with_system_decoder(
     engine: &Path,
     input: &Path,
     header: &str,
+    span: Span,
     cancel: &Cancellation,
 ) -> Result<tempfile::TempPath, Error> {
-    use crate::mf::{Stop, VideoReader, decode_audio};
+    #[cfg(target_os = "macos")]
+    use crate::avf::{VideoReader, decode_audio};
+    #[cfg(windows)]
+    use crate::mf::{VideoReader, decode_audio};
+    use crate::system_frames::Stop;
     use std::io::{BufWriter, Write};
 
     let unavailable = |why: String| {
         Error::CodecUnavailable(format!(
-            "{} couldn't be opened with Windows' own decoders: {why}",
-            display_name(input)
+            "{} couldn't be opened with {SYSTEM}'s own decoders: {}. Installing FFmpeg (for example `{}`) adds another way.",
+            display_name(input),
+            why.trim_end_matches('.'),
+            if cfg!(windows) {
+                "winget install ffmpeg"
+            } else {
+                "brew install ffmpeg"
+            }
         ))
     };
     let go_on = || cancel.check().is_ok();
-    // Sound first, into a raw file, so the picture can be streamed after it.
+    // Sound the engine reads itself (Opus, MP3 and so on) comes from the file.
+    let own_decoders = super::media::engine_decoders(engine);
+    let Streams {
+        video: picture,
+        audio: sound,
+    } = streams(header);
+    let own_sound = !span.single
+        && sound
+            .as_ref()
+            .is_some_and(|codec| own_decoders.contains(codec));
+    let own_picture = picture.is_some_and(|codec| own_decoders.contains(&codec));
+    #[cfg(target_os = "macos")]
+    let holder = apple_container(
+        engine,
+        input,
+        header,
+        !own_picture,
+        sound.is_some() && !own_sound && !span.single,
+        cancel,
+    )?;
+    #[cfg(target_os = "macos")]
+    let source: &Path = holder.as_ref().map_or(input, |h| h.path.as_path());
+    #[cfg(windows)]
+    let source = input;
+    // Other sound first, into a raw file, so the picture can be streamed after it.
     let mut audio: Option<(tempfile::TempPath, u32, u32)> = None;
-    if streams(header).audio.is_some() {
+    if sound.is_some() && !own_sound && !span.single {
         let raw = tempfile::Builder::new()
             .prefix("filewirl-sound-")
             .suffix(".raw")
             .tempfile()?;
         let mut writer = BufWriter::with_capacity(1 << 20, raw.reopen()?);
-        let result = decode_audio(input, &mut writer, &mut || go_on());
+        let result = decode_audio(source, span, &mut writer, &mut || go_on());
         let flushed = writer.flush();
         match result {
             Ok(Some((rate, channels))) => {
                 flushed?;
                 audio = Some((raw.into_temp_path(), rate, channels));
             }
-            Ok(None) => {}
+            // Never drop the sound without a word.
+            Ok(None) => return Err(unavailable("it can't open the sound".into())),
             Err(Stop::Stopped) if !go_on() => return Err(Error::Cancelled),
             Err(Stop::Stopped) => return Err(Error::Io(std::io::Error::other("write failed"))),
             Err(Stop::Failed(why)) => return Err(unavailable(why)),
         }
     }
-    let mut reader = VideoReader::open(input).map_err(unavailable)?;
+    // Only the sound needed the system: keep the picture as it is.
+    if own_picture {
+        return join_sound(engine, input, audio.as_ref(), cancel);
+    }
+    let mut reader = VideoReader::open(source, span).map_err(unavailable)?;
+    #[cfg(windows)]
+    if let Some(size) = picture_size(header) {
+        reader.trim_to(size);
+    }
+    // JPEG pictures take up to about 0.4 bytes a pixel, and 4K video is long.
+    let seconds = if span.single {
+        0.1
+    } else {
+        span.end
+            .unwrap_or_else(|| super::video::source(input).0)
+            .max(span.from())
+            - span.from()
+    };
+    let need = (seconds * f64::from(reader.rate.0) / f64::from(reader.rate.1)
+        * f64::from(reader.width)
+        * f64::from(reader.height)
+        * 0.4) as u64;
+    if let Some(free) = crate::resources::free_space(&std::env::temp_dir())
+        && free < need.saturating_add(1 << 30)
+    {
+        return Err(Error::InvalidInput(format!(
+            "{} needs about {} MB of free space for a temporary copy while it is decoded, and only {} MB is free. Free some space, or choose a shorter part of the video.",
+            display_name(input),
+            need / 1_000_000,
+            free / 1_000_000
+        )));
+    }
     let out = tempfile::Builder::new()
         .prefix("filewirl-video-")
         .suffix(".mkv")
         .tempfile()?
         .into_temp_path();
-    let local = |path: &Path| {
-        let mut value = std::ffi::OsString::from("file:");
-        value.push(path);
-        value
-    };
     let mut command = clean_command(engine);
     command
         .args(["-hide_banner", "-nostdin", "-v", "error", "-y"])
         .args(["-protocol_whitelist", "file,pipe"])
-        .args(["-f", "rawvideo", "-pixel_format", "yuyv422"])
+        .args([
+            "-f",
+            "rawvideo",
+            "-pixel_format",
+            reader.layout.pixel_format(),
+        ])
         .args([
             "-video_size",
             &format!("{}x{}", reader.width, reader.height),
@@ -419,15 +612,26 @@ pub(crate) fn bridge_with_media_foundation(
                 &channels.to_string(),
             ])
             .arg("-i")
-            .arg(local(raw));
+            .arg(file_url(raw));
+    } else if own_sound {
+        command
+            .args(span_args(span))
+            .args(["-protocol_whitelist", "file,pipe", "-i"])
+            .arg(file_url(input));
     }
     let mut chain = Vec::new();
     if let Some(turn) = upright_filter(header) {
         chain.push(turn.to_string());
     }
+    // JPEG pictures are BT.601, so HD and HDR colours are converted on the way in.
+    chain.push(format!(
+        "scale=in_color_matrix={}:out_color_matrix=bt601:in_range={}",
+        reader.matrix,
+        if reader.full_range { "pc" } else { "tv" }
+    ));
     chain.push(format!("setsar={}/{}", reader.aspect.0, reader.aspect.1));
     command.args(["-map", "0:v:0"]);
-    if audio.is_some() {
+    if audio.is_some() || own_sound {
         command.args(["-map", "1:a:0"]);
     }
     // Close to lossless: this copy is only a stepping stone to the real output.
@@ -435,7 +639,7 @@ pub(crate) fn bridge_with_media_foundation(
         .args(["-vf", &chain.join(",")])
         .args(["-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj422p"])
         .args(["-c:a", "pcm_s16le", "-f", "matroska"])
-        .arg(local(&out))
+        .arg(file_url(&out))
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
@@ -476,7 +680,9 @@ pub(crate) fn bridge_with_media_foundation(
             )));
         }
         Ok(0) => {
-            return Err(unavailable("it has no pictures Windows can decode".into()));
+            return Err(unavailable(format!(
+                "it has no pictures {SYSTEM} can decode"
+            )));
         }
         Ok(_) => {}
     }
@@ -490,11 +696,177 @@ pub(crate) fn bridge_with_media_foundation(
     Ok(out)
 }
 
-#[cfg(not(windows))]
-pub(crate) fn bridge_with_media_foundation(
+/// A Matroska file with the picture of `input`, untouched, and decoded sound.
+#[cfg(any(windows, target_os = "macos"))]
+fn join_sound(
+    engine: &Path,
+    input: &Path,
+    audio: Option<&(tempfile::TempPath, u32, u32)>,
+    cancel: &Cancellation,
+) -> Result<tempfile::TempPath, Error> {
+    let out = tempfile::Builder::new()
+        .prefix("filewirl-video-")
+        .suffix(".mkv")
+        .tempfile()?
+        .into_temp_path();
+    let mut command = clean_command(engine);
+    command
+        .args(["-hide_banner", "-nostdin", "-v", "error", "-y"])
+        .args(["-protocol_whitelist", "file", "-i"])
+        .arg(file_url(input));
+    if let Some((raw, rate, channels)) = audio {
+        command
+            .args(["-protocol_whitelist", "file", "-f", "s16le"])
+            .args(["-ar", &rate.to_string(), "-ac", &channels.to_string()])
+            .arg("-i")
+            .arg(file_url(raw));
+    }
+    command.args(["-map", "0:v:0"]);
+    if audio.is_some() {
+        command.args(["-map", "1:a:0"]);
+    }
+    command
+        .args(["-c", "copy", "-f", "matroska"])
+        .arg(file_url(&out));
+    if finishes(&mut command, cancel)? {
+        Ok(out)
+    } else {
+        Err(Error::InvalidInput(format!(
+            "{} couldn't be processed. It may be damaged.",
+            display_name(input)
+        )))
+    }
+}
+
+/// The engine's options for reading only a span of a file.
+#[cfg(any(windows, target_os = "macos"))]
+fn span_args(span: Span) -> Vec<String> {
+    let mut args = Vec::new();
+    if let Some(start) = span.start {
+        args.extend(["-ss".into(), format!("{start:.3}")]);
+    }
+    if let Some(end) = span.end {
+        args.extend(["-t".into(), format!("{:.3}", end - span.from())]);
+    }
+    args
+}
+
+/// A path the media engine can't mistake for another protocol.
+#[cfg(any(windows, target_os = "macos"))]
+fn file_url(path: &Path) -> std::ffi::OsString {
+    let mut value = std::ffi::OsString::from("file:");
+    value.push(path);
+    value
+}
+
+/// Runs a program quietly, stopping it if the job is cancelled.
+#[cfg(any(windows, target_os = "macos"))]
+fn finishes(command: &mut Command, cancel: &Cancellation) -> Result<bool, Error> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    loop {
+        if cancel.check().is_err() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Error::Cancelled);
+        }
+        if let Some(status) = child.try_wait()? {
+            return Ok(status.success());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A file AVFoundation can open, made from one it can't.
+#[cfg(target_os = "macos")]
+pub(crate) struct Holder {
+    pub(crate) path: PathBuf,
+    _folder: tempfile::TempDir,
+}
+
+/// A copy of HEVC labelled `hev1` under the label Apple's converter opens.
+/// Nothing is re-encoded. `None` for every other file.
+#[cfg(target_os = "macos")]
+pub(crate) fn relabelled(input: &Path, cancel: &Cancellation) -> Result<Option<Holder>, Error> {
+    let text = super::video::header(input).unwrap_or_default();
+    match super::media_engine() {
+        Some(engine) if text.contains("(hev1 /") => {
+            let sound = streams(&text).audio.is_some();
+            apple_container(&engine, input, &text, true, sound, cancel)
+        }
+        _ => Ok(None),
+    }
+}
+
+/// AVFoundation goes by the file's extension and opens only QuickTime and MP4.
+/// The tracks of an MKV or AVI are copied, undecoded, into a temporary MOV; a
+/// misnamed MP4 gets a link with the right ending. `None`: open it as it is.
+#[cfg(target_os = "macos")]
+fn apple_container(
+    engine: &Path,
+    input: &Path,
+    header: &str,
+    picture: bool,
+    sound: bool,
+    cancel: &Cancellation,
+) -> Result<Option<Holder>, Error> {
+    let quicktime = header
+        .lines()
+        .any(|l| l.starts_with("Input #0") && l.contains("mov,mp4"));
+    let named = input.extension().is_some_and(|e| {
+        ["mp4", "mov", "m4v", "3gp", "3g2", "qt"]
+            .iter()
+            .any(|known| e.eq_ignore_ascii_case(known))
+    });
+    // HEVC labelled `hev1` is the same video under a name Apple doesn't open.
+    let relabel = picture && header.contains("(hev1 /");
+    if quicktime && named && !relabel {
+        return Ok(None);
+    }
+    let folder = tempfile::Builder::new()
+        .prefix("filewirl-open-")
+        .tempdir()?;
+    let path = folder.path().join("video.mov");
+    if quicktime && !relabel {
+        std::os::unix::fs::symlink(std::path::absolute(input)?, &path)?;
+        return Ok(Some(Holder {
+            path,
+            _folder: folder,
+        }));
+    }
+    let mut command = clean_command(engine);
+    command
+        .args(["-hide_banner", "-nostdin", "-v", "error", "-y"])
+        .args(["-protocol_whitelist", "file", "-i"])
+        .arg(file_url(input));
+    if picture {
+        command.args(["-map", "0:v:0"]);
+    }
+    if sound {
+        command.args(["-map", "0:a:0"]);
+    }
+    command.args(["-c", "copy"]);
+    if streams(header).video.as_deref() == Some("hevc") {
+        // The only spelling of HEVC that AVFoundation opens.
+        command.args(["-tag:v", "hvc1"]);
+    }
+    command.args(["-f", "mov"]).arg(file_url(&path));
+    // If it can't be copied, let AVFoundation say why it won't open.
+    Ok(finishes(&mut command, cancel)?.then_some(Holder {
+        path,
+        _folder: folder,
+    }))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub(crate) fn bridge_with_system_decoder(
     _engine: &Path,
     input: &Path,
     _header: &str,
+    _span: Span,
     _cancel: &Cancellation,
 ) -> Result<tempfile::TempPath, Error> {
     Err(Error::CodecUnavailable(format!(
@@ -503,17 +875,18 @@ pub(crate) fn bridge_with_media_foundation(
     )))
 }
 
-/// Reads every picture and sound sample of `path` through Windows' decoders,
-/// to prove a file Windows' own encoder wrote can be played back.
-#[cfg(windows)]
-pub(crate) fn verify_with_media_foundation(
-    path: &Path,
-    cancel: &Cancellation,
-) -> Result<(), Error> {
-    use crate::mf::{Stop, VideoReader, decode_audio};
+/// Reads every picture and sound sample of `path` through the system's decoders,
+/// to prove a file the system's own encoder wrote can be played back.
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) fn verify_with_system_decoder(path: &Path, cancel: &Cancellation) -> Result<(), Error> {
+    #[cfg(target_os = "macos")]
+    use crate::avf::{VideoReader, decode_audio};
+    #[cfg(windows)]
+    use crate::mf::{VideoReader, decode_audio};
+    use crate::system_frames::Stop;
     let said = |what: &str, why: String| {
         Error::InvalidInput(format!(
-            "The converted file could not be played back by Windows ({what}: {why})."
+            "The converted file could not be played back by {SYSTEM} ({what}: {why})."
         ))
     };
     let fail = |what: &'static str| {
@@ -537,7 +910,8 @@ pub(crate) fn verify_with_media_foundation(
         .into_temp_path();
     std::fs::copy(path, &copy)?;
     let path: &Path = &copy;
-    let mut reader = VideoReader::open(path).map_err(|why| said("opening the picture", why))?;
+    let mut reader =
+        VideoReader::open(path, Span::default()).map_err(|why| said("opening the picture", why))?;
     let frames = reader
         .pump(&mut std::io::sink(), &mut || cancel.check().is_ok())
         .map_err(fail("reading the picture"))?;
@@ -548,8 +922,10 @@ pub(crate) fn verify_with_media_foundation(
         .audio
         .is_some()
     {
-        let sound = decode_audio(path, &mut std::io::sink(), &mut || cancel.check().is_ok())
-            .map_err(fail("reading the sound"))?;
+        let sound = decode_audio(path, Span::default(), &mut std::io::sink(), &mut || {
+            cancel.check().is_ok()
+        })
+        .map_err(fail("reading the sound"))?;
         if sound.is_none() {
             return Err(said("reading the sound", "no sound found".into()));
         }
@@ -557,8 +933,8 @@ pub(crate) fn verify_with_media_foundation(
     Ok(())
 }
 
-#[cfg(not(windows))]
-pub(crate) fn verify_with_media_foundation(
+#[cfg(not(any(windows, target_os = "macos")))]
+pub(crate) fn verify_with_system_decoder(
     _path: &Path,
     _cancel: &Cancellation,
 ) -> Result<(), Error> {
@@ -575,15 +951,17 @@ pub(crate) fn decode_sound_to_wav(
 ) -> Result<bool, Error> {
     #[cfg(windows)]
     {
-        use crate::mf::{Stop, decode_audio};
+        use crate::{mf::decode_audio, system_frames::Stop};
         use std::io::{BufWriter, Write};
-        if media_foundation_decodes("aac")
+        if system_decodes("aac")
             && let Ok(file) = std::fs::File::create(out)
         {
             let mut writer = BufWriter::new(file);
             // A WAV header needs the length, so write the data first.
             let mut data = tempfile::tempfile()?;
-            let result = decode_audio(input, &mut data, &mut || cancel.check().is_ok());
+            let result = decode_audio(input, Span::default(), &mut data, &mut || {
+                cancel.check().is_ok()
+            });
             match result {
                 Ok(Some((rate, channels))) => {
                     use std::io::{Seek, SeekFrom};
@@ -685,12 +1063,14 @@ pub fn media_codecs(engine: Option<&Path>) -> Vec<CodecSupport> {
             match id {
                 "aac" => {
                     decode.push("macOS (afconvert)".into());
-                    encode.push("macOS (afconvert)".into());
+                    if super::media::system_audio_encoder_available("aac") {
+                        encode.push("macOS (afconvert)".into());
+                    }
                 }
                 _ => {
-                    decode.push("macOS (AVFoundation), in Convert video only".into());
+                    decode.push("macOS (AVFoundation)".into());
                     encode.push(if id == "h264" {
-                        "macOS (VideoToolbox), in Convert video only".to_string()
+                        "macOS (VideoToolbox)".to_string()
                     } else {
                         "macOS (VideoToolbox), in Convert video only, as an HEVC preset".to_string()
                     });
@@ -698,7 +1078,7 @@ pub fn media_codecs(engine: Option<&Path>) -> Vec<CodecSupport> {
             }
         }
         if cfg!(windows) {
-            if media_foundation_decodes(id) {
+            if system_decodes(id) {
                 decode.push("Windows Media Foundation".into());
             } else if id == "hevc" {
                 notes.push("Windows needs Microsoft's HEVC Video Extensions to open HEVC.".into());
@@ -707,11 +1087,14 @@ pub fn media_codecs(engine: Option<&Path>) -> Vec<CodecSupport> {
         let encoder_names = |names: &[String]| match id {
             "h264" => pick_h264(names).is_some(),
             "aac" => pick_aac(names).is_some(),
-            _ => false,
+            _ => pick_hevc(names).is_some(),
         };
         if encoder_names(&own_encoders) {
             let mut routes = Vec::new();
-            if own_encoders.iter().any(|e| e == "h264_mf" || e == "aac_mf") {
+            if own_encoders
+                .iter()
+                .any(|e| matches!(e.as_str(), "h264_mf" | "aac_mf" | "hevc_mf"))
+            {
                 routes.push("Windows Media Foundation, through Filewirl's media engine");
             }
             if own_encoders.iter().any(|e| e == "h264_videotoolbox") {
@@ -731,7 +1114,7 @@ pub fn media_codecs(engine: Option<&Path>) -> Vec<CodecSupport> {
                 encode.push(ffmpeg_label(f));
             }
         }
-        if decode.is_empty() || (encode.is_empty() && id != "hevc") {
+        if decode.is_empty() || encode.is_empty() {
             notes.push(
                 match (cfg!(windows), cfg!(target_os = "macos")) {
                     (true, _) => "Installing FFmpeg (for example with winget) adds more routes.",
@@ -742,7 +1125,7 @@ pub fn media_codecs(engine: Option<&Path>) -> Vec<CodecSupport> {
             );
         }
         if id == "hevc" {
-            notes.push("Saving HEVC is offered only as a macOS Convert video preset.".into());
+            notes.push("Convert video saves HEVC as MP4, MOV or M4V.".into());
         }
         decode.dedup();
         report.push(CodecSupport {
@@ -777,9 +1160,9 @@ pub(crate) fn cannot_open(input: &Path, codec: &str) -> String {
             "Windows has no decoder for it that Filewirl can use. Installing FFmpeg (for example `winget install ffmpeg`) adds one."
         }
     } else if cfg!(target_os = "macos") {
-        "On this Mac, Convert video to MP4 or MOV opens it with Apple's converter. For other video tools, install FFmpeg (for example `brew install ffmpeg`) and Filewirl will use it."
+        "macOS has no decoder for it that Filewirl can use. Installing FFmpeg (for example `brew install ffmpeg`) adds one."
     } else {
-        "Install FFmpeg from your distribution (for example `sudo apt install ffmpeg`) and Filewirl will use it."
+        "Install FFmpeg from your distribution (for example `sudo apt install ffmpeg`) and Filewirl will use it. Fedora's own build leaves this format out; the full one is in RPM Fusion."
     };
     format!(
         "{} uses {name}, which Filewirl's open media engine doesn't include. {help}",
@@ -790,6 +1173,13 @@ pub(crate) fn cannot_open(input: &Path, codec: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_size_is_not_mistaken_for_a_codec_tag() {
+        let line = "  Stream #0:0[0x1](und): Video: hevc (hvc1 / 0x31637668), none(tv, bt709), 1920x1080, 12 kb/s, 25 fps";
+        assert_eq!(super::picture_size(line), Some((1920, 1080)));
+        assert_eq!(super::picture_size("  Stream #0:0: Audio: aac"), None);
+    }
 
     const HEADER: &str = "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'file:a.mov':
   Duration: 00:00:02.00, start: 0.000000, bitrate: 900 kb/s
@@ -847,6 +1237,14 @@ mod tests {
         assert_eq!(pick_h264(&list(&["mpeg4", "aac"])), None);
         assert_eq!(pick_aac(&list(&["aac_mf", "aac"])), Some("aac"));
         assert_eq!(pick_aac(&list(&["libmp3lame"])), None);
+        assert_eq!(pick_hevc(&list(&["hevc_mf", "libx265"])), Some("libx265"));
+        assert_eq!(pick_hevc(&list(&["libx264"])), None);
+        #[cfg(not(windows))]
+        assert_eq!(pick_hevc(&list(&["hevc_mf"])), None);
+        assert_eq!(
+            pick_prores(&list(&["prores_aw", "prores_ks"])),
+            Some("prores_ks")
+        );
     }
 
     #[test]

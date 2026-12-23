@@ -5,6 +5,7 @@ use super::*;
 use base64::engine::general_purpose::STANDARD;
 use filewirl_core::{
     PdfEditAction, PdfEditInfo, PdfEditRequest, PdfImageSource, PdfItem, PdfProtection,
+    PdfTextFind, PdfTextFound,
 };
 use std::io::Write;
 
@@ -30,6 +31,28 @@ pub(in crate::workspace) async fn pdf_edit_info(
     let doc = document(&state.inner.lock().unwrap(), &id)?;
     tauri::async_runtime::spawn_blocking(move || {
         runner::inspect_pdf_edit(&doc.path, doc.password.as_deref(), &ActiveJob::default())
+    })
+    .await
+    .map_err(|_| "The PDF could not be read.".to_owned())?
+}
+
+/// Words on one page, or matches on every page, with their positions.
+#[tauri::command]
+pub(in crate::workspace) async fn pdf_edit_text(
+    state: State<'_, Workspace>,
+    id: String,
+    page: Option<u32>,
+    find: Option<PdfTextFind>,
+) -> Result<PdfTextFound, String> {
+    let doc = document(&state.inner.lock().unwrap(), &id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        runner::read_pdf_text(
+            &doc.path,
+            doc.password.as_deref(),
+            page,
+            find,
+            &ActiveJob::default(),
+        )
     })
     .await
     .map_err(|_| "The PDF could not be read.".to_owned())?

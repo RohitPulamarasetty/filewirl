@@ -65,8 +65,8 @@ def json_versions(paths):
     return read, write
 
 
-def plist_version():
-    pattern = r'(<key>CFBundleShortVersionString</key><string>)([^<]+)(</string>)'
+def plist_version(key):
+    pattern = rf'(<key>{key}</key><string>)([^<]+)(</string>)'
     return (lambda t: (m := re.search(pattern, t)) and m.group(2),
             lambda t, new: re.sub(pattern, rf'\g<1>{new}\g<3>', t, count=1))
 
@@ -86,7 +86,8 @@ TARGETS = {
     "apps/studio/src-tauri/tauri.conf.json": json_versions([["version"]]),
     "apps/studio/package.json": json_versions([["version"]]),
     "apps/studio/package-lock.json": json_versions([["version"], ["packages", "", "version"]]),
-    "apps/macos/Info.plist": plist_version(),
+    "apps/macos/Info.plist#short": plist_version("CFBundleShortVersionString"),
+    "apps/macos/Info.plist#build": plist_version("CFBundleVersion"),
 }
 
 

@@ -197,7 +197,7 @@ FIXTURES = {
 
 # What a person does ------------------------------------------------------------
 
-SETTINGS = "[...document.querySelectorAll('.pdf-settings')].find(e => e.offsetParent)"
+SETTINGS = "[...document.querySelectorAll('.pdf-settings, .tw-settings')].find(e => e.offsetParent)"
 
 
 # A string or a selector written into a script.

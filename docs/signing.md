@@ -13,7 +13,7 @@ Done: the Ed25519 key pair exists, `apps/studio/src-tauri/updater/filewirl-updat
 
 1. Owner (done): generate the key and set the two secrets (above); commit the `.pub`.
 2. Merge to main. Run **Desktop packages** on main with `profile=open` (Windows, Linux; creates draft `candidate-<sha>`).
-3. Run **Release (draft)** on the same commit with `release=<version>` and `media_engine` ticked (macOS DMG and update archive; creates draft `v<version>`).
+3. Run **Release (draft)** on the same commit with `release=<version>` and `media_engine` ticked, plus `unnotarized` while there is no Developer ID (macOS DMG and update archive; creates draft `v<version>`).
 4. Run **Release (add Windows and Linux)** with `release=<version>` and `candidate=candidate-<sha>`. It refuses mismatched commits, signs the Windows installer and Linux AppImage, writes one `latest.json` and one `SHA256SUMS.txt`, and uploads them to the draft.
 Run the joining workflow from the commit that was built: if main has moved (bot commits update the website counters), dispatch it from a temporary branch at that commit. Write `docs/release-notes-<version>.md` first; it becomes the release notes and the update feed notes.
 5. Install each platform from the draft, then publish it as a pre-release and run `scripts/make-downloads-json.py v<version>` for the website.
@@ -41,14 +41,14 @@ instead, all free:
 | minisign signature on update archives, checked inside Studio against the key compiled into the app | releases, `latest.json` | Updates only install if they come from the project's key | Does not change Gatekeeper or SmartScreen |
 | GitHub build-provenance attestation of every release file (`release-desktop.yml`, `actions/attest-build-provenance`) | from the next release | `gh attestation verify <file> -R RohitPulamarasetty/filewirl` proves this repository's workflow released those exact bytes at a given commit | Not a code signature; the macOS and Windows warnings stay |
 | Key rotation and revocation path | `docs/updates.md` | A way to move to a new update key | Cannot rescue installs that only trust a leaked key |
-| Honest download page, README, DMG "Read me" and installer notes | website, repository, DMG | Say plainly that the app is ad-hoc signed or unsigned and how the system will react | |
+| Honest download page, README and release notes (installers carry no Read me) | website, repository | Say plainly that the app is ad-hoc signed or unsigned and how the system will react | |
 
 Free routes that are not available yet, and what is prepared:
 
 * **Windows:** SignPath Foundation signs open-source projects for free when it
-  accepts the application. The draft `docs/code-signing-policy.md` and
-  section 4 below are ready; the application itself needs the owner's accounts.
-  Until it is accepted SmartScreen will warn, and Filewirl says so.
+  accepts the application, which the owner sent on 22 December 2026. The draft
+  `docs/code-signing-policy.md` and section 4 below are ready. Until it is
+  accepted SmartScreen will warn, and Filewirl says so.
 * **macOS:** there is no free way to get a Developer ID or notarization.
   A free Apple ID can sign apps only for the owner's own devices. The ad-hoc
   signature gives the bundle a consistent identity and nothing more. The
@@ -57,7 +57,8 @@ Free routes that are not available yet, and what is prepared:
   download; Filewirl does not remove, edit or bypass the quarantine attribute
   or any Gatekeeper setting anywhere (searched: no `xattr` use in the
   repository). Anyone who downloads the DMG with a browser sees Gatekeeper's
-  prompt and has to choose Open Anyway, as the DMG's Read me explains.
+  prompt and has to choose Open Anyway, as the download page and the text on
+  the disk image window explain.
 * **Linux:** no signing is needed to run. A GPG signature per file is optional
   and needs a key the owner generates; the attestation and checksums cover
   verification in the meantime.
@@ -65,6 +66,13 @@ Free routes that are not available yet, and what is prepared:
 The notarization and Windows workflows in sections 2 and 4 stay in the
 repository and run only when their secrets exist, so nothing else waits for
 them.
+
+### Decision for 0.8.0 (22 December 2026)
+
+The owner chose to release 0.8.0 without Apple notarization and to apply to
+SignPath Foundation for Windows. Until SignPath approves, the Windows installer
+is unsigned too. Every download page, the disk image and the release notes say
+so, and no installer changes a security setting.
 
 ## Order of work
 
@@ -138,14 +146,25 @@ with its private key as a `.p12`, and create an app-specific password.
 | `APPLE_TEAM_ID` | Team ID from the membership page |
 | `APPLE_APP_PASSWORD` | The app-specific password |
 
-If any of these except the certificate password is missing, `release.yml`
-silently keeps the ad-hoc signature and says so in the draft notes.
+All six are needed together, and `release.yml` refuses a half-configured set.
+With none set it builds test versions such as `0.8.0-rc.1`, and a final version
+only when the owner ticks **unnotarized**. Either way the app is ad-hoc signed,
+and the disk image and release notes say it is not notarized.
+
+With the six secrets, the workflow uses `scripts/sign-macos.sh` to sign every
+program inside out with the hardened runtime and a secure timestamp, notarize
+and staple the app and the disk image, and check the result with `codesign`,
+`stapler` and `spctl`. No program asks for an entitlement.
+`scripts/package-macos.py --distribution` refuses an app that fails those
+checks. Signing with a real Developer ID and notarization have **not run yet**:
+there is no certificate. What has been tested is the hardened runtime with an
+ad-hoc signature, and that the checks refuse such an app.
 
 ## 3. Release workflow
 
 `release.yml` builds a universal app, signs its helpers inside out, packages a
 DMG, and writes an update archive and feed only when the update key is
-configured. It creates a draft and has never run. The open-formats media engine
+configured. It creates a draft. The open-formats media engine
 is included only when its box is ticked, after the redistribution review in
 [MEDIA-ENGINE.md](../assets/licenses/MEDIA-ENGINE.md). Windows and Linux
 candidates come from the Desktop packages workflow with the `open` profile.
@@ -153,7 +172,25 @@ candidates come from the Desktop packages workflow with the `open` profile.
 - [ ] Bundle identifiers still end in `.dev`. Choose final ones before the
   first signed release: the updater refuses an identifier change.
 
-## 4. Windows: SignPath Foundation
+## 4. Windows
+
+### With a certificate of your own
+
+**Desktop packages** signs every program, the installer and the uninstaller
+through `scripts/sign-windows.ps1` when it is started by hand and these secrets
+exist. It then checks each signature, its timestamp, the publisher and the
+version. A pull request build uses a throwaway certificate only to exercise the
+same path; that build is never released.
+
+| Secret | Value |
+| --- | --- |
+| `WINDOWS_CERTIFICATE` | The `.pfx` file, base64 encoded |
+| `WINDOWS_CERTIFICATE_PASSWORD` | Its password |
+
+Without them the installer is unsigned and must be described that way. A
+signature names the publisher; it does not promise that SmartScreen stays quiet.
+
+### SignPath Foundation
 
 Free signing for open-source projects, at SignPath's discretion
 ([terms](https://signpath.org/terms.html), [apply](https://signpath.org/apply)).
@@ -165,7 +202,7 @@ Conditions and how Filewirl stands:
 | --- | --- |
 | OSI licence, no commercial dual licensing, no proprietary code | Apache-2.0; bundled licences are in the repository |
 | Actively maintained, with functionality described on the download page | Appears met |
-| **Already released in the form to be signed** | **Not met: no Windows release exists** |
+| Already released in the form to be signed | Met: the Windows installer has been public since 0.6.0 |
 | Maintainers own the repository and build scripts; builds are automated and verifiable | GitHub Actions builds the NSIS installer |
 | Multi-factor authentication on GitHub and SignPath | Owner to confirm |
 | Authors, Reviewers and Approvers roles named; every signing request approved by hand | To do |
@@ -178,10 +215,19 @@ whether `filewirl-media.exe`, which this repository builds from unmodified
 FFmpeg sources, may be signed or must ship unsigned inside the installer. Ask
 in the application.
 
-Once accepted, the [GitHub action](https://docs.signpath.io/trusted-build-systems/github)
-`signpath/github-action-submit-signing-request` signs an uploaded artifact. All
-earlier jobs must run on GitHub-hosted runners. No workflow consumes these yet;
-the names are proposals:
+The owner applied on 22 December 2026. **There is no answer yet, so nothing is
+signed.** The **Desktop packages** workflow already has the steps: started by
+hand, with the settings below present, it uploads the unsigned installer, sends
+it to SignPath through the pinned
+[GitHub action](https://docs.signpath.io/trusted-build-systems/github), waits up
+to 30 minutes for the owner's approval there, and refuses the result unless
+Windows reports a valid, timestamped signature by SignPath Foundation. Without
+the settings the steps are skipped. They have **not run yet**, because they
+need a SignPath project.
+
+They sign the installer. The programs inside it stay unsigned until a second
+request before packaging is added, which depends on what SignPath allows for
+`filewirl-media.exe`.
 
 | Name | Kind |
 | --- | --- |

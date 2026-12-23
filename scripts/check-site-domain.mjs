@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { slug as toolSlug } from "../website/scripts/tool-pages.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = join(root, "website");
@@ -20,6 +21,7 @@ assert.equal(defaultOrigin, "https://filewirl.app", "site-config.json must name 
 const newOrigin = "https://staging.example.org";
 const { pages: content } = JSON.parse(await readFile(join(web, "pages.json"), "utf8"));
 const { guides } = JSON.parse(await readFile(join(web, "guides.json"), "utf8"));
+const features = JSON.parse(await readFile(join(web, "features.json"), "utf8"));
 const pages = [
   ["index.html", "/"],
   ["features.html", "/features"],
@@ -28,7 +30,9 @@ const pages = [
   ["privacy.html", "/privacy"],
   ...guides.map((g) => [`${g.slug}.html`, `/${g.slug}`]),
   ...content.map((g) => [`${g.slug}.html`, `/${g.slug}`]),
+  ...features.categories.flatMap((c) => c.tools).map((t) => [`tools/${toolSlug(t.name)}.html`, `/tools/${toolSlug(t.name)}`]),
 ];
+const upcoming = new Set(features.categories.flatMap((c) => c.tools).filter((t) => t.status === "upcoming").map((t) => `/tools/${toolSlug(t.name)}`));
 const token = "abcdefghijklmnopqrstuvwxyz0123456789";
 const analytics = "G-ABCDEF1234";
 const temp = await mkdtemp(join(tmpdir(), "filewirl-domain-"));
@@ -107,7 +111,9 @@ async function verify(output, origin, { production, otherOrigin }) {
   const llms = await text(output, "llms.txt");
   assert(!llms.includes(otherOrigin), `llms.txt still names ${otherOrigin}`);
   for (const [, path] of pages.filter(([, p]) => p !== "/" && p !== "/about" && p !== "/privacy")) {
-    assert(llms.includes(`](${origin}${path})`), `llms.txt is missing ${path}`);
+    // Tools no published release has yet must not be offered to assistants.
+    const listed = llms.includes(`](${origin}${path})`);
+    assert.equal(listed, !upcoming.has(path), `llms.txt ${listed ? "offers the unreleased" : "is missing"} ${path}`);
   }
   assert(llms.includes(`](${origin}/)`) && llms.includes(`](${origin}/about#creator)`));
   for (const [, address] of llms.matchAll(/\]\((https?:\/\/[^)]+)\)/g)) {

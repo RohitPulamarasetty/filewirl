@@ -16,7 +16,8 @@
 //! - Linux and other Unix: the system's libheif, loaded at run time with
 //!   `dlopen` (nothing bundled). Needs libheif and its HEVC plugins (libde265
 //!   to read, x265 to write); reports the codec as unavailable without them.
-//! - Windows: a `libheif.dll` placed beside the program, loaded only from that
+//! - Windows: Windows' own HEIF codec, present once Microsoft's "HEIF Image
+//!   Extensions" and "HEVC Video Extensions" are; otherwise a `libheif.dll` placed beside the program, loaded only from that
 //!   folder and System32. Filewirl does not ship it (HEVC patent licensing is
 //!   the user's or the packager's decision); see docs/media-redistribution-review.md.
 use crate::Error;
@@ -30,7 +31,11 @@ pub(crate) fn heif_available() -> bool {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        libheif::present()
+        #[cfg(windows)]
+        if wic::can_decode() {
+            return true;
+        }
+        libheif::can_decode()
     }
 }
 
@@ -51,6 +56,10 @@ pub(crate) fn decode_heif(
     {
         // Pixels stay in the file's own colour space, which `icc` describes.
         let _ = icc;
+        #[cfg(windows)]
+        if wic::can_decode() {
+            return wic::decode(bytes, width, height, alpha);
+        }
         libheif::decode(bytes, width, height, alpha)
     }
 }
@@ -65,7 +74,13 @@ pub(crate) fn heif_encode_available() -> bool {
     #[cfg(not(target_os = "macos"))]
     {
         static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *AVAILABLE.get_or_init(libheif::can_encode)
+        *AVAILABLE.get_or_init(|| {
+            #[cfg(windows)]
+            if wic::can_encode() {
+                return true;
+            }
+            libheif::can_encode()
+        })
     }
 }
 
@@ -84,26 +99,44 @@ pub(crate) fn encode_heif(img: &DynamicImage, quality: u8) -> Result<Vec<u8>, Er
         if !heif_encode_available() {
             return Err(encode_unavailable());
         }
+        #[cfg(windows)]
+        if wic::can_encode() {
+            return wic::encode(img, quality);
+        }
         libheif::encode(img, quality)
     }
 }
 
 pub(crate) fn encode_unavailable() -> Error {
     Error::CodecUnavailable(
-        "Saving as HEIC needs a system HEIF encoder: Apple's on macOS, or libheif with the x265 plugin on Linux. This computer has none that Filewirl can use."
-            .into(),
+        if cfg!(windows) {
+            "Saving as HEIC uses Windows' own encoder, which this computer doesn't have. Install Microsoft's \"HEIF Image Extensions\" and \"HEVC Video Extensions\" from the Microsoft Store, or choose AVIF, which works everywhere and is as small."
+        } else if cfg!(target_os = "macos") {
+            "This Mac has no HEIC encoder that Filewirl can use. AVIF works everywhere and is as small."
+        } else {
+            "Saving as HEIC needs libheif with its x265 encoder. Install them from your distribution (for example `sudo apt install libheif1 libheif-plugin-x265`), or choose AVIF, which works everywhere and is as small."
+        }
+        .into(),
     )
 }
 
 pub(crate) fn unavailable() -> Error {
     Error::CodecUnavailable(
-        "Opening HEIC and HEIF photos needs a system HEIF codec: Apple's on macOS, or libheif with its HEVC plugin on Linux. This computer has none that Filewirl can use."
-            .into(),
+        if cfg!(windows) {
+            "Opening HEIC and HEIF photos uses Windows' own codec, which this computer doesn't have. Install Microsoft's \"HEIF Image Extensions\" and \"HEVC Video Extensions\" from the Microsoft Store, then open Filewirl again."
+        } else if cfg!(target_os = "macos") {
+            "This Mac could not provide its HEIC decoder."
+        } else {
+            "Opening HEIC and HEIF photos needs libheif with its HEVC decoder. Install them from your distribution (for example `sudo apt install libheif1 libheif-plugin-libde265`), then open Filewirl again."
+        }
+        .into(),
     )
 }
 
 #[cfg(not(target_os = "macos"))]
 mod libheif;
+#[cfg(windows)]
+mod wic;
 
 #[cfg(target_os = "macos")]
 mod apple {

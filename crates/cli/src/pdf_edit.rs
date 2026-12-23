@@ -3,8 +3,9 @@ use crate::{emit, safe_message, worker_gate};
 use clap::{Args, Subcommand};
 use filewirl_core::{
     Cancellation, Error, PdfEditAction, PdfEditInspectRequest, PdfEditOperation, PdfEditRequest,
-    PdfFieldValue, PdfImageSource, PdfImageWatermark, PdfItem, PdfPageSize, PdfRect, PdfRedactArea,
-    PdfResizeFit, PdfResizeOrientation, PdfStampPosition, edit_pdf, inspect_pdf_edit,
+    PdfEditTextRequest, PdfFieldValue, PdfImageSource, PdfImageWatermark, PdfItem, PdfPageSize,
+    PdfRect, PdfRedactArea, PdfResizeFit, PdfResizeOrientation, PdfStampPosition, PdfTextFind,
+    PdfTextKind, edit_pdf, inspect_pdf_edit, read_pdf_text,
 };
 use serde_json::json;
 use std::{collections::BTreeMap, path::PathBuf, process::ExitCode};
@@ -26,6 +27,21 @@ pub enum EditCommand {
     /// List page sizes, form fields and whether the file is digitally signed.
     Fields {
         input: PathBuf,
+        #[arg(long)]
+        password: Option<String>,
+    },
+    /// Find text and report where it is: page and position of every match.
+    Find {
+        input: PathBuf,
+        /// Words to find. Leave out with --kind email, phone or card.
+        #[arg(default_value = "")]
+        text: String,
+        #[arg(long, value_parser = ["words", "email", "phone", "card"], default_value = "words")]
+        kind: String,
+        #[arg(long)]
+        match_case: bool,
+        #[arg(long)]
+        whole_words: bool,
         #[arg(long)]
         password: Option<String>,
     },
@@ -165,7 +181,9 @@ fn request(input: PathBuf, output: Output, action: PdfEditAction) -> PdfEditRequ
 
 fn build(command: EditCommand) -> Result<PdfEditRequest, String> {
     Ok(match command {
-        EditCommand::Fields { .. } => unreachable!("handled by the caller"),
+        EditCommand::Fields { .. } | EditCommand::Find { .. } => {
+            unreachable!("handled by the caller")
+        }
         EditCommand::Fill {
             input,
             set,
@@ -273,6 +291,41 @@ fn build(command: EditCommand) -> Result<PdfEditRequest, String> {
 }
 
 pub fn run(command: EditCommand, cancel: &Cancellation) -> ExitCode {
+    if let EditCommand::Find {
+        input,
+        text,
+        kind,
+        match_case,
+        whole_words,
+        password,
+    } = command
+    {
+        let request = PdfEditTextRequest {
+            protocol: 1,
+            operation: PdfEditOperation::PdfEditText,
+            input,
+            password,
+            page: None,
+            find: Some(PdfTextFind {
+                kind: match kind.as_str() {
+                    "email" => PdfTextKind::Email,
+                    "phone" => PdfTextKind::Phone,
+                    "card" => PdfTextKind::Card,
+                    _ => PdfTextKind::Words,
+                },
+                query: text,
+                match_case,
+                whole_words,
+            }),
+        };
+        return match read_pdf_text(&request, cancel) {
+            Ok(found) => {
+                emit(&json!(found));
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(&error),
+        };
+    }
     if let EditCommand::Fields { input, password } = command {
         let request = PdfEditInspectRequest {
             protocol: 1,
@@ -304,7 +357,7 @@ pub fn run(command: EditCommand, cancel: &Cancellation) -> ExitCode {
     }
 }
 
-/// Runs one `pdf_edit` or `pdf_edit_inspect` worker request.
+/// Runs one `pdf_edit`, `pdf_edit_inspect` or `pdf_edit_text` worker request.
 pub fn worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
     let failed = |error: &str, message: String| {
         emit(&json!({"protocol":1,"event":"failed","error":error,"message":message}));
@@ -322,6 +375,8 @@ pub fn worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
         .map(|r| json!(r))
     } else if let Ok(request) = serde_json::from_slice::<PdfEditInspectRequest>(bytes) {
         inspect_pdf_edit(&request, cancel).map(|r| json!(r))
+    } else if let Ok(request) = serde_json::from_slice::<PdfEditTextRequest>(bytes) {
+        read_pdf_text(&request, cancel).map(|r| json!(r))
     } else {
         return failed(
             "invalid_request",

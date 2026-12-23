@@ -1,0 +1,507 @@
+/*
+ * Studio composition - the docked workspace.
+ *
+ * Every tool is one full-bleed application surface instead of floating cards:
+ *
+ *   header band          identity + tool actions
+ *   file strip           full width, expands into the file manager
+ *   canvas | inspector   the preview sits on a quiet canvas; settings are a flush right inspector
+ *   dock                 one output summary + one primary action, always at the bottom edge
+ *
+ * Loaded after interiors.css. Colour comes only from tokens.css.
+ */
+:root {
+  --dock-shadow: 0 -18px 40px -26px rgb(0 0 0 / .7);
+  --ink-soft: color-mix(in srgb, var(--fw-ink) 78%, var(--fw-muted));
+  --accent-wash: color-mix(in srgb, var(--fw-accent) 14%, transparent);
+  --accent-line: color-mix(in srgb, var(--fw-accent) 38%, transparent);
+  --pad-x: clamp(16px, 2.4vw, 32px);
+}
+:root[data-theme="light"] {
+  --dock-shadow: 0 -18px 40px -28px rgb(19 23 53 / .28);
+}
+
+/* ── Frame ─────────────────────────────────────────────────────────── */
+.tw { padding: 0; gap: 0; background: var(--fw-page); }
+.tw > .tw-notices { padding: var(--s-3) var(--pad-x) 0; }
+
+.tw-header { gap: var(--s-4); padding: 20px var(--pad-x) 18px; background: var(--fw-page); border-bottom: 1px solid var(--hairline); }
+.tw-header h1 { font-size: 22px; font-weight: 680; line-height: 1.15; }
+.tw-header p { margin-top: 3px; font-size: var(--t-sm); color: var(--fw-muted); }
+.tw-header-icon svg, .tw-header-icon > * { filter: drop-shadow(0 6px 10px color-mix(in srgb, var(--fw-accent) 22%, transparent)); }
+
+/* ── File strip ────────────────────────────────────────────────────── */
+.tw-tray { border-radius: 0; box-shadow: none; background: var(--fw-panel); border-bottom: 1px solid var(--hairline); overflow: visible; }
+.tw-tray-bar { gap: var(--s-4); min-height: 64px; padding: 10px var(--pad-x); }
+.tw-tray-toggle { gap: var(--s-3); padding: 5px 12px 5px 6px; border-radius: var(--r-lg); max-width: 40%; }
+.tw-tile { width: 42px; height: 42px; border-radius: 12px; margin-left: calc(var(--i) * -12px); box-shadow: 0 0 0 2px var(--fw-panel), 0 3px 8px -2px rgb(0 0 0 / .25); font-size: 10px; }
+.tw-tray-text strong { font-size: var(--t-md); font-weight: 620; }
+.tw-tray-text small { font-size: var(--t-xs); }
+.tw-pick { gap: 8px; }
+.tw-pick-chip { height: 30px; padding: 0 12px; background: transparent; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.tw-pick-chip:hover { background: var(--hover); }
+.tw-pick-chip.active { background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent-line); color: var(--fw-accent); }
+.tw-tray-actions { gap: 6px; }
+.tw-tray-panel { background: color-mix(in srgb, var(--fw-canvas) 55%, var(--fw-panel)); }
+.tw-tray.open .tw-tray-panel { box-shadow: inset 0 1px 0 var(--hairline); }
+.tw-tray.open .tw-tray-inner { padding: var(--s-3) var(--pad-x) var(--s-4); max-height: min(36vh, 340px); }
+.tw-btn { height: 34px; padding: 0 14px; border-radius: var(--r-md); }
+
+/* ── Body: canvas | inspector ──────────────────────────────────────── */
+.tw-body { gap: 0; background: var(--fw-canvas); grid-template-columns: minmax(0, 1fr) var(--tw-settings, clamp(320px, 27vw, 388px)); }
+.tw-stage { min-height: 0; }
+.tw-pane { background: transparent; border-radius: 0; box-shadow: none; }
+.tw-pane-bar { min-height: 52px; padding: 0 var(--pad-x); border-bottom: 0; }
+.tw-pane-bar h2 { font-size: var(--t-sm); font-weight: 650; color: var(--fw-ink); }
+.tw-pane-body { padding: 4px var(--pad-x) var(--s-6); background: transparent; }
+.tw-pane-body > .table-preview, .tw-pane-body > .table-preview > :is(.editor, .document-preview, .sheet-wrap) { border-radius: var(--r-lg); }
+
+.tw-settings { background: var(--fw-panel); box-shadow: inset 1px 0 0 var(--hairline); }
+.tw-panel { border-radius: 0; box-shadow: none; background: transparent; }
+.tw-panel-head { min-height: 52px; padding: 0 var(--s-4) 0 var(--s-5); border-bottom: 1px solid var(--hairline); }
+.tw-panel-head h2 { font-size: var(--t-md); font-weight: 650; }
+.tw-panel-body { padding: var(--s-5); gap: 0; }
+.tw-panel-body > fieldset, .tw-panel-body > fieldset > * { margin: 0; }
+.tw-panel-body fieldset { gap: var(--s-5); }
+.tw-edge { left: -12px; width: 24px; background: var(--fw-panel); box-shadow: var(--elev-1); }
+
+/* Edge-to-edge custom bodies (PDF boards, editors, Verify, GIF frames) follow the same split */
+.tw-body.custom { row-gap: 0; background: var(--fw-canvas); }
+.tw-body.custom > :is(.pdf-board, .pdf-editor-board, .pdf-preview, .combine-preview, .animation-workspace, .checksum-workspace) { border-radius: 0; box-shadow: none; background: transparent; padding: var(--s-5) var(--pad-x); }
+.tw-body.custom > .pdf-settings { border-radius: 0; box-shadow: inset 1px 0 0 var(--hairline); background: var(--fw-panel); padding: 0 var(--s-5) var(--s-5); }
+.tw .panel-head, .tw .settings-head { margin-inline: calc(var(--s-5) * -1); padding-inline: var(--s-5) var(--s-4); min-height: 52px; margin-bottom: var(--s-4); }
+.tw .panel-head .panel-title, .tw .panel-head h2, .tw .settings-head h2, .tw .settings-head .inspector-title { font-size: var(--t-md); font-weight: 650; }
+.tw-body.custom > .pdf-board > .panel-head, .tw-body.custom > .anim-board > .panel-head { margin-inline: calc(var(--pad-x) * -1); padding-inline: var(--pad-x); border-bottom: 0; }
+
+/* ── Inspector controls ────────────────────────────────────────────── */
+.tw-panel-body .set-title, .tw-body.custom > .pdf-settings .set-title { margin: var(--s-6) 0 var(--s-3); font-size: var(--t-sm); font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--fw-ink); }
+.tw-panel-body .set-title:first-child { margin-top: 0; }
+.tw-panel-body .field > .field-label, .tw-panel-body .input-row > span:first-child { font-size: var(--t-sm); font-weight: 620; color: var(--fw-ink); letter-spacing: 0; text-transform: none; }
+.tw-panel-body :is(.field-help, .help) { font-size: var(--t-xs); line-height: 1.5; color: var(--fw-muted); }
+
+/* Segmented controls: one rounded track, a raised selected segment */
+/* One rule for every segmented choice: equal segments, centred words. A segment never
+   breaks a word; when they cannot share a row they wrap as whole segments. */
+.studio .segmented { display: flex; flex-wrap: wrap; gap: 2px; box-sizing: border-box; width: 100%; margin: 0; padding: 3px; border: 0; border-radius: var(--r-md); background: var(--fw-sunken); box-shadow: inset 0 0 0 1px var(--hairline); }
+.studio .segmented label { position: relative; flex: 1 1 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: max-content; min-height: 32px; margin: 0; padding: 0 var(--s-2); border-radius: 8px; background: transparent; box-shadow: none; color: var(--fw-muted); font-size: 12.5px; font-weight: 580; text-align: center; white-space: nowrap; cursor: pointer; }
+.studio .segmented input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.studio .segmented label:hover { color: var(--fw-ink); }
+.studio .segmented label:has(input:checked) { background: var(--fw-panel); color: var(--fw-accent); font-weight: 650; box-shadow: 0 1px 2px rgb(0 0 0 / .18), 0 0 0 1px var(--hairline-strong); }
+:root[data-theme="light"] .studio .segmented label:has(input:checked) { box-shadow: 0 1px 3px rgb(19 23 53 / .12), 0 0 0 1px var(--hairline); }
+.studio .segmented label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* Selects and text inputs share one height and radius */
+.tw-panel-body :is(select, input[type=text], input[type=password], input[type=number], input:not([type]), textarea) { min-height: 38px; border-radius: var(--r-md); }
+
+/* Advanced / Export sections as quiet disclosure rows */
+.tw-panel-body details { border-radius: var(--r-md); }
+.tw-panel-body details > summary { display: flex; align-items: center; gap: var(--s-2); min-height: 40px; padding: 0 var(--s-1); font-size: var(--t-sm); font-weight: 620; color: var(--fw-ink); cursor: pointer; list-style: none; border-radius: var(--r-sm); transition: background var(--dur-hover) var(--ease); }
+.tw-panel-body details > summary:hover { background: var(--hover); }
+.tw-panel-body details[open] > summary { color: var(--fw-accent); }
+
+/* Reassurance note: a line of small print, not a card */
+.tw-assure { margin: var(--s-5) 0 0; padding: var(--s-3) 0 0; border-top: 1px solid var(--hairline); border-radius: 0; background: none; display: flex; gap: var(--s-2); align-items: flex-start; font-size: var(--t-xs); color: var(--fw-muted); }
+
+/* ── Dock: the output / action footer ──────────────────────────────── */
+.tw > .tool-action-bar, .tw-body.custom > .tool-action-bar { position: relative; z-index: 6; margin: 0; }
+.tw .tool-action-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-6); min-height: 76px; padding: 14px var(--pad-x); border: 0; border-radius: 0; background: var(--fw-panel); box-shadow: 0 -1px 0 var(--hairline), var(--dock-shadow); }
+.tw-body.custom > .tool-action-bar { grid-column: 1 / -1; grid-row: 2; }
+.tw .tool-action-bar .ab-summary { display: flex; align-items: center; gap: var(--s-4); min-width: 0; }
+.tw .tool-action-bar .ab-glyph { position: relative; display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 13px; background: var(--accent-wash); color: var(--fw-accent); transition: background var(--dur-tray) var(--ease), color var(--dur-tray) var(--ease), transform var(--dur-tray) var(--ease-spring); }
+.tw .tool-action-bar .ab-text { display: grid; gap: 2px; min-width: 0; line-height: 1.3; }
+.tw .tool-action-bar .ab-text strong { display: flex; align-items: center; gap: 8px; font-size: var(--t-md); font-weight: 650; color: var(--fw-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tw .tool-action-bar .ab-sep { color: var(--fw-muted); font-weight: 500; }
+.tw .tool-action-bar .ab-format { color: var(--fw-accent); font-weight: 650; }
+.tw .tool-action-bar .ab-detail { font-size: var(--t-sm); color: var(--fw-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tw .tool-action-bar .ab-detail.action-problem { color: var(--fw-danger); white-space: normal; font-weight: 560; }
+.tw .tool-action-bar .ab-detail.quiet { opacity: 1; }
+.tw .tool-action-bar .ab-actions { display: flex; align-items: center; gap: var(--s-3); flex: none; }
+.tw .tool-action-bar button { height: 44px; min-height: 44px; padding: 0 var(--s-5); border-radius: var(--r-md); font-size: var(--t-md); font-weight: 620; letter-spacing: -.005em; transition: background var(--dur-hover) var(--ease), box-shadow var(--dur-hover) var(--ease), transform var(--dur-press) var(--ease), opacity var(--dur-toggle); }
+.tw .tool-action-bar button.primary { min-width: 160px; padding: 0 var(--s-8); box-shadow: 0 1px 0 rgb(255 255 255 / .18) inset, 0 8px 18px -8px color-mix(in srgb, var(--fw-accent) 70%, transparent); }
+.tw .tool-action-bar button.primary:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); box-shadow: 0 1px 0 rgb(255 255 255 / .2) inset, 0 12px 22px -8px color-mix(in srgb, var(--fw-accent) 75%, transparent); }
+.tw .tool-action-bar button.primary:active:not(:disabled) { transform: none; }
+.tw .tool-action-bar button.primary:disabled:not(.is-busy) { box-shadow: none; }
+.tw .tool-action-bar .action-buttons button.secondary { box-shadow: inset 0 0 0 1px var(--hairline-strong); background: transparent; border: 0; white-space: nowrap; padding-block: 0; }
+.tw .tool-action-bar .action-buttons button.secondary:hover:not(:disabled) { background: var(--hover); filter: none; }
+.tw .tool-action-bar .primary .spin { width: 14px; height: 14px; margin-right: 8px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; display: inline-block; vertical-align: -2px; animation: ab-rot 800ms linear infinite; }
+
+/* progress: slim determinate bar, or a sliding indeterminate one */
+.tw .tool-action-bar .ab-progress { display: flex; align-items: center; gap: var(--s-3); flex: 0 1 220px; min-width: 120px; font-size: var(--t-xs); color: var(--fw-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tw .tool-action-bar progress { flex: 1; height: 6px; border: 0; border-radius: 3px; background: var(--hover); overflow: hidden; accent-color: var(--fw-accent); appearance: none; }
+.tw .tool-action-bar progress::-webkit-progress-bar { background: var(--hover); }
+.tw .tool-action-bar progress::-webkit-progress-value { background: linear-gradient(90deg, var(--fw-accent-strong), var(--fw-accent)); border-radius: 3px; transition: width 240ms var(--ease); }
+.tw .tool-action-bar .ab-progress.indeterminate { position: relative; height: 6px; overflow: hidden; border-radius: 3px; background: var(--hover); }
+.tw .tool-action-bar .ab-progress.indeterminate i { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--fw-accent), transparent); animation: ab-slide 1.3s var(--ease-in-out) infinite; }
+
+/* states */
+.tw .tool-action-bar.is-busy .ab-glyph { background: var(--accent-wash); }
+.ab-spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--fw-accent) 30%, transparent); border-top-color: var(--fw-accent); animation: ab-rot 800ms linear infinite; }
+.tw .tool-action-bar.is-problem .ab-glyph { background: color-mix(in srgb, var(--fw-danger) 14%, transparent); color: var(--fw-danger); }
+.tw .tool-action-bar.is-done .ab-glyph { background: color-mix(in srgb, var(--fw-success) 16%, transparent); color: var(--fw-success); transform: scale(1.06); }
+.tw .tool-action-bar .ab-glyph .ring { stroke-dasharray: 48; stroke-dashoffset: 48; animation: ab-draw 420ms var(--ease) forwards; }
+.tw .tool-action-bar .ab-glyph .tick { stroke-dasharray: 16; stroke-dashoffset: 16; animation: ab-draw 360ms 220ms var(--ease) forwards; }
+.tw .tool-action-bar button.primary.is-done { background: var(--fw-success); border-color: var(--fw-success); color: #fff; }
+.tw .tool-action-bar button.primary .tick { stroke-dasharray: 16; stroke-dashoffset: 16; animation: ab-draw 320ms 60ms var(--ease) forwards; }
+@keyframes ab-rot { to { transform: rotate(360deg); } }
+@keyframes ab-draw { to { stroke-dashoffset: 0; } }
+@keyframes ab-slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+@media (prefers-reduced-motion: reduce) { .ab-spin, .tool-action-bar .primary .spin, .tool-action-bar .ab-progress.indeterminate i { animation-duration: 2.4s; } .tool-action-bar .ab-glyph .ring, .tool-action-bar .ab-glyph .tick, .tool-action-bar button.primary .tick { animation: none; stroke-dashoffset: 0; } }
+
+/* Narrow: summary on top, full-width actions below; never clipped */
+@media (max-width: 760px) {
+  .tw .tool-action-bar { grid-template-columns: minmax(0, 1fr); gap: var(--s-3); padding: var(--s-3) var(--s-4) calc(var(--s-3) + env(safe-area-inset-bottom)); min-height: 0; }
+  .tw .tool-action-bar .ab-glyph { width: 34px; height: 34px; border-radius: 10px; }
+  .tw .tool-action-bar .ab-actions { width: 100%; }
+  .tw .tool-action-bar .ab-actions button { flex: 1 1 0; min-width: 0; padding-inline: var(--s-3); }
+  .tw .tool-action-bar .ab-actions button.primary { flex: 2 1 0; min-width: 0; }
+  .tw .tool-action-bar .ab-detail { white-space: normal; }
+  .tw .tool-action-bar .ab-progress { display: none; }
+}
+
+/* ── Small screens: tray and header breathe less ───────────────────── */
+@media (max-width: 760px) {
+  .tw-header { padding: var(--s-4) var(--s-4) var(--s-3); }
+  .tw-header h1 { font-size: var(--t-xl); }
+  .tw-tray-bar { padding-inline: var(--s-4); }
+  .tw .panel-head, .tw .settings-head { margin-inline: calc(var(--s-4) * -1); padding-inline: var(--s-4); }
+}
+
+/* Drawer under 980px keeps the inspector look */
+@media (max-width: 980px) {
+  .tw:not(.solo) .tw-settings { background: var(--fw-panel); padding: 0; box-shadow: var(--elev-pop); }
+  .tw-body.custom > .pdf-settings { padding: 0 var(--s-5) var(--s-5); }
+}
+
+/* Solo tools (no preview): a centred, comfortable form column */
+.tw.solo .tw-body { align-content: start; justify-items: center; padding: var(--s-8) var(--pad-x); background: var(--fw-canvas); }
+.tw.solo .tw-settings { width: min(100%, 720px); height: auto; border-radius: var(--r-xl); box-shadow: var(--elev-2); overflow: hidden; }
+
+/* ── Inspector polish ─────────────────────────────────────────────── */
+.tw-panel-body :is(select, .field-control > select), .tw-body.custom > .pdf-settings select { width: 100%; max-width: none; }
+.tw-panel-body .field.inline { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+.tw-panel-body .field.inline > .field-control { width: 100%; }
+.tw-panel-body .field.inline:has(> .field-control > :is(input[type=checkbox], .toggle, [role=switch])) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.tw-panel-body .field.inline:has(> .field-control > :is(input[type=checkbox], .toggle, [role=switch])) > .field-control { width: auto; }
+.tw-panel-body > fieldset > details, .tw-panel-body details { border: 0; background: none; box-shadow: none; margin: 0; padding: 0; border-top: 1px solid var(--hairline); border-radius: 0; }
+.tw-panel-body details + details { border-top: 1px solid var(--hairline); }
+.tw-panel-body details[open] { padding-bottom: var(--s-3); }
+.tw-panel-body details > summary::-webkit-details-marker { display: none; }
+.tw-panel-body details > summary::before { content: ""; width: 7px; height: 7px; border-right: 1.7px solid currentColor; border-bottom: 1.7px solid currentColor; transform: rotate(-45deg); margin: 0 6px 0 3px; transition: transform var(--dur-accordion) var(--ease); opacity: .7; }
+.tw-panel-body details[open] > summary::before { transform: rotate(45deg); }
+.tw-panel-body details > summary > svg:first-child, .tw-panel-body details > summary .chev { display: none; }
+.tw-panel-body details > :not(summary) { animation: fade-down var(--dur-accordion) var(--ease); }
+.tw-panel-body :is(.metadata-card, .meta-card, .metadata-note) { border-radius: var(--r-md); background: var(--fw-sunken); box-shadow: inset 0 0 0 1px var(--hairline); padding: var(--s-3) var(--s-4); }
+@keyframes fade-down { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tw-panel-body details > :not(summary) { animation: none; } }
+
+/* ── Notifications ────────────────────────────────────────────────── */
+.toaster { position: fixed; z-index: 80; right: max(20px, env(safe-area-inset-right)); bottom: 24px; top: auto; display: flex; flex-direction: column-reverse; gap: var(--s-3); width: min(396px, calc(100vw - 32px)); max-height: calc(100dvh - 120px); overflow: visible; pointer-events: none; }
+body:has(.tool-action-bar) .toaster { bottom: 100px; }
+.toast { --tone: var(--fw-accent); pointer-events: auto; position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--s-3); padding: var(--s-4) var(--s-3) var(--s-4) var(--s-4); border-radius: var(--r-lg); background: var(--fw-panel); color: var(--fw-ink); box-shadow: var(--elev-pop); overflow: hidden; }
+.toast::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--tone); }
+.toast.success { --tone: var(--fw-success); }
+.toast.warning, .toast.partial { --tone: var(--fw-warning); }
+.toast.error { --tone: var(--fw-danger); }
+.toast.processing { --tone: var(--fw-accent); }
+.toast-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: color-mix(in srgb, var(--tone) 15%, transparent); color: var(--tone); }
+.toast-icon svg path { stroke-dasharray: 30; stroke-dashoffset: 30; animation: ab-draw 380ms 120ms var(--ease) forwards; }
+.toast-spin { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--tone) 28%, transparent); border-top-color: var(--tone); animation: ab-rot 800ms linear infinite; }
+.toast-text { display: grid; gap: 3px; min-width: 0; font-size: var(--t-sm); line-height: 1.45; padding-top: 1px; }
+.toast-text strong { font-size: var(--t-md); font-weight: 650; letter-spacing: -.005em; }
+.toast-text > span { color: var(--fw-muted); overflow-wrap: anywhere; }
+.toast-progress { display: flex !important; align-items: center; gap: var(--s-3); margin-top: var(--s-2); }
+.toast-progress progress { flex: 1; height: 5px; appearance: none; border: 0; border-radius: 3px; background: var(--hover); overflow: hidden; }
+.toast-progress progress::-webkit-progress-bar { background: var(--hover); }
+.toast-progress progress::-webkit-progress-value { background: var(--tone); border-radius: 3px; transition: width 240ms var(--ease); }
+.toast-progress em { font-style: normal; font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+.toast-progress.indeterminate { position: relative; height: 5px; border-radius: 3px; background: var(--hover); overflow: hidden; }
+.toast-progress.indeterminate i { position: absolute; inset: 0 auto 0 0; width: 40%; background: linear-gradient(90deg, transparent, var(--tone), transparent); animation: ab-slide 1.3s var(--ease-in-out) infinite; }
+.toast-actions { display: flex !important; gap: var(--s-2); margin-top: var(--s-2); }
+.toast-actions button { height: 30px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-sm); background: color-mix(in srgb, var(--tone) 14%, transparent); color: var(--tone); font-weight: 620; font-size: var(--t-xs); }
+.toast-actions button:hover { background: color-mix(in srgb, var(--tone) 22%, transparent); }
+.toast-close { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: none; color: var(--fw-muted); }
+.toast-close:hover { background: var(--hover); color: var(--fw-ink); }
+.toast-close:focus-visible, .toast:focus-visible, .toast-actions button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 760px) { .toaster { left: 12px; right: 12px; width: auto; } body:has(.tool-action-bar) .toaster { bottom: 150px; } }
+@media (prefers-reduced-motion: reduce) { .toast-icon svg path { animation: none; stroke-dashoffset: 0; } .toast-spin, .toast-progress.indeterminate i { animation-duration: 2.4s; } }
+
+/* PDF page board: the inspector is already docked, so no second Settings button; toolbar is flat */
+.pdf-board-head > button[aria-controls="pdf-settings-panel"] { display: none; }
+.tw-body.custom .pdf-board-toolbar { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0 0 var(--s-3); }
+.tw-body.custom .pdf-board-head h2 { font-size: var(--t-md); font-weight: 650; }
+.tw-body.custom .pdf-board-actions { gap: var(--s-2); }
+.tw-body.custom .pdf-board-actions button { min-height: 34px; border-radius: var(--r-md); }
+.tw-body.custom > .pdf-settings .set-title { margin-top: var(--s-5); }
+.tw-body.custom > .pdf-settings > :not(.panel-head) { margin-inline: 0; }
+
+/* The resize handle straddles the rail's edge, so it must sit above the rail to be grabbable at every pixel */
+.panel-handle.panel-handle.panel-handle { z-index: 25; }
+
+/* ── Result: a calm confirmation with the files, not a green card ──── */
+.tw-result { gap: var(--s-4); padding: 0; background: none; box-shadow: none; border-radius: 0; }
+.tw-result-head { gap: var(--s-4); padding-bottom: var(--s-4); border-bottom: 1px solid var(--hairline); }
+.tw-result-head h2 { font-size: var(--t-lg); font-weight: 680; }
+.tw-result-head p { font-size: var(--t-sm); margin-top: 2px; }
+.tw-check { width: 44px; height: 44px; background: color-mix(in srgb, var(--fw-success) 16%, transparent); color: var(--fw-success); }
+.tw-check .ring { stroke-dasharray: 64; stroke-dashoffset: 64; animation: ab-draw 520ms var(--ease) forwards; }
+.tw-check .tick { stroke-dasharray: 16; stroke-dashoffset: 16; animation: ab-draw 360ms 320ms var(--ease) forwards; }
+.tw-outputs { gap: var(--s-2); max-height: min(44vh, 360px); padding: 2px; margin: -2px; }
+.tw-outputs li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-2); border-radius: var(--r-md); background: var(--fw-sunken); box-shadow: inset 0 0 0 1px var(--hairline); }
+.tw-out-tile { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--accent-wash); color: var(--fw-accent); font-size: 9.5px; font-weight: 750; letter-spacing: .02em; }
+.tw-out-text { display: grid; min-width: 0; line-height: 1.3; }
+.tw-out-text strong { padding: 0; font-size: var(--t-sm); font-weight: 620; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tw-out-text small { color: var(--fw-muted); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+.tw-out-actions { display: flex; gap: 4px; }
+.tw-out-actions .tw-btn { height: 30px; padding: 0 10px; font-size: var(--t-xs); }
+.tw-result .tw-again { height: 40px; background: var(--fill); color: var(--on-fill); border: 0; font-weight: 620; }
+.tw-result .tw-again:hover { filter: brightness(1.06); }
+@media (prefers-reduced-motion: reduce) { .tw-check .ring, .tw-check .tick { animation: none; stroke-dashoffset: 0; } }
+
+/* Group legends read as titles, not shouted labels */
+.studio :is(.tw-panel-body, .pdf-settings) legend { padding: 0; margin-bottom: var(--s-2); font-size: var(--t-sm); font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--fw-ink); }
+.studio :is(.tw-panel-body, .pdf-settings) .edit-group { padding: 0; border: 0; border-radius: 0; background: none; }
+.studio :is(.tw-panel-body, .pdf-settings) .edit-group + .edit-group { margin-top: var(--s-5); padding-top: var(--s-5); border-top: 1px solid var(--hairline); }
+.studio :is(.tw-panel-body, .pdf-settings) .edit-group > legend, .studio .pdf-settings .edit-group legend, .studio .pdf-settings .set-title, .studio .inspector .set-title { font-size: var(--t-sm); font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--fw-ink); padding: 0; }
+.studio :is(.tw-panel-body, .pdf-settings) .edit-group > legend::after { display: none; }
+/* Fields in a group sit close together; the form's own rhythm separates groups */
+.studio :is(.tw-panel-body, .pdf-settings) .edit-group { gap: var(--s-3); }
+.studio :is(.tw-panel-body, .pdf-settings) :is(.form-field, .field):not(.inline) + :is(.form-field, .field):not(.inline) { margin-top: 0; }
+
+/* Fields: label above control, tight, one rhythm in every settings surface */
+.studio :is(.tw-panel-body, .pdf-settings) .field.inline { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); padding: var(--s-3) 0; min-height: 0; }
+.studio :is(.tw-panel-body, .pdf-settings) .field.inline > .field-control { width: 100%; }
+.studio :is(.tw-panel-body, .pdf-settings) .field.inline:has(> .field-control > :is(input[type=checkbox], .toggle, [role=switch])), .studio :is(.tw-panel-body, .pdf-settings) .field.inline:has(> .toggle) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.studio :is(.tw-panel-body, .pdf-settings) .edit-group .field.inline { padding: var(--s-2) 0; border-bottom: 0; }
+.studio .tw .pdf-settings > .settings-head, .studio .tw .pdf-settings > .panel-head { margin-inline: calc(var(--s-5) * -1); padding-inline: var(--s-5) var(--s-4); }
+.studio :is(.tw-panel-body, .pdf-settings) .edit-group { gap: 0; }
+
+/* Under 980px the inspector is a drawer, so the stage takes the whole row */
+@media (max-width: 980px) {
+  .tw-body, .tw-body.custom { grid-template-columns: minmax(0, 1fr); }
+  .tw.solo .tw-body { padding: var(--s-4); }
+}
+@media (max-width: 760px) { .tw-tray-toggle { max-width: none; flex: 1 1 0; min-width: 0; } .tw-tray-text { min-width: 0; } .tw-tray-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; } }
+
+/* Contrast: tinted chips use text mixed toward the page ink so they read on their wash in both themes */
+.tw-out-tile { color: color-mix(in srgb, var(--fw-accent) 55%, var(--fw-ink)); }
+.toast-actions button { color: color-mix(in srgb, var(--tone) 50%, var(--fw-ink)); }
+
+/* Overview for tools with nothing to draw: what will be processed, in plain terms */
+.ov { display: grid; gap: var(--s-5); align-content: start; padding-top: var(--s-2); }
+.ov-lead { margin: 0; max-width: 56ch; font-size: var(--t-lg); line-height: 1.45; color: var(--fw-ink); font-weight: 560; letter-spacing: -.01em; }
+.ov-files { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s-3); }
+.ov-files li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-lg); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); }
+.ov-tile { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 14px; overflow: hidden; background: var(--accent-wash); color: color-mix(in srgb, var(--fw-accent) 60%, var(--fw-ink)); font-size: 11px; font-weight: 750; letter-spacing: .03em; }
+.ov-tile img { width: 100%; height: 100%; object-fit: cover; }
+.ov-text { display: grid; min-width: 0; gap: 2px; }
+.ov-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-md); font-weight: 620; }
+.ov-text small { color: var(--fw-muted); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.ov-more { margin: 0; color: var(--fw-muted); font-size: var(--t-sm); }
+
+/* A chosen-files summary on a family page wraps instead of pushing past a narrow window */
+.heading > div.selection-bar { flex-wrap: wrap; max-width: 100%; min-width: 0; }
+.heading > div.selection-bar .selection-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.studio main { overflow-x: clip; }
+
+
+/* Hidden settings keep their re-open handle on the edge */
+.tw.settings-hidden .tw-edge { visibility: visible; }
+@media (min-width: 981px) { .tw-settings { position: relative; z-index: 5; } .tw-edge { z-index: 6; } }
+.tw.settings-hidden .tw-settings { overflow: visible; }
+.tw.settings-hidden .tw-edge { right: 8px; }
+
+/* The Before / After / Compare switch sits above the picture, never over it, so drawing and cropping start anywhere on the image */
+.studio .stage-frame { position: relative; }
+/* The Before / Edit preview / Compare switch floats over the top edge of the picture frame, so showing it never moves the picture; only its buttons take clicks. */
+.studio .stage-frame > .preview-toolbar, .studio .stage-frame > .comparison-controls { position: absolute; top: 8px; left: 50%; translate: -50% 0; margin: 0; z-index: 3; pointer-events: none; }
+.studio .stage-frame > .preview-toolbar > *, .studio .stage-frame > .comparison-controls > * { pointer-events: auto; }
+.studio .stage-frame > .preview-toolbar:not(:has(button)), .studio .stage-frame > .comparison-controls:not(:has(button)) { display: none; }
+.studio .stage-frame > .comparison-controls { margin-top: calc(var(--s-1) * -1); }
+
+/* Controls scrolled into view (keyboard focus, find) clear the sticky panel head and the footer dock */
+.tw-settings, .tw-panel, .tw-panel-body, .tw-stage { scroll-padding-block: 64px 120px; }
+@media (max-height: 700px) { .tw-tray.open .tw-tray-inner { max-height: 26vh; } }
+
+/* Short windows: the header band and file strip tighten so the canvas keeps its room */
+@media (max-height: 700px) {
+  .tw-header { padding-block: 10px 8px; gap: var(--s-3); }
+  .tw-header h1 { font-size: 18px; }
+  .tw-header p { display: none; }
+  .tw-header-icon { zoom: .72; }
+  .tw-tray-bar { min-height: 52px; padding-block: 6px; }
+}
+
+/* Text and data previews fill the stage; the "first 64 KB" note sits under the editor instead of floating in empty space */
+.tw-pane-body .table-preview:has(> .editor) { grid-template-rows: minmax(0, 1fr) auto; align-content: stretch; }
+.tw-pane-body .table-preview:has(> .editor) > p.help { margin: 0; padding: 8px 14px; border-radius: 0; background: color-mix(in srgb, var(--fw-accent) 6%, var(--fw-panel)); border-top: 1px solid var(--hairline); color: var(--fw-muted); font-size: var(--t-xs); }
+
+/* Audio: one centred column (recording, waveform, transport), not stretched rows */
+.studio .media-preview:has(.audio-hero) { display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+.studio .media-preview:has(.audio-hero) > * { flex: none; }
+.studio .media-preview:has(.audio-hero) > .dock { width: 100%; }
+
+/* About: the update card is one surface with full-size actions */
+.studio .about-update-slot .about-update { padding: 0; border: 0; background: none; box-shadow: none; display: grid; gap: var(--s-3); }
+.studio .about-update-slot .about-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+.studio .about-update-slot .about-actions :is(button.primary, button.secondary) { min-height: 38px; padding: 0 var(--s-4); font-size: var(--t-sm); font-weight: 620; border-radius: var(--r-md); }
+.studio .about-update-slot .update-status { font-size: var(--t-sm); color: var(--fw-ink); }
+
+/* Typed QR / barcode: a roomy text editor as the stage, options in the inspector */
+.qr-editor { display: grid; gap: var(--s-3); align-content: start; height: 100%; }
+.qr-editor > label { font-weight: 650; font-size: var(--t-sm); }
+.qr-editor textarea { width: 100%; min-height: 220px; resize: vertical; padding: var(--s-4); border-radius: var(--r-lg); border: 1px solid var(--hairline); background: var(--fw-panel); color: var(--fw-ink); font: 15px/1.6 var(--font-mono, ui-monospace, monospace); box-shadow: inset 0 1px 2px color-mix(in srgb, var(--fw-ink) 6%, transparent); }
+.qr-editor textarea:focus-visible { outline: 2px solid var(--fw-accent); outline-offset: 2px; }
+.qr-editor-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+.qr-count { font-size: var(--t-xs); color: var(--fw-muted); font-variant-numeric: tabular-nums; }
+.qr-hint { margin: 0; font-size: var(--t-xs); color: var(--fw-muted); }
+.tw-settings .qr-options { display: grid; gap: var(--s-4); }
+
+/* A preview that cannot be drawn says so plainly, centred, and the file is still processed */
+.studio .document-preview:has(.doc-problem) { display: grid; place-items: center; min-height: 320px; }
+.doc-problem { display: grid; justify-items: center; gap: var(--s-2); max-width: 420px; padding: var(--s-6); text-align: center; color: var(--fw-muted); }
+.doc-problem svg { color: var(--fw-accent); opacity: .8; }
+.doc-problem p { margin: 0; color: var(--fw-ink); font-size: var(--t-sm); }
+.doc-problem small { font-size: var(--t-xs); }
+
+/* Video interior when the window cannot play the format: the still frame fills the stage, the scrubber is a control bar beneath it. */
+.studio .tw-pane-body .media-preview:has(> img) { display: flex; flex-direction: column; gap: 10px; }
+.studio .tw-pane-body .media-preview > img { flex: 1 1 0; min-height: 0; width: 100%; max-width: none; max-height: none; margin: 0; object-fit: contain; background: #05070d; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06); }
+.studio .tw-pane-body .media-preview > .help { flex: none; align-self: flex-start; margin: 0; padding: 5px 12px; border-radius: 999px; background: var(--hover); color: var(--fw-muted); font-size: var(--t-xs, 12px); }
+.studio .tw-pane-body .media-preview > :is(.trim-row, fieldset.trim, .dock) { flex: none; padding: 10px 14px; border-radius: var(--r-md); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); }
+.studio .tw-pane-body .media-preview > .dock { padding: 10px 14px; }
+.studio .tw-pane-body .media-preview > .trim-row { font-size: var(--t-sm, 13px); font-weight: 600; color: var(--fw-muted); }
+.studio .tw-pane-body .media-preview > .trim-row input[type="range"] { accent-color: var(--fw-accent); }
+
+/* Rename: the table of new names is the stage. */
+.studio .rename-stage { display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; }
+.studio .rename-stage .ov-lead { margin: 0; flex: none; }
+.studio .rename-preview { flex: 1 1 auto; min-height: 0; overflow: auto; border-radius: var(--r-md); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); }
+.studio .rename-preview table { width: 100%; border-collapse: collapse; font-size: var(--t-sm, 13px); }
+.studio .rename-preview th { position: sticky; top: 0; z-index: 1; padding: 9px 14px; text-align: left; font-size: var(--t-xs, 12px); font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--fw-muted); background: color-mix(in srgb, var(--fw-panel) 92%, var(--fw-accent) 8%); box-shadow: 0 1px 0 var(--hairline); }
+.studio .rename-preview td { padding: 9px 14px; border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; vertical-align: top; }
+.studio .rename-preview td + td { color: var(--fw-ink); font-weight: 600; }
+.studio .rename-preview td:first-child { color: var(--fw-muted); width: 50%; }
+.studio .rename-preview tr.same td + td { color: var(--fw-muted); font-weight: 400; }
+.studio .rename-preview tr:last-child td { border-bottom: 0; }
+
+/* Settings fields: one gap, owned by the grid; legacy per-field padding and margins no longer stack. */
+.studio .tw-settings .tw-form fieldset > .field,
+.studio .tw-settings .tw-form fieldset > .input-row { padding-top: 0; margin-top: 0; }
+.studio .tw-settings .tw-form fieldset > .field > .field-label { margin-top: 0; }
+.studio .tw-settings .tw-form fieldset { gap: 18px; }
+
+/* Settings keeps one frame: the navigation never shifts between sections. */
+.studio .settings-layout { width: 100%; box-sizing: border-box; }
+.studio .settings-layout .preferences { width: 100%; }
+
+/* Narrow windows: a strip above the stage is reserved for the Settings button so it never covers the preview header. */
+@media (max-width: 980px) {
+  .studio .tw-body.custom { position: relative; padding-top: 44px; }
+  .studio .tw-stage { padding-top: 44px; box-sizing: border-box; }
+  .studio .tw-settings-open { top: 6px; right: 8px; }
+}
+/* A centred audio column scrolls instead of overflowing upward when the pane is short. */
+.studio .media-preview:has(.audio-hero) { justify-content: flex-start; overflow: visible; height: auto; min-height: 100%; }
+.studio .media-preview:has(.audio-hero) > :first-child { margin-top: auto; }
+.studio .media-preview:has(.audio-hero) > :last-child { margin-bottom: auto; }
+
+/* The GIF panel is a grid inside a fixed-height pane: its fields keep their natural height instead of being squeezed. */
+.studio .anim-panel > .field.inline { min-height: min-content; align-self: start; padding-top: 0; }
+.studio .anim-panel { grid-auto-rows: min-content; grid-template-rows: none; align-content: start; overflow: auto; }
+.studio .tw-body.custom > .pdf-settings { grid-auto-rows: min-content; }
+
+/* Table editor: values are typed straight into the preview. */
+.studio .cell-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: var(--t-xs, 12px); color: var(--fw-muted); margin-bottom: 8px; }
+.studio .cell-bar > span:first-child { font-weight: 600; color: var(--fw-ink); }
+.studio td.changed, .studio th.changed { background: color-mix(in srgb, var(--fw-accent) 16%, transparent); box-shadow: inset 3px 0 0 var(--fw-accent); }
+.studio .cell-input { width: 100%; min-width: 90px; min-height: 30px; box-sizing: border-box; padding: 5px 11px; border: 2px solid var(--fw-accent); border-radius: 4px; background: var(--fw-panel); color: var(--fw-ink); font: inherit; }
+
+/* Video: the picture keeps room; the timeline and audio track stack compactly beneath it. */
+.studio .tw-pane-body .media-preview > img, .studio .tw-pane-body .media-preview > .stage.video { min-height: 170px; }
+/* Rows are sized by their content, so the timeline can never ride up over the picture (WebKit). */
+.studio .tw-pane-body .media-preview:has(.filmstrip) { height: auto; min-height: 100%; grid-template-rows: minmax(190px, 1fr); grid-auto-rows: max-content; }
+.studio .tw-pane-body .media-preview:has(.filmstrip) > .stage.video { height: 100%; min-height: 190px; overflow: hidden; }
+.studio .tw-pane-body .media-preview:has(.filmstrip) > .stage.video video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.studio .media-preview .filmstrip ~ .wave-card { height: 34px; }
+.studio .tw-pane-body .media-preview:has(.filmstrip) .dock { gap: 8px; padding: 10px 12px; }
+
+/* Settings, General: the current choices, each one a way into its section. */
+.studio .pref-sub { margin: var(--s-4, 16px) 0 8px; font-size: var(--t-xs, 12px); letter-spacing: .06em; text-transform: uppercase; color: var(--fw-muted); }
+.studio .pref-glance { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.studio .pref-glance button { display: grid; gap: 4px; min-width: 0; min-height: 68px; padding: 12px 14px; text-align: left; border: 1px solid var(--hairline); border-radius: var(--r-lg, 14px); background: var(--fw-panel); color: var(--fw-ink); font: inherit; cursor: pointer; transition: border-color 140ms, transform 140ms; }
+.studio .pref-glance button:hover { border-color: color-mix(in srgb, var(--fw-accent) 55%, transparent); transform: translateY(-1px); }
+.studio .pref-glance span { font-size: var(--t-xs, 12px); color: var(--fw-muted); }
+.studio .pref-glance strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .studio .pref-glance button:hover { transform: none; } }
+
+/* Arriving: a tool, a newly chosen preview and the saved files fade in; opacity only, so nothing shifts. */
+@media (prefers-reduced-motion: no-preference) {
+  .tw-header, .tw-tray, .tw-body { animation: arrive-soft 200ms var(--ease) backwards; }
+  .tw-pane-body > *, .tw-pane-body .media-preview > :is(.stage, img, .audio-hero), .tw-pane-body .table-preview > :is(.table-scroll, .editor) { animation: arrive-soft 240ms var(--ease) backwards; }
+  .tw-outputs li { animation: arrive-soft 260ms var(--ease) backwards; }
+  .tw-outputs li:nth-child(2) { animation-delay: 50ms; }
+  .tw-outputs li:nth-child(3) { animation-delay: 100ms; }
+  .tw-outputs li:nth-child(n + 4) { animation-delay: 140ms; }
+  .studio td.changed, .studio th.changed { animation: cell-flash 600ms var(--ease); }
+}
+@keyframes arrive-soft { from { opacity: 0; } }
+@keyframes cell-flash { from { background: color-mix(in srgb, var(--fw-accent) 48%, transparent); } }
+
+/* Short windows: let the picture give up height so the timeline stays in view. */
+@media (max-height: 720px) {
+  .studio .tw-pane-body .media-preview:has(.filmstrip) { grid-template-rows: minmax(130px, 1fr); }
+  .studio .tw-pane-body .media-preview:has(.filmstrip) > .stage.video { min-height: 130px; }
+}
+
+/* The files a category page was handed: quiet chips, not a bulleted list. */
+.studio .opened-file-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--s-3, 12px); padding: 0; list-style: none; }
+/* Under a page heading the list lines up with the heading's text. */
+.studio .opened-file-list[aria-label] { padding-inline: 24px; }
+@media (max-width: 760px) { .studio .opened-file-list[aria-label] { padding-inline: 18px; } }
+.studio .opened-file-list li { max-width: 260px; padding: 3px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--hairline); border-radius: var(--r-pill); background: var(--fw-panel); font-size: var(--t-xs); color: var(--fw-muted); }
+/* Tool descriptions get a second line before they are cut. */
+@media (min-width: 981px) { .studio .tw-header p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; } }
+@media (max-width: 980px) {
+  .studio .tw-stage { padding-top: 40px; }
+  .studio .tw-settings-open { top: 4px; }
+  .studio .tw-stage .tw-pane > header { padding-top: 4px; }
+}
+
+/* Choices wrap to a new row before their words collide or break mid-word. */
+.studio .preset-cards { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
+.studio .preset-card strong { overflow-wrap: normal; word-break: normal; hyphens: none; }
+/* Phone-width windows: keep the file count readable, the footer buttons apart and the page preview visible. */
+@media (max-width: 520px) {
+  .studio .tw-add-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .studio .tw .tool-action-bar .ab-actions { flex-wrap: wrap; width: 100%; }
+  .studio .tw .tool-action-bar .ab-actions button { flex: 1 1 auto; min-width: max-content; }
+  .studio .tw-body.custom > .pdf-preview { grid-template-rows: auto minmax(200px, 1fr) auto auto; }
+  .studio .tw-body.custom > .pdf-preview > .help { display: none; }
+}
+@media (max-width: 520px) {
+  .studio .tw .tool-action-bar .ab-actions button.secondary { flex: 1 1 0; min-width: max-content; height: 36px; min-height: 36px; padding: 0 var(--s-2); font-size: var(--t-xs); }
+  .studio .tw .tool-action-bar .ab-actions button.primary { flex-basis: 100%; }
+}
+.studio .tw-body.custom > .pdf-preview > .pdf-page-controls { margin-top: 6px; }
+
+/* Opened files: one card for each kind, its files and what can be done with them. */
+.studio .opened-file-group { margin: var(--s-4) 24px 0; padding: var(--s-5); border: 0; border-radius: var(--r-lg); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); }
+.studio .opened-file-group .catalog-section { margin: 0 0 var(--s-3); padding: 0; border: 0; }
+.studio .opened-file-group .opened-file-list { margin: 0 0 var(--s-4); padding: 0; }
+.studio .opened-file-group .home-chips { margin: 0; padding: 0; }
+@media (max-width: 760px) { .studio .opened-file-group { margin-inline: 18px; padding: var(--s-4); } }
+
+/* Layout tiles: the drawing and its name share one centre line. */
+.studio .tw .combine-presets label { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+.studio .tw .combine-presets label > span { width: 100%; text-align: center; }
+/* Page numbers to select: the same field as everywhere else. */
+.studio .pdf-pick input { width: 96px; min-height: 34px; padding: 0 var(--s-3); border: 1px solid var(--hairline-strong); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-xs); }
+.studio .pdf-pick input[aria-invalid="true"] { border-color: var(--danger); }
+/* Every disclosure in Settings starts on the same edge as its neighbours. */
+.studio .tw .tw-panel-body details > summary { padding-inline: 0; }
+.studio .tw .tw-panel-body details > summary::before { margin-inline: 2px var(--s-1); }
+.pref-sub + .pref-row { border-top-left-radius: var(--r-lg); border-top-right-radius: var(--r-lg); }
+
+/* Opened files and category pages: notices and groups share the heading's edges. */
+.studio main { --edge: clamp(16px, 2.4vw, 32px); }
+.studio main .catalog-notice, .studio main .opened-file-group { margin-inline: var(--edge); }

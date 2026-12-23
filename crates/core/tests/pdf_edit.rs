@@ -130,6 +130,7 @@ fn picture(rect: PdfRect, source: PdfImageSource) -> PdfItem {
         stretch: true,
         remove_white: false,
         ink: None,
+        angle: 0.0,
     }
 }
 
@@ -199,6 +200,7 @@ fn typed_text_and_annotations_show_and_are_standard() {
             align: PdfTextAlign::Center,
             italic: true,
             bold: false,
+            angle: 0.0,
         },
         PdfItem::Highlight {
             page: 2,
@@ -942,4 +944,221 @@ fn bad_encrypted_and_cancelled_inputs_write_nothing() {
         })
         .count();
     assert_eq!(parts, 0);
+}
+
+/// Asks for text positions the way the app does.
+fn read(input: &Path, page: Option<u32>, find: Option<PdfTextFind>) -> Result<PdfTextFound, Error> {
+    read_pdf_text(
+        &PdfEditTextRequest {
+            protocol: 1,
+            operation: PdfEditOperation::PdfEditText,
+            input: input.to_path_buf(),
+            password: None,
+            page,
+            find,
+        },
+        &Cancellation::default(),
+    )
+}
+
+fn words(query: &str) -> Option<PdfTextFind> {
+    Some(PdfTextFind {
+        query: query.into(),
+        ..PdfTextFind::default()
+    })
+}
+
+fn items(input: &Path, items: Vec<PdfItem>) -> PathBuf {
+    run(input, PdfEditAction::Place { items }).unwrap().output
+}
+
+#[test]
+fn pictures_and_text_turn_clockwise_about_their_centre() {
+    let dir = tempfile::tempdir().unwrap();
+    // Red on the left, blue on the right.
+    let halves = png(|x, _| {
+        if x < 20 {
+            [255, 0, 0, 255]
+        } else {
+            [0, 0, 255, 255]
+        }
+    });
+    for rotate in [0, 90, 180, 270] {
+        let input = sample(&[""], rotate, None).save(dir.path(), &format!("r{rotate}.pdf"));
+        let mut mark = picture(rect(0.4, 0.4, 0.2, 0.2), data(halves.clone()));
+        if let PdfItem::Image { angle, .. } = &mut mark {
+            *angle = 90.0;
+        }
+        let shown = draw(&items(&input, vec![mark]), 1, 600);
+        // Turned clockwise, the left half is now on top.
+        assert!(close(at(&shown, 0.5, 0.45), [255, 0, 0]), "{rotate}");
+        assert!(close(at(&shown, 0.5, 0.55), [0, 0, 255]), "{rotate}");
+    }
+}
+
+#[test]
+fn text_keeps_its_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = sample(&[""], 0, None).save(dir.path(), "a.pdf");
+    let text = |text: &str| PdfItem::Text {
+        page: 1,
+        rect: rect(0.1, 0.1, 0.8, 0.5),
+        text: text.into(),
+        size: Some(20.0),
+        color: [0; 3],
+        opacity: 1.0,
+        align: PdfTextAlign::Left,
+        italic: false,
+        bold: false,
+        angle: 0.0,
+    };
+    let output = items(&input, vec![text("First line\nSecond\n\nFourth")]);
+    let found = read(&output, Some(1), None).unwrap();
+    let got: Vec<_> = found.words.iter().map(|w| w.text.as_str()).collect();
+    assert_eq!(got, ["First", "line", "Second", "Fourth"]);
+    let tops: Vec<f32> = found.words.iter().map(|w| w.rect.y).collect();
+    assert_eq!(tops[0], tops[1]);
+    // 25 points between lines on a 300-point page, and one line left empty.
+    assert!((tops[2] - tops[1] - 25.0 / 300.0).abs() < 0.002);
+    assert!((tops[3] - tops[2] - 50.0 / 300.0).abs() < 0.002);
+    let bad = run(
+        &input,
+        PdfEditAction::Place {
+            items: vec![text("tab\there")],
+        },
+    );
+    assert!(bad.is_err());
+}
+
+#[test]
+fn drawn_shapes_land_where_marked_and_are_standard() {
+    let dir = tempfile::tempdir().unwrap();
+    let red = [200, 0, 0];
+    let shapes = vec![
+        PdfItem::Ellipse {
+            page: 1,
+            rect: rect(0.1, 0.1, 0.3, 0.3),
+            color: red,
+            width: 4.0,
+            contents: String::new(),
+        },
+        PdfItem::Line {
+            page: 1,
+            from: [0.5, 0.2],
+            to: [0.9, 0.2],
+            color: red,
+            width: 4.0,
+            arrow: true,
+            contents: String::new(),
+        },
+        PdfItem::Ink {
+            page: 1,
+            strokes: vec![vec![[0.1, 0.8], [0.5, 0.8]], vec![[0.8, 0.8]]],
+            color: red,
+            width: 6.0,
+            contents: String::new(),
+        },
+    ];
+    for rotate in [0, 90] {
+        let input = sample(&[""], rotate, None).save(dir.path(), &format!("s{rotate}.pdf"));
+        let output = items(&input, shapes.clone());
+        let shown = draw(&output, 1, 800);
+        assert!(close(at(&shown, 0.25, 0.105), red), "{rotate}");
+        assert!(close(at(&shown, 0.105, 0.25), red), "{rotate}");
+        assert!(close(at(&shown, 0.25, 0.25), [255; 3]), "{rotate}");
+        // A corner of the box is outside the ellipse.
+        assert!(close(at(&shown, 0.11, 0.11), [255; 3]), "{rotate}");
+        assert!(close(at(&shown, 0.6, 0.2), red), "{rotate}");
+        assert!(close(at(&shown, 0.3, 0.8), red), "{rotate}");
+        assert!(close(at(&shown, 0.8, 0.8), red), "{rotate}");
+        assert!(!inked(&shown, rect(0.55, 0.75, 0.2, 0.1)), "{rotate}");
+        let doc = Document::load(&output).unwrap();
+        let page = doc.get_pages()[&1];
+        let marks = doc.get_dictionary(page).unwrap().get(b"Annots").unwrap();
+        let has = |key: &[u8]| {
+            marks.as_array().unwrap().iter().any(|a| {
+                doc.get_dictionary(a.as_reference().unwrap())
+                    .unwrap()
+                    .has(key)
+            })
+        };
+        assert!(has(b"L") && has(b"LE") && has(b"InkList"), "{rotate}");
+    }
+}
+
+#[test]
+fn found_text_is_covered_exactly_on_turned_and_cropped_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let content = "BT /F1 16 Tf 100 180 Td (Account secret 42 closed) Tj 0 -40 Td (Write to ada@example.org now) Tj ET";
+    for (rotate, crop) in [
+        (0, None),
+        (90, None),
+        (180, None),
+        (270, None),
+        (90, Some([50, 50, 350, 280])),
+    ] {
+        let name = format!("t{rotate}{}.pdf", crop.is_some());
+        let input = sample(&[content, ""], rotate, crop).save(dir.path(), &name);
+        let found = read(&input, None, words("SECRET 42")).unwrap();
+        assert_eq!(found.matches.len(), 1, "{name}");
+        assert_eq!(found.matches[0].text, "secret 42");
+        assert_eq!(found.pages_without_text, [2]);
+        let area = found.matches[0].rects[0];
+        let shown = draw(&input, 1, 900);
+        assert!(inked(&shown, area), "{name}");
+        // Redacting the match removes it and nothing beside it.
+        let mail = read(
+            &input,
+            None,
+            Some(PdfTextFind {
+                kind: PdfTextKind::Email,
+                ..PdfTextFind::default()
+            }),
+        )
+        .unwrap();
+        assert_eq!(mail.matches.len(), 1, "{name}");
+        assert_eq!(mail.matches[0].text, "ada@example.org");
+        let all = read(&input, Some(1), None).unwrap().words;
+        let of = |t: &str| all.iter().find(|w| w.text == t).unwrap().rect;
+        let clear = |a: PdfRect, b: PdfRect| {
+            a.x + a.width <= b.x + 0.001
+                || b.x + b.width <= a.x + 0.001
+                || a.y + a.height <= b.y + 0.001
+                || b.y + b.height <= a.y + 0.001
+        };
+        for other in ["Account", "closed", "Write", "now"] {
+            assert!(clear(area, of(other)), "{name} {other}");
+        }
+    }
+}
+
+#[test]
+fn searching_honours_its_options_and_reports_partial_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = sample(
+        &["BT /F1 20 Tf 40 200 Td (Cat catalogue concat) Tj ET"],
+        0,
+        None,
+    )
+    .save(dir.path(), "a.pdf");
+    let count = |match_case, whole_words| {
+        let find = PdfTextFind {
+            query: "cat".into(),
+            match_case,
+            whole_words,
+            ..PdfTextFind::default()
+        };
+        read(&input, None, Some(find)).unwrap().matches.len()
+    };
+    assert_eq!(count(false, false), 3);
+    assert_eq!(count(true, false), 2);
+    assert_eq!(count(false, true), 1);
+    let part = read(&input, None, words("alogue")).unwrap().matches[0].rects[0];
+    let all = read(&input, Some(1), None).unwrap().words;
+    // Only the end of the word is covered.
+    assert!(part.x > all[1].rect.x && part.x < all[1].rect.x + all[1].rect.width / 2.0);
+    assert!(read(&input, None, words("dog")).unwrap().matches.is_empty());
+    assert!(read(&input, None, words("  ")).is_err());
+    assert!(read(&input, Some(9), None).is_err());
+    assert!(read(&input, None, None).is_err());
 }

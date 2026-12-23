@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reveal-chosen"
+description = "Enables the reveal_chosen command without any pre-configured scope."
+commands.allow = ["reveal_chosen"]
+
+[[permission]]
+identifier = "deny-reveal-chosen"
+description = "Denies the reveal_chosen command without any pre-configured scope."
+commands.deny = ["reveal_chosen"]

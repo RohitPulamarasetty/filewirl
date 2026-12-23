@@ -36,8 +36,8 @@ pub(crate) fn parse_with(
         "json" => serde_json::from_str(&text).map_err(|e| invalid("JSON", e))?,
         "jsonl" => Value::Array(
             text.lines()
-                .filter(|l| !l.trim().is_empty())
                 .enumerate()
+                .filter(|(_, l)| !l.trim().is_empty())
                 .map(|(i, l)| {
                     serde_json::from_str(l)
                         .map_err(|e| invalid("JSON Lines file", format!("line {}: {e}", i + 1)))
@@ -85,6 +85,96 @@ pub(crate) fn parse_with(
 
 /// TOML as plain values. Dates become their text; serde would otherwise
 /// expose the parser's private wrapper for them.
+/// What stops a structured file from being read, and where.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct DataProblem {
+    pub message: String,
+    /// Counted from 1; 0 when the place isn't known.
+    pub line: usize,
+    pub column: usize,
+}
+
+/// Reads a whole JSON, JSON Lines, YAML, TOML or XML file the way the data
+/// tools do. `Ok(None)` means it is valid.
+pub fn data_problem(path: &Path) -> Result<Option<DataProblem>, Error> {
+    let format = super::detect_format(path)?;
+    if !["json", "jsonl", "yaml", "toml", "xml"].contains(&format.as_str()) {
+        return Err(Error::InvalidInput("This isn't structured data.".into()));
+    }
+    let bytes = read_bounded(path)?;
+    let text = decode_text(&bytes, None)?;
+    Ok(problem_in(&text, &format))
+}
+
+fn problem_in(text: &str, format: &str) -> Option<DataProblem> {
+    let at = |message: String, line: usize, column: usize| {
+        // The position is reported on its own.
+        let mut message = message;
+        while let Some(from) = message.find(" at line ").or(message.find(" at position ")) {
+            let to = message[from..]
+                .find(',')
+                .map_or(message.len(), |i| from + i);
+            message.replace_range(from..to, "");
+        }
+        Some(DataProblem {
+            message: message.trim().to_owned(),
+            line,
+            column,
+        })
+    };
+    let failure = parse(text.as_bytes(), format).err()?;
+    match format {
+        "json" => {
+            if let Err(e) = serde_json::from_str::<Value>(text) {
+                return at(e.to_string(), e.line(), e.column());
+            }
+        }
+        "jsonl" => {
+            for (i, l) in text
+                .lines()
+                .enumerate()
+                .filter(|(_, l)| !l.trim().is_empty())
+            {
+                if let Err(e) = serde_json::from_str::<Value>(l) {
+                    return at(e.to_string(), i + 1, e.column());
+                }
+            }
+        }
+        "yaml" => {
+            for d in serde_yaml_ng::Deserializer::from_str(text) {
+                let read: Result<serde_yaml_ng::Value, _> = serde::Deserialize::deserialize(d);
+                if let Err(e) = read {
+                    let (line, column) = e.location().map_or((0, 0), |l| (l.line(), l.column()));
+                    return at(e.to_string(), line, column);
+                }
+            }
+        }
+        "toml" => {
+            if let Err(e) = text.parse::<toml::Table>() {
+                let (line, column) = e.span().map_or((0, 0), |s| {
+                    let before = &text[..text.floor_char_boundary(s.start.min(text.len()))];
+                    let start = before.rfind('\n').map_or(0, |i| i + 1);
+                    (
+                        before.matches('\n').count() + 1,
+                        before[start..].chars().count() + 1,
+                    )
+                });
+                return at(e.message().to_owned(), line, column);
+            }
+        }
+        _ => {
+            if let Err(e) = roxmltree::Document::parse(text) {
+                let pos = e.pos();
+                let message = e
+                    .to_string()
+                    .replace(&format!(" at {}:{}", pos.row, pos.col), "");
+                return at(message, pos.row as usize, pos.col as usize);
+            }
+        }
+    }
+    at(failure.to_string(), 0, 0)
+}
+
 fn from_toml(value: toml::Value) -> Value {
     match value {
         toml::Value::String(s) => Value::String(s),
@@ -791,8 +881,21 @@ pub(crate) fn csv_merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
             delim = d;
         }
         marked |= bom;
+        if rows.is_empty() {
+            done.notices.push(format!(
+                "{} has no rows, so nothing came from it.",
+                display_name(input)
+            ));
+            continue;
+        }
         tables.push(rows);
     }
+    if tables.is_empty() {
+        return Err(Error::InvalidInput(
+            "The chosen files have no rows to merge.".into(),
+        ));
+    }
+    let used = tables.len();
     let mut out: Vec<Vec<String>> = Vec::new();
     if header {
         let mut bodies = Vec::new();
@@ -838,10 +941,11 @@ pub(crate) fn csv_merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
         .unwrap_or_else(|| "Merged".into());
     let ext = if delim == b'\t' { "tsv" } else { "csv" };
     ctx.publish(done, &bytes, &ctx.inputs()[0], ext, Some(&name))?;
+    let count = out.len().saturating_sub(usize::from(header));
     done.notices.push(format!(
-        "{} rows from {} files.",
-        out.len().saturating_sub(usize::from(header)),
-        ctx.inputs().len()
+        "{count} row{} from {used} file{}.",
+        if count == 1 { "" } else { "s" },
+        if used == 1 { "" } else { "s" }
     ));
     Ok(())
 }
@@ -917,6 +1021,12 @@ pub(crate) fn csv_clean(ctx: &Context, done: &mut FileToolCompleted) -> Result<(
         ctx.step("converting", index, total);
         let (rows, delim, marked) = read_table(input)?;
         let before = rows.len();
+        if before == 0 {
+            return Err(Error::InvalidInput(format!(
+                "{} has no rows to clean.",
+                display_name(input)
+            )));
+        }
         let mut seen = std::collections::HashSet::new();
         let (mut empty, mut repeated) = (0, 0);
         let mut out = Vec::new();
@@ -1187,6 +1297,27 @@ mod tests {
         assert!(super::reformat::xml(&fine, true, 2).is_ok());
     }
     #[test]
+    fn problems_name_their_line_and_column() {
+        let place = |text: &str, format: &str| {
+            problem_in(text, format).map(|p| {
+                assert!(
+                    !p.message.is_empty() && !p.message.contains(" at line "),
+                    "{p:?}"
+                );
+                (p.line, p.column)
+            })
+        };
+        assert_eq!(place("{\"a\": 1}", "json"), None);
+        assert_eq!(place("{\n  \"a\": 1,\n}", "json"), Some((3, 1)));
+        assert_eq!(place("{\"a\":1}\n\n{oops}\n", "jsonl"), Some((3, 2)));
+        assert_eq!(place("a = 1\nb = = 2\n", "toml").unwrap().0, 2);
+        assert_eq!(place("a: 1\nb: [1, 2\nc: 3\n", "yaml").unwrap().0, 3);
+        assert_eq!(place("<a>\n  <b></c>\n</a>", "xml").unwrap().0, 2);
+        for (text, format) in [("a: 1", "yaml"), ("a = 1", "toml"), ("<a/>", "xml")] {
+            assert_eq!(place(text, format), None);
+        }
+    }
+    #[test]
     fn xml_attributes_and_repeats_round_trip() {
         let v = parse(
             br#"<lib name="x"><book id="1">A</book><book id="2">B</book></lib>"#,
@@ -1255,6 +1386,30 @@ mod tests {
             "a;b\n1;x\n2;y\n"
         );
     }
+    #[test]
+    fn empty_tables_are_refused_or_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let empty = write(dir.path(), "empty.csv", b"");
+        let full = write(dir.path(), "full.csv", b"a\n1\n");
+        for tool in ["csv-merge", "csv-clean"] {
+            let error = run(&request(tool, vec![empty.clone()], Default::default())).unwrap_err();
+            assert!(error.to_string().contains("no rows"), "{tool}: {error}");
+        }
+        let merged = run(&request("csv-merge", vec![full, empty], Default::default())).unwrap();
+        assert_eq!(
+            merged.notices,
+            [
+                "empty.csv has no rows, so nothing came from it.",
+                "1 row from 1 file."
+            ]
+        );
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            3,
+            "only the one merge wrote a file"
+        );
+    }
+
     #[test]
     fn base64_encoding_streams_across_block_boundaries() {
         use base64::Engine;

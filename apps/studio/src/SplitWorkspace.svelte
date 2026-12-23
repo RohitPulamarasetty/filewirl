@@ -1,9 +1,14 @@
 <script lang="ts">
   import { intoView } from "./intoView";
+  import { watchSize } from "./watchSize";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
+  import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ToolHeader from "./workspace/ToolHeader.svelte";
+  import FileTray from "./workspace/FileTray.svelte";
+  import type { ManagerItem } from "./FileManager.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -14,6 +19,7 @@
   import Stepper from "./controls/Stepper.svelte";
   import ColorField from "./controls/ColorField.svelte";
   import { requestPreview } from "./previewClient";
+  import ToolActionBar from "./ToolActionBar.svelte";
   import { tileSpan } from "./split";
 
   type FileItem = { id: string; name: string; info: { width: number; height: number; editable: boolean; format: string; bytes?: number } };
@@ -105,9 +111,7 @@
   let viewWidth = $state(600), viewHeight = $state(420);
   $effect(() => {
     if (!viewport) return;
-    const observer = new ResizeObserver(([entry]) => { viewWidth = entry.contentRect.width; viewHeight = entry.contentRect.height; });
-    observer.observe(viewport);
-    return () => observer.disconnect();
+    return watchSize(viewport, (width, height) => { viewWidth = width; viewHeight = height; });
   });
   const zoom = $derived(plan ? Math.min(1, (viewWidth - 48) / plan.width, (viewHeight - 48) / plan.height) : 1);
   let picture = $state(""), pictureId = "", pictureEdge = 0;
@@ -160,6 +164,7 @@
   const stem = $derived(file?.name.replace(/\.[^.]+$/, "") ?? "image");
 </script>
 
+{#if !file}
 <section class="heading combine-heading">
   <div>
     <span class="heading-icon"><OperationIcon kind="split" size={36} /></span>
@@ -168,13 +173,17 @@
   </div>
   {#if files.length}<div class="selection-bar">{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="secondary" onclick={() => onchoose(false)} disabled={busy}>Choose another image</button></div>{/if}
 </section>
-
-{#if !file}
   <DropStart icon="split" title="Drop an image to split" label="Choose an image" {hovering} note={imageInputs(isMac).join(" · ")}>
     {#snippet actions()}<button class="choose" onclick={() => onchoose(false)}>Choose image</button>{/snippet}
   </DropStart>
 {:else}
-  <div class="combine-workspace split-workspace">
+  <ToolWorkspace hasStage={true} hovering={hovering} settingsTitle="Split settings">
+    {#snippet wsHeader()}<ToolHeader icon="split" title="Split image" description="Cut one image into a grid or fixed-size tiles, saved together in a new folder." />{/snippet}
+    {#snippet wsNotices()}{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}{/snippet}
+    {#snippet wsTray()}
+      <FileTray items={[{ id: file.id, name: file.name, kind: file.info.format.toUpperCase(), meta: `${file.info.width} × ${file.info.height}` }]} activeId={file.id} total="" busy={busy} selectable={false} canReplace={false} onmove={() => {}} onremove={() => onclear?.()} onadd={() => onchoose(false)} onclear={() => onclear?.()} />
+    {/snippet}
+    {#snippet wsBody()}
     <section class="combine-preview" aria-label="Tile preview">
       <div class="combine-toolbar">
         <span class="combine-dimensions">{file.name} · {file.info.width.toLocaleString()} × {file.info.height.toLocaleString()} px</span>
@@ -205,7 +214,8 @@
       <p class="combine-note">{#if plan}{plan.tiles.length} tiles · {plan.columns} × {plan.rows} · each {spanText}{/if}</p>
     </section>
 
-    <section class="combine-settings" aria-label="Split settings">
+    <section class="combine-settings pdf-settings" tabindex="0" aria-label="Split settings">
+      <header class="panel-head"><h2 class="panel-title">Settings</h2></header>
       <fieldset disabled={busy}>
         <legend class="sr-only">Split settings</legend>
         <Segmented label="Split by" bind:value={mode} options={[{ value: "grid", label: "Grid" }, { value: "size", label: "Tile size" }]} />
@@ -242,12 +252,6 @@
         </details>
       </fieldset>
 
-      {#if !formValid}<p class="error" role="alert">Check the column, row, tile size and folder name values.</p>{/if}
-      <button class="run" disabled={!ready || busy} onclick={split}>{busy ? "Splitting…" : plan ? `Split into ${plan.tiles.length} tiles` : "Split image"}</button>
-      {#if busy}
-        <button class="cancel" onclick={cancel}>Cancel</button>
-        {#if total}<progress value={completed} max={total} aria-label="Tiles saved"></progress>{/if}
-      {/if}
       {#if saved}
         <div class="combine-saved" role="group" aria-label="Saved tiles">
           <strong>{saved.name}</strong>
@@ -258,7 +262,11 @@
       {/if}
       <p class="help">The original is never changed and existing files are never replaced. Metadata such as GPS location is not copied.</p>
     </section>
-  </div>
+    {/snippet}
+    {#snippet wsFooter()}
+  <ToolActionBar failure={error} primaryLabel={plan ? `Split into ${plan.tiles.length} tiles` : "Split image"} primaryDisabled={!ready} {busy} count={1} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the column, row, tile size and folder name values." : error} progress={completed} progressMax={total} progressLabel="Tiles saved" onprimary={split} oncancel={cancel} />
+    {/snippet}
+  </ToolWorkspace>
 {/if}
-{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}
+{#if !file&&error}<p class="error" role="alert" use:intoView>{error}</p>{/if}
 <p class="sr-only" role="status" aria-live="polite">{status}</p>

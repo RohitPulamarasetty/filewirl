@@ -17,6 +17,9 @@
     icons: "#c026d3",
     pdf: "#d92d20",
     "pdf-pages": "#e04f2c",
+    "pdf-sign": "#4338ca",
+    "pdf-number": "#c2570c",
+    "pdf-form": "#2563eb",
     "pdf-merge": "#c2410c",
     "pdf-split": "#be185d",
     "pdf-extract": "#b42318",
@@ -43,6 +46,7 @@
     subtitles: "#7c3aed",
     duplicates: "#4f46e5",
     rename: "#ca8a04",
+    compare: "#0ea5e9",
     workflow: "#7c3aed",
     background: "#059669",
     ocr: "#0f766e",
@@ -151,6 +155,19 @@
       <rect x="13" y="5.2" width="6" height="7.6" rx="1.1" stroke-opacity=".6" />
       <rect x="9" y="13.6" width="6" height="5.4" rx="1.1" fill="#fff" stroke="none" />
       <path d="M11.8 9h1.6" stroke-opacity=".9" />
+    {:else if kind === "pdf-sign"}
+      <path d="m9 13.2 6.7-7.6a1.5 1.5 0 0 1 2.2 0l.4.4a1.5 1.5 0 0 1 0 2.2l-7.5 6.7-2.7.9Z" fill="#fff" stroke="none" />
+      <path d="M5 18.6c1.6-2 2.7-2 3.1-.9.4 1 1.3 1 2.3 0s1.9-.8 2.3 0 1.8.9 6.3.2" stroke-width="1.5" />
+    {:else if kind === "pdf-number"}
+      <rect x="6" y="4.6" width="12" height="14.8" rx="1.8" fill="#fff" stroke="none" />
+      <path d="M8.8 8h6.4M8.8 10.6h4" stroke="var(--op)" stroke-width="1.3" stroke-opacity=".45" />
+      <path d="M11 14.4l1.3-.9v3.8" stroke="var(--op)" stroke-width="1.6" />
+    {:else if kind === "pdf-form"}
+      <rect x="4.8" y="5.2" width="5" height="5" rx="1.2" fill="#fff" stroke="none" />
+      <path d="m6 7.7 1 1 1.7-2" stroke="var(--op)" stroke-width="1.3" />
+      <path d="M12.6 7.7h6.4" />
+      <rect x="5" y="13.4" width="14" height="5.2" rx="1.4" stroke-opacity=".75" />
+      <path d="M7.8 15.1v1.8" />
     {:else if kind === "pdf-merge"}
       <rect x="4.8" y="5" width="5.8" height="7.4" rx="1.1" stroke-opacity=".7" />
       <rect x="13.4" y="5" width="5.8" height="7.4" rx="1.1" stroke-opacity=".7" />
@@ -245,6 +262,10 @@
       <rect x="5" y="5" width="9" height="9" rx="1.8" stroke-opacity=".6" />
       <rect x="10" y="10" width="9" height="9" rx="1.8" fill="#fff" stroke="none" />
       <path d="M12.6 13.6h3.8M12.6 15.8h3.8" stroke="var(--op)" stroke-width="1.4" />
+    {:else if kind === "compare"}
+      <rect x="3.6" y="5" width="7.4" height="14" rx="1.8" stroke-opacity=".6" />
+      <rect x="13" y="5" width="7.4" height="14" rx="1.8" />
+      <path d="M5.8 9.4h3M5.8 12.2h3M15.2 9.4h3M15.2 12.2h3M15.2 15h1.6" />
     {:else if kind === "rename"}
       <rect x="4.8" y="8.4" width="14.4" height="7.2" rx="1.8" stroke-opacity=".6" />
       <path d="M7.6 12h4" stroke-width="2" />

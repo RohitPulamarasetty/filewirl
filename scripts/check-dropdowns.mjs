@@ -44,6 +44,7 @@ try {
           if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a"];
           if (command === "video_outputs") return ["webm", "mkv", "mp4", "gif"];
           if (command === "system_video_outputs") return [];
+          if (command === "video_codecs") return ["hevc", "prores"];
           return null;
         },
       };

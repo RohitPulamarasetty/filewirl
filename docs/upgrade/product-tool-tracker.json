@@ -1,0 +1,2979 @@
+{
+  "schema_version": 1,
+  "registry_path": "apps/studio/src/toolRegistry.json",
+  "tool_count": 87,
+  "status": "in progress",
+  "tools": {
+    "convert": {
+      "name": "Convert images",
+      "category": "images",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to",
+        "quality",
+        "quality (boundary)",
+        "webp-lossy",
+        "png-compression",
+        "background",
+        "gif-alpha / gif-cutoff",
+        "colour-policy",
+        "dpi",
+        "name-template / start-number",
+        "keep-authorship / keep-camera / keep-capture-time / keep-gps",
+        "keep-* for PNG and WebP",
+        "gif-alpha matte",
+        "performance",
+        "avif output read by libavif and FFmpeg's dav1d",
+        "jxl output read by libjxl",
+        "heic output read by libheif and macOS ImageIO",
+        "colour-policy with a wide-gamut ICC profile",
+        "target-size (AVIF)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "compress": {
+      "name": "Compress images",
+      "category": "images",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "quality",
+        "target-bytes / min-quality / allow-downscale",
+        "target-bytes (WebP)",
+        "min-quality (stops lowering)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "resize": {
+      "name": "Resize images",
+      "category": "images",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "width",
+        "height",
+        "resize-percent",
+        "exact-size",
+        "allow-upscale"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "crop": {
+      "name": "Crop images",
+      "category": "images",
+      "workspace_architecture": "visual_canvas",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "crop"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "rotate": {
+      "name": "Rotate and flip",
+      "category": "images",
+      "workspace_architecture": "visual_canvas",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "rotate",
+        "flip-horizontal / flip-vertical"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "adjust": {
+      "name": "Adjust colours",
+      "category": "images",
+      "workspace_architecture": "visual_canvas",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "grayscale",
+        "exposure",
+        "contrast",
+        "saturation"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "enhance": {
+      "name": "Enhance images",
+      "category": "images",
+      "workspace_architecture": "visual_canvas",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "sharpen",
+        "denoise",
+        "auto-levels"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "watermark": {
+      "name": "Watermark images",
+      "category": "images",
+      "workspace_architecture": "visual_canvas",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "watermark-text",
+        "watermark-size",
+        "watermark-opacity",
+        "watermark-anchor",
+        "watermark-margin",
+        "watermark-colour",
+        "watermark-image + width / opacity / anchor / margin / upscale"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "canvas": {
+      "name": "Canvas and borders",
+      "category": "images",
+      "workspace_architecture": "visual_canvas",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "canvas",
+        "canvas-anchor",
+        "canvas-background",
+        "border / border-colour"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "metadata": {
+      "name": "Image metadata",
+      "category": "images",
+      "workspace_architecture": "simple_operation",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "(reads) / keep-* groups"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "redact": {
+      "name": "Blur and redact",
+      "category": "images",
+      "workspace_architecture": "visual_canvas",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "redact-style fill + redact-colour",
+        "redact-style pixelate / blur + redact-strength",
+        "redact (several areas)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "palette": {
+      "name": "Extract colours",
+      "category": "images",
+      "workspace_architecture": "simple_operation",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "colours"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "icons": {
+      "name": "Create icons",
+      "category": "images",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "icon-sizes"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "combine": {
+      "name": "Combine images",
+      "category": "images",
+      "workspace_architecture": "item_board",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "layout",
+        "gap / padding / background",
+        "size / sizing / align / fit",
+        "labels / label-size / label-colour",
+        "format / quality / name"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "split": {
+      "name": "Split image",
+      "category": "images",
+      "workspace_architecture": "item_board",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "mode / columns / rows",
+        "tile-width / tile-height",
+        "format / quality / background / name"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "images-pdf": {
+      "name": "Images to PDF",
+      "category": "images",
+      "workspace_architecture": "item_board",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "paper / orientation",
+        "margin-mm / fit / alignment / background",
+        "columns / rows / gap-mm / dpi",
+        "jpeg-quality / page-numbers / title / author / separate"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "animation": {
+      "name": "Extract GIF frames",
+      "category": "images",
+      "workspace_architecture": "item_board",
+      "owner": "root",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "extract-frame (frame number)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-organize": {
+      "name": "Organise PDF pages",
+      "category": "pdf",
+      "workspace_architecture": "item_board",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "pages",
+        "page rotation (@degrees)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-merge": {
+      "name": "Merge PDFs",
+      "category": "pdf",
+      "workspace_architecture": "item_board",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "order / title / author / subject / keywords / remove-metadata / name / no-compress",
+        "bookmark_per_file / no-bookmarks"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-split": {
+      "name": "Split PDF",
+      "category": "pdf",
+      "workspace_architecture": "item_board",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "every / ranges"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-images": {
+      "name": "PDF to images",
+      "category": "pdf",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to / dpi / quality / pages"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-extract": {
+      "name": "Extract PDF pages",
+      "category": "pdf",
+      "workspace_architecture": "item_board",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "pages"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-rotate": {
+      "name": "Rotate PDF",
+      "category": "pdf",
+      "workspace_architecture": "item_board",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "degrees / pages"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-compress": {
+      "name": "Compress PDF",
+      "category": "pdf",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "pictures",
+        "no-compress"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-properties": {
+      "name": "PDF properties",
+      "category": "pdf",
+      "workspace_architecture": "simple_operation",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "title / author / subject / keywords / remove-metadata"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-protect": {
+      "name": "Protect PDF",
+      "category": "pdf",
+      "workspace_architecture": "simple_operation",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "new-password / owner-password / no-print / no-copy",
+        "allow-edit"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-number": {
+      "name": "Add page numbers",
+      "category": "pdf",
+      "workspace_architecture": "simple_operation",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "format / start / skip-first",
+        "position / size"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-watermark": {
+      "name": "Watermark PDF",
+      "category": "pdf",
+      "workspace_architecture": "visual_canvas",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "text / pages",
+        "size / opacity / straight / position"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-sign": {
+      "name": "Sign and add to PDF",
+      "category": "pdf",
+      "workspace_architecture": "visual_canvas",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "items (kind / page)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-fill": {
+      "name": "Fill PDF form",
+      "category": "pdf",
+      "workspace_architecture": "visual_canvas",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "values / flatten"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-redact": {
+      "name": "Redact PDF",
+      "category": "pdf",
+      "workspace_architecture": "visual_canvas",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "areas / every-page",
+        "dpi"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-header-footer": {
+      "name": "Headers and footers",
+      "category": "pdf",
+      "workspace_architecture": "visual_canvas",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "header / footer / skip_first"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-image-watermark": {
+      "name": "Image watermark on PDF",
+      "category": "pdf",
+      "workspace_architecture": "visual_canvas",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "scale / opacity / pages"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-resize": {
+      "name": "Resize PDF pages",
+      "category": "pdf",
+      "workspace_architecture": "visual_canvas",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "size / fit / pages"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-text": {
+      "name": "Extract PDF text",
+      "category": "documents",
+      "workspace_architecture": "structured_data",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to (txt / md / json) / pages / password"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-crop": {
+      "name": "Crop PDF",
+      "category": "documents",
+      "workspace_architecture": "visual_canvas",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "margins / pages"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-target-size": {
+      "name": "Compress PDF to a size",
+      "category": "documents",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "target_bytes / min_quality"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-unlock": {
+      "name": "Unlock PDF",
+      "category": "pdf",
+      "workspace_architecture": "simple_operation",
+      "owner": "media_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "password"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "document-convert": {
+      "name": "Convert documents",
+      "category": "documents",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to / page",
+        "combine / name / line-endings"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "document-merge": {
+      "name": "Combine documents",
+      "category": "documents",
+      "workspace_architecture": "item_board",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to / page / name / combine"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "ebook-convert": {
+      "name": "Convert ebooks",
+      "category": "documents",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to / page / line-endings / combine"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "office-media": {
+      "name": "Extract embedded media",
+      "category": "documents",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "(no settings)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "sheet-convert": {
+      "name": "Convert spreadsheets",
+      "category": "spreadsheets",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to / sheet / delimiter / header / input-delimiter",
+        "delimiter (tab as 'tab')"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "sheet-merge": {
+      "name": "Combine spreadsheets",
+      "category": "spreadsheets",
+      "workspace_architecture": "item_board",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to / name"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "sheet-edit": {
+      "name": "Edit a table",
+      "category": "spreadsheets",
+      "workspace_architecture": "structured_data",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "edit.columns / drop_columns / rename",
+        "edit.find / replace / whole_cell / case_sensitive",
+        "edit.filter / sort / fill_missing / transpose / protect_formulas",
+        "edit.find_column / whole_cell / drop_empty_columns",
+        "edit.filter ops",
+        "to / header / delimiter"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "csv-merge": {
+      "name": "Merge CSV files",
+      "category": "spreadsheets",
+      "workspace_architecture": "item_board",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "header"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "csv-split": {
+      "name": "Split CSV",
+      "category": "spreadsheets",
+      "workspace_architecture": "item_board",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "rows-per-file / header"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "csv-clean": {
+      "name": "Clean CSV",
+      "category": "spreadsheets",
+      "workspace_architecture": "structured_data",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "trim / dedupe / drop_empty"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "slides-convert": {
+      "name": "Convert presentations",
+      "category": "presentations",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "notes / page / to"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "data-convert": {
+      "name": "Convert data files",
+      "category": "data",
+      "workspace_architecture": "structured_data",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to",
+        "pretty / indent",
+        "delimiter (CSV output)",
+        "header (CSV output and CSV input)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "data-format": {
+      "name": "Format or minify data",
+      "category": "data",
+      "workspace_architecture": "structured_data",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "text-encoding": {
+      "name": "Fix text encoding",
+      "category": "data",
+      "workspace_architecture": "structured_data",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "encoding / to / line-endings"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "base64": {
+      "name": "Base64 encode or decode",
+      "category": "data",
+      "workspace_architecture": "structured_data",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to (encode / decode)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "archive-create": {
+      "name": "Create an archive",
+      "category": "archives",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to",
+        "level",
+        "password"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "archive-extract": {
+      "name": "Extract an archive",
+      "category": "archives",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "password / entries",
+        "password / entries for 7z, tar.gz and tar.xz"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "archive-test": {
+      "name": "Check an archive",
+      "category": "archives",
+      "workspace_architecture": "simple_operation",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "password"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "archive-convert": {
+      "name": "Convert archives",
+      "category": "archives",
+      "workspace_architecture": "conversion_inspection",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to / level / password"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "audio-convert": {
+      "name": "Convert audio",
+      "category": "audio",
+      "workspace_architecture": "media_timeline",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to",
+        "start / end",
+        "channels / sample-rate",
+        "gain-db",
+        "normalize",
+        "fade-in / fade-out",
+        "bitrate",
+        "speed",
+        "remove-silence / silence-db / silence-seconds",
+        "fade-in longer than the clip",
+        "combine / name",
+        "to m4a / aac / alac / aiff / caf (macOS system encoders) + bitrate",
+        "start / end / speed / channels / sample-rate / gain-db with m4a output",
+        "bitrate against the file's real rate (opus)",
+        "Vorbis stereo decode (Ogg and Matroska)",
+        "loudness"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "audio-merge": {
+      "name": "Join audio",
+      "category": "audio",
+      "workspace_architecture": "item_board",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to / gain-db / sample-rate / bitrate"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "audio-split": {
+      "name": "Split audio",
+      "category": "audio",
+      "workspace_architecture": "media_timeline",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "segment"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "audio-tags": {
+      "name": "Edit audio tags",
+      "category": "audio",
+      "workspace_architecture": "media_timeline",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "tags"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "video-convert": {
+      "name": "Convert video",
+      "category": "video",
+      "workspace_architecture": "media_timeline",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "preset (size)",
+        "quality / video-bitrate",
+        "fps",
+        "start / end",
+        "mute",
+        "rotate / flip",
+        "crop",
+        "aspect / fit",
+        "to (gif) + start / end",
+        "preset (system engine, MP4 / MOV / M4V)",
+        "start / end (system engine)",
+        "mute / rotate / flip / crop / fps / bitrate / aspect / quality to MP4 (system engine)",
+        "WebM, MKV, AVI to MP4, MOV, M4V (system engine)",
+        "crop, rotate, flip, aspect, fps, mute, start / end on a WebM saved as MP4 (system engine)",
+        "MP4 from a WebM with the 480p preset (system engine)",
+        "HEVC stored as hev1 (system engine)",
+        "MP4 quality, video-bitrate, fps, mute, crop, rotate, start / end with installed FFmpeg",
+        "speed"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "video-split": {
+      "name": "Split video",
+      "category": "video",
+      "workspace_architecture": "media_timeline",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "segment",
+        "MP4, MOV, M4V parts (system engine)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "video-merge": {
+      "name": "Join videos",
+      "category": "video",
+      "workspace_architecture": "item_board",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "preset / fps / mute",
+        "MP4, MOV, M4V (system engine)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "video-gif-edit": {
+      "name": "Edit a GIF",
+      "category": "video",
+      "workspace_architecture": "visual_canvas",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "size / speed / fps / colors"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "video-frames": {
+      "name": "Video to pictures",
+      "category": "video",
+      "workspace_architecture": "media_timeline",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "fps / start / end / to"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "video-audio": {
+      "name": "Video to audio",
+      "category": "video",
+      "workspace_architecture": "media_timeline",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to / start / end / bitrate"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "video-mute": {
+      "name": "Remove sound from video",
+      "category": "video",
+      "workspace_architecture": "media_timeline",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "(no settings)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "video-add-audio": {
+      "name": "Add audio to video",
+      "category": "video",
+      "workspace_architecture": "media_timeline",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "audio_mode / loop_audio"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "media-strip": {
+      "name": "Remove media metadata",
+      "category": "video",
+      "workspace_architecture": "simple_operation",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "keep_title_artist"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "checksum": {
+      "name": "Verify a file",
+      "category": "utilities",
+      "workspace_architecture": "simple_operation",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "(no settings)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "file-hashes": {
+      "name": "Checksum manifest",
+      "category": "utilities",
+      "workspace_architecture": "simple_operation",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "algorithm"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "hash-verify": {
+      "name": "Verify a checksum list",
+      "category": "utilities",
+      "workspace_architecture": "simple_operation",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "(no settings; algorithm from the list)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "duplicates": {
+      "name": "Find duplicates",
+      "category": "utilities",
+      "workspace_architecture": "simple_operation",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "similar / threshold"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "file-compare": {
+      "name": "Compare files",
+      "category": "utilities",
+      "workspace_architecture": "structured_data",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "(no settings)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "batch-rename": {
+      "name": "Rename files",
+      "category": "utilities",
+      "workspace_architecture": "structured_data",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "pattern / case / start-number / digits / find / replace",
+        "in-place / preview"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "file-report": {
+      "name": "File information",
+      "category": "utilities",
+      "workspace_architecture": "structured_data",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to (json / csv / txt)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "file-split": {
+      "name": "Split a file",
+      "category": "utilities",
+      "workspace_architecture": "simple_operation",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "qr-create": {
+      "name": "Make QR codes",
+      "category": "utilities",
+      "workspace_architecture": "simple_operation",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "text / size / error-correction / to"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "qr-read": {
+      "name": "Read QR codes",
+      "category": "utilities",
+      "workspace_architecture": "simple_operation",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to (txt / csv / json)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "barcode-create": {
+      "name": "Make barcodes",
+      "category": "utilities",
+      "workspace_architecture": "simple_operation",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "symbology / size / show_text / to"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "barcode-read": {
+      "name": "Read barcodes",
+      "category": "utilities",
+      "workspace_architecture": "simple_operation",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to (txt / csv / json)"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "subtitle-convert": {
+      "name": "Convert subtitles",
+      "category": "video",
+      "workspace_architecture": "media_timeline",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to / offset / encoding"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "subtitle-extract": {
+      "name": "Extract subtitles",
+      "category": "video",
+      "workspace_architecture": "media_timeline",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "subtitle-add": {
+      "name": "Add subtitles to video",
+      "category": "video",
+      "workspace_architecture": "media_timeline",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "to / offset / language"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "pdf-repair": {
+      "name": "Repair PDF",
+      "category": "documents",
+      "workspace_architecture": "simple_operation",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [
+        "password"
+      ],
+      "interaction_evidence": [],
+      "output_evidence": []
+    },
+    "file-join": {
+      "name": "Join file parts",
+      "category": "utilities",
+      "workspace_architecture": "simple_operation",
+      "owner": "tool_inventory",
+      "ui_redesign_completed": false,
+      "file_management_verified": false,
+      "settings_redesigned": false,
+      "dynamic_settings_verified": false,
+      "action_bar_integrated": false,
+      "preview_verified": false,
+      "responsive_layouts_verified": false,
+      "functional_audit_completed": false,
+      "output_accuracy_verified": false,
+      "edge_cases_tested": false,
+      "regression_tests_added": false,
+      "bugs_fixed": [],
+      "macos_status": "pending full native tool verification",
+      "windows_status": "not run",
+      "linux_status": "not run",
+      "before_after_screenshot_evidence": {
+        "before": [],
+        "after": []
+      },
+      "remaining_issues": [
+        "Workspace migration and individual verification pending"
+      ],
+      "settings_inventory": [],
+      "interaction_evidence": [],
+      "output_evidence": []
+    }
+  }
+}

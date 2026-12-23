@@ -10,14 +10,16 @@ FORMAT_LABELS={'webp':'WebP','jxl':'JPEG XL','jp2':'JPEG 2000','heic':'HEIC (mac
 from pathlib import Path
 root=Path(__file__).resolve().parent.parent
 registry=json.loads((root/'apps/studio/src/toolRegistry.json').read_text())
-# Tools no published release has yet stay off the site (see website/upcoming-tools.json).
+# Tools no published release has yet are listed as upcoming, never as available
+# (see website/upcoming-tools.json).
 def version_of(text): return tuple(int(n) for n in text.split('.'))
 published=version_of(json.loads((root/'website/downloads.json').read_text())['platforms'][0]['artifacts'][0]['version'])
 upcoming=json.loads((root/'website/upcoming-tools.json').read_text())
 hidden={i for v,ids in upcoming.items() if published<version_of(v) for i in ids}
+everything=registry
 registry=[t for t in registry if t['id'] not in hidden]
-# From 1.0.0 HEIC and phone video no longer need a Mac.
-if published>=(1,0,0): FORMAT_LABELS['heic']='HEIC'
+# From 0.8.0 HEIC and phone video no longer need a Mac.
+if published>=(0,8,0): FORMAT_LABELS['heic']='HEIC'
 path=root/'website/features.json'
 data=json.loads(path.read_text())
 # Operation icons come from Studio's OperationIcon component, so the app and
@@ -41,7 +43,12 @@ def svg_for(kind,uid=None):
             f'<rect width="24" height="24" rx="6.5" fill="{fill}"/><rect width="24" height="24" rx="6.5" fill="url(#op-sheen-{uid})"/>'
             f'<rect x=".5" y=".5" width="23" height="23" rx="6" fill="none" stroke="#fff" stroke-opacity=".16"/>'
             f'<g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{body}</g></svg>')
+OUTPUTS={'video-mute':'A silent copy of the video','checksum':'A match or mismatch result','batch-rename':'Renamed copies, or renamed files',
+    'file-split':'Numbered parts','file-join':'The rejoined file','resize':'New image copies','crop':'New image copies','rotate':'New image copies',
+    'adjust':'New image copies','enhance':'New image copies','watermark':'New image copies','canvas':'New image copies','redact':'New image copies',
+    'metadata':'A report, or new copies without metadata','palette':'Colour values on screen','video-add-audio':'A new video','media-strip':'Copies without tags'}
 def output_for(tool):
+    if tool['id'] in OUTPUTS: return OUTPUTS[tool['id']]
     if tool.get('output_formats'):
         return ', '.join(FORMAT_LABELS.get(f,f.upper()) for f in tool['output_formats'])
     if tool['id'] in ('archive-extract','office-media'): return 'A new folder'
@@ -75,12 +82,12 @@ NOTES={
  'video-convert':'Convert, compress, resize, crop, rotate or trim video, or make a GIF. MP4 and MOV need macOS.',
  'video-audio':'Save the soundtrack of a video as MP3, WAV, FLAC or Opus, or M4A on a Mac.',
 }
-if published>=(1,0,0):
+if published>=(0,8,0):
     NOTES.update({'convert':'Save images in another format, including HEIC where the system supports it.',
      'video-convert':'Convert, compress, resize, crop, rotate or trim video, or make a GIF.',
      'video-audio':'Save the soundtrack of a video as MP3, WAV, FLAC, Opus or M4A.'})
 placed={c for row in CATEGORIES for c in row[5]}
-unknown={t['category'] for t in registry}-placed
+unknown={t['category'] for t in everything}-placed
 if unknown: raise SystemExit(f"No website category for {sorted(unknown)}")
 FILL={'pdf':'pdf-merge','sheet':'sheet','data':'data'}
 TOOL_GUIDES = {
@@ -105,19 +112,23 @@ if set(TOOL_GUIDES.values())-guide_slugs:
 categories=[]
 for cid,name,fmt,kind,summary,members in CATEGORIES:
     hue=hues.get(kind,hues['convert'])
-    tools=[{'id':t['id'],'name':t['title'],'description':t['description'],'status':'source',
-            'icon':t['icon'],'icon_svg':svg_for(t['icon'],'row-'+t['id']),'short':NOTES.get(t['id'],t['description'])}
-           for t in registry if t['category'] in members]
+    tools=[{'id':t['id'],'name':t['title'],'description':t['description'],'status':'upcoming' if t['id'] in hidden else 'source',
+            'icon':t['icon'],'icon_svg':svg_for(t['icon'],'row-'+t['id']),'short':NOTES.get(t['id'],t['description']),
+            'inputs':t.get('input_formats') or [],'output':output_for(t)}
+           for t in everything if t['category'] in members]
     for tool in tools:
         if tool['id'] in TOOL_GUIDES:
             tool['guide']=TOOL_GUIDES[tool['id']]
     categories.append({'id':cid,'name':name,'format':fmt,'summary':summary,'tools':tools,'icon':kind,'hue':hue,'icon_svg':svg_for(kind,'category-'+cid)})
 data['categories']=categories
+data['statuses']['upcoming']='Coming in 0.8.0'
 by_title={t['title'].lower():t for t in data['studio_tools']}
 path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
 e=html.escape
 def ready(c):
     return sum(1 for t in c['tools'] if t['status']=='source')
+def slug(name):
+    return re.sub(r'[^a-z0-9]+','-',name.lower()).strip('-')
 def card(tool,category):
     # Uniform cards: icon, name, one short line and a footer with the category
     # and, only when not yet available, a status. The full description stays in
@@ -127,6 +138,8 @@ def card(tool,category):
              f'<h3>{e(tool["name"])}</h3><p>{e(tool["short"])}</p>')
     if tool.get('guide'):
         content=f'<a class="tool-card-link" href="/{e(tool["guide"])}" aria-label="Read the {e(tool["name"])} guide">{content}</a>'
+    else:
+        content=f'<a class="tool-card-link" href="/tools/{slug(tool["name"])}" aria-label="About {e(tool["name"])}">{content}</a>'
     cls='tool-card has-guide' if tool.get('guide') else 'tool-card'
     return (f'<li class="{cls}" data-tool="{tool["id"]}" data-status="{tool["status"]}" title="{e(tool["description"])}">'
             +content
@@ -153,4 +166,4 @@ s=p.read_text()
 s=re.sub(r'(data-stat="tools">)\d+',lambda m:m[1]+str(total),s)
 s=re.sub(r'(data-stat="categories">)\d+',lambda m:m[1]+str(len(data['categories'])),s)
 p.write_text(s)
-print(f'Website lists the {total} tools of the app registry in {len(categories)} categories.')
+print(f'Website lists {total} released and {len(hidden)} upcoming tools in {len(categories)} categories.')

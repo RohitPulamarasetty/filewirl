@@ -114,14 +114,14 @@
   {
     "id": "rotate",
     "title": "Rotate and flip",
-    "description": "Turn images or mirror them.",
+    "description": "Turn, mirror or straighten images.",
     "group": "Edit",
     "category": "images",
     "categories": [
       "images"
     ],
     "icon": "rotate",
-    "keywords": "rotation clockwise counterclockwise horizontal vertical",
+    "keywords": "rotation clockwise counterclockwise horizontal vertical straighten level tilt horizon angle flip mirror",
     "input_formats": [
       "jpeg",
       "png",
@@ -142,14 +142,14 @@
   {
     "id": "adjust",
     "title": "Adjust colours",
-    "description": "Change exposure, contrast and saturation.",
+    "description": "Change brightness, contrast and warmth, or apply a ready-made style.",
     "group": "Edit",
     "category": "images",
     "categories": [
       "images"
     ],
     "icon": "adjust",
-    "keywords": "photo editor grayscale exposure contrast saturation colour color",
+    "keywords": "photo editor grayscale exposure contrast saturation colour color white balance warmth tint vibrance highlights shadows sepia black and white filter",
     "input_formats": [
       "jpeg",
       "png",
@@ -198,14 +198,14 @@
   {
     "id": "watermark",
     "title": "Watermark images",
-    "description": "Add text or a logo to a batch.",
+    "description": "Add text or a logo to a batch, at any angle, once or repeated.",
     "group": "Privacy",
     "category": "images",
     "categories": [
       "images"
     ],
     "icon": "watermark",
-    "keywords": "branding overlay text logo opacity",
+    "keywords": "branding overlay text logo opacity repeat tiled diagonal angle",
     "input_formats": [
       "jpeg",
       "png",
@@ -492,7 +492,7 @@
       "pdf"
     ],
     "icon": "pdf-merge",
-    "keywords": "pdf merge combine join append documents",
+    "keywords": "pdf merge combine join append documents blank page double sided",
     "input_formats": [
       "pdf"
     ],
@@ -502,14 +502,14 @@
   {
     "id": "pdf-split",
     "title": "Split PDF",
-    "description": "Save every page, every few pages or chosen ranges as new PDFs.",
+    "description": "Split by pages, ranges, chapters or file size into new PDFs.",
     "group": "PDF",
     "category": "pdf",
     "categories": [
       "pdf"
     ],
     "icon": "pdf-split",
-    "keywords": "pdf split separate divide break pages ranges",
+    "keywords": "pdf split separate divide break pages ranges chapters size limit email",
     "input_formats": [
       "pdf"
     ],
@@ -622,14 +622,14 @@
   {
     "id": "pdf-number",
     "title": "Add page numbers",
-    "description": "Number pages, like 3 or Page 3 of 12, in any corner.",
+    "description": "Number pages, like 3, Page 3 of 12 or a Bates number, in any corner.",
     "group": "PDF",
     "category": "pdf",
     "categories": [
       "pdf"
     ],
-    "icon": "pdf-pages",
-    "keywords": "pdf page numbers numbering paginate footer header bates count",
+    "icon": "pdf-number",
+    "keywords": "pdf page numbers numbering paginate footer header bates count stamp legal",
     "input_formats": [
       "pdf"
     ],
@@ -639,14 +639,14 @@
   {
     "id": "pdf-watermark",
     "title": "Watermark PDF",
-    "description": "Stamp text such as DRAFT or CONFIDENTIAL across pages.",
+    "description": "Stamp text such as DRAFT across pages, once or repeated all over.",
     "group": "PDF",
     "category": "pdf",
     "categories": [
       "pdf"
     ],
     "icon": "watermark",
-    "keywords": "pdf watermark stamp draft confidential text overlay mark",
+    "keywords": "pdf watermark stamp draft confidential text overlay mark repeat tiled pattern",
     "input_formats": [
       "pdf"
     ],
@@ -662,7 +662,7 @@
     "categories": [
       "pdf"
     ],
-    "icon": "pdf-pages",
+    "icon": "pdf-sign",
     "keywords": "pdf sign signature initials date fill and sign add text image picture annotate highlight underline strikeout rectangle note stamp",
     "input_formats": [
       "pdf"
@@ -679,7 +679,7 @@
     "categories": [
       "pdf"
     ],
-    "icon": "document",
+    "icon": "pdf-form",
     "keywords": "pdf form fill forms fields checkbox flatten acroform application",
     "input_formats": [
       "pdf"
@@ -1194,14 +1194,14 @@
   {
     "id": "data-format",
     "title": "Format or minify data",
-    "description": "Pretty-print or minify JSON, YAML, TOML and XML, checking that they're valid.",
+    "description": "Pretty-print or minify JSON, YAML, TOML and XML, and see where a file isn't valid.",
     "group": "Data",
     "category": "data",
     "categories": [
       "data"
     ],
     "icon": "text",
-    "keywords": "json yaml xml toml pretty print beautify minify format validate lint indent",
+    "keywords": "json yaml xml toml pretty print beautify minify format validate lint indent error line syntax check",
     "input_formats": [
       "json",
       "jsonl",
@@ -1440,14 +1440,14 @@
   {
     "id": "audio-split",
     "title": "Split audio",
-    "description": "Cut a recording into parts of equal length, in a new folder.",
+    "description": "Cut a recording by length, into equal parts or at points you choose.",
     "group": "Audio",
     "category": "audio",
     "categories": [
       "audio"
     ],
     "icon": "split",
-    "keywords": "split cut divide audio mp3 podcast recording into parts chunks segments minutes",
+    "keywords": "split cut divide audio mp3 podcast recording into parts chunks segments minutes points equal chapters",
     "input_formats": [
       "mp3",
       "m4a",
@@ -1507,7 +1507,7 @@
       "video"
     ],
     "icon": "video",
-    "keywords": "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate bitrate aspect ratio square vertical widescreen speed up slow down slow motion timelapse",
+    "keywords": "mp4 mov m4v webm mkv avi gif video convert compress smaller resize 1080p 720p 4k hevc h265 prores trim cut crop rotate flip frame rate bitrate aspect ratio square vertical widescreen speed up slow down slow motion timelapse target size limit under mb email discord whatsapp",
     "input_formats": [
       "mp4",
       "mov",
@@ -1530,14 +1530,14 @@
   {
     "id": "video-split",
     "title": "Split video",
-    "description": "Cut a video into parts of equal length, in a new folder.",
+    "description": "Cut a video by length, into equal parts or at points you choose.",
     "group": "Video",
     "category": "video",
     "categories": [
       "video"
     ],
     "icon": "split",
-    "keywords": "split cut divide video into parts clips segments minutes story status",
+    "keywords": "split cut divide video into parts clips segments minutes story status points equal scenes",
     "input_formats": [
       "mp4",
       "mov",
@@ -1840,14 +1840,14 @@
   {
     "id": "file-compare",
     "title": "Compare files",
-    "description": "See whether two files are identical, and what changed in text.",
+    "description": "See if two files match, and what changed in text, documents or PDFs.",
     "group": "Utilities",
     "category": "utilities",
     "categories": [
       "utilities"
     ],
     "icon": "compare",
-    "keywords": "compare diff difference identical same changed two files text",
+    "keywords": "compare diff difference identical same changed two files text side by side changes word docx pdf versions",
     "input_formats": [
       "any_regular_file"
     ],
@@ -1859,14 +1859,14 @@
   {
     "id": "batch-rename",
     "title": "Rename files",
-    "description": "Rename many files with a pattern and numbers, with a preview first.",
+    "description": "Rename many files with a pattern or find and replace. Preview first.",
     "group": "Utilities",
     "category": "utilities",
     "categories": [
       "utilities"
     ],
     "icon": "rename",
-    "keywords": "rename batch bulk names numbering sequence prefix suffix replace lowercase",
+    "keywords": "rename batch bulk names numbering sequence prefix suffix replace lowercase spaces dashes underscore sort date",
     "input_formats": [
       "any_regular_file"
     ],

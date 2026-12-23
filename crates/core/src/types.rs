@@ -276,24 +276,73 @@ pub struct Adjustments {
     /// Stretches the tonal range so the darkest and brightest 0.5% of pixels
     /// reach black and white; colours keep their balance.
     pub auto_levels: bool,
+    /// White balance, -100..100: cooler to warmer, and greener to pinker.
+    pub temperature: i16,
+    pub tint: i16,
+    /// Saturation that spares colours that are already strong, -100..100.
+    pub vibrance: i16,
+    /// Brightness of only the light or only the dark parts, -100..100.
+    pub highlights: i16,
+    pub shadows: i16,
+    /// Brown toning, 0..100.
+    pub sepia: u8,
 }
 impl Adjustments {
     pub fn is_neutral(&self) -> bool {
         self == &Self::default()
     }
-    /// True when only exposure, contrast, saturation and grayscale are unchanged.
+    /// True when nothing but sharpness, noise and auto levels is set.
     pub fn colour_neutral(&self) -> bool {
-        !self.grayscale && self.exposure == 0 && self.contrast == 0 && self.saturation == 0
+        Self {
+            sharpen: 0,
+            denoise: 0,
+            auto_levels: false,
+            ..self.clone()
+        }
+        .is_neutral()
     }
     pub fn validate(&self) -> Result<(), Error> {
         if !(-50..=50).contains(&self.exposure)
-            || !(-100..=100).contains(&self.contrast)
-            || !(-100..=100).contains(&self.saturation)
+            || [
+                self.contrast,
+                self.saturation,
+                self.temperature,
+                self.tint,
+                self.vibrance,
+                self.highlights,
+                self.shadows,
+            ]
+            .iter()
+            .any(|v| !(-100..=100).contains(v))
+            || self.sepia > 100
             || self.sharpen > 100
             || self.denoise > 100
         {
             return Err(Error::InvalidOptions(
-                "Exposure must be -5..5 EV; contrast and saturation must be -100..100; sharpen and noise reduction 0..100.".into(),
+                "Exposure must be -5..5 EV; sharpen, noise reduction and sepia 0..100; every other adjustment -100..100.".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// How a watermark is turned and repeated.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, default)]
+pub struct MarkLayout {
+    /// Degrees anticlockwise, -180..180.
+    pub angle: i16,
+    /// Repeats the mark over the whole picture this many pixels apart, 10..2000;
+    /// the position and margin are then unused.
+    pub repeat_gap: Option<u16>,
+}
+impl MarkLayout {
+    pub fn validate(&self) -> Result<(), Error> {
+        if !(-180..=180).contains(&self.angle)
+            || self.repeat_gap.is_some_and(|g| !(10..=2000).contains(&g))
+        {
+            return Err(Error::InvalidOptions(
+                "A watermark turns by -180–180° and repeats 10–2000 pixels apart.".into(),
             ));
         }
         Ok(())
@@ -308,9 +357,12 @@ pub struct ImageWatermark {
     pub anchor: Anchor,
     pub margin: u32,
     pub allow_upscale: bool,
+    #[serde(default)]
+    pub layout: MarkLayout,
 }
 impl ImageWatermark {
     pub fn validate(&self) -> Result<(), Error> {
+        self.layout.validate()?;
         if !(1..=100).contains(&self.width_percent)
             || !(1..=100).contains(&self.opacity)
             || self.margin > MAX_DIMENSION
@@ -332,9 +384,12 @@ pub struct TextWatermark {
     pub anchor: Anchor,
     pub margin: u32,
     pub colour: [u8; 3],
+    #[serde(default)]
+    pub layout: MarkLayout,
 }
 impl TextWatermark {
     pub fn validate(&self) -> Result<(), Error> {
+        self.layout.validate()?;
         let text = self.text.replace("\r\n", "\n").replace('\r', "\n");
         if text.trim().is_empty()
             || text.len() > 2048
@@ -490,6 +545,9 @@ pub struct Options {
     pub background: [u8; 3],
     /// Clockwise: 0, 90, 180 or 270 degrees, after orientation normalization.
     pub rotate: u16,
+    /// Tenths of a degree clockwise as the finished picture is seen, -450..450.
+    /// Keeps the shape and trims the corners; happens after cropping.
+    pub straighten: i16,
     pub flip_horizontal: bool,
     pub flip_vertical: bool,
     /// Print resolution in pixels per inch, written to JPEG and PNG headers.
@@ -525,6 +583,7 @@ impl Default for Options {
             allow_downscale: false,
             background: [255, 255, 255],
             rotate: 0,
+            straighten: 0,
             flip_horizontal: false,
             flip_vertical: false,
             dpi: None,
@@ -709,6 +768,11 @@ impl Options {
         if !self.keep_aspect && (self.width.is_none() || self.height.is_none()) {
             return Err(Error::InvalidOptions(
                 "Exact resizing needs both width and height.".into(),
+            ));
+        }
+        if !(-450..=450).contains(&self.straighten) {
+            return Err(Error::InvalidOptions(
+                "Straighten by -45 to 45 degrees.".into(),
             ));
         }
         if ![0, 90, 180, 270].contains(&self.rotate) {
@@ -983,6 +1047,9 @@ pub enum Error {
 /// but the system didn't refuse anything: the file itself is broken.
 fn io_message(error: &std::io::Error) -> String {
     use std::io::ErrorKind as Kind;
+    if let Some(message) = error.raw_os_error().and_then(system_refusal) {
+        return message.into();
+    }
     match error.kind() {
         Kind::InvalidData | Kind::UnexpectedEof if error.raw_os_error().is_none() => {
             "This file is damaged or incomplete and can't be read."
@@ -998,6 +1065,39 @@ fn io_message(error: &std::io::Error) -> String {
         _ => return format!("File access failed: {error}"),
     }
     .into()
+}
+/// Refusals with a remedy of their own on this system.
+fn system_refusal(code: i32) -> Option<&'static str> {
+    // macOS answers EPERM, not EACCES, when its privacy settings refuse a folder.
+    #[cfg(target_os = "macos")]
+    if code == libc::EPERM {
+        return Some(
+            "macOS did not allow access to this folder. Allow Filewirl in System Settings, Privacy & Security, Files and Folders, or choose another folder. Your files are unchanged.",
+        );
+    }
+    #[cfg(windows)]
+    match code {
+        // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+        32 | 33 => {
+            return Some("Another program is using this file. Close it there and try again.");
+        }
+        // ERROR_FILENAME_EXCED_RANGE
+        206 => {
+            return Some(
+                "The file name or folder path is too long for Windows. Use a shorter name or a folder nearer the drive.",
+            );
+        }
+        // ERROR_CLOUD_FILE_*: provider not running, authentication failed, network
+        // unavailable, unsuccessful, request aborted, provider terminated, timeout
+        362 | 386 | 388 | 389 | 393 | 404 | 426 => {
+            return Some(
+                "This file is stored online and could not be fetched. Open OneDrive (or the app that syncs it), choose Always keep on this device, and try again.",
+            );
+        }
+        _ => {}
+    }
+    let _ = code;
+    None
 }
 /// Decoder internals ("failed to fill whole buffer") mean nothing to someone
 /// holding a broken picture.
@@ -1047,5 +1147,37 @@ impl From<image::ImageError> for Error {
         } else {
             Self::Codec(error)
         }
+    }
+}
+
+#[cfg(test)]
+mod access_messages {
+    use super::Error;
+    fn said(code: i32) -> String {
+        Error::from(std::io::Error::from_raw_os_error(code)).to_string()
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_privacy_refusal_names_the_setting_and_a_file_permission_does_not() {
+        assert!(said(libc::EPERM).contains("Files and Folders"));
+        assert!(said(libc::EACCES).starts_with("Access was refused."));
+    }
+    #[cfg(windows)]
+    #[test]
+    fn locked_long_and_online_only_files_each_have_a_remedy() {
+        assert!(said(32).contains("Another program"));
+        assert!(said(33).contains("Another program"));
+        assert!(said(206).contains("too long"));
+        assert!(said(362).contains("OneDrive"));
+        assert!(said(388).contains("OneDrive"));
+        assert!(said(5).starts_with("Access was refused."));
+        // Thread-mode codes sit among the cloud ones and are not about files.
+        assert!(!said(400).contains("OneDrive"));
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn a_refused_folder_says_so() {
+        assert!(said(libc::EACCES).starts_with("Access was refused."));
+        assert!(said(libc::EROFS).contains("can only be read"));
     }
 }

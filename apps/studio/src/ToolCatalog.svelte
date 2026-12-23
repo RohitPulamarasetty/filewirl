@@ -58,17 +58,26 @@
     "pdf-extract": "Arrange",
     "pdf-images": "Convert",
     "pdf-rotate": "Arrange",
+    "pdf-resize": "Arrange",
+    "pdf-crop": "Arrange",
     "pdf-compress": "Optimise",
+    "pdf-target-size": "Optimise",
+    "pdf-repair": "Optimise",
+    "pdf-sign": "Fill and sign",
+    "pdf-fill": "Fill and sign",
+    "pdf-redact": "Security",
     "pdf-protect": "Security",
     "pdf-unlock": "Security",
     "pdf-properties": "Details",
     "pdf-number": "Edit",
     "pdf-watermark": "Edit",
+    "pdf-image-watermark": "Edit",
+    "pdf-header-footer": "Edit",
   };
   /** Cross-format tools sit with conversions on the other category's page. */
   const subOf = (t: CatalogTool) =>
-    category && t.category !== category ? (t.id === "office-media" ? "Extract" : "Convert") : (pdfSub[t.id] ?? t.group);
-  const subOrder = ["Arrange", "Convert", "Optimise", "Edit", "Create", "Privacy", "Security", "Details", "Documents", "Presentations", "Spreadsheets", "Data", "Archives", "Audio", "Video", "Extract", "Utilities"];
+    category === "pdf" && pdfSub[t.id] ? pdfSub[t.id] : category && t.category !== category ? (t.id === "office-media" ? "Extract" : "Convert") : (pdfSub[t.id] ?? t.group);
+  const subOrder = ["Arrange", "Convert", "Optimise", "Fill and sign", "Edit", "Create", "Privacy", "Security", "Details", "Documents", "Presentations", "Spreadsheets", "Data", "Archives", "Audio", "Video", "Extract", "Utilities"];
   /** Shelves group subgroups so no section is a lone card. */
   const shelves: Record<Family, { name: string; note: string; subs: string[] }[]> = {
     images: [
@@ -78,10 +87,11 @@
       { name: "Privacy", note: "Hide what you don’t want to share", subs: ["Privacy"] },
     ],
     pdf: [
-      { name: "Arrange pages", note: "Reorder, combine, split and turn pages", subs: ["Arrange"] },
-      { name: "Convert and optimise", note: "Page images and smaller files", subs: ["Convert", "Optimise"] },
-      { name: "Stamp pages", note: "Page numbers and watermarks", subs: ["Edit"] },
-      { name: "Protect and describe", note: "Passwords and document details", subs: ["Security", "Details"] },
+      { name: "Arrange pages", note: "Reorder, combine, split, turn and size pages", subs: ["Arrange"] },
+      { name: "Fill and sign", note: "Forms, a visual signature, text and dates", subs: ["Fill and sign"] },
+      { name: "Convert and optimise", note: "Page images, smaller and repaired files", subs: ["Convert", "Optimise"] },
+      { name: "Stamp pages", note: "Page numbers, headers and watermarks", subs: ["Edit"] },
+      { name: "Protect and describe", note: "Redaction, passwords and document details", subs: ["Security", "Details"] },
     ],
     documents: [{ name: "Documents and e-books", note: "Convert, combine and extract", subs: ["Documents", "Convert", "Extract"] }],
     presentations: [{ name: "Presentations", note: "Slides as PDF, Word or text, with notes", subs: ["Presentations", "Convert", "Extract"] }],
@@ -146,8 +156,13 @@
     // cross-listed ones included, sits on that category's shelves.
     const present = category ? [category as Family] : [...new Set(visible.map(familyOf))];
     const owner = (t: CatalogTool) => (category ? (category as Family) : familyOf(t));
+    // A tool with no shelf of its own goes on the last one, so none is ever hidden.
+    const shelfOf = (f: Family, t: CatalogTool) => {
+      const at = shelves[f].findIndex((s) => s.subs.includes(subOf(t)));
+      return at < 0 ? shelves[f].length - 1 : at;
+    };
     return present
-      .flatMap((f) => shelves[f].map((s) => ({ key: `${f}-${s.name}`, name: s.name, note: s.note, tools: visible.filter((t) => owner(t) === f && s.subs.includes(subOf(t))) })))
+      .flatMap((f) => shelves[f].map((s, i) => ({ key: `${f}-${s.name}`, name: s.name, note: s.note, tools: visible.filter((t) => owner(t) === f && shelfOf(f, t) === i) })))
       .filter((s) => s.tools.length);
   });
   const recentTools = $derived(
@@ -157,6 +172,12 @@
       .slice(0, 5),
   );
   const toggle = toggleFavourite;
+  /** Grid or list; the choice is remembered on this computer. */
+  let view = $state<"grid" | "list">((() => { try { return localStorage.getItem("filewirl-catalog-view") === "list" ? "list" : "grid"; } catch { return "grid"; } })());
+  function setView(next: "grid" | "list") {
+    view = next;
+    try { localStorage.setItem("filewirl-catalog-view", next); } catch {}
+  }
   function select(id: string, params?: SearchParams) {
     if (disabled) return;
     noteUse(id);
@@ -186,6 +207,14 @@
         label: v,
       }))}
     />
+    <div class="view-toggle" role="group" aria-label="Layout">
+      <button aria-label="Grid view" title="Grid view" aria-pressed={view === "grid"} onclick={() => setView("grid")}>
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1.2" /><rect x="9" y="2" width="5" height="5" rx="1.2" /><rect x="2" y="9" width="5" height="5" rx="1.2" /><rect x="9" y="9" width="5" height="5" rx="1.2" /></svg>
+      </button>
+      <button aria-label="List view" title="List view" aria-pressed={view === "list"} onclick={() => setView("list")}>
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" /></svg>
+      </button>
+    </div>
   </div>
   <div class="catalog-groups" aria-label={layout === "all" ? "File types" : "Tool categories"}>
     {#each groups as value}<button
@@ -212,7 +241,7 @@
             Open {section.name}<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h9m-3.5-3.5L12.5 8 9 11.5" /></svg>
           </button>{/if}
       </header>{/if}
-    <div class="catalog-grid">
+    <div class="catalog-grid" class:list={view === "list"}>
       {#each section.tools as tool (tool.id)}<article class="catalog-tool" style={`--op:${operationHue[tool.icon] ?? "var(--accent)"}`}>
           <button
             class="catalog-open"

@@ -195,6 +195,14 @@
 </script>
 
 <section class="history" aria-label="History">
+  {#if view && view.available && view.entries.length}
+    <ul class="history-stats" aria-label="Summary of kept history">
+      <li><strong>{view.entries.length}</strong><span>{view.entries.length === 1 ? "task" : "tasks"} kept</span></li>
+      <li><strong>{view.entries.reduce((n, e) => n + e.files, 0)}</strong><span>files processed</span></li>
+      <li><strong>{new Set(view.entries.map((e) => e.operation)).size}</strong><span>different tools</span></li>
+      <li><strong>{size(Math.max(0, view.entries.reduce((n, e) => n + (e.input_bytes > e.output_bytes ? e.input_bytes - e.output_bytes : 0), 0)))}</strong><span>space saved</span></li>
+    </ul>
+  {/if}
   {#if view && view.available}
     <div class="history-toolbar">
       <div class="history-search">
@@ -242,7 +250,9 @@
     <div class="history-empty">
       <svg viewBox="0 0 20 20" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.4 10a6.6 6.6 0 1 0 1.9-4.7" /><path d="M3.2 3.6v3.2h3.2M10 6.6V10l2.4 1.6" /></svg>
       <h2>{view.enabled ? "Nothing here yet" : "History is off"}</h2>
-      <p>{view.enabled ? "Files you create will be listed here, so you can open them again or repeat the same settings." : "Turn on Keep history in History settings to list future work here."}</p>
+      <p>{view.enabled ? "Files you create will be listed here, so you can open them again or repeat the same settings." : "Keep history lists your recent work here so you can open it again or repeat the same settings. It stays on this computer."}</p>
+      {#if !view.enabled}<button class="primary history-enable" onclick={() => configure(true, view!.retention_days)}>Turn on history</button>{/if}
+      <ul class="history-keeps" aria-label="What history keeps"><li>Tool, date and file names</li><li>Sizes and results</li><li>Never the files themselves</li></ul>
     </div>
   {:else if view && !visible.length}
     <p class="history-empty-filter" role="status">No history matches these filters. <button class="text-link" onclick={resetFilters}>Show everything</button></p>
@@ -265,7 +275,7 @@
                       · {size(entry.output_bytes)}{#if saving(entry)}{" · "}<em>{saving(entry)}</em>{/if}
                     </span>
                     {#if first}<span class="history-file" class:missing={!first.available}>
-                        {first.name}{#if entry.outputs.length > 1} and {entry.outputs.length - 1} more{/if}{#if !first.available} · moved or deleted{/if}
+                        {first.name}{#if entry.outputs.length > 1}{" and "}{entry.outputs.length - 1} more{/if}{#if !first.available} · moved or deleted{/if}
                       </span>{/if}
                   </span>
                   <time datetime={new Date(entry.at_ms).toISOString()}>{time.format(entry.at_ms)}</time>
@@ -326,6 +336,10 @@
 </section>
 
 <style>
+  .history-stats { list-style: none; margin: 0 0 var(--s-5); padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-3); }
+  .history-stats li { display: grid; gap: 2px; padding: var(--s-4) var(--s-5); border-radius: var(--r-lg); background: linear-gradient(160deg, color-mix(in srgb, var(--fw-accent) 9%, var(--fw-panel)), var(--fw-panel)); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); }
+  .history-stats strong { font-size: var(--t-2xl); font-weight: 680; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .history-stats span { font-size: var(--t-sm); color: var(--muted); }
   .history {
     padding: 0 var(--s-8) var(--s-10);
   }
@@ -650,8 +664,8 @@
     font-size: var(--t-sm);
   }
   .history-detail-actions .primary {
-    background: var(--fw-accent);
-    color: var(--fw-on-accent);
+    background: var(--fill);
+    color: var(--on-fill);
   }
   .history-detail-actions .danger {
     background: var(--hover);

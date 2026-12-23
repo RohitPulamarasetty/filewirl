@@ -1468,6 +1468,7 @@ h3 {
   background: var(--raised);
   color: var(--fw-warning);
 }
+.tool-badge.status-upcoming,
 .tool-badge.status-planned {
   background: var(--raised);
   color: var(--muted);
@@ -3288,3 +3289,107 @@ h2 .scribble::after {
 @media (prefers-reduced-motion: reduce) {
   .footer-col a { transition: none; }
 }
+
+.support-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px 24px;
+  padding: 26px 30px;
+  border: 1px solid var(--strong);
+  border-radius: 22px;
+  background: var(--surface);
+}
+.support-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.support-card > svg {
+  flex: none;
+  color: var(--accent);
+}
+.support-card > div {
+  flex: 1 1 280px;
+}
+.support-card h2 {
+  margin: 0 0 4px;
+  font-size: 1.35rem;
+}
+.support-card p {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* Tool reference pages (/tools/…). */
+.tool-hero-icon svg { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 14px 30px -14px var(--group); }
+.tool-hero-icon { display: inline-block; margin-block: 18px 6px; }
+.tool-soon { display: inline-block; padding: 10px 16px; border: 1px solid var(--group); border-radius: 12px; }
+.tool-list { margin: 0; padding-left: 1.2em; display: grid; gap: 10px; line-height: 1.6; }
+.tool-faq h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.tool-faq p { margin: 0 0 22px; line-height: 1.6; }
+.tool-related { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); list-style: none; padding: 0; }
+.tool-hero .breadcrumb { order: -1; }
+
+/* ── Hero colour field ───────────────────────────────────────────────────────
+   Three soft lights, blue to indigo to violet, over the page colour. Light and
+   dark are tuned apart: light needs saturation to be seen on white, dark needs
+   depth so the words stay the brightest thing.                               */
+:root {
+  --field-blue: #2f7be08c; --field-indigo: #5058e39e; --field-violet: #8a4fd97a;
+  --field-base: linear-gradient(180deg, #11152a 0%, var(--page, transparent) 88%);
+  --field-screen: 0 60px 120px -50px #000000e0, 0 0 0 1px #aab6ff24, 0 0 110px -20px #5b6cf566;
+}
+:root[data-theme="light"] {
+  --field-blue: #74b2ffb8; --field-indigo: #8f99ffc4; --field-violet: #c79dffa6;
+  --field-base: linear-gradient(180deg, #e9efff 0%, #f3f1ff 46%, transparent 92%);
+  --field-screen: 0 60px 110px -54px #26327a73, 0 0 0 1px #2a37781f, 0 0 100px -24px #7a88ff66;
+}
+.hero::before {
+  inset: -12% -6% auto;
+  height: min(1240px, 150vw);
+  background:
+    radial-gradient(38% 44% at 14% 22%, var(--field-blue), transparent 72%),
+    radial-gradient(44% 42% at 52% 2%, var(--field-indigo), transparent 74%),
+    radial-gradient(38% 46% at 88% 24%, var(--field-violet), transparent 72%),
+    radial-gradient(40% 32% at 50% 62%, color-mix(in srgb, var(--field-blue) 55%, transparent), transparent 74%),
+    var(--field-base);
+  mask-image: linear-gradient(#000 62%, transparent);
+}
+.hero-copy { position: relative; gap: clamp(16px, 1.7vw, 24px); }
+/* A quiet pool of page colour behind the words keeps them crisp on the colour. */
+.hero-copy::before {
+  content: ""; position: absolute; z-index: -1; inset: 6% 8% 12%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--fw-page) 52%, transparent), transparent);
+}
+.hero h1 { font-size: clamp(2.6rem, 5.4vw + .7rem, 6.2rem); line-height: 1.01; letter-spacing: -.05em; }
+.hero .lede { max-width: 58ch; color: color-mix(in srgb, var(--fw-ink) 74%, var(--fw-muted)); }
+.hero-stage .screen { box-shadow: var(--field-screen); }
+.hero-support { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 16px; margin: 4px 0 0; color: var(--muted); font-size: .92rem; }
+.hero-support .coffee-button img { height: 38px; }
+
+/* Buy Me a Coffee's yellow button and GitHub's heart. */
+.coffee-button, .sponsor-button { display: inline-flex; align-items: center; border-radius: 999px; text-decoration: none; transition: transform .16s var(--ease), box-shadow .16s var(--ease), border-color .16s; }
+.coffee-button { box-shadow: 0 8px 20px -10px #96780099; }
+.coffee-button img { display: block; width: auto; height: 48px; }
+.sponsor-button { gap: 9px; height: 46px; padding: 0 22px; border: 1px solid var(--strong); background: var(--surface); color: var(--fw-ink); font-weight: 620; }
+.sponsor-button svg { color: #f778ba; }
+:root[data-theme="light"] .sponsor-button svg { color: #bf3989; }
+.sponsor-button:hover { border-color: #db61a2; }
+.coffee-button:focus-visible, .sponsor-button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.support-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+@media (min-width: 900px) { .support-card .support-choices { justify-content: flex-end; } }
+@media (prefers-reduced-motion: no-preference) {
+  .coffee-button:hover, .sponsor-button:hover { transform: translateY(-2px); }
+  .hero::before { animation: field-drift 26s ease-in-out infinite alternate; }
+  @keyframes field-drift { from { transform: translate3d(-1.5%, 0, 0); } to { transform: translate3d(1.5%, 1.5%, 0) scale(1.04); } }
+}
+@media (max-width: 640px) {
+  .hero::before { height: 980px; background:
+    radial-gradient(80% 34% at 0% 14%, var(--field-blue), transparent 74%),
+    radial-gradient(90% 32% at 60% 0%, var(--field-indigo), transparent 74%),
+    radial-gradient(80% 36% at 100% 34%, var(--field-violet), transparent 74%),
+    var(--field-base); }
+  .hero-copy::before { inset: 4% -4%; }
+}
+@media (forced-colors: active) { .hero::before { background: none; } }

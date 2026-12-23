@@ -63,6 +63,8 @@ pub(super) struct PdfSaveRequest {
     #[serde(default)]
     pages: Vec<PdfRun>,
     #[serde(default)]
+    blanks: Vec<filewirl_core::PdfBlankPage>,
+    #[serde(default)]
     document: Option<String>,
     #[serde(default)]
     split: Option<PdfSplit>,
@@ -141,7 +143,9 @@ pub(super) async fn add_pdfs(
             });
             continue;
         };
-        if !is_pdf(&path) {
+        if !is_pdf(&path)
+            && !filewirl_core::files::detect_format(&path).is_ok_and(|format| format == "pdf")
+        {
             rejected.push(PdfRejected {
                 name: file_name(&path),
                 message: "Only PDF files open here.".into(),
@@ -440,6 +444,7 @@ fn worker_request(
         worker.passwords.clear();
     }
     worker.pages = pages;
+    worker.blanks = request.blanks;
     worker.split = request.split;
     worker.export = request.export;
     worker.options = request.options;
@@ -522,7 +527,10 @@ pub(super) fn subscribe_pdf_drop(state: State<'_, Workspace>, updates: Channel<P
 pub(super) fn enable_pdf_drop(window: tauri::Window, state: State<'_, Workspace>, enabled: bool) {
     state.pdf_drop_enabled.store(enabled, Ordering::Release);
     // PDFs dropped on Home arrive here once the PDF workspace is ready for them.
-    if enabled && let Some(paths) = state.pending_pdf_paths.lock().unwrap().take() {
+    let pending = enabled
+        .then(|| state.pending_pdf_paths.lock().unwrap().take())
+        .flatten();
+    if let Some(paths) = pending {
         pdf_drop(
             &window,
             &tauri::DragDropEvent::Drop {

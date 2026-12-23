@@ -4,11 +4,14 @@
 -->
 <script lang="ts">
   import { intoView } from "./intoView";
+  import { watchSize } from "./watchSize";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { onMount, tick } from "svelte";
   import PageStage, { type StageBox } from "./PageStage.svelte";
+  import ResultView from "./workspace/ResultView.svelte";
   import SignaturePad from "./SignaturePad.svelte";
+  import MarkIcon from "./MarkIcon.svelte";
   import AnchorPicker from "./AnchorPicker.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import SliderField from "./SliderField.svelte";
@@ -23,10 +26,11 @@
   import { formatBytes, parseRanges } from "./pdfPages";
   import { cleaned, pictureSize, readPicture } from "./picture";
   import {
-    type Area, type Field, type Mark, type MarkKind, type Rect, type Scope,
-    annotationKinds, changedValues, clampRect, engineRanges, fillable, onPage, pagesFor, picturedKinds, placeAction, redactAreas, rgb, startValue,
+    type Area, type Field, type Mark, type MarkKind, type Point, type Rect, type Scope, type Word,
+    annotationKinds, changedValues, clampRect, defaultStroke, engineRanges, fillable, onPage, picturedKinds, placeAction, redactAreas, rgb, startValue, strokedKinds, strokesWithin, within, wordKinds, wordsBetween,
   } from "./pdfEdit";
   import type { PdfSaved } from "./PdfToolsWorkspace.svelte";
+  import ToolActionBar from "./ToolActionBar.svelte";
 
   type Doc = { id: string; name: string; info: { pages: number; bytes: number } };
   type Info = { pages: { width: number; height: number; rotate: number }[]; digitally_signed: boolean; protected: boolean; xfa: "none" | "hybrid" | "only"; fields: Field[] };
@@ -36,12 +40,12 @@
     mode,
     doc,
     busy = $bindable(false),
+    error = $bindable(""),
     onsaved,
     onreset,
-  }: { mode: string; doc: Doc; busy?: boolean; onsaved: (saved: PdfSaved) => void; onreset: () => void } = $props();
+  }: { mode: string; doc: Doc; busy?: boolean; error?: string; onsaved: (saved: PdfSaved) => void; onreset: () => void } = $props();
 
   let info = $state<Info | null>(null);
-  let error = $state("");
   let status = $state("");
   let page = $state(1);
   let pictures = $state<Record<number, string>>({});
@@ -61,35 +65,167 @@
     if (mode === "pdf-sign") void invoke<Signature[]>("signature_list").then((list) => { if (Array.isArray(list)) signatures = list; }).catch(() => {});
   });
 
-  // The shown page, drawn once. Another drawing may be running, so ask again.
-  async function draw(number: number) {
-    for (let attempt = 0; attempt < 40; attempt++) {
+  // Pages are drawn one request at a time: the shown page first, then the
+  // thumbnails that have scrolled into view.
+  let thumbs = $state<Record<number, string>>({});
+  let sharp = $state<Record<number, number>>({});
+  let wantedThumbs: number[] = [];
+  let drawing = false;
+  let gone = false;
+  onMount(() => () => (gone = true));
+  async function render(pages: number[], maxEdge: number) {
+    for (let attempt = 0; attempt < 40 && !gone; attempt++) {
       try {
-        const drawn = await invoke<{ page: number; picture: string }[]>("pdf_pages", { id: doc.id, pages: [number], maxEdge: 1400 });
-        pictures[number] = drawn[0]?.picture ?? "";
-        return;
+        return await invoke<{ page: number; picture: string }[]>("pdf_pages", { id: doc.id, pages, maxEdge });
       } catch (e) {
-        if (!String(e).includes("still drawing")) break;
+        if (!String(e).includes("still drawing")) return [];
         await new Promise((r) => setTimeout(r, 150));
       }
     }
-    pictures[number] = "";
+    return [];
+  }
+  /** Pixels wanted for the shown page: enough for the zoom, within the limit. */
+  const wantedEdge = () => (shownWidth * devicePixelRatio * Math.max(1, size.height / size.width) > 1400 ? 2048 : 1400);
+  async function pump() {
+    if (drawing) return;
+    drawing = true;
+    try {
+      while (!gone) {
+        const number = page, edge = wantedEdge();
+        if ((sharp[number] ?? 0) < edge) {
+          const drawn = await render([number], edge);
+          pictures[number] = drawn[0]?.picture ?? pictures[number] ?? "";
+          sharp[number] = edge;
+        } else if (wantedThumbs.length) {
+          const batch = wantedThumbs.splice(0, 8);
+          const drawn = await render(batch, 220);
+          for (const n of batch) thumbs[n] = drawn.find((d) => d.page === n)?.picture ?? "";
+        } else break;
+      }
+    } finally {
+      drawing = false;
+    }
   }
   $effect(() => {
-    const number = page;
-    if (!(number in pictures)) void draw(number);
+    void [page, shownWidth];
+    void pump();
+  });
+  /** Draws a thumbnail once it is near view. */
+  function thumbnail(node: HTMLElement, number: number) {
+    const watcher = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      watcher.disconnect();
+      if (!(number in thumbs)) wantedThumbs.push(number);
+      void pump();
+    }, { root: node.closest(".page-rail"), rootMargin: "300px" });
+    watcher.observe(node);
+    return { destroy: () => watcher.disconnect() };
+  }
+
+  // Zoom ----------------------------------------------------------------------------
+  let canvas = $state<HTMLElement>();
+  let room = $state({ width: 0, height: 0 });
+  let zoom = $state<"page" | "width" | number>("page");
+  $effect(() => {
+    if (!canvas) return;
+    const node = canvas;
+    return watchSize(node, () => (room = { width: node.clientWidth, height: node.clientHeight }));
+  });
+  /** CSS pixels at 100%: 96 to the inch. */
+  const natural = $derived((size.width * 96) / 72);
+  const shownWidth = $derived.by(() => {
+    const across = Math.max(160, room.width - 48), down = Math.max(200, room.height - 40);
+    if (zoom === "width") return across;
+    if (zoom === "page") return Math.min(across, (down * size.width) / size.height);
+    return natural * zoom;
+  });
+  const percent = $derived(Math.round((shownWidth / natural) * 100));
+  function zoomBy(factor: number) {
+    zoom = Math.min(4, Math.max(0.25, Math.round((shownWidth / natural) * factor * 20) / 20));
+  }
+  function wheel(e: WheelEvent) {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    zoom = Math.min(4, Math.max(0.25, (shownWidth / natural) * Math.exp(-e.deltaY / 300)));
+  }
+  $effect(() => {
+    // Wheel listeners are passive unless asked for otherwise.
+    canvas?.addEventListener("wheel", wheel, { passive: false });
+    return () => canvas?.removeEventListener("wheel", wheel);
   });
   function go(number: number) {
     page = Math.min(count, Math.max(1, Math.floor(number) || 1));
     selected = null;
+    penMark = null;
+    document.querySelector(`.page-rail [data-page="${page}"]`)?.scrollIntoView({ block: "nearest" });
+  }
+
+  // Undo ------------------------------------------------------------------------------
+  type Moment = { marks: Mark[]; areas: Area[] };
+  let past = $state.raw<Moment[]>([]);
+  let future = $state.raw<Moment[]>([]);
+  let settled: Moment = { marks: [], areas: [] };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const moment = (): Moment => $state.snapshot({ marks, areas }) as Moment;
+  function settle() {
+    clearTimeout(timer);
+    timer = undefined;
+    const now = moment();
+    if (JSON.stringify(now) === JSON.stringify(settled)) return;
+    past = [...past.slice(-99), settled];
+    future = [];
+    settled = now;
+  }
+  // A drag or a slider is one step: changes settle once they pause, or when
+  // the next one starts.
+  $effect(() => {
+    moment();
+    clearTimeout(timer);
+    timer = setTimeout(settle, 350);
+    return () => clearTimeout(timer);
+  });
+  function travel(back: boolean) {
+    settle();
+    const to = back ? past.at(-1) : future.at(-1);
+    if (!to) return;
+    if (back) [past, future] = [past.slice(0, -1), [...future, settled]];
+    else [past, future] = [[...past, settled], future.slice(0, -1)];
+    settled = to;
+    ({ marks, areas } = structuredClone(to));
+    selected = null;
+    penMark = null;
+    saved = null;
+    status = back ? "Undone." : "Redone.";
+  }
+  const editable = $derived(mode === "pdf-sign" || mode === "pdf-redact");
+  let board = $state<HTMLElement>();
+  function shortcuts(e: KeyboardEvent) {
+    if (!board?.offsetParent || busy || (e.target as HTMLElement).closest("input, textarea, select, dialog")) return;
+    if (e.key === "Escape" && armed) {
+      armed = null;
+      return;
+    }
+    if (!(e.metaKey || e.ctrlKey)) return;
+    const key = e.key.toLowerCase();
+    if (editable && (key === "z" || key === "y")) travel(key === "z" && !e.shiftKey);
+    else if (key === "=" || key === "+") zoomBy(1.25);
+    else if (key === "-") zoomBy(0.8);
+    else if (key === "0") zoom = "page";
+    else return;
+    e.preventDefault();
   }
 
   // Sign and add ------------------------------------------------------------------
   const addKinds: { kind: MarkKind; label: string }[] = [
     { kind: "signature", label: "Signature" }, { kind: "initials", label: "Initials" }, { kind: "date", label: "Date" },
     { kind: "text", label: "Text" }, { kind: "image", label: "Picture" }, { kind: "highlight", label: "Highlight" },
-    { kind: "underline", label: "Underline" }, { kind: "strikeout", label: "Strike out" }, { kind: "rectangle", label: "Rectangle" },
-    { kind: "note", label: "Note" },
+    { kind: "underline", label: "Underline" }, { kind: "strikeout", label: "Strike out" }, { kind: "ink", label: "Pen" },
+    { kind: "line", label: "Line" }, { kind: "arrow", label: "Arrow" }, { kind: "rectangle", label: "Rectangle" },
+    { kind: "ellipse", label: "Ellipse" }, { kind: "note", label: "Note" },
+  ];
+  const addGroups: { label: string; kinds: MarkKind[] }[] = [
+    { label: "Sign and write", kinds: ["signature", "initials", "date", "text", "image"] },
+    { label: "Mark up", kinds: ["highlight", "underline", "strikeout", "ink", "line", "arrow", "rectangle", "ellipse", "note"] },
   ];
   const kindName = (kind: MarkKind) => addKinds.find((k) => k.kind === kind)!.label;
   let marks = $state<Mark[]>([]);
@@ -106,29 +242,52 @@
     if (style === "iso") return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
     return now.toLocaleDateString(undefined, style === "short" ? undefined : { day: "numeric", month: "long", year: "numeric" });
   };
-  const defaultColour: Partial<Record<MarkKind, string>> = { highlight: "#ffe200", underline: "#d02020", strikeout: "#d02020", rectangle: "#d02020", note: "#ffe200", text: "#000000", date: "#000000" };
+  const defaultColour: Partial<Record<MarkKind, string>> = { highlight: "#ffe200", underline: "#d02020", strikeout: "#d02020", rectangle: "#d02020", ellipse: "#d02020", line: "#d02020", arrow: "#d02020", ink: "#1d4ed8", note: "#ffe200", text: "#000000", date: "#000000" };
   const defaultRect: Record<MarkKind, Rect> = {
     signature: { x: 0.56, y: 0.8, width: 0.3, height: 0.07 }, initials: { x: 0.8, y: 0.88, width: 0.12, height: 0.05 },
-    date: { x: 0.1, y: 0.84, width: 0.26, height: 0.026 }, text: { x: 0.3, y: 0.45, width: 0.4, height: 0.03 },
+    date: { x: 0.1, y: 0.84, width: 0.2, height: 0.02 }, text: { x: 0.3, y: 0.45, width: 0.3, height: 0.02 },
     image: { x: 0.35, y: 0.4, width: 0.3, height: 0.2 }, highlight: { x: 0.2, y: 0.3, width: 0.6, height: 0.022 },
     underline: { x: 0.2, y: 0.3, width: 0.6, height: 0.022 }, strikeout: { x: 0.2, y: 0.3, width: 0.6, height: 0.022 },
-    rectangle: { x: 0.25, y: 0.25, width: 0.5, height: 0.2 }, note: { x: 0.8, y: 0.1, width: 0.045, height: 0.032 },
+    rectangle: { x: 0.25, y: 0.25, width: 0.5, height: 0.2 }, ellipse: { x: 0.25, y: 0.25, width: 0.5, height: 0.2 },
+    line: { x: 0.25, y: 0.45, width: 0.5, height: 0.008 }, arrow: { x: 0.25, y: 0.45, width: 0.5, height: 0.008 },
+    ink: { x: 0.3, y: 0.42, width: 0.4, height: 0.06 }, note: { x: 0.8, y: 0.1, width: 0.045, height: 0.032 },
   };
-  function add(kind: MarkKind, rect: Rect, picture = "", uploaded = false) {
+  /** Colour and thickness for the next mark of each kind; a change is kept. */
+  let nextColour = $state<Partial<Record<MarkKind, string>>>({ ...defaultColour });
+  let nextStroke = $state(2);
+  let snap = $state(true);
+  /** The pen mark that further strokes join. */
+  let penMark: number | null = null;
+  const words = $state<Record<number, Word[]>>({});
+  $effect(() => {
+    const number = page;
+    if (mode !== "pdf-sign" || !armed || !wordKinds.includes(armed) || number in words) return;
+    words[number] = [];
+    void invoke<{ words: Word[] } | null>("pdf_edit_text", { id: doc.id, page: number, find: null })
+      .then((found) => (words[number] = found?.words ?? []))
+      .catch(() => {});
+  });
+  const following = $derived(snap && !!armed && wordKinds.includes(armed) && !!words[page]?.length);
+  function add(kind: MarkKind, rect: Rect, picture = "", uploaded = false, extra: Partial<Mark> = {}) {
+    settle();
     const mark: Mark = {
       key: next++, kind, page, scope: "page", range: "", rect: clampRect(rect), picture,
       removeWhite: uploaded && kind !== "image", recolour: false,
-      color: picturedKinds.includes(kind) ? ink : (defaultColour[kind] ?? "#000000"),
+      color: picturedKinds.includes(kind) ? ink : (nextColour[kind] ?? "#000000"),
       text: kind === "date" ? dateText(dateStyle) : kind === "text" ? "Text" : "",
-      size: 0, opacity: 1,
+      size: kind === "text" || kind === "date" ? 12 : 0, opacity: 1, angle: 0, align: "left", bold: false, italic: false,
+      ...(strokedKinds.includes(kind) && { stroke: nextStroke }),
+      ...(kind === "line" || kind === "arrow" ? { strokes: [[[0, 0.5], [1, 0.5]]] as Point[][] } : {}),
+      ...extra,
     };
     marks.push(mark);
     selected = mark.key;
+    hold(marks[marks.length - 1]);
     saved = null;
     status = `${kindName(kind)} added to page ${page}.`;
   }
   /** A box with the picture's own shape, at the usual width for its kind. */
-  async function addPicture(kind: MarkKind, picture: string, uploaded: boolean) {
+  async function addPicture(kind: MarkKind, picture: string, uploaded: boolean, keep = false) {
     const { width, height } = await pictureSize(picture);
     const base = defaultRect[kind];
     let w = base.width;
@@ -139,9 +298,11 @@
     }
     add(kind, { x: base.x, y: Math.min(base.y, 0.97 - h), width: w, height: h }, picture, uploaded);
     armed = null;
+    if (keep) await keepSignature(marks[marks.length - 1]);
   }
   function choose(kind: MarkKind) {
     error = "";
+    penMark = null;
     if (kind === "signature" || kind === "initials" || annotationKinds.includes(kind) && kind !== "note") {
       armed = armed === kind ? null : kind;
       selected = null;
@@ -151,10 +312,37 @@
       add(kind, defaultRect[kind]);
     }
   }
-  function drawMark(rect: Rect) {
+  function drawMark(rect: Rect, path: Point[]) {
     if (!armed || !annotationKinds.includes(armed)) return;
+    if (armed === "ink") return addStroke(path);
     const base = defaultRect[armed];
-    add(armed, rect.width < 0.01 || rect.height < 0.005 ? { ...base, x: rect.x, y: rect.y } : rect);
+    const click = path.length < 2;
+    if (armed === "line" || armed === "arrow") {
+      if (click) return add(armed, { ...base, x: rect.x, y: rect.y });
+      const { rect: box, strokes } = strokesWithin([path]);
+      return add(armed, box, "", false, { strokes });
+    }
+    if (following) {
+      const covered = wordsBetween(words[page], path[0], path[path.length - 1]);
+      if (covered.length) {
+        const { rect: box, parts } = within(covered);
+        return add(armed, box, "", false, { parts });
+      }
+    }
+    add(armed, rect.width < 0.01 || rect.height < 0.005 ? { ...base, x: rect.x, y: rect.y, width: rect.width < 0.01 ? base.width : rect.width } : rect);
+  }
+  /** Strokes drawn one after another are one mark, so a word moves as one. */
+  function addStroke(path: Point[]) {
+    const last = marks.find((m) => m.key === penMark && m.page === page);
+    const on = last ? last.strokes!.map((s) => s.map(([x, y]): Point => [last.rect.x + x * last.rect.width, last.rect.y + y * last.rect.height])) : [];
+    const { rect, strokes } = strokesWithin([...on, path]);
+    if (last) Object.assign(last, { rect, strokes });
+    else {
+      add("ink", rect, "", false, { strokes });
+      penMark = marks[marks.length - 1].key;
+    }
+    selected = null;
+    saved = null;
   }
   async function pickPicture(e: Event & { currentTarget: HTMLInputElement }) {
     const file = e.currentTarget.files?.[0];
@@ -170,6 +358,7 @@
     }
   }
   function duplicate(mark: Mark) {
+    settle();
     const copy = { ...$state.snapshot(mark), key: next++, rect: clampRect({ ...mark.rect, x: mark.rect.x + 0.03, y: mark.rect.y + 0.03 }) };
     marks.push(copy);
     selected = copy.key;
@@ -177,6 +366,7 @@
     status = "Duplicated.";
   }
   function remove(key: number) {
+    settle();
     marks = marks.filter((m) => m.key !== key);
     areas = areas.filter((a) => a.key !== key);
     selected = null;
@@ -212,6 +402,38 @@
 
   // Redact ------------------------------------------------------------------------
   let areas = $state<Area[]>([]);
+  type Found = { page: number; rects: Rect[]; text: string };
+  let findKind = $state<"words" | "email" | "phone" | "card">("words");
+  let query = $state("");
+  let matchCase = $state(false);
+  let wholeWords = $state(false);
+  let finding = $state(false);
+  let found = $state.raw<{ matches: Found[]; truncated: boolean; pages_without_text: number[] } | null>(null);
+  const isMarked = (m: Found) => m.rects.every((r) => areas.some((a) => a.page === m.page && a.rect.x === clampRect(r).x && a.rect.y === clampRect(r).y));
+  const unmarked = $derived(found?.matches.filter((m) => !isMarked(m)) ?? []);
+  async function findText() {
+    if (finding || (findKind === "words" && !query.trim())) return;
+    finding = true;
+    error = "";
+    try {
+      found = await invoke("pdf_edit_text", { id: doc.id, page: null, find: { kind: findKind, query, match_case: matchCase, whole_words: wholeWords } });
+      const total = found?.matches.length ?? 0;
+      status = total ? `${total} match${total === 1 ? "" : "es"} found.` : "Nothing found.";
+      if (total) go(found!.matches[0].page);
+    } catch (e) {
+      error = explain(e);
+    } finally {
+      finding = false;
+    }
+  }
+  function markFound(list: Found[]) {
+    settle();
+    for (const match of list) for (const rect of match.rects) areas.push({ key: next++, page: match.page, scope: "page", range: "", rect: clampRect(rect) });
+    if (list.length === 1) go(list[0].page);
+    selected = null;
+    saved = null;
+    status = `${list.length} match${list.length === 1 ? "" : "es"} marked.`;
+  }
   let everyPage = $state(false);
   let dpi = $state(200);
   let fillColour = $state("#000000");
@@ -284,7 +506,7 @@
   // Boxes on the shown page -------------------------------------------------------
   const boxes = $derived.by((): StageBox[] => {
     if (mode === "pdf-sign")
-      return marks.filter((m) => onPage(m, page, count)).map((m) => ({ key: m.key, rect: m.rect, tone: m.kind, label: `${kindName(m.kind)} on page ${page}. Arrow keys move, Shift and arrows resize, Delete removes.` }));
+      return marks.filter((m) => onPage(m, page, count)).map((m) => ({ key: m.key, rect: m.rect, tone: m.kind, angle: m.angle, keep: picturedKinds.includes(m.kind), turns: picturedKinds.includes(m.kind) || m.kind === "text" || m.kind === "date", label: `${kindName(m.kind)} on page ${page}. Arrow keys move, Shift and arrows resize, Delete removes.` }));
     if (mode === "pdf-redact")
       return areas.filter((a) => onPage(a, page, count)).map((a, i) => ({ key: a.key, rect: a.rect, tone: "redact", label: `Area ${i + 1} on page ${page}. Arrow keys move, Shift and arrows resize, Delete removes.` }));
     if (mode === "pdf-fill")
@@ -298,6 +520,39 @@
     if (item) item.rect = rect;
     saved = null;
   }
+  function turn(key: number, angle: number) {
+    const mark = marks.find((m) => m.key === key);
+    if (mark) mark.angle = angle;
+    saved = null;
+  }
+
+  // Typed text as the engine sets it: fitted to its box unless a size is given.
+  const pen = document.createElement("canvas").getContext("2d")!;
+  function textSize(mark: Mark): number {
+    if (mark.size) return mark.size;
+    const lines = mark.text.trim().split("\n");
+    pen.font = `${mark.italic ? "italic " : ""}${mark.bold ? "bold " : ""}100px Helvetica, Arial, sans-serif`;
+    const em = Math.max(...lines.map((l) => pen.measureText(l).width)) / 100;
+    const [w, h] = [mark.rect.width * size.width, mark.rect.height * size.height];
+    return Math.max(1, Math.min(lines.length > 1 ? h / (lines.length * 1.25) : h * 0.75, em ? w / em : h));
+  }
+
+  /** Text of a set size keeps a box that holds it. */
+  function hold(mark: Mark) {
+    if (!mark.size) return;
+    const lines = mark.text.split("\n");
+    pen.font = `${mark.italic ? "italic " : ""}${mark.bold ? "bold " : ""}100px Helvetica, Arial, sans-serif`;
+    const em = Math.max(...lines.map((l) => pen.measureText(l || " ").width)) / 100;
+    const width = Math.max(mark.rect.width, (em * mark.size * 1.03) / size.width);
+    const height = ((lines.length > 1 ? lines.length * 1.25 : 1.34) * mark.size) / size.height;
+    mark.rect = clampRect({ ...mark.rect, width, height });
+  }
+
+  // Fields on the page
+  const fieldAt = (key: number) => {
+    const field = info!.fields[Math.floor(key / 1000)];
+    return { field, widget: field.widgets.filter((w) => w.page === page)[key % 1000] };
+  };
 
   // Saving ------------------------------------------------------------------------
   let name = $state("");
@@ -392,7 +647,7 @@
       status = `${done.saved.name} saved. Your original is unchanged.`;
       onsaved(done.saved);
       await tick();
-      savedCard?.scrollIntoView({ block: "nearest" });
+      savedCard?.closest(".pdf-settings")?.scrollTo(0, 0);
     } catch (e) {
       error = explain(e);
       status = "Nothing was saved. Your original is unchanged.";
@@ -412,6 +667,11 @@
       error = explain(e);
     }
   }
+  const drawHint = (kind: MarkKind) =>
+    kind === "ink" ? "Draw on the page. Strokes join into one drawing until you choose another tool."
+    : kind === "line" || kind === "arrow" ? `Drag to draw the ${kind}. Hold Shift for straight angles.`
+    : following ? `Drag over the words to ${kind === "strikeout" ? "strike out" : kind}.`
+    : `Drag across the page to add a ${kindName(kind).toLowerCase()}.`;
   const scopes = [{ value: "page", label: "This page" }, { value: "all", label: "All pages" }, { value: "range", label: "Range" }];
   function rescope(item: Mark | Area, scope: Scope) {
     item.scope = scope;
@@ -421,31 +681,69 @@
   const rangeProblem = (text: string) => typeof parseRanges(text, count) === "string";
 </script>
 
-<section class="pdf-board pdf-editor-board" aria-label="Page">
-  <div class="pdf-board-toolbar stage-nav" role="toolbar" aria-label="Pages">
-    <button onclick={() => go(page - 1)} disabled={page <= 1} aria-label="Previous page" title="Previous page">‹</button>
-    <Stepper label="Page" bind:value={() => page, go} min={1} max={count} />
-    <span>of {count}</span>
-    <button onclick={() => go(page + 1)} disabled={page >= count} aria-label="Next page" title="Next page">›</button>
+<svelte:window onkeydown={shortcuts} />
+
+<section class="pdf-board pdf-editor-board" class:has-rail={count > 1} aria-label="Page" bind:this={board}>
+  <div class="stage-bar" role="toolbar" aria-label="Page tools">
+    <div class="stage-nav">
+      <button onclick={() => go(page - 1)} disabled={page <= 1} aria-label="Previous page" title="Previous page">‹</button>
+      <Stepper label="Page" bind:value={() => page, go} min={1} max={count} />
+      <span>of {count}</span>
+      <button onclick={() => go(page + 1)} disabled={page >= count} aria-label="Next page" title="Next page">›</button>
+    </div>
+    {#if editable}
+      <div class="stage-nav">
+        <button onclick={() => travel(true)} disabled={busy || !past.length} aria-label="Undo" title="Undo"><MarkIcon kind="undo" /></button>
+        <button onclick={() => travel(false)} disabled={busy || !future.length} aria-label="Redo" title="Redo"><MarkIcon kind="redo" /></button>
+      </div>
+    {/if}
+    {#if mode !== "pdf-resize"}
+      <div class="stage-nav" role="group" aria-label="Zoom">
+        <button onclick={() => zoomBy(0.8)} disabled={percent <= 25} aria-label="Zoom out" title="Zoom out">−</button>
+        <button class="stage-percent" onclick={() => (zoom = 1)} aria-label={`Zoom ${percent}%. Show actual size`} title="Actual size">{percent}%</button>
+        <button onclick={() => zoomBy(1.25)} disabled={percent >= 400} aria-label="Zoom in" title="Zoom in">+</button>
+        <button aria-pressed={zoom === "page"} onclick={() => (zoom = "page")}>Fit page</button>
+        <button aria-pressed={zoom === "width"} onclick={() => (zoom = "width")}>Fit width</button>
+      </div>
+    {/if}
   </div>
+  {#if count > 1}
+    <nav class="page-rail" aria-label="Pages">
+      {#each { length: count } as _, i (i)}
+        {@const n = i + 1}
+        {@const shape = info?.pages[i]}
+        {@const used = mode === "pdf-sign" ? marks.some((m) => onPage(m, n, count)) : mode === "pdf-redact" && areas.some((a) => onPage(a, n, count))}
+        <button type="button" data-page={n} aria-current={n === page ? "page" : undefined} aria-label={`Page ${n}${used ? ", marked" : ""}`} onclick={() => go(n)} use:thumbnail={n}>
+          <span class="rail-paper" style:aspect-ratio={shape ? shape.width / shape.height : 0.707}>{#if thumbs[n]}<img src={thumbs[n]} alt="" draggable="false" />{/if}{#if used}<i></i>{/if}</span>
+          <small>{n}</small>
+        </button>
+      {/each}
+    </nav>
+  {/if}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex: a zoomed page scrolls, so it needs a keyboard stop -->
+  <div class="stage-canvas" bind:this={canvas} tabindex="0" role="group" aria-label={`Page ${page}`}>
   {#if mode === "pdf-resize"}
     <div class="stage resize-preview" style:--ratio={target[0] / target[1]}>
       <div class="stage-paper">
         {#if pictures[page]}<img src={pictures[page]} alt={`Page ${page} on the new paper`} style:object-fit={fit === "fit" ? "contain" : "cover"} />{:else}<span class="stage-wait">Drawing the page…</span>{/if}
       </div>
     </div>
-    <p class="help">Preview of page {page}: {Math.round((target[0] * 25.4) / 72)} × {Math.round((target[1] * 25.4) / 72)} mm.</p>
   {:else}
     <PageStage
       picture={pictures[page]}
       width={size.width}
       height={size.height}
+      {shownWidth}
       label={`Page ${page} of ${doc.name}`}
       {boxes}
       {selected}
       disabled={busy}
-      onselect={(key) => (selected = key)}
-      onchange={mode === "pdf-sign" || mode === "pdf-redact" ? change : undefined}
+      onselect={(key) => { settle(); selected = key; }}
+      onchange={editable ? change : undefined}
+      onturn={turn}
+      shape={mode !== "pdf-sign" ? "box" : armed === "ink" ? "pen" : armed === "line" || armed === "arrow" ? "line" : "box"}
+      stroke={{ color: (armed && nextColour[armed]) ?? "#d02020", width: nextStroke }}
+      hint={following ? (from, to) => wordsBetween(words[page], from, to) : undefined}
       ondraw={mode === "pdf-redact" ? addArea : mode === "pdf-sign" && armed && annotationKinds.includes(armed) ? drawMark : undefined}
       ondelete={remove}
     >
@@ -454,41 +752,82 @@
           {@const mark = marks.find((m) => m.key === box.key)}
           {#if mark}
             {#if picturedKinds.includes(mark.kind)}<img class="mark-picture" src={previews[mark.key] ?? mark.picture} alt="" draggable="false" style:opacity={mark.opacity} />
-            {:else if mark.kind === "text" || mark.kind === "date"}<span class="mark-text" style:color={mark.color} style:opacity={mark.opacity} style:font-size={mark.size ? `${(mark.size / size.width) * 100}cqw` : `${(mark.rect.height * size.height * 0.75 / size.width) * 100}cqw`}>{mark.text}</span>
+            {:else if mark.kind === "text" || mark.kind === "date"}
+              {@const many = mark.text.trim().includes("\n")}
+              <span class="mark-text" class:many style:color={mark.color} style:opacity={mark.opacity} style:text-align={mark.align} style:justify-content={mark.align === "center" ? "center" : mark.align === "right" ? "flex-end" : undefined} style:font-weight={mark.bold ? 700 : 400} style:font-style={mark.italic ? "italic" : undefined} style:font-size={`${(textSize(mark) / size.width) * 100}cqw`}>{mark.text}</span>
+            {:else if strokedKinds.includes(mark.kind)}
+              {@const w = mark.rect.width * size.width}
+              {@const h = mark.rect.height * size.height}
+              {@const t = mark.stroke ?? defaultStroke}
+              <svg class="mark-shape" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true" fill="none" stroke={mark.color} stroke-width={t} stroke-linecap="round" stroke-linejoin="round">
+                {#if mark.kind === "rectangle"}<rect x={t / 2} y={t / 2} width={Math.max(0, w - t)} height={Math.max(0, h - t)} />
+                {:else if mark.kind === "ellipse"}<ellipse cx={w / 2} cy={h / 2} rx={Math.max(0, (w - t) / 2)} ry={Math.max(0, (h - t) / 2)} />
+                {:else}
+                  {#each mark.strokes ?? [] as stroke, i (i)}
+                    {@const points = stroke.map(([x, y]) => [x * w, y * h])}
+                    {#if mark.kind === "arrow"}
+                      {@const [[x0, y0], [x1, y1]] = points}
+                      {@const length = Math.hypot(x1 - x0, y1 - y0) || 1}
+                      {@const head = Math.min(length, Math.max(8, Math.min(40, t * 5)))}
+                      {@const [ux, uy] = [(x1 - x0) / length, (y1 - y0) / length]}
+                      <path stroke-linecap="butt" d={`M${x0} ${y0}L${x1 - ux * head * 0.6} ${y1 - uy * head * 0.6}`} />
+                      <path stroke="none" fill={mark.color} d={`M${x1} ${y1}L${x1 - ux * head - uy * head * 0.42} ${y1 - uy * head + ux * head * 0.42}L${x1 - ux * head + uy * head * 0.42} ${y1 - uy * head - ux * head * 0.42}Z`} />
+                    {:else}<polyline points={(points.length > 1 ? points : [...points, ...points]).map((p) => p.join(",")).join(" ")} />{/if}
+                  {/each}
+                {/if}
+              </svg>
             {:else if mark.kind === "note"}<span class="mark-note" style:background={mark.color}>✎</span>
-            {:else}<span class="mark-annotation" data-kind={mark.kind} style:--mark={mark.color}></span>{/if}
+            {:else}{#each mark.parts ?? [{ x: 0, y: 0, width: 1, height: 1 }] as part, i (i)}<span class="mark-annotation" data-kind={mark.kind} style:--mark={mark.color} style:left={`${part.x * 100}%`} style:top={`${part.y * 100}%`} style:width={`${part.width * 100}%`} style:height={`${part.height * 100}%`}></span>{/each}{/if}
           {/if}
+        {:else if mode === "pdf-fill" && info}
+          {@const { field, widget } = fieldAt(box.key)}
+          {@const text = `${Math.min(widget.rect.height * size.height * (field.multiline ? 0.25 : 0.62), 14) / size.width * 100}cqw`}
+          {#if !fillable(field) || busy}<span class="stage-field"></span>
+          {:else if field.kind === "checkbox"}
+            <button type="button" class="stage-field tick" role="checkbox" aria-checked={!!values[field.name]} aria-label={`${field.name}, on the page`} onfocus={() => (focused = field.name)} onclick={() => (values[field.name] = !values[field.name])}>{values[field.name] ? "✓" : ""}</button>
+          {:else if field.kind === "radio"}
+            <button type="button" class="stage-field tick" aria-pressed={values[field.name] === widget.option} aria-label={`${field.name}: ${widget.option}, on the page`} onfocus={() => (focused = field.name)} onclick={() => (values[field.name] = widget.option ?? "")}>{values[field.name] && values[field.name] === widget.option ? "●" : ""}</button>
+          {:else if field.multi_select}<span class="stage-field"></span>
+          {:else if (field.kind === "combo" && !field.editable) || field.kind === "list"}
+            <select class="stage-field" style:font-size={text} aria-label={`${field.name}, on the page`} onfocus={() => (focused = field.name)} bind:value={values[field.name]}><option value=""></option>{#each field.options as option}<option value={option}>{option}</option>{/each}</select>
+          {:else if field.multiline}<textarea class="stage-field" style:font-size={text} aria-label={`${field.name}, on the page`} maxlength={field.max_length ?? 10000} onfocus={() => (focused = field.name)} bind:value={values[field.name]}></textarea>
+          {:else}<input class="stage-field" style:font-size={text} aria-label={`${field.name}, on the page`} maxlength={field.max_length ?? 10000} onfocus={() => (focused = field.name)} bind:value={values[field.name]} />{/if}
         {:else if mode === "pdf-image-watermark"}
           <img class="mark-picture" src={markShown || markPicture} alt="" style:opacity={opacity / 100} />
         {/if}
       {/snippet}
     </PageStage>
-    <p class="help">
-      {#if mode === "pdf-redact"}Drag over what to remove. Drag a box to move it, its corner to resize.
-      {:else if mode === "pdf-sign"}{armed && annotationKinds.includes(armed) ? `Drag across the page to add a ${kindName(armed).toLowerCase()}.` : "Drag a box to move it, its corner to resize."}
-      {:else if mode === "pdf-fill"}Outlines show where the fields are. Type the values beside the page.
-      {:else}The preview shows where the watermark goes.{/if}
-    </p>
   {/if}
+  </div>
+  <p class="help stage-hintline">
+    {#if mode === "pdf-resize"}Preview of page {page}: {Math.round((target[0] * 25.4) / 72)} × {Math.round((target[1] * 25.4) / 72)} mm.
+    {:else if mode === "pdf-redact"}Drag over what to remove. Drag a box to move it, its edges to resize.
+    {:else if mode === "pdf-sign"}{armed && annotationKinds.includes(armed) ? drawHint(armed) : marks.length ? "Drag to move, use the handles to resize or turn. Arrow keys work too." : "Choose what to add, then place it on the page."}
+    {:else if mode === "pdf-fill"}Type in the fields on the page, or in the list beside it.
+    {:else}The preview shows where the watermark goes.{/if}
+  </p>
 </section>
 
-<section class="pdf-settings" aria-label="PDF settings">
+<!-- svelte-ignore a11y_no_noninteractive_tabindex: the settings pane scrolls, so it needs a keyboard stop -->
+<section class="pdf-settings" tabindex="0" aria-label="PDF settings">
   <div class="settings-head">
-    <h2 class="inspector-title">Settings</h2>
-    <button class="text-link" onclick={onreset} disabled={busy}>Reset</button>
+    <h2 class="inspector-title">{saved ? "Result" : "Settings"}</h2>
+    {#if !saved}<button class="text-link" onclick={onreset} disabled={busy}>Reset</button>{/if}
   </div>
-  {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
   {#if info?.digitally_signed}<div class="edit-warning" role="alert">This PDF has a digital signature. Saving a changed copy means that signature will no longer verify.</div>{/if}
   {#if info?.xfa === "only"}<div class="edit-warning" role="alert">This is an XFA form, which only some Adobe software can show or fill. Filewirl can't edit it.</div>{/if}
   {#if info?.xfa === "hybrid" && mode === "pdf-fill"}<div class="edit-warning">This form also carries an XFA copy. Filling removes that copy and keeps the ordinary fields.</div>{/if}
-  <fieldset disabled={busy || !info || info.xfa === "only"}>
+  <fieldset hidden={!!saved} disabled={busy || !info || info.xfa === "only"}>
     {#if mode === "pdf-sign"}
       <p class="help">A visual signature: a picture or typed mark on the page. It is not a certificate (digital) signature and proves nothing about who added it.</p>
-      <div class="add-tools" role="group" aria-label="Add to the page">
-        {#each addKinds as entry (entry.kind)}
-          <button type="button" aria-pressed={armed === entry.kind} onclick={() => choose(entry.kind)}>{entry.label}</button>
-        {/each}
-      </div>
+      {#each addGroups as group (group.label)}
+        <div class="mark-tools" role="group" aria-label={group.label}>
+          <span aria-hidden="true">{group.label}</span>
+          {#each group.kinds as kind (kind)}
+            <button type="button" title={kindName(kind)} aria-pressed={armed === kind} onclick={() => choose(kind)}><MarkIcon {kind} /><small>{kindName(kind)}</small></button>
+          {/each}
+        </div>
+      {/each}
       {#if armed === "signature" || armed === "initials"}
         <ColorField label="Ink colour" bind:value={ink} defaultValue="#14213d" />
         {@const kept = signatures.filter((s) => s.kind === armed)}
@@ -502,11 +841,14 @@
             {/each}
           </ul>
         {/if}
-        <SignaturePad kind={armed} {ink} onmake={(picture, uploaded) => addPicture(armed === "initials" ? "initials" : "signature", picture, uploaded)} />
+        <SignaturePad kind={armed} {ink} onmake={(picture, uploaded, keep) => addPicture(armed === "initials" ? "initials" : "signature", picture, uploaded, keep)} />
       {:else if armed === "image"}
-        <label class="file-pick">PNG or JPEG picture<input type="file" accept="image/png,image/jpeg" onchange={pickPicture} /></label>
+        <label class="file-pick">PNG, JPEG or WebP picture<input type="file" accept="image/png,image/jpeg,image/webp" onchange={pickPicture} /></label>
       {:else if armed && annotationKinds.includes(armed)}
-        <button type="button" class="choose secondary" onclick={() => add(armed!, defaultRect[armed!])}>Add in the middle of the page</button>
+        <ColorField label="Colour" bind:value={() => nextColour[armed!] ?? "#000000", (v) => (nextColour[armed!] = v)} defaultValue={defaultColour[armed]} />
+        {#if strokedKinds.includes(armed)}<Stepper label="Thickness" bind:value={nextStroke} min={0.5} max={20} step={0.5} unit="pt" defaultValue={2} />{/if}
+        {#if wordKinds.includes(armed)}<Toggle label="Follow the text" bind:checked={snap} help={words[page]?.length === 0 ? "No text was found on this page, so drag a box instead." : "Marks whole words as you drag over them."} />{/if}
+        {#if armed !== "ink"}<button type="button" class="choose secondary" onclick={() => add(armed!, defaultRect[armed!])}>Add in the middle of the page</button>{/if}
       {/if}
       {#if current}
         <fieldset class="edit-group">
@@ -515,8 +857,11 @@
             <Segmented label="Date style" bind:value={dateStyle} onchange={(v) => (current!.text = dateText(v))} options={[{ value: "long", label: "Long" }, { value: "short", label: "Short" }, { value: "iso", label: "2026-01-31" }]} />
           {/if}
           {#if current.kind === "text" || current.kind === "date"}
-            <TextField label="Text" bind:value={current.text} maxlength={2000} />
-            <Stepper label="Text size" bind:value={current.size} min={4} max={300} emptyValue={0} placeholder="Fit" unit="pt" />
+            <label class="form-label">Text<textarea rows={current.kind === "date" ? 1 : 3} bind:value={current.text} oninput={() => hold(current!)} maxlength="2000"></textarea></label>
+            <Stepper label="Text size" bind:value={() => current!.size, (v) => { current!.size = v; hold(current!); }} min={4} max={300} emptyValue={0} placeholder="Fit" unit="pt" />
+            <Segmented label="Alignment" bind:value={() => current!.align ?? "left", (v) => (current!.align = v)} options={[{ value: "left", label: "Left" }, { value: "center", label: "Centre" }, { value: "right", label: "Right" }]} />
+            <Toggle label="Bold" bind:checked={() => !!current!.bold, (v) => (current!.bold = v)} />
+            <Toggle label="Italic" bind:checked={() => !!current!.italic, (v) => (current!.italic = v)} />
           {/if}
           {#if current.kind === "note"}<TextField label="Note" bind:value={current.text} maxlength={2000} placeholder="Write the note" />{/if}
           {#if picturedKinds.includes(current.kind)}
@@ -526,7 +871,9 @@
           {:else}
             <ColorField label="Colour" bind:value={current.color} defaultValue={defaultColour[current.kind]} />
           {/if}
+          {#if strokedKinds.includes(current.kind)}<Stepper label="Thickness" bind:value={() => current!.stroke ?? defaultStroke, (v) => (current!.stroke = v)} min={0.5} max={20} step={0.5} unit="pt" defaultValue={2} />{/if}
           {#if picturedKinds.includes(current.kind) || current.kind === "text" || current.kind === "date"}
+            <Stepper label="Turn" bind:value={() => current!.angle ?? 0, (v) => (current!.angle = v ?? 0)} min={-180} max={180} unit="°" defaultValue={0} />
             <SliderField label="Opacity" min={5} max={100} bind:value={() => Math.round(current!.opacity * 100), (v) => (current!.opacity = v / 100)} defaultValue={100} unit="%" />
           {/if}
           <Segmented label="Apply to" bind:value={() => current!.scope, (v) => rescope(current!, v)} options={scopes} />
@@ -543,15 +890,40 @@
       {#if marks.length}<p class="help">{marks.length} added. They are written into the copy when you save.</p>{/if}
     {:else if mode === "pdf-redact"}
       <div class="edit-warning">
-        Marked pages are redrawn as pictures, so their text can no longer be selected or searched. The copy also loses bookmarks, links, forms, notes, attachments, scripts, document details and tags on every page. Only marked areas are removed: check the saved copy, and mark every place the same words appear.
+        Marked pages are redrawn as pictures, so nothing under a mark can be recovered. Only marked areas are removed: check the saved copy before you share it.
+        <details><summary>What else the copy loses</summary>Text on marked pages can no longer be selected or searched. Bookmarks, links, forms, notes, attachments, scripts, document details and tags are removed from every page.</details>
+      </div>
+      <div class="find-panel" role="search" aria-label="Find text to remove">
+        <Segmented label="Find" bind:value={findKind} onchange={() => (found = null)} options={[{ value: "words", label: "Words" }, { value: "email", label: "Emails" }, { value: "phone", label: "Phones" }, { value: "card", label: "Cards" }]} />
+        {#if findKind === "words"}
+          <input class="find-box" type="text" aria-label="Words to find" placeholder="Name, account number…" maxlength="200" spellcheck="false" bind:value={query} oninput={() => (found = null)} onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); void findText(); } }} />
+          <Toggle label="Match case" bind:checked={matchCase} onchange={() => (found = null)} />
+          <Toggle label="Whole words only" bind:checked={wholeWords} onchange={() => (found = null)} />
+        {/if}
+        <button type="button" class="choose secondary" onclick={findText} disabled={finding || (findKind === "words" && !query.trim())}>{finding ? "Searching…" : "Find in this PDF"}</button>
+        {#if found}
+          {#if found.matches.length}
+            <div class="find-summary"><strong>{found.truncated ? "First " : ""}{found.matches.length} match{found.matches.length === 1 ? "" : "es"}</strong><button type="button" class="text-link" onclick={() => markFound(unmarked)} disabled={!unmarked.length}>{unmarked.length ? "Mark all" : "All marked"}</button></div>
+            <ul class="area-list find-list" aria-label="Matches">
+              {#each found.matches.slice(0, 200) as match, i (i)}
+                {@const done = isMarked(match)}
+                <li><button type="button" title={match.text} onclick={() => go(match.page)}>{match.text}<small>page {match.page}</small></button><button type="button" aria-label={done ? `Match ${i + 1} is marked` : `Mark match ${i + 1}`} disabled={done} onclick={() => markFound([match])}>{done ? "✓" : "Mark"}</button></li>
+              {/each}
+            </ul>
+            {#if found.matches.length > 200}<p class="help">Showing 200 here. Mark all includes every match found.</p>{/if}
+          {:else}<p class="help">Nothing found.</p>{/if}
+          <p class="help">{found.pages_without_text.length ? `${found.pages_without_text.length} page${found.pages_without_text.length === 1 ? " has" : "s have"} no text to search, such as a scan. Mark those by hand. ` : ""}Search can't see words inside pictures or slanted text, so look through the pages too.</p>
+        {/if}
       </div>
       <button type="button" class="choose secondary" onclick={() => addArea({ x: 0.35, y: 0.48, width: 0.3, height: 0.04 })}>Add an area to this page</button>
       {#if areas.length}
         <ul class="area-list" aria-label="Marked areas">
-          {#each areas as a, i (a.key)}
+          {#each areas.slice(0, 100) as a, i (a.key)}
             <li><button type="button" aria-pressed={a.key === selected} onclick={() => { if (a.scope === "page") go(a.page); selected = a.key; }}>Area {i + 1}: {a.scope === "all" ? "all pages" : a.scope === "range" ? `pages ${a.range}` : `page ${a.page}`}</button><button type="button" aria-label={`Remove area ${i + 1}`} onclick={() => remove(a.key)}>×</button></li>
           {/each}
         </ul>
+        {#if areas.length > 100}<p class="help">And {areas.length - 100} more, shown on their pages.</p>{/if}
+        <button type="button" class="text-link" onclick={() => { areas = []; selected = null; saved = null; }}>Clear all {areas.length} area{areas.length === 1 ? "" : "s"}</button>
       {/if}
       {#if area}
         <Segmented label="Repeat area on" bind:value={() => area!.scope, (v) => rescope(area!, v)} options={scopes} />
@@ -582,7 +954,7 @@
               {:else if field.multiline}
                 <textarea rows="3" bind:value={values[field.name]} readonly={field.read_only} maxlength={field.max_length ?? 10000}></textarea>
               {:else}
-                <input bind:value={values[field.name]} readonly={field.read_only} maxlength={field.max_length ?? 10000} list={field.kind === "combo" ? `options-${field.name}` : undefined} />
+                <input type="text" bind:value={values[field.name]} readonly={field.read_only} maxlength={field.max_length ?? 10000} list={field.kind === "combo" ? `options-${field.name}` : undefined} />
                 {#if field.kind === "combo"}<datalist id={`options-${field.name}`}>{#each field.options as option}<option value={option}></option>{/each}</datalist>{/if}
               {/if}
             </label>
@@ -591,7 +963,7 @@
       {/each}
       {#if info?.fields.length}<Toggle label="Flatten the form" bind:checked={flatten} help="Turns every field into ordinary page content, so it can't be edited again." />{/if}
     {:else if mode === "pdf-image-watermark"}
-      <label class="file-pick">{markPicture ? "Change the picture" : "PNG or JPEG picture"}<input type="file" accept="image/png,image/jpeg" onchange={pickPicture} /></label>
+      <label class="file-pick">{markPicture ? "Change the picture" : "PNG, JPEG or WebP picture"}<input type="file" accept="image/png,image/jpeg,image/webp" onchange={pickPicture} /></label>
       <SliderField label="Width" min={5} max={100} bind:value={scale} defaultValue={50} unit="%" />
       <SliderField label="Opacity" min={5} max={100} bind:value={opacity} defaultValue={25} unit="%" />
       <AnchorPicker label="Position" bind:value={position} ids={["top_left", "top_center", "top_right", "middle_left", "center", "middle_right", "bottom_left", "bottom_center", "bottom_right"]} />
@@ -621,20 +993,13 @@
       {/if}
     </Advanced>
   </fieldset>
-  <div class="run-bar">
-    {#if problem}<p class="help pdf-problem" id="edit-problem">{problem}</p>{/if}
-    <button class="run" disabled={!!problem || busy} onclick={save}>{busy ? "Working…" : runLabel}</button>
-    {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
-    {#if busy && total > 1}<progress value={completed} max={total} aria-label="Pages processed"></progress>{/if}
-  </div>
+  {#if problem && !saved}<p class="help pdf-problem" id="edit-problem">{problem}</p>{/if}
   {#if saved}
-    <div class="pdf-saved" bind:this={savedCard}>
-      <strong>{saved.name}</strong>
-      <p>{saved.pages} page{saved.pages === 1 ? "" : "s"} · {formatBytes(saved.bytes)}{saved.protected ? " · Password protected" : ""}</p>
-      {#each warnings as warning}<p class="help">{warning}</p>{/each}
-      <button onclick={() => access("open_result")}>Open PDF</button>
-      <button onclick={() => access("reveal_result")}>Show in folder</button>
+    <div bind:this={savedCard}>
+      <ResultView outputs={[saved]} openLabel="Open PDF" size={`${saved.pages} page${saved.pages === 1 ? "" : "s"} · ${formatBytes(saved.bytes)}${saved.protected ? " · Password protected" : ""}`} notices={warnings} onopen={() => access("open_result")} onreveal={() => access("reveal_result")} onagain={() => (saved = null)} />
     </div>
   {/if}
-  <p class="pdf-status" role="status" aria-live="polite">{status}</p>
 </section>
+<div class="pdf-action-area">
+  <ToolActionBar failure={error} primaryLabel={runLabel} primaryDisabled={!!problem || !info || info.xfa === "only"} {busy} count={1} outputSummary={saved?.name ?? ""} {status} {problem} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel="Pages processed" onprimary={save} oncancel={cancel} />
+</div>

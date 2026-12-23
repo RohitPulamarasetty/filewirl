@@ -19,6 +19,7 @@ mod codec_tests;
 mod data;
 mod doc;
 mod document;
+pub use data::{DataProblem, data_problem};
 pub use document::document_preview;
 mod gif_edit;
 mod html;
@@ -31,7 +32,7 @@ pub(crate) mod pdf_fonts;
 mod pdf_media;
 mod pdf_repair;
 mod pdf_target;
-mod pdf_text;
+pub(crate) mod pdf_text;
 mod pdf_writer;
 mod picture;
 mod provenance;
@@ -45,13 +46,16 @@ mod subtitle_text;
 mod subtitles;
 mod table_edit;
 mod workbook;
-pub use sheet::{TablePreview, table_preview};
-pub use table_edit::{Filter as TableFilter, Rename as TableRename, Sort as TableSort, TableEdit};
+pub use sheet::{ColumnFacts, TablePreview, TableView, table_preview};
+pub use table_edit::{
+    CellEdit as TableCell, Filter as TableFilter, Rename as TableRename, Sort as TableSort,
+    TableEdit,
+};
 mod system_video;
 mod utilities;
 pub use system_video::{CodecSupport, media_codecs};
 mod video;
-pub use video::{system_video_outputs_with, video_outputs_with};
+pub use video::{system_video_outputs_with, video_codecs_with, video_outputs_with};
 mod video_mute;
 
 pub use media::{
@@ -170,6 +174,19 @@ pub struct FileToolOptions {
     pub find: Option<String>,
     /// Replacement for `find`.
     pub replace: Option<String>,
+    /// Ignore letter case: in `find` when renaming, or when comparing lines.
+    pub ignore_case: Option<bool>,
+    /// Compare lines without regard to spaces, tabs and line endings.
+    pub ignore_space: Option<bool>,
+    /// Spaces in new names: `keep`, `dash`, `underscore` or `remove`.
+    pub spaces: Option<String>,
+    /// Characters to drop from the start and the end of each name.
+    pub drop_start: Option<u16>,
+    pub drop_end: Option<u16>,
+    /// The order files are numbered in: `list`, `name` or `date`.
+    pub order: Option<String>,
+    /// How far apart the numbers in `{n}` are.
+    pub number_step: Option<u32>,
     /// Letter case for new names: `keep`, `lower`, `upper` or `title`.
     pub case: Option<String>,
     /// First number for `{n}`.
@@ -200,6 +217,10 @@ pub struct FileToolOptions {
     pub silence_seconds: Option<f64>,
     /// Length in seconds of each part when splitting audio or video.
     pub segment: Option<f64>,
+    /// How many equal parts to split audio or video into, 2 to 100.
+    pub parts: Option<u16>,
+    /// Times in seconds where splitting starts a new part, in order.
+    pub cuts: Option<Vec<f64>>,
     /// Audio tags to set; an empty value removes the tag.
     pub tags: Option<std::collections::BTreeMap<String, String>>,
     /// Video aspect ratio, such as `16:9` or `1:1`.
@@ -231,7 +252,7 @@ pub struct FileToolOptions {
     pub show_text: Option<bool>,
     /// Three-letter language of subtitles added to a video.
     pub language: Option<String>,
-    /// Largest size in bytes a compressed PDF may have.
+    /// Largest size in bytes a compressed PDF or a converted video may have.
     pub target_bytes: Option<u64>,
     /// Lowest picture quality, 20 to 95, a target size may use.
     pub min_quality: Option<u8>,
@@ -277,6 +298,18 @@ pub struct FileToolCompleted {
     /// Before and after pairs, such as old and new names, for review.
     #[serde(default)]
     pub preview: Vec<(String, String)>,
+    /// Files that belong together, such as copies of one another.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<FileGroup>,
+}
+
+/// Files that are identical or look alike, by their place among the inputs.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FileGroup {
+    pub identical: bool,
+    pub files: Vec<usize>,
+    /// The name of the folder each one is in, to tell same-named files apart.
+    pub folders: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -655,8 +688,7 @@ fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
             &["combine", "page", "line_endings", "notes"]
         }
         "document-merge" => &["notes", "page", "line_endings"],
-        "office-media" | "file-report" | "file-compare" | "file-join" | "qr-read"
-        | "video-mute" | "base64" => &[],
+        "office-media" | "file-report" | "file-join" | "qr-read" | "video-mute" | "base64" => &[],
         "sheet-convert" => &[
             "page",
             "line_endings",
@@ -678,12 +710,13 @@ fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
         "archive-test" => &["password"],
         "audio-convert" => &["combine"],
         "audio-merge" | "video-audio" => &[],
-        "audio-split" => &["segment", "bitrate"],
+        "audio-split" => &["segment", "parts", "cuts", "bitrate"],
         "audio-tags" => &["tags"],
         "video-convert" => &[
             "preset",
             "quality",
             "video_bitrate",
+            "target_bytes",
             "mute",
             "fps",
             "rotate",
@@ -695,7 +728,7 @@ fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
             "end",
             "speed",
         ],
-        "video-split" => &["segment", "preset", "quality", "mute"],
+        "video-split" => &["segment", "parts", "cuts", "preset", "quality", "mute"],
         "video-merge" => &["preset", "quality", "mute", "fps"],
         "video-gif-edit" => &["size", "speed", "fps", "colors"],
         "video-frames" => &["preset", "start", "end", "fps"],
@@ -717,7 +750,14 @@ fn tool_settings(tool: &str) -> Option<Vec<&'static str>> {
             "start_number",
             "digits",
             "in_place",
+            "ignore_case",
+            "spaces",
+            "drop_start",
+            "drop_end",
+            "order",
+            "number_step",
         ],
+        "file-compare" => &["ignore_case", "ignore_space"],
         "file-split" => &["part_bytes"],
         "pdf-text" => &["pages", "password"],
         "pdf-crop" => &["pages", "margins"],

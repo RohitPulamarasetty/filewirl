@@ -108,8 +108,6 @@ These are real behaviours, measured, that are by design or need a decision.
   kbps at 12 kHz; the encoder decides, and the tool reports it. `preset` names for
   the system engine follow Apple's export presets: `480p` fits inside 640x480 (a
   16:9 clip becomes 640x360), `small` also lowers the frame rate (24 to 15 fps).
-- **MP4-family input for `video-frames`** cannot be read on this Mac without an
-  installed FFmpeg (see platform notes); the message says so.
 
 ## Robustness checks that apply to every tool
 
@@ -277,10 +275,10 @@ every tool.
 | `pdf-organize` | page rotation (@degrees) | 0 | 2@90 | page 2 rotated | pypdf rotation | verified |
 | `pdf-rotate` | degrees / pages | all pages | 90 / 180 / 270 on page 2 | page 2 only, or every page when pages is empty; 45 refused | pypdf rotation | verified |
 | `pdf-extract` | pages | all | 2 and 3,1 | page 2 only | pypdf text | verified |
-| `pdf-merge` | order / title / author / subject / keywords / remove-metadata / name / no-compress | inputs in order, first file's metadata | titled merge | metadata set and removed, name honoured, order kept; no-compress 32905 B vs 1688 B | pypdf metadata/text, file size | verified |
+| `pdf-merge` | order / title / author / subject / keywords / remove-metadata / name / no-compress | inputs in order, first file's metadata | titled merge | metadata set and removed, name honoured, order kept; no-compress 32910 B vs 1693 B | pypdf metadata/text, file size | verified |
 | `pdf-split` | every / ranges | 1 page per file | every 2; ranges 1-3,5 | 5, 3 and 2 files | pypdf page counts | verified |
 | `pdf-images` | to / dpi / quality / pages | png, 150, 90 | jpg, dpi 72 vs 144, quality 40 vs 95, pages 2 | width 595 -> 1190; JPEG q40 371390 B vs q95 1238632 B; 601 and 10 dpi refused | Pillow size/format, file size | verified |
-| `pdf-compress` | pictures | lossless repack | high / balanced / small | source 29945742 B; {'high': 8169590, 'balanced': 3342614, 'small': 959026} | file size; pypdf reads each result | verified |
+| `pdf-compress` | pictures | lossless repack | high / balanced / small | source 29945742 B; {'high': 8169591, 'balanced': 3342615, 'small': 959027} | file size; pypdf reads each result | verified |
 | `pdf-compress` | no-compress | streams compressed | refused (it contradicts compressing); effect measured on pdf-organize and pdf-merge | compress refuses the flag; pages: repacked 1619 B vs kept as written 32927 B (source 32966 B) (was ignored by `pdf compress`; now refused with a reason) | file size; pypdf reads both | no-effect-fixed |
 | `pdf-properties` | title / author / subject / keywords / remove-metadata | keep | set; remove | four fields set, removed, and Unicode title round trips | pypdf metadata | verified |
 | `pdf-protect` | new-password / owner-password / no-print / no-copy | unprotected | pw12345; both rights off | encrypted; print and copy rights cleared only with the flags; owner password opens; wrong password refused | pypdf encryption and permission flags | verified |
@@ -318,7 +316,7 @@ every tool.
 | `text-encoding` | encoding / to / line-endings | auto, utf-8, lf | windows-1252; crlf | auto detect, explicit source, lf/crlf/keep, Shift_JIS; unknown label refused | file bytes | verified |
 | `base64` | to (encode / decode) | encode | decode | round trip byte exact | bytes | verified |
 | `archive-create` | to | zip | 7z, tar, tar.gz, tar.bz2, tar.xz | six formats readable by zipfile, py7zr, tarfile | library readers | verified |
-| `archive-create` | level | 6 | 0 vs 9 (zip, tar.gz, tar.bz2, tar.xz, 7z) | bytes {'zip': (200122, 339), 'tar.gz': (201781, 300), '7z': (200114, 224), 'tar.gz level 1 vs 9 on 2 MB of words': (1969952, 1246264), 'tar.bz2 level 1 vs 9 on 2 MB of words': (1148094, 1144630), 'tar.xz level 1 vs 9 on 2 MB of words': (1247360, 1160532), 'zip level 1 vs 9 on 2 MB of words': (1969373, 1246241)} | file size | verified |
+| `archive-create` | level | 6 | 0 vs 9 (zip, tar.gz, tar.bz2, tar.xz, 7z) | bytes {'zip': (200122, 339), 'tar.gz': (201781, 300), '7z': (200114, 224), 'tar.gz level 1 vs 9 on 2 MB of words': (1969952, 1246265), 'tar.bz2 level 1 vs 9 on 2 MB of words': (1148092, 1144628), 'tar.xz level 1 vs 9 on 2 MB of words': (1247364, 1160188), 'zip level 1 vs 9 on 2 MB of words': (1969373, 1246241)} | file size | verified |
 | `archive-create` | password | none | s3cret! (zip, 7z) | ZIP entries flagged encrypted; 7z needs a password; password on tar.gz refused | zipfile flag bits, py7zr | verified |
 | `archive-extract` | password / entries | everything | entries=[small.txt] | 2 files vs 1; wrong and missing password refused with nothing written | file listing | verified |
 | `archive-extract` | password / entries for 7z, tar.gz and tar.xz | everything | 7z with password; entries | 7z needs its password (missing and wrong refused); one chosen entry comes out of each tar flavour | file listing | verified |
@@ -330,7 +328,7 @@ every tool.
 | `audio-convert` | gain-db | 0 | +6 / -60 / 30 | +6 dB peak 5984 (expected 5986); -60 dB peak 3; +31 refused | wave module peak | verified |
 | `audio-convert` | normalize | off | on | peak 29195 of 32767 (-1 dBFS is 29204) | wave module peak | verified |
 | `audio-convert` | fade-in / fade-out | 0 | 1 s each | start and end silent, middle full | wave module peak | verified |
-| `audio-convert` | bitrate | 256 | 64 vs 256 (mp3, opus) | {'mp3': (48527, 193977), 'opus': (58965, 196835)} | file size; bitrate 1 refused | verified |
+| `audio-convert` | bitrate | 256 | 64 vs 256 (mp3, opus) | {'mp3': (48527, 193977), 'opus': (49248, 194482)} | file size; bitrate 1 refused | verified |
 | `audio-convert` | speed | 1 | 2 / 0.5 / 3 | 2x 3.00 s, 0.5x 11.98 s of 6 s; 4x refused | PyAV duration | verified |
 | `audio-convert` | remove-silence / silence-db / silence-seconds | off | -45 dB, 0.5 s | 2 s gap shortened: 4.20 s; with a 3 s minimum it is kept: 6.00 s | PyAV duration | verified |
 | `audio-convert` | fade-in longer than the clip | 0 | 60 s on a 2 s clip | accepted: the clip keeps its 2 s and ramps up across all of it | wave module | verified |
@@ -339,7 +337,7 @@ every tool.
 | `audio-split` | segment | - | 2 s of 6 s; 1.5 s of 4 s; 0.5 refused | 3 and 3 parts; 0.5 s refused | file count | verified |
 | `audio-tags` | tags | - | title / artist / date; empty removes | set, clear one tag keeping the others, Unicode round trip | PyAV metadata | verified |
 | `video-convert` | preset (size) | best | 480p on a 1280x720 source | 480p -> (852, 480); default keeps (1280, 720); 1080p does not enlarge | PyAV size | verified |
-| `video-convert` | quality / video-bitrate | balanced | smaller vs high; 150 vs 3000 kbps | smaller 49300 B, high 50159 B; 150 kbps 52459 B, 3000 kbps 55442 B | file size | verified |
+| `video-convert` | quality / video-bitrate | balanced | smaller vs high; 150 vs 3000 kbps | smaller 49187 B, high 50046 B; 150 kbps 52346 B, 3000 kbps 55329 B | file size | verified |
 | `video-convert` | fps | keep | 10 | 40 frames of a 4 s clip | PyAV frame count | verified |
 | `video-convert` | start / end | whole clip | 1 to 2 s | 1.01 s | PyAV duration | verified |
 | `video-convert` | mute | off | on | no audio stream | PyAV streams | verified |
@@ -353,12 +351,27 @@ every tool.
 | `video-audio` | to / start / end / bitrate | - | mp3 0-2 s | 2.00 s, audio only | PyAV | verified |
 | `video-mute` | (no settings) | - | - | no audio stream | PyAV | verified |
 | `video-gif-edit` | size / speed / fps / colors | keep | 100 px; 2x; 5 fps; 16 colours | width 100, 2x total 500 ms of 1000, 5 fps <= 6 frames, 16 colours | Pillow | verified |
-| `audio-convert` | to m4a / aac / alac / aiff / caf (macOS system encoders) + bitrate | m4a 256 kbps | 64 / 128 / 320 kbps; alac; aiff; caf | measured kbps {64: 71, 128: 139, 320: 332}; codecs {'m4a': 'aac', 'alac': 'alac', 'aiff': 'pcm_s16be', 'caf': 'pcm_s16le'}; 64 kbps AAC is written at 32000 Hz (the encoder's choice, reported to the user) | PyAV decode length and file size / codec names | verified |
+| `audio-convert` | to m4a / aac / alac / aiff / caf (macOS system encoders) + bitrate | m4a 256 kbps | 64 / 128 / 320 kbps; alac; aiff; caf | measured kbps {64: 70, 128: 139, 320: 331}; codecs {'m4a': 'aac', 'alac': 'alac', 'aiff': 'pcm_s16be', 'caf': 'pcm_s16le'}; 64 kbps AAC is written at 44100 Hz (the encoder's choice, reported to the user) | PyAV decode length and file size / codec names | verified |
 | `audio-convert` | start / end / speed / channels / sample-rate / gain-db with m4a output | keep | 1-2 s; 2x; mono; 22050; +6 dB | trim, speed, mono, 22050 Hz and +6 dB (peak 3028 to 6048) measured on AAC output | PyAV decode length, channels and rate | verified |
 | `video-convert` | preset (system engine, MP4 / MOV / M4V) | best (source size) | 480p, 540p, medium, small, hevc-1080p, prores, m4v | {'best': ((1280, 720), 'h264'), '480p': ((640, 360), 'h264'), '540p': ((960, 540), 'h264'), 'medium': ((568, 320), 'h264'), 'small': ((224, 128), 'h264'), 'hevc-1080p': ((1280, 720), 'hevc'), 'prores': ((1280, 720), 'prores')}; 'small' also drops the frame rate; 480p fits inside 640x480 so a 16:9 clip becomes 640x360 | PyAV size and codec | verified |
 | `video-convert` | start / end (system engine) | whole clip | 0.5 to 1.5 s | 1.00 s, 24 frames | PyAV | verified |
-| `video-convert` | mute / rotate / flip / crop / fps / bitrate / aspect / quality to MP4 (system engine) | n/a | each | each is refused with 'Save as WebM or MKV to use them, or turn them off' and nothing written | message text, empty output folder | verified |
-| `video-frames / video-audio / video-mute` | MP4 input on macOS (system engine) | - | mp4 source | audio extract and mute read an H.264 MP4 through the system; video-frames cannot (open engine, no H.264) and says so, naming installed FFmpeg as the way | PyAV; message text | verified |
+| `video-convert` | mute / rotate / flip / crop / fps / bitrate / aspect / quality to MP4 (system engine) | n/a | each | {'rotate': (720, 1280), 'crop': (1220, 680), 'aspect': (720, 720)}; mute, flip, 10 fps and trim applied; quality, bitrate and target size are refused with the reason | PyAV size, frames, audio streams, mirrored first frame; message text | verified |
+| `video-frames / video-audio / video-mute` | MP4 input on macOS (system engine) | - | mp4 source | a still (difference 1.2), audio extract and mute all read an H.264 MP4 through the system | PyAV; picture difference | verified |
+| `video-convert` | WebM, MKV, AVI to MP4, MOV, M4V (system engine) | - | vp8 WebM, MKV copy, MJPEG AVI | {'webm->mp4': '3.00s h264+aac diff 1.2', 'mkv->mp4': '3.00s h264+aac diff 1.2', 'avi->mp4': '2.02s h264+aac diff 0.1', 'webm->mov': '3.00s h264+aac diff 1.2', 'webm->m4v': '3.00s h264+aac diff 1.2'} | PyAV codecs, size, duration, first-frame difference against the source; no temporary movie left | verified |
+| `video-convert` | crop, rotate, flip, aspect, fps, mute, start / end on a WebM saved as MP4 (system engine) | - | each | {'crop': (580, 320), 'rotate': (360, 640), 'aspect': (360, 360), 'fps_frames': 30, 'mute': 'no audio', 'trim': 1.0}; quality and video_bitrate are refused (Apple's converter has neither) with the reason | PyAV size, frame count, audio streams, duration; message text | verified |
+| `video-convert` | MP4 from a WebM with the 480p preset (system engine) | best | 480p, 720p | 480p (640, 360), 720p (1280, 720) | PyAV size | verified |
+| `video-split` | MP4, MOV, M4V parts (system engine) | - | H.264 MP4 in 1 s parts; WebM in 2 s parts | MP4 -> [(1.0, 24), (1.0, 24), (1.0, 24)]; WebM -> 2 parts of 2 s | PyAV duration, frames and codec per part; no temporary file left | verified |
+| `video-merge` | MP4, MOV, M4V (system engine) | - | two WebM files; two H.264 MP4 files | two WebM files joined to 5.00 s and two H.264 MP4 files to 4.00 s of H.264 + AAC | PyAV codecs and duration | verified |
+| `video-convert` | HEVC stored as hev1 (system engine) | - | x265 MP4 tagged hev1 | opens and converts to H.264 (first frame difference 0.0), and gives a still | PyAV codec, first frame against the source | verified |
+| `audio-convert` | bitrate against the file's real rate (opus) | 128 | 32, 64, 128, 256 | {'opusrate@32': 33.0, 'opusrate@64': 65.4, 'opusrate@128': 130.0, 'opusrate@256': 258.5, 'opusnoise@32': 26.2, 'opusnoise@64': 65.3, 'opusnoise@128': 129.8, 'opusnoise@256': 258.6} | file size over decoded duration; at most 8% over the requested rate | verified |
+| `audio-convert` | Vorbis stereo decode (Ogg and Matroska) | - | libvorbis fixture, 440 Hz left and 660 Hz right | both channels carry their own tone in both containers; frames {'vorbis-stereo.ogg': (88200, '16-bit'), 'vorbis-stereo.mkv': (88640, '16-bit')} | wave module: zero-crossing frequency per channel and sample width | verified |
+| `video-convert` | MP4 quality, video-bitrate, fps, mute, crop, rotate, start / end with installed FFmpeg | - | each, on an H.264 MP4 source | run with --ffmpeg PATH to an FFmpeg with an H.264 encoder | - | unverified |
+| `video-split / video-merge` | MP4 split and merge with installed FFmpeg | - | 3 s H.264 MP4 in 1 s parts; two MP4 files joined | run with --ffmpeg PATH to an FFmpeg with an H.264 encoder | - | unverified |
+| `video-convert / video-frames` | H.264 and HEVC input (hvc1 and hev1) with installed FFmpeg | - | x264 MP4, x265 MP4 tagged hev1 and hvc1 | run with --ffmpeg PATH to an FFmpeg with an H.264 encoder | - | unverified |
+| `convert` | avif output read by libavif and FFmpeg's dav1d | - | quality 30, 60, 90; with alpha | psnr by quality {30: 43.9, 60: 49.6, 90: 56.3}; two decoders agree (max 0); colr nclx primaries 1 transfer 13 matrix 0; alpha kept (worst error 1) | Pillow (libavif) and PyAV (libdav1d); colr box read from the bytes | verified |
+| `convert` | jxl output read by libjxl | - | RGB and RGBA, exact | neither pillow-jxl-plugin nor djxl (libjxl) is installed | - | unverified |
+| `convert` | heic output read by libheif and macOS ImageIO | - | quality 40 and 90 (system encoder: macOS ImageIO, or libheif with an HEVC encoder) | psnr {40: 44.6, '40 ImageIO': 44.8, 90: 48.7, '90 ImageIO': 47.5}; sizes {40: 844, 90: 2153}; no colour shift (mean signed error under 1.5 levels) | pillow-heif (libheif with libde265) and macOS ImageIO (sips) | verified |
+| `convert` | colour-policy with a wide-gamut ICC profile | preserve | preserve and srgb on png, tiff, webp, jpg; avif, jxl, heic need srgb | preserve keeps the profile bytes and pixels; srgb matches Pillow ImageCms (lcms) at {'png->png': 62.1, 'png->tiff': 62.1, 'png->webp': 62.1, 'png->jpg': 47.1, 'tiff->png': 62.1, 'tiff->tiff': 62.1, 'tiff->webp': 62.1, 'tiff->jpg': 47.1, 'jpg->png': 48.7, 'jpg->tiff': 48.7, 'jpg->webp': 48.7, 'jpg->jpg': 44.9, 'png->avif': 53.3} | Pillow ImageCms (littleCMS) profileToProfile as the reference; profile bytes compared | verified |
 | `checksum` | (no settings) | sha256 | - | equals hashlib | hashlib | verified |
 | `file-hashes` | algorithm | sha256 | md5 / sha1 / sha512 | four algorithms equal hashlib; crc32 refused | hashlib | verified |
 | `hash-verify` | (no settings; algorithm from the list) | - | - | match and mismatch reported | text | verified |
@@ -370,6 +383,12 @@ every tool.
 | `file-split / file-join` | part-bytes | 100 MB | 262144 B | 4 parts of 256 KiB, joined byte-exact; 10 B refused | sizes, bytes | verified |
 | `qr-create` | text / size / error-correction / to | medium, 1024, png | svg; size 512 vs 2048; low vs high | size, correction level and SVG measured; 3000 characters refused | Pillow width, bytes, qr-read round trip | verified |
 | `qr-read` | to (txt / csv / json) | txt | json / csv | three formats | text | verified |
+| `barcode-create` | symbology / size / show_text / to | code128, 1024, on, png | ean13; 512 vs 2048; text off; svg | width, printed text, type and SVG measured; a wrong check digit refused | Pillow size, barcode-read | verified |
+| `barcode-read` | to (txt / csv / json) | txt | json / csv | three formats | text | verified |
+| `subtitle-convert` | to / offset / encoding | srt, 0, detect | vtt and ass; +1.5 s; windows-1252 | times moved and read back; old encoding decoded; an offset that drops every cue refused | PyAV packets | verified |
+| `subtitle-add` | to / offset / language | mkv, 0, none | webm; +1 s; eng | language tag and moved cue read back from MKV and WebM | PyAV | verified |
+| `subtitle-extract` | to | srt | vtt / ass | three formats; a video without subtitles refused | text | verified |
+| `pdf-repair` | password | none | protected and damaged files | lost index rebuilt; password opens; wrong password and noise refused | pypdf | verified |
 | `(every tool)` | invalid values | - | about 75 invalid settings, one per range or type | 73 invalid requests refused with a message and no output left | exit status, message text, empty output folder | verified |
 | `(every tool)` | spaces and Unicode in paths | plain path | folder 'a b é 日本語/' and file 'ñame ✓ 日本.ext' | 32 runs wrote output into a folder with spaces, accents and CJK | exit status and files written | verified |
 | `(every tool)` | originals unchanged | - | SHA-256 before and after | 32 runs; every input byte-identical afterwards | SHA-256 | verified |
@@ -379,4 +398,33 @@ every tool.
 | `(every tool)` | output folder that does not exist | existing folder | missing folder | refused naming the output folder; nothing created (message said a file was 'no longer there'; now names the folder) | exit status, message, file system | no-effect-fixed |
 | `(every tool)` | per-file progress for a batch of three | - | tools run over three inputs | 9 tools reported 0..3 of 3 (seven tools sent no per-file progress and four stopped one short; fixed) | worker protocol events | no-effect-fixed |
 | `(every tool)` | progress events and completion | - | worker request for 3 inputs | events ['completed', 'stage']; per-file progress counts [0, 1, 2, 3] of 3; invalid setting ends in a failed event with a message | worker protocol stream | verified |
+| `pdf-sign` | items (kind / page) | nothing added | typed text on page 2, highlight and note on page 1 | text on page 2 only; page 1 annotations ['/Highlight', '/Text'] | pypdf page text and annotations | verified |
+| `pdf-fill` | values / flatten | field empty, form kept | who=Ada, then --flatten | value stored; flattened copy has no field and draws the text; unknown field refused | pypdf fields and text; {"error":"invalid_options","message":"There is no field call | verified |
+| `pdf-redact` | areas / every-page | nothing removed, marked pages only | page 1 whole; then every page | page 1 text gone, page 2 text kept; with every-page no text is left | pypdf text and a search of the bytes | verified |
+| `pdf-redact` | dpi | 200 | 100 / 300 | page picture 826 px wide at 100 dpi, 2480 px at 300 | pypdf image size | verified |
+| `pdf-header-footer` | header / footer / skip_first | no text | Page {n} of {total} and {file}, first page bare | page 1 bare, page 2 reads Page 2 of 3, file name in the header | pypdf page text | verified |
+| `pdf-image-watermark` | scale / opacity / pages | 50, 25, all pages | scale 20 and 90; page 2 only | picture only on page 2; scale changes the placement | pypdf images and content streams (opacity not measured here) | verified |
+| `pdf-resize` | size / fit / pages | unchanged, fit | a5 on page 2; letter with fill | A5 on the chosen page only; Letter; fill scales differently from fit | pypdf page boxes and content streams | verified |
+| `pdf-target-size` | target_bytes / min_quality | required, 30 | 100 KB; 1 KB | 9988597 B to 50919 B; 1 KB refused | file size and pypdf | verified |
+| `pdf-merge` | bookmark_per_file / no-bookmarks | keep existing bookmarks | one bookmark per file; none | bookmarks ['first', 'second']; none with --no-bookmarks | pypdf outline | verified |
+| `adjust` | temperature / tint | 0 | +60 and -60 | grey becomes [137, 126, 112] warm, [119, 129, 145] cool; 101 refused | Pillow channel means | verified |
+| `adjust` | vibrance | 0 | +80 | pale colour gains 1.50x, strong colour 1.02x | Pillow channel means | verified |
+| `adjust` | highlights / shadows | 0 | -80 and +80 | shadows move dark +17, light +0; highlights move light -40, dark +0 | Pillow means | verified |
+| `adjust` | sepia | 0 | 100 | grey becomes 149, 123, 92 | Pillow channel means | verified |
+| `rotate` | straighten | 0 | 10 and 46 | horizon turns 10.0 degrees clockwise, corners filled, 481x321; 46 refused | Pillow pixels | verified |
+| `watermark` | watermark-angle / watermark-repeat | 0, once | 90; every 40 px | level (126, 31), turned (31, 126), repeated (900, 599) | bounding box of changed pixels | verified |
+| `pdf-split` | bookmarks / max-size | 1 page per file | two chapters; 0.1 MB | {'book-01-Opening.pdf': 3, 'book-02-Closing.pdf': 2}; no bookmarks refused; 3 files, each at most 24.983 MB | pypdf page counts and file sizes | verified |
+| `pdf-number` | digits | 0 | 6 | ['ABC-000041', 'ABC-000042'] | pypdf text | verified |
+| `pdf-watermark` | tile / gap / behind | once, 80, on top | tile, gap 20 vs 200, behind | 1 stamp, 125 close together, 7 far apart; behind is drawn first | pypdf text and its drawing order | verified |
+| `audio-split` | parts / cuts | - | 3 equal parts; cuts at 1 s and 4 s | equal [2.0, 2.0, 2.0]; points [1.0, 3.0, 2.0]; a cut past the end refused | sample counts read with wave | verified |
+| `video-split` | parts / cuts | - | 2 equal parts; cut at 1 s | equal [2.0, 2.0] s; at a point [1.0, 3.0] s | frames decoded by PyAV | verified |
+| `video-convert` | target_bytes | none | 300 KB | 98844 B without a limit, 52588 B with 300 KB | file size | verified |
+| `file-compare` | ignore_case / ignore_space | off | on | case-only and spacing-only changes are reported, then left out | report text | verified |
+| `file-compare` | (Word documents) | - | one sentence changed | the changed sentence is shown for two Word files | report text | verified |
+| `batch-rename` | spaces / drop_start / drop_end / order / number_step | keep, 0, 0, list, 1 | each | dashes, trimmed ends, steps {'1': 'f10', '2': 'f15'}, by name {'2': 'f1', '1': 'f2'}; an unknown choice refused | file names and contents | verified |
+| `convert` | target-size (AVIF) | no limit | 30 KB | 118197 B without a limit, 28019 B with 30 KB | file size | verified |
+| `audio-convert` | loudness | off | -23 and -14 LUFS | peak sample 2508 at -23, 7068 at -14; refused together with normalize | Python wave samples (the LUFS value itself is not re-measured) | verified |
+| `video-convert` | speed | 1 | 2 / 0.5 | 2x 2.08 s, 0.5x 7.98 s of 4 s | PyAV duration | verified |
+| `video-add-audio` | audio_mode / loop_audio | replace, no loop | replace with a short tone, looped or not | 4 s with sound; after 2.5 s a looped or mixed track is audible and a plain replacement is silent | PyAV streams, duration and samples | verified |
+| `media-strip` | keep_title_artist | all tags removed | keep title and artist | no tags by default; only title and artist when kept | PyAV metadata | verified |
 <!-- matrix:end -->

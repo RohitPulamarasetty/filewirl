@@ -11,6 +11,7 @@ fn mark(text: &str, opacity: u8, anchor: Anchor) -> TextWatermark {
         anchor,
         margin: 4,
         colour: [255, 255, 255],
+        layout: Default::default(),
     }
 }
 fn run(path: &Path, mark: TextWatermark) -> Result<filewirl_core::Completed, Error> {

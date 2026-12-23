@@ -19,8 +19,12 @@ if [[ "$CARGO_TARGET_DIR" == "$ROOT" || "$CARGO_TARGET_DIR" == "$ROOT/"* ]]; the
   echo 'CARGO_TARGET_DIR must be outside the source checkout.' >&2
   exit 2
 fi
-export TAURI_CONFIG
-TAURI_CONFIG=$(python3 -c 'import json,sys; print(json.dumps({"build":{"frontendDist":sys.argv[1]}}))' "$DEST/web")
+# FILEWIRL_TEST_IDENTIFIER builds a copy for trying by hand. The data folder is
+# named by the identifier compiled in here, so editing Info.plist afterwards does
+# not keep a test copy out of an installed Studio's history.
+IDENTIFIER=${FILEWIRL_TEST_IDENTIFIER:-io.github.rohitpulamarasetty.filewirl.studio.dev}
+export TAURI_CONFIG IDENTIFIER
+TAURI_CONFIG=$(python3 -c 'import json,sys; print(json.dumps({"identifier":sys.argv[2],"build":{"frontendDist":sys.argv[1]}}))' "$DEST/web" "$IDENTIFIER")
 npm ci --prefix apps/studio --ignore-scripts --no-audit --no-fund
 python3 scripts/collect-web-notices.py --check
 cargo build --locked --release -p filewirl-cli
@@ -38,12 +42,12 @@ cp assets/brand/filewirl.icns "$APP/Contents/Resources/"
 cp LICENSE NOTICE assets/BRANDING.md assets/licenses/RUST-NOTICES.txt \
   assets/licenses/STUDIO-RUST-NOTICES.txt assets/licenses/STUDIO-WEB-NOTICES.txt "$APP/Contents/Resources/"
 python3 - "$APP/Contents/Info.plist" "$(tr -d '[:space:]' < "$ROOT/VERSION")" <<'PY'
-import plistlib, sys
+import os, plistlib, sys
 from pathlib import Path
 info = {
-    "CFBundleIdentifier": "io.github.rohitpulamarasetty.filewirl.studio.dev",
+    "CFBundleIdentifier": os.environ["IDENTIFIER"],
     "CFBundleExecutable": "filewirl-studio", "CFBundleName": "Filewirl Studio",
-    "CFBundlePackageType": "APPL", "CFBundleVersion": "1",
+    "CFBundlePackageType": "APPL", "CFBundleVersion": sys.argv[2],
     "CFBundleShortVersionString": sys.argv[2], "CFBundleIconFile": "filewirl.icns",
     "LSMinimumSystemVersion": "13.0", "LSMultipleInstancesProhibited": True,
     "NSHighResolutionCapable": True, "NSPrincipalClass": "NSApplication",

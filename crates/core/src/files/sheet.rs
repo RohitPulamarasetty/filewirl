@@ -873,22 +873,135 @@ pub struct TablePreview {
     pub sheets: Vec<String>,
     /// The sheet shown.
     pub sheet: String,
-    /// The first rows, as text, trimmed to the requested window.
+    /// The row the window starts at, counted from 0.
+    #[serde(default)]
+    pub first_row: usize,
+    /// The rows of the requested window, as text.
     pub rows: Vec<Vec<String>>,
     pub total_rows: usize,
     pub total_columns: usize,
     /// The delimiter used for delimited text: `,` `;` `|` or `tab`.
     pub delimiter: Option<String>,
     pub notices: Vec<String>,
+    /// Cells holding the searched text, as row and column from 0, in reading
+    /// order. Only the first are listed; `match_count` counts them all.
+    #[serde(default)]
+    pub matches: Vec<(usize, usize)>,
+    #[serde(default)]
+    pub match_count: usize,
+    #[serde(default)]
+    pub column: Option<ColumnFacts>,
 }
 
-/// The first rows of a table as the chosen settings would read it, without
+/// What to show of a table.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TableView {
+    #[serde(default)]
+    pub first_row: usize,
+    pub max_rows: usize,
+    pub max_columns: usize,
+    /// Text to look for in every cell, in any letter case.
+    #[serde(default)]
+    pub find: Option<String>,
+    /// A column, from 0, to add up.
+    #[serde(default)]
+    pub column: Option<usize>,
+    /// The first row names the columns, so it isn't one of the values.
+    #[serde(default)]
+    pub header: bool,
+}
+
+/// One column in figures.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ColumnFacts {
+    pub index: usize,
+    pub filled: usize,
+    pub empty: usize,
+    /// Different values, letter case counted.
+    pub distinct: usize,
+    /// How many values are numbers; the sums below cover only those.
+    pub numbers: usize,
+    pub sum: f64,
+    pub least: Option<f64>,
+    pub greatest: Option<f64>,
+}
+
+const MATCHES_LISTED: usize = 2000;
+
+/// The parts of a preview that come from the rows themselves.
+fn look<T>(rows: &[Vec<T>], view: &TableView, text: impl Fn(&T) -> String) -> TablePreview {
+    let window = rows
+        .iter()
+        .skip(view.first_row)
+        .take(view.max_rows)
+        .map(|r| r.iter().take(view.max_columns).map(&text).collect())
+        .collect();
+    let (mut matches, mut match_count) = (Vec::new(), 0);
+    if let Some(find) = view.find.as_deref().map(str::to_lowercase)
+        && !find.is_empty()
+    {
+        for (r, row) in rows.iter().enumerate() {
+            for (c, cell) in row.iter().enumerate() {
+                if text(cell).to_lowercase().contains(&find) {
+                    match_count += 1;
+                    if matches.len() < MATCHES_LISTED {
+                        matches.push((r, c));
+                    }
+                }
+            }
+        }
+    }
+    let column = view.column.map(|index| {
+        let mut facts = ColumnFacts {
+            index,
+            ..Default::default()
+        };
+        let mut seen = std::collections::HashSet::new();
+        for row in rows.iter().skip(usize::from(view.header)) {
+            let value = row.get(index).map(&text).unwrap_or_default();
+            let value = value.trim();
+            if value.is_empty() {
+                facts.empty += 1;
+                continue;
+            }
+            facts.filled += 1;
+            // `f64` also reads words such as "inf" and "nan".
+            if value.contains(|c: char| c.is_ascii_digit())
+                && let Ok(n) = value.parse::<f64>()
+                && n.is_finite()
+            {
+                facts.numbers += 1;
+                facts.sum += n;
+                facts.least = Some(facts.least.map_or(n, |m| m.min(n)));
+                facts.greatest = Some(facts.greatest.map_or(n, |m| m.max(n)));
+            }
+            seen.insert(value.to_owned());
+        }
+        facts.distinct = seen.len();
+        facts
+    });
+    TablePreview {
+        sheets: Vec::new(),
+        sheet: String::new(),
+        first_row: view.first_row,
+        rows: window,
+        total_rows: rows.len(),
+        total_columns: rows.iter().map(Vec::len).max().unwrap_or(0),
+        delimiter: None,
+        notices: Vec::new(),
+        matches,
+        match_count,
+        column,
+    }
+}
+
+/// Part of a table as the chosen settings would read it, without
 /// writing anything. Uses the same reader as the conversions.
 pub fn table_preview(
     path: &Path,
     options: &super::FileToolOptions,
-    max_rows: usize,
-    max_columns: usize,
+    view: &TableView,
 ) -> Result<TablePreview, Error> {
     let settings = ReadSettings::from_options(options)?;
     // Delimited text is shown as written (`1.50`, not `1.5`), exactly what the
@@ -905,14 +1018,6 @@ pub fn table_preview(
         return Ok(TablePreview {
             sheets: vec![name.clone()],
             sheet: name,
-            total_rows: source.rows.len(),
-            total_columns: source.rows.iter().map(Vec::len).max().unwrap_or(0),
-            rows: source
-                .rows
-                .iter()
-                .take(max_rows)
-                .map(|r| r.iter().take(max_columns).cloned().collect())
-                .collect(),
             delimiter: source.delimiter.map(|d| {
                 if d == b'\t' {
                     "tab".into()
@@ -921,6 +1026,7 @@ pub fn table_preview(
                 }
             }),
             notices: source.notices,
+            ..look(&source.rows, view, String::clone)
         });
     }
     let table = read_table(path, &settings)?;
@@ -932,14 +1038,6 @@ pub fn table_preview(
         .ok_or_else(|| Error::InvalidInput(format!("{} has no sheets.", display_name(path))))?;
     Ok(TablePreview {
         sheet: sheet.name.clone(),
-        total_rows: sheet.rows.len(),
-        total_columns: sheet.rows.iter().map(Vec::len).max().unwrap_or(0),
-        rows: sheet
-            .rows
-            .iter()
-            .take(max_rows)
-            .map(|r| r.iter().take(max_columns).map(Cell::text).collect())
-            .collect(),
         sheets: names,
         delimiter: table.delimiter.map(|d| {
             if d == b'\t' {
@@ -949,6 +1047,7 @@ pub fn table_preview(
             }
         }),
         notices: table.notices,
+        ..look(&sheet.rows, view, Cell::text)
     })
 }
 
@@ -1252,6 +1351,13 @@ mod tests {
             done.notices
         );
     }
+    fn window(max_rows: usize, max_columns: usize) -> TableView {
+        TableView {
+            max_rows,
+            max_columns,
+            ..Default::default()
+        }
+    }
     #[test]
     fn preview_lists_sheets_and_trims_to_the_requested_window() {
         let dir = tempfile::tempdir().unwrap();
@@ -1260,7 +1366,7 @@ mod tests {
             body.push_str(&format!("{i};n{i}\n"));
         }
         let csv = write(dir.path(), "p.csv", body.as_bytes());
-        let p = table_preview(&csv, &FileToolOptions::default(), 5, 10).unwrap();
+        let p = table_preview(&csv, &FileToolOptions::default(), &window(5, 10)).unwrap();
         assert_eq!(p.sheets, vec!["p"]);
         assert_eq!(p.rows.len(), 5);
         assert_eq!(p.rows[0], vec!["id", "name"]);
@@ -1273,10 +1379,45 @@ mod tests {
                 sheet: Some("missing".into()),
                 ..Default::default()
             },
-            5,
-            10,
+            &window(5, 10),
         );
         assert!(named.is_err());
+
+        // Any part of the table, a search through all of it, and one column in figures.
+        let view = TableView {
+            first_row: 48,
+            find: Some("N4".into()),
+            column: Some(0),
+            header: true,
+            ..window(5, 1)
+        };
+        let p = table_preview(&csv, &FileToolOptions::default(), &view).unwrap();
+        assert_eq!((p.first_row, p.total_rows), (48, 51));
+        assert_eq!(p.rows, vec![vec!["47"], vec!["48"], vec!["49"]]);
+        // n4 and n40 to n49.
+        assert_eq!(p.match_count, 11);
+        assert_eq!(p.matches[..2], [(5, 1), (41, 1)]);
+        assert_eq!(
+            p.column,
+            Some(ColumnFacts {
+                index: 0,
+                filled: 50,
+                empty: 0,
+                distinct: 50,
+                numbers: 50,
+                sum: 1225.0,
+                least: Some(0.0),
+                greatest: Some(49.0),
+            })
+        );
+        let past = TableView {
+            first_row: 900,
+            column: Some(7),
+            ..window(5, 5)
+        };
+        let p = table_preview(&csv, &FileToolOptions::default(), &past).unwrap();
+        assert!(p.rows.is_empty());
+        assert_eq!(p.column.unwrap().empty, 51);
     }
     #[test]
     fn delimited_to_delimited_conversion_keeps_values_as_written() {
@@ -1299,7 +1440,7 @@ mod tests {
 2.00;=1+1
 ",
         );
-        let p = table_preview(&csv, &FileToolOptions::default(), 5, 10).unwrap();
+        let p = table_preview(&csv, &FileToolOptions::default(), &window(5, 10)).unwrap();
         assert_eq!(p.rows[1], vec!["1.50", "007"]);
         assert_eq!(p.rows[2], vec!["2.00", "=1+1"]);
     }

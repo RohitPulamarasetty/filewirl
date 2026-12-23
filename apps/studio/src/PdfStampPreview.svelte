@@ -9,6 +9,7 @@
     mark,
     colour,
     opacity = 1,
+    under = false,
     unmarked,
   }: {
     id: string;
@@ -16,10 +17,12 @@
     sizes: [number, number, number][];
     /** Whether a 1-based page is stamped. */
     marked: (page: number) => boolean;
-    /** The stamp on a page of this visible size, or null while it can't be drawn. */
-    mark: (page: number, width: number, height: number) => Mark | null;
+    /** The stamps on a page of this visible size; empty while they can't be drawn. */
+    mark: (page: number, width: number, height: number) => Mark[];
     colour: string;
     opacity?: number;
+    /** Drawn below the page's own content, so its ink covers the mark. */
+    under?: boolean;
     /** Why a page has no mark. */
     unmarked: string;
   } = $props();
@@ -35,7 +38,7 @@
     const [w, h, r] = sizes[page - 1] ?? [595, 842, 0];
     return r % 180 ? { w: h, h: w } : { w, h };
   });
-  const drawn = $derived(marked(page) ? mark(page, size.w, size.h) : null);
+  const drawn = $derived(marked(page) ? mark(page, size.w, size.h) : []);
 
   let picture = $state<{ key: string; src: string } | null>(null);
   const key = $derived(`${id}:${page}`);
@@ -69,17 +72,17 @@
 <figure class="pdf-stamp-preview" aria-label="Stamp preview">
   <div class="pdf-stamp-page" style:aspect-ratio={`${size.w} / ${size.h}`} style:max-width={`calc(62vh * ${size.w / size.h})`}>
     {#if src}<img {src} alt="" />{/if}
-    <svg viewBox={`0 0 ${size.w} ${size.h}`} role="img" aria-label={drawn ? `“${drawn.text}” on page ${page}` : `No mark on page ${page}`}>
-      {#if drawn}
+    <svg viewBox={`0 0 ${size.w} ${size.h}`} role="img" class:under aria-label={drawn.length ? `“${drawn[0].text}” ${drawn.length > 1 ? "repeated " : ""}on page ${page}` : `No mark on page ${page}`}>
+      {#each drawn as one}
         <text
-          transform={`translate(${drawn.x} ${drawn.y}) rotate(${drawn.angle})`}
+          transform={`translate(${one.x} ${one.y}) rotate(${one.angle})`}
           font-family={STAMP_FONT}
-          font-size={drawn.size}
-          textLength={drawn.width}
+          font-size={one.size}
+          textLength={one.width}
           lengthAdjust="spacingAndGlyphs"
           fill={colour}
-          fill-opacity={opacity}>{drawn.text}</text>
-      {/if}
+          fill-opacity={opacity}>{one.text}</text>
+      {/each}
     </svg>
   </div>
   <figcaption>
@@ -89,3 +92,8 @@
     {#if !marked(page)}<small>{unmarked}</small>{:else if src === ""}<small>This page couldn't be drawn; the mark is shown on blank paper.</small>{/if}
   </figcaption>
 </figure>
+
+<style>
+  /* The page's white paper lets the mark through; its ink stays on top. */
+  svg.under { mix-blend-mode: multiply; }
+</style>

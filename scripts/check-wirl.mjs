@@ -24,7 +24,9 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
+let shot = 0;
 const axe = async (page, where) => {
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/wirl-${String(shot++).padStart(2, "0")}.png` });
   const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
   assert.deepEqual(found.map((v) => v.id), [], `${where}: ${JSON.stringify(found.map((v) => v.nodes.map((n) => n.target)))}`);
 };
@@ -34,7 +36,8 @@ const doubles = ({ handoff, real = 3, loadFails = false, runFails = false, worki
   try { localStorage.setItem("filewirl-welcomed-v1", "yes"); } catch {}
   window.__calls = [];
   window.__channels = {};
-  let callbacks = 0;
+  let callbacks = 0, pdfPending = false, filesPending = false;
+  window.__handoff = handoff;
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } },
     transformCallback: () => ++callbacks,
@@ -52,7 +55,25 @@ const doubles = ({ handoff, real = 3, loadFails = false, runFails = false, worki
       }
       if (command === "wirl_run") return runFails ? Promise.reject("The disk is full.") : new Promise((r) => (window.__finish = r));
       if (command === "subscribe_handoff") { window.__channels.handoff = args.updates; return null; }
-      if (command === "accept_handoff") return handoff;
+      if (command === "accept_handoff") {
+        const next = window.__handoff;
+        window.__handoff = null;
+        pdfPending = !!next?.pdfDocuments;
+        filesPending = !!next?.genericFiles;
+        window.__admitted = next;
+        return next ? { inputs: [], more: false, ...next } : null;
+      }
+      if (command === "subscribe_image_drop") { window.__channels.images = args.updates; return null; }
+      if (command === "subscribe_pdf_drop") { window.__channels.pdf = args.updates; return null; }
+      if (command === "subscribe_file_drop") { window.__channels.files = args.updates; return null; }
+      if (command === "enable_pdf_drop" && args.enabled && pdfPending) {
+        pdfPending = false;
+        queueMicrotask(() => window.__channels.pdf.onmessage({ state: "accepted", choice: { documents: window.__admitted.pdfDocuments, rejected: [] } }));
+      }
+      if (command === "enable_file_drop" && args.enabled && filesPending) {
+        filesPending = false;
+        queueMicrotask(() => window.__channels.files.onmessage({ state: "accepted", choice: { files: window.__admitted.genericFiles, rejected: [] } }));
+      }
       if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: false };
       if (command === "compatible_image_tools") return ["convert", "compress", "resize"];
       if (command === "pdf_selection" || command === "file_selection" || command === "utility_selection") return [];
@@ -98,6 +119,9 @@ try {
     assert.ok(labels.every((w) => w < 118), `a label is too wide: ${labels}`);
     assert.equal(await page.locator(".disc").evaluate((e) => getComputedStyle(e).animationName), "none", "reduced motion");
     await axe(page, `wirl ${theme}`);
+    // The packaged-app test (test-desktop-ui.py) opens Studio with the last number shown.
+    const keys = await page.locator(".seg .key").allTextContents();
+    assert.deepEqual(keys.map((k) => k.trim()), keys.map((_, i) => String(i + 1)));
     await page.keyboard.press("5");
     assert.equal(await page.evaluate(() => window.__calls.some(([c]) => c === "wirl_run" || c === "wirl_open_studio")), false, "no fifth position");
     await page.keyboard.press("2");
@@ -215,9 +239,118 @@ try {
       await page.waitForFunction(() => window.__calls.some(([c, a]) => c === "enable_pdf_drop" && a.enabled));
     }
     await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Wirl and startup", exact: true }).click();
     await page.getByRole("checkbox", { name: "Batch completed" }).uncheck();
     assert.equal(await page.evaluate(() => window.__calls.findLast(([c]) => c === "notification_set")[1].preferences.batch), false);
     await page.getByRole("checkbox", { name: "Add" }).waitFor();
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  // Every settings row leaves its description room, and its controls stay inside the card.
+  for (const width of [820, 1160, 1540]) {
+    const context = await browser.newContext({ viewport: { width, height: 836 }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null });
+    const page = await context.newPage();
+    await page.goto(base);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    for (const tab of await page.locator(".settings-tab").all()) {
+      await tab.click();
+      const name = (await tab.innerText()).trim();
+      const cramped = await page.locator(".pref-row:visible").evaluateAll((rows) => rows.flatMap((row) => {
+        const text = row.querySelector("p"), box = row.getBoundingClientRect();
+        const problems = [];
+        if (text && text.textContent.length > 40 && text.getBoundingClientRect().width < 220) problems.push(`${row.innerText.slice(0, 30)}: text ${Math.round(text.getBoundingClientRect().width)}px`);
+        for (const child of row.children) if (child.getBoundingClientRect().right > box.right + 1) problems.push(`${row.innerText.slice(0, 30)}: overflows`);
+        return problems;
+      }));
+      assert.deepEqual(cramped, [], `${name} at ${width}px`);
+      if (process.env.FILEWIRL_SHOTS && /Appearance|Wirl/.test(name)) {
+        await page.waitForTimeout(500); // the panel fades in
+        await page.screenshot({ path: `${process.env.FILEWIRL_SHOTS}/settings-${name.split(" ")[0]}-${width}.png` });
+      }
+    }
+    await context.close();
+  }
+  // A PDF and a spreadsheet dropped together on an image page: the PDF page
+  // opens and says that the other file is there too.
+  {
+    const context = await browser.newContext({ viewport: { width: 1160, height: 780 }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null });
+    await context.addInitScript(() => localStorage.setItem("filewirl-sidebar", "compact"));
+    const page = await context.newPage();
+    await page.goto(base);
+    await page.waitForFunction(() => window.__channels.images);
+    await page.locator(".rail").getByRole("button", { name: "Images", exact: true }).click();
+    const item = page.locator(".rail.compact").getByRole("button", { name: "Images", exact: true });
+    assert.equal(await item.getAttribute("title"), null, "the rail has its own tooltip; a title would show a second one");
+    const drop = (update) => page.evaluate((u) => window.__channels.images.onmessage(u), update);
+    await drop({ state: "hover", count: 2 });
+    await page.getByRole("region", { name: "File drop" }).getByText(/^Images, PDFs and other files/).waitFor();
+    await drop({ state: "pdfs", count: 1, others: 1, skipped: [] });
+    await page.getByRole("heading", { name: "PDF tools", exact: true, level: 1 }).waitFor();
+    const note = page.getByRole("status").filter({ hasText: "1 other file from the same selection is ready in the file tools." });
+    await note.waitFor();
+    if (process.env.FILEWIRL_SHOTS) await page.screenshot({ path: `${process.env.FILEWIRL_SHOTS}/pdf-other-file.png` });
+    await note.getByRole("button", { name: "Open file" }).click();
+    await note.waitFor({ state: "hidden" });
+    await context.close();
+  }
+  // More tools opens the selected category or the grouped workspace. Picking
+  // a tool keeps the native input, including PDF tools in the Files workspace.
+  const pdf = { id: "report", name: "Report.pdf", info: { pages: 1, bytes: 2048, sizes: [[595, 842, 0]] } };
+  const sheet = { id: "table", name: "Table.csv", report: { family: "spreadsheet", format: "csv", bytes: 32, details: [], items: [] } };
+  const pdfGeneric = { id: "report-generic", name: pdf.name, report: { family: "pdf", format: "pdf", bytes: 2048, details: [], items: [] } };
+  const input = (name, category, format) => ({ name, category, format });
+  const pdfInput = input(pdf.name, "pdf", "pdf");
+  const sheetInput = input(sheet.name, "spreadsheets", "csv");
+  const photo = file("photo", "First image.png");
+  const imageInput = input(photo.name, "images", "png");
+  const pdfHandoff = { tool: null, files: [], pdfs: 1, others: 0, skipped: [], inputs: [pdfInput], pdfDocuments: [pdf], genericFiles: [pdfGeneric] };
+  for (const [handoff, heading, tool] of [
+    [pdfHandoff, "PDF tools", "Split PDF"],
+    [{ ...pdfHandoff, others: 1, inputs: [sheetInput, pdfInput], genericFiles: [sheet, pdfGeneric] }, "Opened files", "Split PDF"],
+    [{ tool: null, files: [photo], pdfs: 0, others: 0, skipped: [], inputs: [imageInput] }, "Images", "Resize images"],
+    [{ tool: null, files: [], pdfs: 0, others: 1, skipped: [], inputs: [sheetInput], genericFiles: [sheet] }, "Spreadsheets", "Convert spreadsheets"],
+  ]) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await context.addInitScript(doubles, { handoff });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(base);
+    await page.waitForFunction(() => window.__channels.handoff);
+    await page.evaluate(() => window.__channels.handoff.onmessage(null));
+    await page.getByRole("heading", { name: heading, exact: true, level: 1 }).waitFor();
+    if (heading === "Opened files") {
+      const names = await page.locator(".opened-file-group li").allTextContents();
+      assert.deepEqual(names, [sheet.name, pdf.name]);
+      await page.getByRole("button", { name: "View PDF tools" }).click();
+    }
+    const categoryName = handoff.pdfs ? "Selected PDFs" : handoff.others ? "Selected files" : "";
+    if (categoryName) await page.getByRole("list", { name: categoryName }).getByText(handoff.pdfs ? pdf.name : sheet.name, { exact: true }).waitFor();
+    const catalog = page.getByRole("region", { name: "Available tools" });
+    await catalog.getByRole("button", { name: tool, exact: true }).first().click();
+    await page.getByRole("heading", { name: tool, exact: true, level: 1 }).waitFor();
+    await page.getByText(handoff.pdfs ? pdf.name : handoff.others ? sheet.name : photo.name, { exact: true }).first().waitFor();
+    assert.equal(await page.evaluate(() => window.__calls.some(([command]) => /^choose_|^run_|^save_pdf/.test(command))), false);
+    if (handoff.pdfs) {
+      // The packaged-app test (test-desktop-ui.py) finds the open tool this way.
+      assert.ok(await page.evaluate((name) => [...document.querySelectorAll(".pdf-tool-view")]
+        .some((e) => [...e.children].some((c) => c.offsetParent) && e.textContent.includes(name)), pdf.name));
+      await page.getByTitle("All PDF tools").click();
+      await catalog.getByRole("button", { name: "Extract PDF text", exact: true }).first().click();
+      await page.getByRole("heading", { name: "Extract PDF text", exact: true, level: 1 }).waitFor();
+      await page.getByText(pdf.name, { exact: true }).filter({ visible: true }).first().waitFor();
+    }
+    if (heading === "Images") {
+      await page.evaluate((next) => {
+        window.__handoff = next;
+        window.__channels.handoff.onmessage(null);
+      }, pdfHandoff);
+      await page.getByRole("heading", { name: "PDF tools", exact: true, level: 1 }).waitFor();
+      await page.getByRole("list", { name: "Selected PDFs" }).getByText(pdf.name, { exact: true }).waitFor();
+      assert.equal(await page.getByText(photo.name, { exact: true }).filter({ visible: true }).count(), 0);
+    }
     assert.deepEqual(errors, []);
     await context.close();
   }

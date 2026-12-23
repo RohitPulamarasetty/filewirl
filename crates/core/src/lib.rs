@@ -6,6 +6,8 @@ pub use animation::{
     extract_animation_frame, extract_animation_frames, extract_animation_frames_with_progress,
     inspect_animation, preview_animation_frame,
 };
+#[cfg(target_os = "macos")]
+mod avf;
 mod codec;
 mod combine;
 pub mod dpi;
@@ -15,6 +17,7 @@ mod modern;
 pub mod resources;
 mod split;
 mod system_codec;
+mod system_frames;
 pub use combine::*;
 pub use split::*;
 pub mod colour;
@@ -35,6 +38,7 @@ mod pdf_carry;
 mod pdf_edit;
 mod pdf_header;
 mod pdf_images;
+mod pdf_page_labels;
 mod pdf_render;
 pub mod pdf_stamp;
 mod pdf_tools;
@@ -51,6 +55,8 @@ mod svg;
 mod tools;
 mod types;
 pub use tools::{CATEGORIES, ToolCapability, compatible_tools, tool_capabilities};
+mod turn;
+pub use turn::straightened;
 mod watermark;
 mod webp_lossy;
 pub mod wirl;

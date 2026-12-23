@@ -87,7 +87,7 @@
         onblur={settle}
         {onkeydown}
       />
-      {#if unit}<span class="slider-unit" aria-hidden="true">{unit}</span>{/if}
+      <span class="slider-unit" aria-hidden="true">{unit ?? ""}</span>
     </span>
     {#if defaultValue !== undefined}
       <!-- Always in the layout, so the track keeps its width while it is dragged. -->

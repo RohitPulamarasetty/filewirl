@@ -10,9 +10,9 @@ function canvasOf(width: number, height: number) {
   return canvas;
 }
 
-/** A PNG or JPEG file as a data URL small enough to send. */
+/** A PNG, JPEG or WebP file as a data URL small enough to send. */
 export async function readPicture(file: File): Promise<string> {
-  if (!["image/png", "image/jpeg"].includes(file.type)) throw Error("Choose a PNG or JPEG picture.");
+  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) throw Error("Choose a PNG, JPEG or WebP picture.");
   if (file.size > 30 * 1024 * 1024) throw Error("Choose a picture under 30 MB.");
   const url = URL.createObjectURL(file);
   try {

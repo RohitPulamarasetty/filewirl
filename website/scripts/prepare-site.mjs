@@ -5,6 +5,7 @@
 //
 //   node scripts/prepare-site.mjs            # refresh the source pages in place
 //   node scripts/prepare-site.mjs .output    # build a fresh output directory
+import { writeToolPages } from "./tool-pages.mjs";
 import { readFile, writeFile, cp, mkdir, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { writeGuides } from "./guides.mjs";
@@ -90,6 +91,7 @@ if (output !== source) {
 
 const guides = await writeGuides(source, output, origin);
 const content = await writeContentPages(source, output, origin);
+const tools = await writeToolPages(source, output, origin);
 const pages = [
   ["index.html", "/", "WebPage", null],
   ["features.html", "/features", "CollectionPage", "Features"],
@@ -98,6 +100,7 @@ const pages = [
   ["privacy.html", "/privacy", "WebPage", "Privacy"],
   ...guides.map((g) => [`${g.slug}.html`, `/${g.slug}`, "WebPage", g.link, ["Guides", "/features#guides"], g]),
   ...content.map((p) => [`${p.slug}.html`, `/${p.slug}`, p.type, p.link, p.parent]),
+  ...tools.map((t) => [t.file, t.path, "WebPage", t.link, t.parent, t.details]),
 ];
 const GROUPS = { "/": "home", "/features": "tool", "/download": "download", "/about": "about", "/privacy": "privacy", "/compare": "compare", "/docs": "docs", "/faq": "docs", "/changelog": "release" };
 const social = `${origin}/assets/og-image.jpg`;
@@ -296,7 +299,7 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
     "    <!-- discovery:end -->",
     "",
   ].join("\n");
-  html = html.replace(/<link rel="icon" href="(?:\/)?assets\/filewirl-96\.png" type="image\/png" \/>/g, '<link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />');
+  html = html.replace(/<link rel="icon" href="(?:\/)?assets\/favicon-96\.png" type="image\/png" \/>/g, '<link rel="icon" href="/assets/favicon-96.png" sizes="96x96" type="image/png" />');
   html = html.replace(/<link rel="icon" href="(?:\/)?assets\/filewirl\.ico" sizes="any" \/>/g, '<link rel="icon" href="/favicon.ico" sizes="any" />');
   html = html.replace(/[ \t]*<\/head>/, block + "  </head>");
   await writeFile(resolve(output, file), html);

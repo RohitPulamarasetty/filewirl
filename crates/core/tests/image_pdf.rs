@@ -179,7 +179,7 @@ fn every_existing_static_format_routes_into_lossless_or_explicit_jpeg_pdfs() {
             &Cancellation::default(),
             &|_| {},
         )
-        .unwrap();
+        .unwrap_or_else(|e| panic!("{format:?}: {e}"));
         let mut req = request(&[done.output]);
         req.options.jpeg_quality = Some(85);
         req.inputs[0].rotate = 90;

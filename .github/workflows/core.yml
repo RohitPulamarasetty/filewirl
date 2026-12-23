@@ -38,7 +38,11 @@ jobs:
       - name: Install NASM and fonts (Linux)
         if: runner.os == 'Linux'
         # Noto fonts let the PDF writer's multi-script test draw every script.
-        run: sudo apt-get update && sudo apt-get install -y nasm fonts-noto-core fonts-noto-cjk
+        # libheif with its two HEVC plugins is what people install to open and save
+        # HEIC, so the photo tests run on real files here instead of being skipped.
+        run: |
+          sudo apt-get update && sudo apt-get install -y nasm fonts-noto-core fonts-noto-cjk libheif1 libheif-plugin-libde265 libheif-plugin-x265
+          echo "FILEWIRL_REQUIRE_HEIC=1" >> "$GITHUB_ENV"
       - name: Install NASM (macOS)
         if: runner.os == 'macOS'
         run: brew install nasm

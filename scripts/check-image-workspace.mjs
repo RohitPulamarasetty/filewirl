@@ -80,10 +80,10 @@ try {
   });
   for (const width of process.env.FILEWIRL_UI_WIDTHS?.split(",").map(
     Number,
-  ) ?? [1160, 760, 360])
-    for (const theme of ["light", "dark"]) {
+  ) ?? [1160, 1050]) // 360-900 px use a settings drawer/sheet over the stage: see check-tablet.mjs
+    for (const theme of process.env.FILEWIRL_UI_THEMES?.split(",") ?? ["light", "dark"]) {
       const context = await browser.newContext({
-        viewport: { width, height: width <= 760 ? 580 : 850 },
+        viewport: { width, height: width <= 1050 ? 580 : 850 },
         colorScheme: theme,
         hasTouch: true,
         reducedMotion: "reduce",
@@ -391,7 +391,7 @@ try {
                 const docs = (window.__pdfDocs ??= []);
                 window.__pdfCalls ??= [];
                 window.__pdfCalls.push([command, command === "save_pdf" ? structuredClone(args.request) : structuredClone(args ?? null)]);
-                const make = (id, name, pages) => ({ id, name, info: { pages, version: "1.7", bytes: 120000 * pages, title: name === "report.pdf" ? "Quarterly report" : null, author: null, subject: null, keywords: null, creator: "Writer", producer: null, xmp: true, outlines: name === "report.pdf", forms: false, tagged: false, protected: name === "locked.pdf", links: false, sizes: Array.from({ length: pages }, (_, i) => (i === 1 ? [842, 595, 0] : [595, 842, 0])) } });
+                const make = (id, name, pages) => ({ id, name, info: { pages, version: "1.7", bytes: 120000 * pages, title: name === "report.pdf" ? "Quarterly report" : null, author: null, subject: null, keywords: null, creator: "Writer", producer: null, xmp: true, outlines: name === "report.pdf", forms: false, tagged: false, protected: name === "locked.pdf", links: false, labels: name === "report.pdf" ? ["i", "ii", "Intro", "1"] : undefined, sizes: Array.from({ length: pages }, (_, i) => (i === 1 ? [842, 595, 0] : [595, 842, 0])) } });
                 if (command === "pdf_selection") return structuredClone(docs);
                 if (command === "choose_pdfs") {
                   const next = args.append ? [...docs] : [];
@@ -443,14 +443,15 @@ try {
       await page.goto(base);
       await page.waitForLoadState("networkidle");
       await selectWorkspace("Home");
-      await page.getByRole("heading", { name: "What would you like to do?", exact: true }).waitFor();
-      assert.equal(await page.locator(".home-tool").count(), 6);
+      await page.getByRole("heading", { name: "Popular tools", exact: true }).waitFor();
+      assert.ok((await page.locator(".hm-quick li, .hm-tile").count()) >= 6);
       await selectWorkspace("All tools");
       await page.getByRole("heading", { name: "All tools", exact: true }).waitFor();
       assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), registry.length);
       assert.equal(await page.locator(".theme-system").count(), 0);
       await selectWorkspace("Settings");
       await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Appearance", exact: true }).click();
       assert(await page.getByRole("radiogroup", { name: "Theme", exact: true }).getByRole("radio", { name: "System", exact: true }).isChecked());
       // Application interface scale: Cmd/Ctrl +, -, 0 and the Settings control.
       {
@@ -474,6 +475,7 @@ try {
         assert.equal(await scale(), "0.75");
         await page.keyboard.press(`${mod}+Digit0`);
       }
+      await page.getByRole("button", { name: /^Wirl/ }).first().click();
       await page.getByRole("button",{name:"Open Wirl settings",exact:true}).click();
       assert.equal(await page.evaluate(()=>window.__wirlSettingsOpened),true);
       assert.deepEqual((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map(v => v.id), []);
@@ -547,12 +549,29 @@ try {
       await page
         .getByRole("button", { name: "Choose images", exact: true })
         .click();
-      await page.locator(".image-stage img").waitFor();
-      // Filmstrips deliberately load thumbnails only when they enter the viewport.
-      await page.locator('.file-list .file-item').last().scrollIntoViewIfNeeded();
-      await page.locator('.file-list .file-item').first().scrollIntoViewIfNeeded();
+      await page.locator(".image-stage img, .tw-stage img").first().waitFor();
+      // Up to 980px the settings are a drawer over the preview: closed on arrival, opened here so the
+      // settings checks run unchanged, and closed again while the pointer works on the stage.
+      const isDrawer = width <= 980;
+      globalThis.__drawer = !isDrawer ? { show: async () => {}, hide: async () => {} } : {
+        show: async () => { const b = page.locator(".tw-settings-open"); if (await b.isVisible()) await b.click(); },
+        hide: async () => { const d = page.locator(".tw-drawer-close"); if (await d.isVisible()) await d.click(); },
+      };
+      assert.equal(await page.locator(".tw-settings").isVisible(), !isDrawer, "the narrow drawer starts closed");
+      await globalThis.__drawer.show();
+      // A short batch starts as the compact strip; the full file manager opens on request.
+      assert.equal(await page.locator(".fm-row").first().isVisible(), false, "a short batch starts compact");
+      await globalThis.__drawer.hide();
+      await page.locator(".tw-tray-toggle").click();
+      await page.locator(".fm-row").first().waitFor();
+      // Cards are the default view; the compact list keeps thumbnails small.
+      await page.getByRole("button", { name: "List", exact: true }).click();
+      await globalThis.__drawer.show();
+      // Thumbnails deliberately load only when they enter the viewport.
+      await page.locator(".fm-row").last().scrollIntoViewIfNeeded();
+      await page.locator(".fm-row").first().scrollIntoViewIfNeeded();
       await page.waitForFunction(
-        () => document.querySelectorAll(".file-list .file-glyph img").length === 2,
+        () => document.querySelectorAll(".fm-row .fm-tile img").length === 2,
       );
       assert.equal(
         await page.evaluate(() => window.__previewMaximum),
@@ -560,10 +579,10 @@ try {
         "Foreground previews and thumbnails share admission",
       );
       assert.ok(
-        await page.locator(".file-list .file-glyph").evaluateAll((elements) =>
+        await page.locator(".fm-row .fm-tile").evaluateAll((elements) =>
           elements.every((element) => {
             const bounds = element.getBoundingClientRect();
-            return bounds.width <= 40 && bounds.height <= 40;
+            return bounds.width <= 64 && bounds.height <= 64;
           }),
         ),
         "Thumbnails stay within the compact file list",
@@ -580,12 +599,14 @@ try {
         ),
       );
       const webpMode = page.getByRole("radiogroup", {
-        name: "WebP compression",
+        name: "Compression",
         exact: true,
       });
+      // The file strip was opened for the thumbnail checks; close it so the settings have the room.
+      if (await page.locator(".fm-row:visible").first().isVisible()) await page.locator(".tw-tray-toggle:visible").first().click();
       await chooseOption(webpMode, "lossy");
-      await page.getByRole("radiogroup", { name: "WebP quality" }).getByRole("radio", { name: "Custom" }).check();
-      const webpQuality = page.getByRole("slider", { name: /WebP quality/ });
+      await page.getByRole("radiogroup", { name: "Quality" }).getByRole("radio", { name: "Custom" }).check();
+      const webpQuality = page.getByRole("slider", { name: /^Quality/ });
       await webpQuality.evaluate((el) => {
         el.value = "35";
         el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -593,17 +614,18 @@ try {
       await chooseOption(webpMode, "lossless");
       assert.equal(await webpQuality.count(), 0);
       const zoom = page.getByRole("spinbutton", { name: "Zoom percentage" });
-      await zoom.fill("400");await zoom.press("Tab");
+      const panZoom = 8; // far enough that the image overflows even the widest preview
+      await zoom.fill(String(panZoom * 100));await zoom.press("Tab");
       const panButton = page.getByRole("button", { name: /^Center Original/ });
       await panButton.focus();
-      await page.waitForFunction(() => {
+      await page.waitForFunction((factor) => {
         const image = document.querySelector(".zoom-image");
         return (
           Math.abs(
-            image.getBoundingClientRect().width - image.naturalWidth * 4,
+            image.getBoundingClientRect().width - image.naturalWidth * factor,
           ) < 1
         );
-      });
+      }, panZoom);
       const viewport = page.locator(".preview-viewport");
       const scrollBefore = await viewport.evaluate(
         (element) => element.scrollLeft,
@@ -638,7 +660,7 @@ try {
             `zoom-${width}-${theme}.png`,
           ),
         });
-      await page.getByRole("button",{name:"Fit",exact:true}).click();
+      await page.getByRole("button",{name:"Fit",exact:true}).evaluate((el) => el.click()); // the tablet drawer may cover the zoom bar
       await page.waitForFunction(() => {
         const pane = document.querySelector(".preview-viewport"),
           image = pane.querySelector("img");
@@ -739,7 +761,9 @@ try {
       await chooseOption(page
         .getByRole("radiogroup", { name: "Rotation", exact: true }), "0");
       await page.getByRole("button", { name: "Before", exact: true }).click();
-      await page.locator(".file-item").nth(1).click();
+      if ((await page.locator(".tw-tray-toggle:visible").first().getAttribute("aria-expanded")) !== "true") await page.locator(".tw-tray-toggle:visible").first().click();
+      await page.locator(".tw-tray.open .fm-row .fm-main").nth(1).click();
+      await page.locator(".tw-tray-toggle:visible").first().click(); // give the canvas its room back
       await page
         .getByRole("button", { name: "Preview selected image", exact: true })
         .click();
@@ -757,7 +781,9 @@ try {
         2,
         "Trial numbering matches the selected image's batch position",
       );
-      await page.locator(".file-item").nth(0).click();
+      if ((await page.locator(".tw-tray-toggle:visible").first().getAttribute("aria-expanded")) !== "true") await page.locator(".tw-tray-toggle:visible").first().click();
+      await page.locator(".tw-tray.open .fm-row .fm-main").nth(0).click();
+      await page.locator(".tw-tray-toggle:visible").first().click();
       await chooseFormat(page, "PNG");
       const pngEffort = page.getByRole("radiogroup", {
         name: "PNG compression",
@@ -805,8 +831,8 @@ try {
       );
       await page.getByRole("combobox", { name: "Search output format" }).press("Escape");
       await chooseFormat(page, "AVIF");
-      await page.getByRole("radiogroup", { name: "AVIF quality" }).getByRole("radio", { name: "Custom" }).check();
-      await page.getByRole("slider", { name: /AVIF quality/ }).waitFor();
+      await page.getByRole("radiogroup", { name: "Quality" }).getByRole("radio", { name: "Custom" }).check();
+      await page.getByRole("slider", { name: /^Quality/ }).waitFor();
       assert.equal(
         JSON.parse(await page.evaluate(() => localStorage.getItem("filewirl-recent-formats")))[0],
         "avif",
@@ -817,8 +843,8 @@ try {
       // HEIC is offered where the browser reports macOS, with its own quality.
       if (/Mac/.test(await page.evaluate(() => navigator.userAgent))) {
         await chooseFormat(page, "HEIC");
-        await page.getByRole("radiogroup", { name: "HEIC quality" }).getByRole("radio", { name: "Custom" }).check();
-        await page.getByRole("slider", { name: /HEIC quality/ }).waitFor();
+        await page.getByRole("radiogroup", { name: "Quality" }).getByRole("radio", { name: "Custom" }).check();
+        await page.getByRole("slider", { name: /^Quality/ }).waitFor();
       }
       await chooseFormat(page, "WebP");
       await chooseFormat(page, "ICO");
@@ -917,7 +943,7 @@ try {
         (await page.locator('input[type="color"]').count()) > 0,
         true,
       );
-      await page.locator(".inspector").evaluate((element) => {
+      await page.locator(".tw-panel-body").evaluate((element) => {
         element.scrollTop = 0;
       });
       if (process.env.FILEWIRL_CAPTURE_DIR)
@@ -1016,10 +1042,12 @@ try {
         const [a,b]=points.map(p=>{const q=svg.createSVGPoint();q.x=p.x;q.y=p.y;const local=q.matrixTransform(inverse);return {x:Math.round(local.x),y:Math.round(local.y)};});
         return {x:a.x,y:a.y,width:b.x-a.x,height:b.y-a.y};
       },points);
+      await globalThis.__drawer.hide();
       await page.mouse.move(points[0].x, points[0].y);
       await page.mouse.down();
       await page.mouse.move(points[1].x, points[1].y, { steps: 8 });
       await page.mouse.up();
+      await globalThis.__drawer.show();
       assert.equal(await chosenOption(field("X")), String(pointerCrop.x));
       assert.equal(await chosenOption(field("Y")), String(pointerCrop.y));
       assert.equal(await chosenOption(field("Crop width")), String(pointerCrop.width));
@@ -1088,10 +1116,12 @@ try {
 
       await chooseOption(aspect, "1:1");
       points = await cropPoints();
+      await globalThis.__drawer.hide();
       await page.mouse.move(points[0].x, points[0].y);
       await page.mouse.down();
       await page.mouse.move(points[1].x, points[1].y, { steps: 8 });
       await page.mouse.up();
+      await globalThis.__drawer.show();
       assert.equal(
         await chosenOption(field("Crop width")),
         await chosenOption(field("Crop height")),
@@ -1186,7 +1216,7 @@ try {
         await page.evaluate(
           () => window.__cropRequests.at(-1).options.adjustments,
         ),
-        { grayscale: true, exposure: 12, contrast: -25, saturation: 40, sharpen: 0, denoise: 0, auto_levels: false },
+        { grayscale: true, exposure: 12, contrast: -25, saturation: 40, sharpen: 0, denoise: 0, auto_levels: false, temperature: 0, tint: 0, vibrance: 0, highlights: 0, shadows: 0, sepia: 0 },
       );
       // The slider explains an impossible number and settles on the limit.
       await field("Exposure, exact value").fill("6");
@@ -1297,6 +1327,7 @@ try {
           anchor: "center",
           margin: 4,
           colour: [255, 255, 255],
+          layout: { angle: 0, repeat_gap: null },
         },
       );
       await field("Text opacity, exact value").fill("0");
@@ -1353,6 +1384,7 @@ try {
         anchor: "top_left",
         margin: 8,
         allow_upscale: true,
+        layout: { angle: 0, repeat_gap: null },
       });
       assert(!JSON.stringify(watermarkRequest).includes("path"));
       await field("Image width, exact value").fill("0");
@@ -1615,12 +1647,12 @@ try {
         await page.evaluate(
           () => document.documentElement.scrollHeight > innerHeight,
         ),
-        width <= 640 || page.viewportSize().height <= 680,
-        "Narrow or short windows scroll naturally; roomy desktop settings scroll beside the preview",
+        false,
+        "The docked workspace fills the window at every size: the page never scrolls, the settings and the preview scroll inside their own panes",
       );
       assert.equal(
         await page
-          .locator(".sidebar")
+          .locator(".rail")
           .evaluate((el) => Math.round(el.getBoundingClientRect().top)),
         0,
       );
@@ -1632,7 +1664,7 @@ try {
         );
       await drop({ state: "hover", count: 2 });
       await page
-        .getByRole("region", { name: "Image drop", exact: true })
+        .getByRole("region", { name: "File drop", exact: true })
         .waitFor();
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await mkdir(process.env.FILEWIRL_CAPTURE_DIR, { recursive: true });
@@ -1653,7 +1685,7 @@ try {
       );
       await drop({ state: "failed", message: "Choose supported images." });
       assert.equal(
-        await page.locator(".file-item").count(),
+        await page.locator(".fm-row").count(),
         2,
         "An invalid drop must preserve the existing selection",
       );
@@ -1663,7 +1695,7 @@ try {
         .click();
       await page.locator(".native-drop").waitFor({ state: "hidden" });
       assert.equal(await page.evaluate(() => window.__dropCancels), 1);
-      assert.equal(await page.locator(".file-item").count(), 2);
+      assert.equal(await page.locator(".fm-row").count(), 2);
       await drop({ state: "loading" });
       await drop({
         state: "accepted",
@@ -1780,7 +1812,7 @@ try {
         ],
       });
 
-      assert.equal(await page.locator(".file-item").count(), 1);
+      assert.equal(await page.locator(".fm-row").count(), 1);
       assert.equal(
         await page
           .getByRole("switch", { name: "Crop image", exact: true })
@@ -1791,7 +1823,7 @@ try {
         .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
         .analyze();
       assert.deepEqual(
-        droppedAudit.violations.map((v) => v.id),
+        droppedAudit.violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join()}`),
         [],
       );
       await page.evaluate(() => {
@@ -1825,7 +1857,7 @@ try {
         zoomCompareAudit.violations.map((violation) => violation.id),
         [],
       );
-      await page.getByRole("button",{name:"Fit",exact:true}).click();
+      await page.getByRole("button",{name:"Fit",exact:true}).evaluate((el) => el.click()); // the tablet drawer may cover the zoom bar
 
       assert.match(await page.locator(".comparison").innerText(), /512 × 512/);
       assert.match(await page.locator(".comparison").innerText(), /320 × 200/);
@@ -1851,7 +1883,7 @@ try {
         await page.evaluate(
           () => document.documentElement.scrollHeight > innerHeight,
         ),
-        width <= 640 || page.viewportSize().height <= 680,
+        false,
       );
       if (process.env.FILEWIRL_CAPTURE_DIR) {
         await page.screenshot({
@@ -1933,6 +1965,7 @@ try {
         theme === "light" ? "dark" : "light",
       );
       await selectWorkspace("Settings");
+      await page.getByRole("button", { name: "Appearance", exact: true }).click();
       await page.getByRole("radiogroup", { name: "Theme", exact: true }).locator("label", { hasText: "System" }).click();
       assert.equal(
         await page.evaluate(() => StudioAppearance.preference()),
@@ -1984,6 +2017,7 @@ try {
       );
       await page.emulateMedia({ reducedMotion: "reduce" });
       await selectWorkspace("Settings");
+      await page.getByRole("button", { name: "Appearance", exact: true }).click();
       await page.getByRole("radiogroup", { name: "Theme", exact: true }).locator("label", { hasText: "System" }).click();
       assert.equal(
         await page.evaluate(() => StudioAppearance.preference()),
@@ -1993,9 +2027,7 @@ try {
       await page
         .getByRole("button", { name: "Choose GIF", exact: true })
         .click();
-      await page
-        .getByRole("heading", { name: "motion.gif", exact: true })
-        .waitFor();
+      await page.locator(".tw-tray").getByText("motion.gif").first().waitFor();
       const frameNumber = page.getByRole("spinbutton", {
         name: "Frame number",
         exact: true,
@@ -2136,7 +2168,7 @@ try {
         .getByRole("button", { name: "Choose images", exact: true })
         .click();
       await chooseOption(page
-        .getByRole("radiogroup", { name: "WebP compression", exact: true }), "lossy");
+        .getByRole("radiogroup", { name: "Compression", exact: true }), "lossy");
       await page
         .getByRole("switch", { name: "Set a size limit", exact: true })
         .check();
@@ -2216,7 +2248,7 @@ try {
                 () => document.documentElement.scrollWidth > innerWidth,
               ),
               false,
-              `Workspace ${key} overflows at ${size.width}px`,
+              `Workspace ${key} overflows at ${size.width}px: ${await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(e).position !== "fixed" && !e.closest(".tw-settings, .rail, .toaster")).slice(0, 6).map((e) => e.tagName + "." + String(e.className).slice(0, 40) + " " + Math.round(e.getBoundingClientRect().right)).join(" | "))}`,
             );
           }
           await page.keyboard.press("Control+2");
@@ -2254,11 +2286,20 @@ try {
       assert.equal(await catalog.locator(".catalog-open").count(),1);
       await catalog.getByRole("button",{name:"Images to PDF",exact:true}).click();
       await page.getByRole("heading",{name:"Images to PDF",exact:true}).waitFor();
+      await page.setViewportSize({ width, height: 850 }); // the narrow-window contracts were checked above
       const pdfSettings=page.getByRole("region",{name:"PDF settings"});
-      if(!(await pdfSettings.isVisible())) await page.getByRole("button",{name:"Choose images",exact:true}).click();
+      await pdfSettings.or(page.getByRole("button",{name:"Choose images",exact:true})).first().waitFor();
+      if(!(await pdfSettings.isVisible())) {
+        if (await page.locator(".tw-settings-open:visible").first().isVisible()) await page.locator(".tw-settings-open:visible").first().click();
+        else await page.getByRole("button",{name:"Choose images",exact:true}).click();
+      }
       await page.getByRole("button",{name:"Create PDF",exact:true}).waitFor();
-      await page.waitForFunction(()=>!document.querySelector('.pdf-settings .run')?.disabled);
-      const pdfItems=page.locator(".pdf-order-item");
+      await page.waitForFunction(()=>!!window.__pdfLayouts?.length && !document.querySelector('.tool-action-bar .primary')?.disabled);
+      // Order is managed in the file strip: open it, switch to the list and drag a row.
+      if (await page.locator(".tw-scrim:visible").count()) await page.keyboard.press("Escape");
+      if (!(await page.locator(".fm-row:visible").first().isVisible())) await page.locator(".tw-tray-toggle:visible").first().click();
+      await page.getByRole("button", { name: "List", exact: true }).click();
+      const pdfItems=page.locator(".fm-row:visible");
       await pdfItems.nth(1).dragTo(pdfItems.nth(0));
       await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].id==="second");
       await page.getByRole("button",{name:"Move smaller.png later",exact:true}).click();
@@ -2271,14 +2312,18 @@ try {
       await margin.fill("");
       assert(await page.getByRole("button",{name:"Create PDF",exact:true}).isDisabled());
       await margin.fill("12");
-      await page.waitForFunction(()=>!document.querySelector('.pdf-settings .run')?.disabled);
+      await page.waitForFunction(()=>!!window.__pdfLayouts?.length && !document.querySelector('.tool-action-bar .primary')?.disabled);
       await page.getByRole("button",{name:"Create PDF",exact:true}).click();
       await page.getByRole("button",{name:"Open PDF",exact:true}).click();
       assert.equal(await page.evaluate(()=>window.__opened),"pdf-token");
       assert.equal(await page.evaluate(()=>window.__pdfSaves.at(-1).items[0].id),"second");
       assert.equal(await page.evaluate(()=>window.__pdfSaves.at(-1).options.margin_mm),12);
+      // The result stands in for the settings until the person goes back to them.
+      assert.equal(await margin.count(),0);
+      await page.getByRole("button",{name:"Change settings and run again",exact:true}).click();
+      assert.equal(await margin.inputValue(),"12");
       await margin.fill("15");
-      await page.getByText("Saved with earlier settings. Create another PDF to apply your changes.",{exact:true}).waitFor();
+      assert.equal(await page.getByRole("button",{name:"Open PDF",exact:true}).count(),0);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       assert.deepEqual((await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze()).violations.map(v=>v.id),[]);
       // New workspace contracts: history restores settings, intent search, resizing,
@@ -2303,14 +2348,22 @@ try {
       await page.getByRole('button',{name:'Go back',exact:true}).click();
       assert.equal(await page.getByRole('textbox',{name:'Watermark text',exact:true}).inputValue(),'Keep my settings');
       assert(await page.getByRole('button',{name:'Export 2 images',exact:true}).isVisible());
-      await page.getByRole('button',{name:'Focus preview',exact:true}).click();
-      assert(!(await page.getByRole('region',{name:'Image settings',exact:true}).isVisible()));
-      await page.getByRole('button',{name:'Exit focus',exact:true}).click();
+      // Focus preview was folded into the settings edge toggle: hiding the settings gives the preview the full width.
+      const settingsPane = page.getByRole('complementary', { name: 'Settings', exact: true });
+      const settingsToggle = page.getByRole('button', { name: 'Hide settings', exact: true });
+      await settingsToggle.click();
+      await settingsPane.waitFor({ state: 'hidden' });
+      assert(await page.locator('.tw-tray:visible').first().isVisible(), 'The file strip stays while settings are hidden');
+      await page.getByRole('button', { name: 'Show settings', exact: true }).click();
+      await settingsPane.waitFor();
+      assert.equal(await page.getByRole('textbox', { name: 'Watermark text', exact: true }).inputValue(), 'Keep my settings');
       if(width>1100){
-        const handle=page.getByRole('separator',{name:'File panel width',exact:true});
+        const expand = page.getByRole('button', { name: 'Expand sidebar', exact: true });
+        if (await expand.isVisible()) await expand.click();
+        const handle=page.getByRole('separator',{name:'Navigation width',exact:true});
         await handle.focus();const before=Number(await handle.getAttribute('aria-valuenow'));
         await page.keyboard.press('ArrowRight');assert.equal(Number(await handle.getAttribute('aria-valuenow')),before+10);
-        await handle.dblclick();assert.equal(await handle.getAttribute('aria-valuenow'),'240');
+        await handle.dblclick();assert.equal(await handle.getAttribute('aria-valuenow'),'216');
       }
       await page.getByRole('radiogroup',{name:'Text position',exact:true}).getByRole('radio',{name:'Top left',exact:true}).click();
       await page.keyboard.press('ArrowRight');
@@ -2322,8 +2375,16 @@ try {
       assert.deepEqual((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations.map(v=>v.id),[]);
       await page.keyboard.press('Escape');
       assert(await picker.evaluate(el=>el===document.activeElement));
+      // Editing tools preview by themselves after a change; there is no button to press.
+      assert.equal(await page.getByRole('button',{name:/Preview selected image|Update edit preview/}).count(),0);
       await page.evaluate(()=>window.__sameSizePreview=true);
-      await page.getByRole('button',{name:/Preview selected image|Update edit preview/}).click();
+      const changeText=async(value)=>{
+        const asked=await page.evaluate(()=>window.__editRequests.length);
+        await page.getByRole('spinbutton',{name:'Text opacity, exact value',exact:true}).evaluate((el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));},value);
+        await page.waitForFunction(n=>window.__editRequests.length>n,asked);
+      };
+      await changeText('71');
+      await page.getByText('Preview only. Nothing saved.').waitFor();
       await page.getByRole('button',{name:'Compare',exact:true}).click();
       await page.getByRole('button',{name:'Before / after slider',exact:true}).click();
       await page.getByRole('slider',{name:'Reveal edited image',exact:true}).fill('25');
@@ -2358,11 +2419,23 @@ try {
         }
         assert.equal(shown,'175');
       }
-      const ordering=page.locator('.file-list .file-item strong');
+      // The file strip is the manager: open it as a list, select with the checkbox and shift, reorder and remove.
+      if (!(await page.locator('.fm-row:visible').first().isVisible())) await page.locator('.tw-tray-toggle:visible').first().click();
+      await page.getByRole('button', { name: 'List', exact: true }).click();
+      const ordering=page.locator('.fm-row:visible .fm-text strong');
+      const activeFile = page.locator('.fm-row:visible').filter({ hasText: 'earth.png' });
+      const earthMark = page.getByRole('checkbox', { name: 'Select earth.png', exact: true });
+      const smallerMark = page.getByRole('checkbox', { name: 'Select smaller.png', exact: true });
+      await earthMark.check();
+      await smallerMark.click({ modifiers: ['Shift'] });
+      assert(await earthMark.isChecked());
+      assert(await smallerMark.isChecked());
+      await page.getByRole('button', { name: 'Clear selection', exact: true }).click();
+      assert.equal(await activeFile.getAttribute('aria-current'), 'true');
       await page.getByRole('button',{name:'Move smaller.png earlier',exact:true}).click();
       assert.equal(await ordering.first().textContent(),'smaller.png');
-      await page.getByRole('checkbox',{name:'Select smaller.png for removal',exact:true}).check();
-      await page.getByRole('button',{name:'Remove (1)',exact:true}).click();
+      await page.getByRole('checkbox',{name:'Select smaller.png',exact:true}).check();
+      await page.getByRole('button',{name:'Remove from task',exact:true}).click();
       assert.equal(await ordering.count(),1);
       assert.equal(await ordering.first().textContent(),'earth.png');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -2373,7 +2446,7 @@ try {
       {
         const zoomBox=page.getByRole('spinbutton',{name:'Zoom percentage',exact:true});
         await page.evaluate(()=>{window.__holdEditPreview=true;});
-        await page.getByRole('button',{name:/Preview selected image|Update edit preview/}).click();
+        await changeText('72');
         await page.waitForFunction(()=>!!window.__releaseEditPreview);
         await zoomBox.fill('150');
         await zoomBox.press('Tab');
@@ -2382,13 +2455,22 @@ try {
         await page.waitForFunction(()=>[...document.querySelectorAll('[role="status"]')].some(el=>el.checkVisibility()&&el.textContent.includes('Edit preview ready')));
         assert.equal(await zoomBox.inputValue(),'150',"A finished preview keeps the zoom the user chose while it was running");
         // With no zoom chosen meanwhile, a new preview still opens fitted.
-        await page.getByRole('button',{name:'Fit',exact:true}).click();
-        await page.getByRole('button',{name:/Preview selected image|Update edit preview/}).click();
-        await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>/Update edit preview|Preview selected image/.test(b.textContent||'')&&!b.disabled)&&window.__previewActive===0);
+        const fitButton = page.getByRole('button',{name:'Fit',exact:true});
+        await fitButton.evaluate((el) => el.click()); // the tablet drawer may cover the zoom bar
+        await zoomBox.focus();
+        await zoomBox.press('Tab');
+        assert.equal(await fitButton.getAttribute('aria-pressed'), 'true', 'Visiting the zoom field preserves Fit');
+        await zoomBox.fill('');
+        await zoomBox.press('Tab');
+        assert.equal(await fitButton.getAttribute('aria-pressed'), 'true', 'Clearing a draft leaves the current zoom in place');
+        await changeText('73');
+        await page.waitForFunction(()=>window.__previewActive===0);
         assert.equal(await page.getByRole('button',{name:'Fit',exact:true}).getAttribute('class').then(c=>/active/.test(c||'')),true);
       }
       // Blur and redact: areas are drawn per image on the original and travel with each request.
       {
+        // The file strip is closed while drawing so the picture keeps its place.
+        if (await page.locator('.fm-row:visible').first().isVisible()) await page.locator('.tw-tray-toggle:visible').first().click();
         await page.getByRole("combobox", { name: "Image tool", exact: true }).click();
         await page.getByRole("option", { name: "Blur and redact", exact: true }).click();
         const overlay = page.locator(".redact-overlay");
@@ -2396,22 +2478,33 @@ try {
         const run = page.getByRole("button", { name: "Export image", exact: true });
         assert(await run.isDisabled(), "Redaction needs at least one area");
         await page.getByText("Draw at least one area to continue.", { exact: true }).waitFor();
-        await overlay.scrollIntoViewIfNeeded();
+        await overlay.evaluate((el) => el.scrollIntoView({ block: "center" })); // centred, clear of the sticky action bar
         const screen = (x, y) => overlay.evaluate((svg, [x, y]) => {
           const q = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
           return { x: q.x, y: q.y };
         }, [x, y]);
+        // Let the picture and the panels settle (the tray just closed) before measuring where to drag.
+        await page.waitForFunction(() => [...document.querySelectorAll('.image-stage img')].every((i) => i.complete && i.naturalWidth > 0));
+        await page.waitForTimeout(500);
         const from = await screen(40, 40), to = await screen(200, 160);
+        await globalThis.__drawer.hide();
         await page.mouse.move(from.x, from.y);
         await page.mouse.down();
-        await page.mouse.move(to.x, to.y, { steps: 6 });
+        // The preview can shift while the drag starts (status lines appear); aim at the image point, not at a fixed pixel.
+        for (let step = 1; step <= 6; step++) {
+          const now = await screen(40 + (160 * step) / 6, 40 + (120 * step) / 6);
+          await page.mouse.move(now.x, now.y);
+        }
         await page.mouse.up();
+        await globalThis.__drawer.show();
         await page.getByText("1 area in this image", { exact: true }).waitFor();
         const drawn = await page.evaluate(() => document.querySelectorAll(".redact-overlay rect[stroke]").length);
         assert.equal(drawn, 1);
         // A click without a drag does not add an area.
         const empty = await screen(280, 200);
+        await globalThis.__drawer.hide();
         await page.mouse.click(empty.x, empty.y);
+        await globalThis.__drawer.show();
         await page.getByText("1 area in this image", { exact: true }).waitFor();
         await page.getByRole("button", { name: "Add area", exact: true }).click();
         await page.getByText("2 areas in this image", { exact: true }).waitFor();
@@ -2421,15 +2514,17 @@ try {
         const box = () => page.locator(".redact-overlay rect[stroke]").first().evaluate((r) => [+r.getAttribute("x"), +r.getAttribute("y")]);
         const [startX, startY] = await box();
         assert(Math.abs(startX - 40) <= 4 && Math.abs(startY - 40) <= 4, `${startX},${startY}`);
-        await overlay.scrollIntoViewIfNeeded();
+        await overlay.evaluate((el) => el.scrollIntoView({ block: "center" })); // centred, clear of the sticky action bar
         const inside = await screen(100, 100);
+        await globalThis.__drawer.hide();
         await page.mouse.click(inside.x, inside.y);
+        await globalThis.__drawer.show();
         await page.keyboard.press("ArrowRight");
         await page.keyboard.press("Shift+ArrowDown");
         await page.locator(".redact-style", { hasText: "Blur" }).click();
         assert(await page.getByRole("radio", { name: /^Blur/ }).isChecked());
         assert(!(await run.isDisabled()));
-        await page.locator("button.preview-edit").click();
+        await page.getByRole("button", { name: /Preview selected image|Update edit preview/ }).click();
         await page.waitForFunction(() => window.__editRequests.at(-1)?.options.redactions?.length === 1);
         const previewed = await page.evaluate(() => window.__editRequests.at(-1).options.redactions[0]);
         assert.equal(previewed.style, "blur");
@@ -2471,10 +2566,12 @@ try {
         await pages.getByRole("listitem").last().scrollIntoViewIfNeeded();
         await page.waitForFunction(() => document.querySelectorAll(".pdf-pages .pdf-paper img").length === 6);
         assert(await page.evaluate(() => window.__pdfDrawn.every((r) => r.pages.length <= 8 && r.maxEdge === 240)));
-        await pages.getByRole("button", { name: "Page 2: page 2 of report.pdf, A4", exact: true }).click();
+        await pages.getByRole("button", { name: "Page 2: source page 2 of report.pdf, PDF label ii, A4", exact: true }).click();
         await page.getByRole("button", { name: "Rotate right", exact: true }).click();
         await pages.getByRole("button", { name: "Move page 1 later", exact: true }).first().click();
         await pages.getByRole("button", { name: "Remove page 4", exact: true }).click();
+        assert.equal(await page.getByRole("textbox", { name: "Select pages by number" }).inputValue(), "1");
+        await pages.getByRole("button", { name: /^Page 1: source page 2 .* PDF label ii/ }).waitFor();
         await axe();
         await noOverflow();
         await page.getByRole("button", { name: "Save PDF", exact: true }).click();
@@ -2496,21 +2593,29 @@ try {
         // Undo and redo the last edit, then drag the last page to the front.
         await page.getByRole("button", { name: "Undo", exact: true }).click();
         assert.equal(await pages.getByRole("listitem").count(), 6);
+        assert.equal(await page.getByRole("textbox", { name: "Select pages by number" }).inputValue(), "1");
+        assert.equal(await page.locator(".tw-result:visible").count(), 0);
         await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+z" : "Control+Shift+z");
         assert.equal(await pages.getByRole("listitem").count(), 5);
-        const cards = pages.getByRole("listitem");
-        await pages.evaluate((el) => el.scrollIntoView({ block: "center" }));
-        const from = await cards.nth(4).boundingBox();
-        const to = await cards.nth(0).boundingBox();
-        await page.mouse.move(from.x + from.width / 2, from.y + 30);
+        const lastPage = pages.getByRole("button", { name: /^Page 5:/ });
+        await lastPage.scrollIntoViewIfNeeded();
+        const from = await lastPage.boundingBox();
+        const to = await pages.getByRole("button", { name: /^Page 1:/ }).boundingBox();
+        const visible = await pages.boundingBox();
+        const fromY = Math.min(from.y + from.height / 2, visible.y + visible.height - 15);
+        const toY = Math.max(to.y + 12, visible.y + 9);
+        await page.mouse.move(from.x + from.width / 2, fromY);
         await page.mouse.down();
-        await page.mouse.move(from.x + from.width / 2 - 20, from.y + 30, { steps: 3 });
-        await page.mouse.move(to.x + 8, to.y + 30, { steps: 6 });
+        await page.mouse.move(from.x + from.width / 2 - 20, fromY, { steps: 3 });
+        await page.mouse.move(to.x + 8, toY, { steps: 6 });
+        await page.locator(".pdf-page-card.insert-before").first().evaluate((el) => {
+          if (el.dataset.index !== "0") throw Error("Expected to drop before the first page");
+        });
         await page.locator(".pdf-page-card.insert-before").first().waitFor();
         await page.mouse.up();
-        await pages.getByRole("button", { name: /^Page 1: page 2 of appendix\.pdf/ }).waitFor();
+        await pages.getByRole("button", { name: /^Page 1: source page 2 of appendix\.pdf/ }).waitFor();
         await page.getByRole("button", { name: "Undo", exact: true }).click();
-        await pages.getByRole("button", { name: /^Page 1: page 2 of report\.pdf/ }).waitFor();
+        await pages.getByRole("button", { name: /^Page 1: source page 2 of report\.pdf/ }).waitFor();
         // A closer look at one page, with keyboard paging.
         await pages.getByRole("button", { name: /^Page 3:/ }).dblclick();
         const preview = page.getByRole("dialog", { name: "Page 3 preview" });
@@ -2520,6 +2625,28 @@ try {
         await axe();
         await page.keyboard.press("Escape");
         await preview.waitFor({ state: "detached" });
+        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Page 3:")), true);
+        const tools = page.getByRole("group", { name: "Page tools" });
+        const trayToggle = page.locator(".tw-tray-toggle:visible").first();
+        const openPdfFiles = async () => {
+          if (await trayToggle.getAttribute("aria-expanded") === "false") await trayToggle.click();
+          await page.locator(".fm-row:visible").first().waitFor();
+        };
+        // The file strip opens into the file manager and closes again; the settings dock hides and returns.
+        assert.equal(await page.locator(".fm-row:visible").count(), 0);
+        await trayToggle.click();
+        await page.locator(".fm-row:visible").first().waitFor();
+        assert.equal(await page.locator(".fm-row:visible").count(), 2);
+        await trayToggle.click();
+        await page.locator(".fm-row").first().waitFor({ state: "hidden" });
+        // Page tools keep their settings docked beside the board (no hide handle on this layout).
+        await page.getByRole("region", { name: "PDF settings", exact: true }).waitFor();
+        await page.getByRole("button", { name: "Larger page thumbnails" }).click();
+        assert(await page.getByRole("button", { name: "Larger page thumbnails" }).isDisabled());
+        await page.getByRole("button", { name: "Smaller page thumbnails" }).click();
+        if (process.env.FILEWIRL_CAPTURE_DIR) {
+          await page.screenshot({ path: resolve(process.env.FILEWIRL_CAPTURE_DIR, `pdf-organise-${width}-${theme}.png`) });
+        }
         // Switch tools from the breadcrumb; the same documents stay chosen.
         const switchTool = async (name) => {
           await page.getByRole("combobox", { name: "PDF tool" }).click();
@@ -2527,12 +2654,14 @@ try {
           await page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
         };
         await switchTool("Merge PDFs");
+        await openPdfFiles();
         await page.getByRole("button", { name: "Move appendix.pdf earlier", exact: true }).click();
         await page.getByRole("button", { name: "Merge PDFs", exact: true }).click();
         await page.getByRole("status").getByText("ready", { exact: false }).waitFor();
         assert.deepEqual((await lastSave()).pages.map((r) => [r.document, r.first, r.last]), [["pdf-b", 1, 2], ["pdf-a", 1, 4]]);
         await switchTool("Split PDF");
-        await page.getByRole("button", { name: "report.pdf", exact: true }).click();
+        await openPdfFiles();
+        await page.getByRole("button", { name: "Preview report.pdf", exact: true }).click();
         await page.getByRole("radio", { name: "Ranges" }).check();
         await page.getByRole("textbox", { name: "Ranges" }).fill("1-2, 9");
         await page.getByText("“9” is outside pages 1–4.").waitFor();
@@ -2550,7 +2679,7 @@ try {
         await page.getByText("2,480 × 3,509 px", { exact: false }).waitFor();
         await page.getByRole("radio", { name: "JPEG", exact: true }).check();
         await openAdvanced(page);
-        await page.getByRole("slider", { name: "JPEG quality" }).fill("75");
+        await page.getByRole("slider", { name: "Quality" }).fill("75");
         await page.getByRole("radio", { name: "Choose pages" }).check();
         await page.getByRole("textbox", { name: "Pages", exact: true }).fill("2-3, 9");
         await page.getByText("“9” is outside pages 1–4.").waitFor();
@@ -2602,7 +2731,7 @@ try {
         near(at.y + (Math.sin(turn) * at.width) / 2 - Math.cos(turn) * at.size * 0.35, at.h / 2);
         near(at.opacity, 0.25);
         await chooseOption(page.getByRole("radiogroup", { name: "Position", exact: true }), "top_left");
-        assert(await page.getByRole("switch", { name: "Diagonal" }).isDisabled());
+        assert(await page.getByRole("radio", { name: "Diagonal", exact: true }).isDisabled());
         at = await mark();
         assert.deepEqual([at.x, at.y, at.angle], [28, 28 + at.size * 0.75, 0]);
         await page.getByRole("radio", { name: "Choose pages" }).check();
@@ -2626,7 +2755,7 @@ try {
         near(at.y, at.h - 28);
         assert(at.w > at.h, "page 2 of the double is landscape");
         await page.getByRole("spinbutton", { name: "Start at" }).fill("");
-        await page.getByText("Start numbering at a number from 0 to 1,000,000.", { exact: true }).waitFor();
+        await page.getByText("Start numbering at a number from 0 to 999,999,999.", { exact: true }).waitFor();
         await page.getByRole("spinbutton", { name: "Start at" }).fill("5");
         await axe();
         await noOverflow();
@@ -2661,6 +2790,15 @@ try {
         await noOverflow();
         await page.getByRole("button", { name: "Remove appendix.pdf", exact: true }).click();
         assert.equal(await page.evaluate(() => window.__pdfDocs.length), 2);
+        await switchTool("Organise PDF pages");
+        const positions = page.getByRole("textbox", { name: "Select pages by number" });
+        await positions.fill("1–3");
+        await positions.press("Enter");
+        await page.getByRole("button", { name: "Remove", exact: true }).click();
+        await page.getByRole("button", { name: "Add files", exact: true }).click();
+        await pages.getByRole("button", { name: /^Page 5: source page 2 of appendix[.]pdf/ }).waitFor();
+        assert.equal(await pages.getByRole("listitem").count(), 5, "Adding a PDF cannot restore deleted pages from an existing PDF");
+        assert.equal(await pages.getByRole("button", { name: /of report[.]pdf/ }).count(), 0);
         // Image tools never offer PDF tools for images.
         assert.equal(await page.evaluate(() => window.__pdfCalls.some(([c]) => c === "compatible_image_tools")), false);
       }

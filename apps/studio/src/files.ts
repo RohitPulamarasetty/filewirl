@@ -169,6 +169,14 @@ export function clockTime(seconds: number): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${pad}` : `${m}:${pad}`;
 }
 
+/** Like `clockTime`, keeping hundredths, for a time a person set exactly. */
+export function exactTime(seconds: number): string {
+  const hundredths = Math.round(seconds * 100);
+  if (hundredths % 10 === 0) return clockTime(seconds);
+  const m = Math.floor(hundredths / 6000) % 60, h = Math.floor(hundredths / 360000), s = ((hundredths % 6000) / 100).toFixed(2).padStart(5, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
 /** Parse "1:23", "1:02:03" or "83.5" into seconds; empty gives null. */
 export function parseTime(text: string): number | null | "invalid" {
   const t = text.trim();

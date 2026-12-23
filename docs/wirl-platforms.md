@@ -188,10 +188,11 @@ workflow has new checks for the installed entries that have not run yet.
 
 ## macOS hand-off to a tool
 
-**More tools** uses an open-documents event. For **Split…** and **Organise…**
-the host first writes `handoff.json`, naming only the tool, into Studio's data
-folder; Studio reads and removes it when the files arrive and ignores it after
-30 seconds. This has not been exercised between two installed apps.
+Wirl opens Studio with an open-documents event. The host first writes
+`handoff.json` to Studio's data folder with the selected tool or a catalogue
+request. Studio consumes the note when the files arrive and ignores notes over
+30 seconds old. The note contains no file paths. More tools opens the matching
+category or the grouped workspace for mixed selections.
 
 ## Evidence boundaries
 

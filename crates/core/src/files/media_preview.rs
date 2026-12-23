@@ -3,6 +3,7 @@
 //! Nothing is written next to the file.
 use super::media::{engine_command, waveform};
 use super::{FileFamily, inspect_file, video};
+use crate::system_frames::Span;
 use crate::{Cancellation, Error};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
@@ -80,9 +81,45 @@ pub fn media_preview(
 
 /// One frame at `at` seconds, scaled to fit 640 × 360.
 fn still(path: &Path, at: f64, cancel: &Cancellation) -> Result<Option<String>, Error> {
-    let Some(mut command) = engine_command() else {
+    let Some(command) = engine_command() else {
         return Ok(None);
     };
+    // Phone video is decoded by the system first, just the picture wanted.
+    let mut decoded = None;
+    let text = super::video::header(path).unwrap_or_default();
+    if let Some(codec) = super::system_video::streams(&text).video
+        && let Some(engine) = super::media_engine()
+        && !super::media::engine_decoders(&engine).contains(&codec)
+    {
+        // Without a system decoder, an FFmpeg the person installed makes the still.
+        if !super::system_video::system_decodes(&codec) {
+            return match super::system_video::system_ffmpeg().filter(|f| f.can_decode(&codec)) {
+                Some(ffmpeg) => picture(ffmpeg.command(), path, at, cancel),
+                None => Ok(None),
+            };
+        }
+        let span = Span {
+            start: Some(at),
+            end: None,
+            single: true,
+        };
+        match super::system_video::bridge_with_system_decoder(&engine, path, &text, span, cancel) {
+            Ok(copy) => decoded = Some(copy),
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(_) => return Ok(None),
+        }
+    }
+    let (path, at) = decoded.as_deref().map_or((path, at), |copy| (copy, 0.0));
+    picture(command, path, at, cancel)
+}
+
+/// Runs an FFmpeg-style program that saves the picture at `at` seconds.
+fn picture(
+    mut command: std::process::Command,
+    path: &Path,
+    at: f64,
+    cancel: &Cancellation,
+) -> Result<Option<String>, Error> {
     let output = tempfile::Builder::new()
         .prefix("filewirl-still-")
         .suffix(".jpg")

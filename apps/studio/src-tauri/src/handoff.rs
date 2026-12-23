@@ -204,6 +204,7 @@ mod tests {
         let now = std::time::SystemTime::now();
         for (text, later, expected) in [
             (r#"{"tool":"resize"}"#, 0, Some("resize")),
+            (r#"{"tool":null}"#, 0, None),
             (r#"{"tool":"resize"}"#, 60, None),
             (r#"{"tool":"../../x"}"#, 0, None),
             ("not json", 0, None),

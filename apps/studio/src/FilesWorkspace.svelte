@@ -1,5 +1,13 @@
 <script lang="ts">
+  import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ToolHeader from "./workspace/ToolHeader.svelte";
+  import FileTray from "./workspace/FileTray.svelte";
+  import PreviewStage from "./workspace/PreviewStage.svelte";
+  import SettingsPanel from "./workspace/SettingsPanel.svelte";
+  import ResultView from "./workspace/ResultView.svelte";
   import { intoView } from "./intoView";
+  import { flip } from "svelte/animate";
+  import { fly, scale } from "svelte/transition";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import Toggle from "./controls/Toggle.svelte";
@@ -18,12 +26,21 @@
   import { onMount, tick, untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
   import MediaPreview from "./MediaPreview.svelte";
+  import SheetGrid from "./SheetGrid.svelte";
+  import { type TablePreview, type TableView } from "./sheetGrid";
   import TextPreview from "./TextPreview.svelte";
+  import DiffView from "./DiffView.svelte";
+  import DuplicateGroups from "./DuplicateGroups.svelte";
   import DocumentPreview from "./DocumentPreview.svelte";
+  import CropFrame, { type Edges } from "./CropFrame.svelte";
+  import { MM, toEdges, toMargins, whiteMargins, type PreviewPage } from "./pageCrop";
   import ArchiveTree from "./ArchiveTree.svelte";
+  import PanelHead from "./PanelHead.svelte";
+  import FileManager, { type ManagerItem } from "./FileManager.svelte";
+  import ToolActionBar from "./ToolActionBar.svelte";
   import registry from "./toolRegistry.json";
   import { formatBytes } from "./pdfPages";
-  import { type FileFamily, extensionsFor, familyForReport, formatLabel, parseTime } from "./files";
+  import { type FileFamily, clockTime, exactTime, extensionsFor, familyForReport, formatLabel, parseTime } from "./files";
 
   type Report = { family: string; format: string; bytes: number; details: [string, string][]; items: string[] };
   export type OpenFile = { id: string; name: string; report: Report };
@@ -39,6 +56,7 @@
     source_bytes: number;
     notices: string[];
     preview?: [string, string][];
+    groups?: { identical: boolean; files: number[]; folders?: string[] }[];
   };
   export type FileSaveRecord = { tool: string; title: string; files: OpenFile[]; saved: FileSaved };
 
@@ -94,6 +112,7 @@
   let total = $state(0);
   let saved = $state<FileSaved | null>(null);
   let savedCard = $state<HTMLElement | null>(null);
+  let filesExpanded = $state(false);
   let drops: Channel<DropUpdate> | undefined;
 
   // Settings ------------------------------------------------------------------------
@@ -141,7 +160,6 @@
   let edTrim = $state(false);
   let edDedupe = $state(false);
   let edDropEmpty = $state(false);
-  type TablePreview = { sheets: string[]; sheet: string; rows: string[][]; total_rows: number; total_columns: number; delimiter: string | null; notices: string[] };
   let tablePreview = $state<TablePreview | null>(null);
   let tablePreviewError = $state("");
   let previewFileId = $state("");
@@ -169,12 +187,14 @@
   let preset = $state("1080p");
   // Video settings the media engine understands.
   let videoSize = $state("best");
+  let videoCodec = $state<"h264" | "hevc" | "prores">("h264");
   let videoQuality = $state("balanced");
   let videoFps = $state("keep");
   let videoBitrate = $state("");
   let videoRotate = $state("0");
   let videoFlip = $state("none");
   let videoCrop = $state({ top: 0, right: 0, bottom: 0, left: 0 });
+  let videoCropOn = $state(false);
   let videoMute = $state(false);
   let advancedOpen = $state(false);
   let frameMode = $state<"one" | "many">("one");
@@ -187,10 +207,26 @@
   let letterCase = $state<"keep" | "lower" | "upper" | "title">("keep");
   let startNumber = $state(1);
   let digits = $state(2);
+  let numberStep = $state(1);
+  let numberOrder = $state<"list" | "name" | "date">("list");
+  let nameSpaces = $state<"keep" | "dash" | "underscore" | "remove">("keep");
+  let dropStart = $state(0);
+  let dropEnd = $state(0);
+  let findAnyCase = $state(false);
+  let compareSpace = $state(false);
+  let compareCase = $state(false);
   let inPlace = $state(false);
   let partMb = $state(100);
   let pageList = $state("");
   let cropMm = $state({ top: 0, right: 0, bottom: 0, left: 0 });
+  let cropPages = $state<PreviewPage[]>([]);
+  async function cropWhite() {
+    const found = await whiteMargins(cropPages).catch(() => null);
+    if (found && Object.values(found).some((v) => v > 0)) {
+      cropMm = found;
+      status = `White edges measured on the ${cropPages.length === 1 ? "page" : `${cropPages.length} pages`} shown.`;
+    } else status = "The pages shown have no white edge to trim.";
+  }
   let qrText = $state("");
   let qrSize = $state(1024);
   let qrLevel = $state<"low" | "medium" | "quartile" | "high">("medium");
@@ -237,6 +273,34 @@
   let listNotices = $state<string[]>([]);
   const segmentDefault = $derived(tool === "audio-split" ? "10:00" : "1:00");
   const segmentSeconds = $derived(parseTime(segment || segmentDefault));
+  let splitBy = $state<"length" | "parts" | "points">("length");
+  let equalParts = $state(2);
+  /** Times where a new part starts. */
+  let cuts = $state<number[]>([]);
+  let cutText = $state("");
+  /** How long the file in the preview is; 0 until known. */
+  let mediaLength = $state(0);
+  const splitTool = $derived(tool === "audio-split" || tool === "video-split");
+  /** Where the parts begin, drawn on the timeline. */
+  const splitMarks = $derived.by((): number[] => {
+    if (!splitTool || !mediaLength) return [];
+    if (splitBy === "points") return cuts.filter((t) => t < mediaLength);
+    if (splitBy === "parts") return Array.from({ length: Math.max(0, equalParts - 1) }, (_, i) => ((i + 1) * mediaLength) / equalParts);
+    if (typeof segmentSeconds !== "number" || segmentSeconds < 1) return [];
+    const count = Math.ceil((mediaLength - 0.1) / segmentSeconds) - 1;
+    return count > 200 ? [] : Array.from({ length: Math.max(0, count) }, (_, i) => (i + 1) * segmentSeconds);
+  });
+  /** Adds a split point; false when it is too near the start, the end or another. */
+  function addCut(t: number) {
+    if (!(t >= 0.1) || (mediaLength && t > mediaLength - 0.1) || cuts.some((c) => Math.abs(c - t) < 0.1) || cuts.length >= 499) return false;
+    cuts = [...cuts, t].sort((a, b) => a - b);
+    return true;
+  }
+  function typeCut() {
+    const t = parseTime(cutText);
+    if (typeof t === "number" && addCut(t)) cutText = "";
+    else status = "Write a time inside the recording, away from the other split points.";
+  }
   // Loudness, metadata removal, added audio and PDF size targets.
   let loudness = $state<"off" | "-14" | "-16" | "-23" | "custom">("off");
   let loudnessCustom = $state(-18);
@@ -248,6 +312,8 @@
   let offset = $state(0);
   let loopAudio = $state(false);
   let targetKB = $state(1000);
+  /** The largest size of a converted video, in megabytes. */
+  let videoTargetMB = $state(25);
   let minQuality = $state(30);
   const targetBytes = $derived(Math.round(targetKB * 1000));
   const loudnessTools = ["audio-convert", "audio-merge", "video-audio"];
@@ -270,12 +336,24 @@
   /** Formats macOS's own converter writes because the engine can't. */
   let systemVideo = $state<string[]>([]);
   void invoke<string[]>("system_video_outputs").then((list) => { if (Array.isArray(list)) systemVideo = list; }).catch(() => {});
-  /** Whether the engine does this conversion, with all its settings. */
+  /** HEVC and ProRes, where an encoder on this computer can save them. */
+  let videoCodecs = $state<string[]>([]);
+  void invoke<string[]>("video_codecs").then((list) => { if (Array.isArray(list)) videoCodecs = list; }).catch(() => {});
+  /** Whether the engine writes this format itself, so quality and size can be set.
+   *  Crop, rotate and the like work either way: a Mac's converter is handed the edited picture. */
   const fullVideo = $derived(engineReady && !systemVideo.includes(to));
+  const codecChoices = $derived([
+    { value: "h264", label: "H.264", title: "Plays everywhere" },
+    ...(videoCodecs.includes("hevc") ? [{ value: "hevc", label: "HEVC", title: "Smaller files for newer devices" }] : []),
+    ...(videoCodecs.includes("prores") && to === "mov" ? [{ value: "prores", label: "ProRes", title: "Large files for editing" }] : []),
+  ]);
+  const choosesCodec = $derived(fullVideo && ["mp4", "mov", "m4v"].includes(to) && codecChoices.length > 1);
+  const codec = $derived(choosesCodec && codecChoices.some((c) => c.value === videoCodec) ? videoCodec : "h264");
+  const videoSizes = $derived(codec === "hevc" ? ["2160p", "1080p"] : ["2160p", "1080p", "720p", "480p"]);
   /** Formats offered for the current tool, without those this computer can't encode. */
-  /** macOS converts only MP4, MOV and M4V itself, so other videos can't use its formats. */
+  /** Without the engine, macOS converts only MP4, MOV and M4V, so other videos can't use its formats. */
   const systemCannotRead = $derived(
-    tool === "video-convert" && systemVideo.length > 0 && files.some((f) => !["mp4", "mov", "m4v"].includes(f.report.format)),
+    tool === "video-convert" && !engineReady && systemVideo.length > 0 && files.some((f) => !["mp4", "mov", "m4v"].includes(f.report.format)),
   );
   const targets = $derived(
     (current?.output_formats ?? []).filter(
@@ -320,6 +398,7 @@
     "file-report": "csv",
     "file-hashes": "sha256",
   };
+  const pureConverters = ["document-convert", "sheet-convert", "data-convert", "archive-convert", "subtitle-convert"];
   // Each tool opens with its own sensible format.
   $effect(() => {
     const id = tool;
@@ -334,6 +413,14 @@
       const fallbacks = id.startsWith("audio") || id === "video-audio" ? ["mp3", "opus", "flac", "wav"] : id.startsWith("video") ? ["webm", "mkv"] : [];
       to = [defaults[id], ...fallbacks].find((f) => f && list.includes(f)) ?? list[0];
     }
+  });
+  // Pick an actual conversion when all selected sources share a format.
+  $effect(() => {
+    if (!pureConverters.includes(tool) || toTouched || !files.length || !targets.length) return;
+    const source = files[0].report.format;
+    if (!files.every((file) => file.report.format === source) || to !== source) return;
+    const alternate = targets.find((format) => format !== source);
+    if (alternate) to = alternate;
   });
   // Added audio keeps the video's own container when it can be written.
   $effect(() => {
@@ -372,10 +459,29 @@
   });
   /** Column names for the editor, from the first previewed row. */
   const editColumns = $derived.by(() => {
-    const first = tablePreview?.rows[0] ?? [];
+    const first = (tablePreview?.rows[0] ?? []).slice(0, 20);
     return first.map((v, i) => (header && v.trim() ? v : `Column ${i + 1}`));
   });
   // A different table or sheet starts with every column kept.
+  // Values typed into the table, keyed "row:column" (both counted from 1). They belong to one file and sheet.
+  let cellEdits = $state<Record<string, string>>({});
+  const canEditCells = $derived(tool === "sheet-edit" && files.length === 1);
+  const tableKey = $derived(`${previewFile?.id ?? ""}|${tablePreview?.sheet ?? ""}`);
+  $effect(() => {
+    void tableKey;
+    cellEdits = {};
+  });
+  const changedCells = $derived(Object.keys(cellEdits).length);
+  /** The edit belongs to the sheet on screen, so that is the sheet that gets saved. */
+  $effect(() => {
+    if (tool === "sheet-edit" && tablePreview && tablePreview.sheets.length > 1) sheetName = tablePreview.sheet;
+  });
+  /** Another part of the table on screen, read the same way. */
+  function loadTable(view: TableView) {
+    const o: Record<string, unknown> = readsSettings.includes(tool) ? readOptions({}) : {};
+    if (previewSheet) o.sheet = previewSheet;
+    return invoke<TablePreview>("preview_table", { id: previewFile!.id, options: o, view });
+  }
   $effect(() => {
     void [previewFileId, tablePreview?.sheet, header];
     hiddenCols = [];
@@ -385,6 +491,11 @@
   /** The edit the settings describe, in the form the engine reads. */
   function editOptions() {
     const e: Record<string, unknown> = {};
+    if (canEditCells && changedCells)
+      e.cells = Object.entries(cellEdits).map(([key, value]) => {
+        const [row, column] = key.split(":").map(Number);
+        return { row, column, value };
+      });
     const kept = editColumns.map((_, i) => i).filter((i) => !hiddenCols.includes(i));
     // Named by what to leave out: the editor lists only the first columns.
     if (hiddenCols.length) e.drop_columns = hiddenCols.map((i) => `#${i + 1}`);
@@ -431,9 +542,13 @@
     }, 150);
     return () => clearTimeout(timer);
   });
-  // A result belongs to the settings that made it; changing them clears it.
+  // A result belongs to the settings that made it; changing them clears it. They
+  // are compared by value: a preview that arrives after a run sets some of them
+  // again to what they were. The sheet an edit saves follows the preview, so the
+  // person's own choice of sheet counts there.
+  const settingsKey = $derived(JSON.stringify([tool, to, tool === "sheet-edit" ? previewSheet : sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCropOn, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, symbology, barcodeText, subtitleLanguage, pattern, find, replaceWith, letterCase, startNumber, digits, numberStep, numberOrder, nameSpaces, dropStart, dropEnd, findAnyCase, compareSpace, compareCase, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, tags, picked, splitBy, equalParts, cuts, videoTargetMB, cellEdits]));
   $effect(() => {
-    void [tool, to, sheetName, inputDelim, readEncoding, outDelim, header, page, name, trim, dedupe, dropEmpty, rowsPerFile, hiddenCols, renames, edFind, edReplace, edFindCol, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue, edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty, editDelim, combine, notes, pretty, indent, encoding, lineEndings, level, protect, base64Mode, similar, threshold, partMb, pageList, cropMm.top, cropMm.right, cropMm.bottom, cropMm.left, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, audioQuality, bitrate, videoSize, videoQuality, videoFps, videoBitrate, videoRotate, videoFlip, videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left, videoMute, frameMode, framesPerSecond, qrSize, qrLevel, symbology, barcodeText, subtitleLanguage, pattern, find, replaceWith, letterCase, startNumber, digits, inPlace, segment, speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, loudness, loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality, gifWidth, gifSpeed, gifFps, gifColors, JSON.stringify(tags), picked];
+    void settingsKey;
     saved = null;
   });
   // Settings belong to the task they were set for. This runs before a search's
@@ -454,6 +569,7 @@
     if (request.format && targets.includes(request.format)) { to = request.format; toTouched = true; }
     if (request.preset) {
       preset = request.preset;
+      if (request.preset.startsWith("hevc")) { videoCodec = "hevc"; videoSize = "1080p"; }
       if (["2160p", "1080p", "720p", "480p"].includes(request.preset)) videoSize = request.preset;
     }
     if (typeof request.start === "number") start = String(request.start);
@@ -477,6 +593,7 @@
     if (!canStore && level === 0) level = 3;
     if (sampleRate !== "keep" && !sampleRates.includes(sampleRate)) sampleRate = "keep";
     if (to && to !== "mov" && preset === "prores") preset = "1080p";
+    if (codec === "hevc" && videoSize !== "best" && !videoSizes.includes(videoSize)) videoSize = "1080p";
   });
   const startSeconds = $derived(parseTime(start));
   const qualityCards = [
@@ -507,6 +624,8 @@
   const problem = $derived.by(() => {
     if (!current) return "Choose a tool.";
     if (!files.length && !(typedCodes && qrText.trim())) return "Choose files to start.";
+    if (pureConverters.includes(tool) && files.length && files.every((file) => file.report.format === to))
+      return `Choose a different output format to convert ${files.length === 1 ? "this file" : "these files"}.`;
     if (["csv-merge", "sheet-merge", "document-merge", "audio-merge", "video-merge", "file-join"].includes(tool) && files.length < 2)
       return "Add at least two files to combine.";
     if (tool === "duplicates" && files.length < 2) return "Add at least two files, or a folder, to look for duplicates.";
@@ -552,14 +671,17 @@
     if (destination === "folder" && !directory) return "Choose an output folder.";
     if (["video-split", "video-merge", "audio-tags"].includes(tool) && !engineReady)
       return "This needs Filewirl's media engine, which this build doesn't include.";
-    if ((tool === "audio-split" || tool === "video-split") && (typeof segmentSeconds !== "number" || segmentSeconds < 1 || segmentSeconds > 36000))
+    if (splitTool && splitBy === "points" && !cuts.length) return "Add at least one split point.";
+    if (splitTool && splitBy === "points" && files.length === 1 && mediaLength && cuts.some((t) => t >= mediaLength)) return "Remove the split points past the end.";
+    if (splitTool && splitBy === "length" && (typeof segmentSeconds !== "number" || segmentSeconds < 1 || segmentSeconds > 36000))
       return "Write the length of each part, such as 90 or 1:30.";
     if (tool === "audio-tags" && !Object.keys(tagChanges()).length) return "Change at least one tag.";
     if (tool === "archive-extract" && listing) return "Reading the archive…";
-    if (tool === "video-convert" && fullVideo && to !== "gif" && videoQuality === "custom") {
+    if (tool === "video-convert" && fullVideo && to !== "gif" && codec !== "prores" && videoQuality === "custom") {
       const rate = Number(videoBitrate);
       if (!Number.isFinite(rate) || rate < 100 || rate > 100000) return "Enter a bitrate from 100 to 100,000 kbps under Advanced.";
     }
+    if (tool === "video-convert" && fullVideo && to !== "gif" && codec !== "prores" && videoQuality === "size" && !(videoTargetMB >= 0.1 && videoTargetMB <= 100_000)) return "Choose a size from 100 KB to 100 GB.";
     if (tool === "video-convert" && !engineReady && !systemMedia)
       return "Video tools need Filewirl's media engine, which this build doesn't include.";
     if (tool === "video-frames" && !engineReady)
@@ -567,6 +689,11 @@
     return "";
   });
 
+  function splitOptions(o: Record<string, unknown>) {
+    if (splitBy === "points") o.cuts = [...cuts];
+    else if (splitBy === "parts") o.parts = equalParts;
+    else o.segment = segmentSeconds;
+  }
   function options() {
     const o: Record<string, unknown> = {};
     if (tool === "qr-create") {
@@ -661,7 +788,7 @@
         if (password) o.password = password;
         break;
       case "audio-split":
-        o.segment = segmentSeconds;
+        splitOptions(o);
         if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = audioQuality === "custom" ? bitrate : audioBitrates[audioQuality];
         break;
       case "audio-tags":
@@ -669,9 +796,9 @@
         break;
       case "video-split":
       case "video-merge":
-        if (tool === "video-split") o.segment = segmentSeconds;
+        if (tool === "video-split") splitOptions(o);
         o.preset = videoSize;
-        o.quality = videoQuality === "custom" ? "balanced" : videoQuality;
+        o.quality = ["custom", "size"].includes(videoQuality) ? "balanced" : videoQuality;
         if (videoMute) o.mute = true;
         if (tool === "video-merge" && videoFps !== "keep") o.fps = Number(videoFps);
         break;
@@ -758,6 +885,10 @@
         o.algorithm = to;
         delete o.to;
         break;
+      case "file-compare":
+        if (compareSpace) o.ignore_space = true;
+        if (compareCase) o.ignore_case = true;
+        break;
       case "duplicates":
         o.similar = similar;
         o.threshold = threshold;
@@ -779,21 +910,29 @@
         break;
       case "video-convert":
         if (fullVideo) {
-          o.preset = videoSize;
-          if (to !== "gif") {
+          o.preset = codec === "hevc" ? `hevc-${videoSize}` : codec === "prores" ? "prores" : videoSize;
+          if (codec === "prores") {
+            if (videoMute) o.mute = true;
+          } else if (to !== "gif") {
             // A custom bitrate sets the picture; the sound stays at high quality.
-            o.quality = videoQuality === "custom" ? "high" : videoQuality;
+            if (videoQuality === "size") o.target_bytes = Math.round(videoTargetMB * 1_000_000);
+            else o.quality = videoQuality === "custom" ? "high" : videoQuality;
             if (videoMute) o.mute = true;
             if (videoQuality === "custom") o.video_bitrate = Math.round(Number(videoBitrate));
           }
+        } else {
+          o.preset = preset;
+          if (engineReady && videoMute) o.mute = true;
+        }
+        if (engineReady) {
           if (videoFps !== "keep") o.fps = Number(videoFps);
           if (speed !== "1" && to !== "gif") o.speed = Number(speed);
           if (videoRotate !== "0") o.rotate = Number(videoRotate);
           if (videoFlip !== "none") o.flip = videoFlip;
           if (aspect !== "keep") { o.aspect = aspect; o.fit = aspectFit; }
           const c = [videoCrop.top, videoCrop.right, videoCrop.bottom, videoCrop.left].map((v) => Math.max(0, Math.floor(v || 0)));
-          if (c.some((v) => v > 0)) o.crop = c;
-        } else o.preset = preset;
+          if (videoCropOn && c.some((v) => v > 0)) o.crop = c;
+        }
         if (typeof startSeconds === "number") o.start = startSeconds;
         if (typeof endSeconds === "number") o.end = endSeconds;
         break;
@@ -833,14 +972,19 @@
   $effect(() => {
     const id = browsable;
     const secret = password;
+    // A run forgets the password once it is used. What is listed and chosen stays,
+    // and the archive is not read again.
+    if (id && untrack(() => busy)) {
+      listing = false;
+      return;
+    }
     const ticket = ++listTicket;
     listProblem = "";
     listNotices = [];
     entries = [];
     picked = [];
     listing = false;
-    // Running forgets the password, which must not read the archive again.
-    if (!id || untrack(() => busy)) return;
+    if (!id) return;
     listing = true;
     const timer = setTimeout(() => {
       void inspectWith(id, secret ? { password: secret } : {})
@@ -853,14 +997,23 @@
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   function renameOptions() {
     const o: Record<string, unknown> = { pattern, case: letterCase, start_number: Math.max(0, Math.floor(startNumber)), digits: Math.max(0, Math.min(9, Math.floor(digits))) };
-    if (find) { o.find = find; o.replace = replaceWith; }
+    if (find) { o.find = find; o.replace = replaceWith; if (findAnyCase) o.ignore_case = true; }
+    if (nameSpaces !== "keep") o.spaces = nameSpaces;
+    if (dropStart) o.drop_start = dropStart;
+    if (dropEnd) o.drop_end = dropEnd;
+    if (pattern.includes("{n}")) {
+      if (numberOrder !== "list") o.order = numberOrder;
+      if (numberStep > 1) o.number_step = numberStep;
+    }
     if (inPlace) o.in_place = true;
     return o;
   }
   // The engine plans every rename, so the preview is exactly what will happen.
   let previewTicket = 0;
   $effect(() => {
-    if (tool !== "batch-rename" || !files.length || busy) { renamePreview = []; renameProblem = ""; return; }
+    if (tool !== "batch-rename" || !files.length) { renamePreview = []; renameProblem = ""; return; }
+    // The list stays up during a run, so nothing jumps when it ends.
+    if (busy) return;
     const ticket = ++previewTicket;
     const ids = files.map((f) => f.id);
     const opts = { ...renameOptions(), preview: true };
@@ -893,7 +1046,9 @@
     const slides = arriving && family.id === "documents" && files.length > 0 && files.every((f) => familyForReport(f.report.family).id === "presentations");
     arriving = false;
     // A tool that reads any file stays where it was opened.
-    if (slides || (family.id !== "utilities" && !(current && readsAll) && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id || current?.input_formats.includes(f.report.format)))) {
+    if (slides || (family.id !== "utilities" && !(current && readsAll) && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id
+      || (family.id === "video" && ["srt", "vtt", "ass", "ssa"].includes(f.report.format))
+      || current?.input_formats.includes(f.report.format)))) {
       onfamily?.(familyForReport(files[0].report.family));
     }
   }
@@ -950,6 +1105,29 @@
     } catch (e) {
       error = explain(e);
     }
+  }
+  const managerItems = $derived<ManagerItem[]>(files.map((f) => ({
+    id: f.id,
+    name: f.name,
+    kind: f.report.format.toUpperCase(),
+    meta: `${f.report.format.toUpperCase()} · ${formatBytes(f.report.bytes)}${f.report.items.length ? ` · ${plural(f.report.items.length, "item")}` : ""}`,
+  })));
+  async function removeMany(ids: string[]) { for (const id of ids) await remove(id); }
+  function moveTo(id: string, to: number) {
+    const from = files.findIndex((f) => f.id === id);
+    if (from < 0 || to < 0 || to >= files.length || from === to) return;
+    const next = [...files];
+    next.splice(to, 0, ...next.splice(from, 1));
+    opened = [...next, ...setAside];
+  }
+  async function replaceFile(id: string) {
+    const at = files.findIndex((f) => f.id === id);
+    const before = new Set(files.map((f) => f.id));
+    await choose(true);
+    const added = files.find((f) => !before.has(f.id));
+    if (!added || at < 0) return;
+    await remove(id);
+    moveTo(added.id, at);
   }
   function move(id: string, by: number) {
     const from = files.findIndex((f) => f.id === id);
@@ -1017,11 +1195,13 @@
     preset = "1080p";
     videoSize = "best";
     videoQuality = "balanced";
+    videoCodec = "h264";
     videoFps = "keep";
     videoBitrate = "";
     videoRotate = "0";
     videoFlip = "none";
     videoCrop = { top: 0, right: 0, bottom: 0, left: 0 };
+    videoCropOn = false;
     videoMute = false;
     frameMode = "one";
     framesPerSecond = 1;
@@ -1033,6 +1213,11 @@
     letterCase = "keep";
     startNumber = 1;
     digits = 2;
+    numberStep = 1;
+    numberOrder = "list";
+    nameSpaces = "keep";
+    dropStart = dropEnd = 0;
+    findAnyCase = compareSpace = compareCase = false;
     inPlace = false;
     partMb = 100;
     pageList = "";
@@ -1046,6 +1231,11 @@
     renames = {};
     cropMm = { top: 0, right: 0, bottom: 0, left: 0 };
     segment = "";
+    splitBy = "length";
+    equalParts = 2;
+    cuts = [];
+    cutText = "";
+    videoTargetMB = 25;
     loudness = "off";
     loudnessCustom = -18;
     keepTitleArtist = false;
@@ -1179,7 +1369,7 @@
     status = "Stopping at a safe point…";
     await invoke("cancel_job");
   }
-  async function access(action: "open_result" | "reveal_result", id: string) {
+  async function access(action: "open_result" | "reveal_result" | "reveal_chosen", id: string) {
     try {
       await invoke(action, { id });
     } catch (e) {
@@ -1266,7 +1456,7 @@
       (readsSettings.includes(tool) && csvLike) ||
       (tool === "sheet-edit" && (to === "csv" || to === "tsv")) ||
       tool === "text-encoding" || (textTarget && writesText.includes(tool)) ||
-      (tool === "video-convert" && fullVideo) ||
+      (tool === "video-convert" && engineReady) ||
       ["audio-convert", "audio-merge", "video-audio", "qr-create", "barcode-create", "batch-rename", "audio-tags", "video-merge", "video-gif-edit"].includes(tool) ||
       (tool === "audio-split" && audioQuality === "custom"),
   );
@@ -1279,12 +1469,22 @@
     (["md", "markdown", "html", "txt"].includes(format) && ["documents", "presentations"].includes(family.id));
   const textOutput = /\.(json|xml|ya?ml|toml|txt|md|html|csv|tsv|sha1|sha256|sha512|md5)$/i;
   let textId = $state("");
+  // Tools that only list, rename, hash or cut files never need the contents drawn.
+  const namesOnly = ["archive-create", "batch-rename", "duplicates", "file-report", "file-hashes", "hash-verify", "file-split", "file-join", "checksum"];
   const readable = $derived(
-    previewTools.includes(tool) || previewKinds.includes(tool)
+    previewTools.includes(tool) || previewKinds.includes(tool) || namesOnly.includes(tool)
       ? []
       : files.filter((f) => textInputs.includes(f.report.format)),
   );
   const textFile = $derived(readable.find((f) => f.id === textId) ?? readable[0]);
+  /** The file the preview shows; the tray highlights it and a click on another file chip switches to it. */
+  const selectable = $derived(!!mediaFile || !!textFile || previewTools.includes(tool));
+  const activePreviewId = $derived(mediaFile?.id ?? textFile?.id ?? (previewTools.includes(tool) ? previewFile?.id : undefined));
+  function pickPreview(id: string) {
+    if (mediaFile) mediaId = id;
+    if (textFile) textId = id;
+    if (previewTools.includes(tool)) { previewFileId = id; previewSheet = ""; }
+  }
   const resultText = $derived(
     saved?.outputs.length === 1 && !saved.outputs[0].directory && textOutput.test(saved.outputs[0].name)
       ? saved.outputs[0]
@@ -1295,22 +1495,51 @@
   );
   const ordered = $derived(["document-merge", "sheet-merge", "csv-merge", "audio-merge", "video-merge", "video-add-audio"].includes(tool) || (combine && multi));
   const takesFolders = $derived(family.id === "utilities" || tool === "archive-create");
+  const realStage = $derived(!!(browsable || mediaFile || textFile || previewTools.includes(tool)));
+  const crops = $derived(tool === "video-convert" && engineReady && videoCropOn);
+  /** Pixels as fractions of the video, and back. */
+  const videoEdges = (w: number, h: number): Edges => ({ top: (Number(videoCrop.top) || 0) / h, right: (Number(videoCrop.right) || 0) / w, bottom: (Number(videoCrop.bottom) || 0) / h, left: (Number(videoCrop.left) || 0) / w });
+  // Tools with nothing to draw still get a stage: an overview of what will be processed.
+  const hasStage = true;
+  // Answers are read in the wide part of the window, not in the settings column.
+  const answers = $derived(!!saved && saved.outputs.length === 1 && (tool === "file-compare" || tool === "duplicates" || !!resultText));
+  let stageShows = $state<"result" | "original">("result");
+  $effect(() => { void saved; stageShows = "result"; });
+  const resultOnStage = $derived(answers && (!realStage || stageShows === "result"));
+  const resultIsTable = $derived(/\.(csv|tsv)$/i.test(resultText?.name ?? ""));
+  const loadResultTable = (id: string) => (view: TableView) => invoke<TablePreview>("preview_table", { id, options: {}, view });
+  const duplicateItems = $derived(files.map((f, i) => ({ id: f.id, name: f.name, bytes: f.report.bytes, kind: f.report.format.toUpperCase(), thumb: managerItems[i]?.thumb })));
+  /** How a file will be cut, before anything is written. */
+  const splitPlan = $derived.by(() => {
+    const bytes = files[0]?.report.bytes ?? 0, part = partMb * 1048576;
+    if (tool !== "file-split" || !(part > 0) || !bytes) return null;
+    const count = Math.ceil(bytes / part);
+    return { count, part, last: bytes - (count - 1) * part };
+  });
+  const stageTitle = $derived(resultOnStage ? "Result" : browsable ? "Contents" : realStage ? "Preview" : "Overview");
+  const stageMeta = $derived(resultOnStage ? (saved?.outputs[0].name ?? "") : browsable ? (files[0]?.name ?? "") : realStage ? (mediaFile?.name ?? textFile?.name ?? previewFile?.name ?? "") : "");
 </script>
 
+{#snippet pageFrame(page: PreviewPage)}
+  <CropFrame edges={toEdges(cropMm, page.points)} stepX={MM / page.points[0]} stepY={MM / page.points[1]} describe={(side) => `${cropMm[side] || 0} mm`} disabled={busy}
+    onchange={(next) => (cropMm = toMargins(next, page.points))} />
+{/snippet}
+{#snippet videoFrame(w: number, h: number)}
+  <CropFrame edges={videoEdges(w, h)} stepX={1 / w} stepY={1 / h} describe={(side) => `${videoCrop[side] || 0} pixels`} disabled={busy}
+    onchange={(next) => (videoCrop = { top: Math.round(next.top * h), right: Math.round(next.right * w), bottom: Math.round(next.bottom * h), left: Math.round(next.left * w) })} />
+{/snippet}
+
 {#if current}
+  {#if !files.length && !typedCodes}
   <section class="heading">
     <div>
       <span class="heading-icon"><OperationIcon kind={current.icon} size={36} /></span>
       <h1 tabindex="-1">{current.title}</h1>
       <p>{current.description}</p>
     </div>
-    {#if files.length}<div class="selection-bar">
-      <span class="selection-count">{plural(files.length, "file")} selected</span>
-      <button class="text-link" onclick={clearAll} disabled={busy || choosing}>Clear</button>
-      <button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>+ Add files</button>
-      {#if takesFolders}<button class="choose secondary" onclick={() => chooseFolder(true)} disabled={busy || choosing}>+ Add folder</button>{/if}
-    </div>{/if}
   </section>
+  {/if}
+  {#if !files.length}
   {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
   {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
   {#if setAside.length}
@@ -1320,14 +1549,28 @@
     </div>
   {/if}
 
+  {/if}
   {#if !files.length && typedCodes}
-    <section class="tool-empty pdf-start qr-start" aria-label={tool === "qr-create" ? "Make a QR code" : "Make a barcode"}>
-      {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
-      <div class="empty-drop">
-        <OperationIcon kind={current.icon} size={64} />
-        <h2>{tool === "qr-create" ? "Make a QR code" : "Make a barcode"}</h2>
-        <p>{tool === "qr-create" ? "Type a link or any text. Phones scan it offline; nothing is sent anywhere." : "Type the text or number to put in the bars. Nothing is sent anywhere."}</p>
-        <label class="qr-text">{tool === "qr-create" ? "Text or link" : "Text or number"}<textarea bind:value={qrText} rows="3" maxlength={tool === "qr-create" ? 2900 : 1000} placeholder={tool === "qr-create" ? "https://example.com" : "4006381333931"} disabled={busy}></textarea></label>
+    <ToolWorkspace hasStage={true} hovering={!!dropHover} hoverCount={dropHover}>
+      {#snippet wsHeader()}
+        <ToolHeader icon={current.icon} title={current.title} description={current.description} />
+      {/snippet}
+      {#snippet wsStage()}
+        <PreviewStage title="Content" meta={tool === "qr-create" ? "Link or text" : "Text or number"}>
+          <div class="qr-editor">
+            <label for="qr-text-input">{tool === "qr-create" ? "Text or link" : "Text or number"}</label>
+            <textarea id="qr-text-input" bind:value={qrText} rows="8" maxlength={tool === "qr-create" ? 2900 : 1000} placeholder={tool === "qr-create" ? "https://example.com" : "4006381333931"} disabled={busy}></textarea>
+            <div class="qr-editor-foot">
+              <span class="qr-count" aria-live="polite">{qrText.length.toLocaleString()} / {(tool === "qr-create" ? 2900 : 1000).toLocaleString()} characters</span>
+              <button class="text-link" onclick={() => choose(false)} disabled={choosing || busy}>Use a list of lines instead</button>
+            </div>
+            <p class="qr-hint">{tool === "qr-create" ? "Phones scan it offline; nothing is sent anywhere." : "Nothing is sent anywhere."} A list makes one {tool === "qr-create" ? "QR code" : "barcode"} per line, saved together in a new folder.</p>
+            {#if saved}<p class="help" role="status">Saved {saved.outputs[0]?.name}. <button class="link-button" onclick={() => access("reveal_result", saved!.outputs[0].id)}>Show in folder</button></p>{/if}
+          </div>
+        </PreviewStage>
+      {/snippet}
+      {#snippet wsSettings()}
+        <SettingsPanel onreset={resetSettings} {busy}>
         <div class="qr-options">
           <Segmented label="Save as" bind:value={to} disabled={busy} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} />
           <Segmented label={tool === "barcode-create" ? "Width" : "Size"} bind:value={qrSize} disabled={busy} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />
@@ -1338,14 +1581,12 @@
             <Toggle label="Print the text below" bind:checked={barcodeText} />
           {/if}
         </div>
-        <div class="empty-actions">
-          <button class="choose" onclick={saveTypedQr} disabled={!qrText.trim() || busy}>{busy ? "Saving…" : "Choose a folder and save"}</button>
-          <button class="choose secondary" onclick={() => choose(false)} disabled={choosing || busy}>Use a list of lines</button>
-        </div>
-        <small>A list makes one {tool === "qr-create" ? "QR code" : "barcode"} per line, saved together in a new folder.</small>
-        {#if saved}<p class="help" role="status">Saved {saved.outputs[0]?.name}. <button class="link-button" onclick={() => access("reveal_result", saved!.outputs[0].id)}>Show in folder</button></p>{/if}
-      </div>
-    </section>
+        </SettingsPanel>
+      {/snippet}
+      {#snippet wsFooter()}
+        <ToolActionBar failure={error} primaryLabel="Choose a folder and save" primaryDisabled={!qrText.trim()} {busy} count={qrText.trim() ? 1 : 0} outputSummary={to ? formatLabel(to) : ""} status={qrText.trim() ? status : "Type something to turn into a code."} problem="" onprimary={saveTypedQr} oncancel={cancel} />
+      {/snippet}
+    </ToolWorkspace>
   {:else if !files.length}
     <DropStart icon={current.icon} title="Drop files here" label="Choose files" hovering={!!dropHover} note={`Opens ${current.input_formats.includes("any_regular_file") ? "any file" : current.input_formats.map((f) => f.toUpperCase()).join(", ")}`}>
       {#snippet actions()}
@@ -1354,40 +1595,69 @@
       {/snippet}
     </DropStart>
   {:else}
-    <div class="pdf-tools files-tools" class:hovering={dropHover}>
-      {#if dropHover}<div class="pdf-drop-veil" aria-hidden="true"><span>Drop to add {dropHover > 1 ? `${dropHover} files` : "the file"}</span></div>{/if}
-      <section class="pdf-documents files-list" aria-label="Chosen files">
-        <div class="section-title">Files · {files.length}</div>
-        {#if ordered}<p class="help">{tool === "video-add-audio" ? "One video and one audio file." : "Combined from top to bottom."}</p>{/if}
-        <ul>
-          {#each files as file, i (file.id)}
-            <li class="pdf-document file-entry">
-              <span class="pdf-document-name">{file.name}</span>
-              <small>{file.report.format.toUpperCase()} · {formatBytes(file.report.bytes)}</small>
-              <div class="pdf-document-actions">
-                {#if ordered}
-                  <button aria-label={`Move ${file.name} earlier`} title="Move earlier" disabled={busy || i === 0} onclick={() => move(file.id, -1)}>↑</button>
-                  <button aria-label={`Move ${file.name} later`} title="Move later" disabled={busy || i === files.length - 1} onclick={() => move(file.id, 1)}>↓</button>
-                {/if}
-                <button aria-label={`Remove ${file.name}`} title="Remove from this task" disabled={busy} onclick={() => remove(file.id)}>×</button>
-              </div>
-              {#if file.report.details.length}
-                <dl class="file-facts">
-                  {#each file.report.details as [label, value]}<div><dt>{label}</dt><dd>{value}</dd></div>{/each}
-                </dl>
+    <ToolWorkspace hasStage={hasStage} hovering={!!dropHover} hoverCount={dropHover}>
+      {#snippet wsHeader()}
+        <ToolHeader icon={current.icon} title={current.title} description={current.description} />
+      {/snippet}
+      {#snippet wsNotices()}
+        {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
+        {#each notices as notice}<div class="error" role="alert">{notice}</div>{/each}
+        {#if setAside.length}
+          <div class="set-aside" role="status">
+            <span>{setAside.length === 1 ? `${setAside[0].name} isn’t` : `${setAside.length} files aren’t`} a format this tool reads ({readsLabel}).</span>
+            {#each setAside.slice(0, 5) as file (file.id)}<button class="text-link" onclick={() => remove(file.id)} disabled={busy || choosing} title="Remove from the list; the file stays on your computer">Remove {file.name}</button>{/each}
+          </div>
+        {/if}
+      {/snippet}
+      {#snippet wsTray()}
+        <FileTray
+          items={managerItems}
+          activeId={activePreviewId}
+          bind:expanded={filesExpanded}
+          total={formatBytes(files.reduce((sum, f) => sum + f.report.bytes, 0))}
+          {ordered}
+          {busy}
+          {choosing}
+          selectable={selectable && files.length > 1}
+          {takesFolders}
+          note={ordered ? (tool === "video-add-audio" ? "One video and one audio file." : "Combined from top to bottom.") : ""}
+          onactivate={pickPreview}
+          onmove={moveTo}
+          onremove={removeMany}
+          onreplace={replaceFile}
+          onadd={() => choose(true)}
+          onaddfolder={() => chooseFolder(true)}
+          onclear={clearAll}
+        />
+      {/snippet}
+      {#snippet wsStage()}
+        <PreviewStage title={stageTitle} meta={stageMeta}>
+        {#if answers && realStage}
+          <div class="stage-switch"><Segmented label="Show" hideLabel bind:value={stageShows} options={[{ value: "result", label: "Result" }, { value: "original", label: tool === "file-compare" ? "Files" : "Original" }]} /></div>
+        {/if}
+        {#if resultOnStage && saved}
+          <div class="table-preview answer">
+            {#key saved.outputs[0].id}
+              {#if tool === "file-compare"}
+                <DiffView id={saved.outputs[0].id} before={files[0]?.name ?? ""} after={files[1]?.name ?? ""} notices={saved.notices} />
+              {:else if tool === "duplicates"}
+                <DuplicateGroups groups={saved.groups ?? []} items={duplicateItems} onreveal={(id) => access("reveal_chosen", id)} />
+              {:else if resultText && resultIsTable}
+                {#await loadResultTable(resultText.id)({ first_row: 0, max_rows: 300, max_columns: 100 })}
+                  <p class="help" role="status">Reading the table…</p>
+                {:then first}
+                  {#if first.rows.length}<SheetGrid {first} load={loadResultTable(resultText.id)} header />{:else}<p class="help">This table has no rows.</p>{/if}
+                {:catch}
+                  <TextPreview id={resultText.id} name={resultText.name} />
+                {/await}
+              {:else if resultText}
+                <TextPreview id={resultText.id} name={resultText.name} />
               {/if}
-              {#if file.report.items.length}
-                <details class="file-items">
-                  <summary>{plural(file.report.items.length, "item")}</summary>
-                  <ul>{#each file.report.items.slice(0, 200) as item}<li>{item}</li>{/each}</ul>
-                </details>
-              {/if}
-            </li>
-          {/each}
-        </ul>
+            {/key}
+          </div>
+        {:else}
         {#if browsable}
           <div class="table-preview">
-            <div class="section-title">Contents</div>
             {#if listing}<p class="help" role="status">Reading the archive…</p>
             {:else if listProblem}<p class="help" role="status">{listProblem}</p>
             {:else if entries.length}<ArchiveTree {entries} bind:picked disabled={busy} />{/if}
@@ -1396,25 +1666,19 @@
         {/if}
         {#if mediaFile}
           <div class="table-preview">
-            <div class="section-title">Preview</div>
             {#if files.length > 1}
-              <div class="input-row"><span aria-hidden="true">File</span><ChoiceSelect label="File" value={mediaFile.id} onchange={(v) => (mediaId = String(v))} options={[...(files).map((f) => ({ value: f.id, label: f.name }))]} /></div>
               {#if mediaMode !== "play"}<p class="help">The times you set apply to every chosen file.</p>{/if}
             {/if}
             {#key mediaFile.id}
-              <MediaPreview id={mediaFile.id} name={mediaFile.name} video={mediaFile.report.family === "video"} mode={mediaMode} bind:start bind:end {active} disabled={busy} />
+              <MediaPreview id={mediaFile.id} name={mediaFile.name} video={mediaFile.report.family === "video"} mode={mediaMode} bind:start bind:end bind:length={mediaLength} marks={splitMarks} onmark={splitTool && splitBy === "points" ? (t) => { if (!addCut(t)) status = "Move the playhead away from the start, the end and other split points."; } : undefined} {active} disabled={busy} overlay={crops ? videoFrame : undefined} />
             {/key}
           </div>
         {/if}
         {#if textFile}
           <div class="table-preview">
-            <div class="section-title">Preview</div>
-            {#if readable.length > 1}
-              <div class="input-row"><span aria-hidden="true">File</span><ChoiceSelect label="File" value={textFile.id} onchange={(v) => (textId = String(v))} options={[...(readable).map((f) => ({ value: f.id, label: f.name }))]} /></div>
-            {/if}
             {#if drawn(textFile.report.format)}
               {#key textFile.id}
-                <DocumentPreview id={textFile.id} name={textFile.name} format={textFile.report.format} password={textFile.report.format === "pdf" ? password : ""} />
+                <DocumentPreview id={textFile.id} name={textFile.name} format={textFile.report.format} password={textFile.report.format === "pdf" ? password : ""} overlay={tool === "pdf-crop" ? pageFrame : undefined} onpages={(p) => (cropPages = p)} />
               {/key}
             {:else}
               <TextPreview id={textFile.id} name={textFile.name} />
@@ -1423,10 +1687,6 @@
         {/if}
         {#if previewTools.includes(tool)}
           <div class="table-preview">
-            <div class="section-title">Preview</div>
-            {#if files.length > 1}
-              <div class="input-row"><span aria-hidden="true">File</span><ChoiceSelect label="File" bind:value={previewFileId} onchange={() => (previewSheet = "")} options={[...(files).map((f) => ({ value: f.id, label: f.name }))]} /></div>
-            {/if}
             {#if tablePreviewError}
               <p class="help" role="status">{tablePreviewError}</p>
             {:else if tablePreview}
@@ -1437,19 +1697,17 @@
                   {/each}
                 </div>
               {/if}
-              <p class="help">{plural(tablePreview.total_rows, "row")} × {plural(tablePreview.total_columns, "column")}{tablePreview.delimiter ? ` · split by ${tablePreview.delimiter === "tab" ? "tab" : tablePreview.delimiter}` : ""}{tablePreview.total_rows > tablePreview.rows.length || tablePreview.total_columns > (tablePreview.rows[0]?.length ?? 0) ? ` · first ${tablePreview.rows.length} rows shown` : ""}</p>
+              <p class="help">{plural(tablePreview.total_rows, "row")} × {plural(tablePreview.total_columns, "column")}{tablePreview.delimiter ? ` · split by ${({ ",": "commas", ";": "semicolons", "|": "pipes", tab: "tabs", "\t": "tabs" } as Record<string, string>)[tablePreview.delimiter] ?? tablePreview.delimiter}` : ""}</p>
               {#if tablePreview.rows.length}
-                <!-- A scrollable table must be reachable by keyboard so it can be scrolled without a mouse. -->
-                <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-                <div class="table-scroll" role="region" aria-label="First rows of the table" tabindex="0">
-                  <table>
-                    <tbody>
-                      {#each tablePreview.rows as row, r}
-                        <tr>{#each row as cell}{#if r === 0 && header && tool !== "sheet-merge"}<th scope="col">{cell}</th>{:else}<td>{cell}</td>{/if}{/each}</tr>
-                      {/each}
-                    </tbody>
-                  </table>
-                </div>
+                {#if canEditCells && changedCells}
+                  <div class="cell-bar">
+                    <span role="status">{plural(changedCells, "cell")} changed</span>
+                    <button type="button" class="text-link" onclick={() => (cellEdits = {})} disabled={busy}>Undo changes</button>
+                  </div>
+                {/if}
+                {#key tableKey}
+                  <SheetGrid first={tablePreview} load={loadTable} header={header && tool !== "sheet-merge"} editable={canEditCells} bind:edits={cellEdits} {busy} />
+                {/key}
               {:else}
                 <p class="help">This table has no rows.</p>
               {/if}
@@ -1459,13 +1717,46 @@
             {/if}
           </div>
         {/if}
-      </section>
-
-      <section class="pdf-settings" aria-label="Settings">
-        <div class="settings-head">
-          <h2 class="inspector-title">Settings</h2>
-          <button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button>
-        </div>
+        {#if !realStage && tool === "batch-rename"}
+          <div class="ov rename-stage">
+            <p class="ov-lead">{renameProblem || (renamePreview.length ? `${plural(renamePreview.length, "file")} will be named like this.` : "Type a pattern to see the new names before anything is renamed.")}</p>
+            {#if renamePreview.length}
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+              <div class="rename-preview" role="region" aria-label="Preview of new names" tabindex="0">
+                <table>
+                  <thead><tr><th scope="col">Now</th><th scope="col">Becomes</th></tr></thead>
+                  <tbody>{#each renamePreview.slice(0, 200) as [before, after]}<tr class:same={before === after}><td>{before}</td><td>{after}</td></tr>{/each}</tbody>
+                </table>
+                {#if renamePreview.length > 200}<p class="help">And {renamePreview.length - 200} more.</p>{/if}
+              </div>
+            {/if}
+          </div>
+        {:else if !realStage}
+          <div class="ov">
+            <p class="ov-lead">{current.description}</p>
+            <ul class="ov-files">
+              {#each managerItems.slice(0, 24) as item (item.id)}
+                <li><span class="ov-tile">{#if item.thumb}<img src={item.thumb} alt="" />{:else}{item.kind.slice(0, 4)}{/if}</span><span class="ov-text"><strong title={item.name}>{item.name}</strong><small>{item.warning ?? item.meta}</small></span></li>
+              {/each}
+            </ul>
+            {#if managerItems.length > 24}<p class="ov-more">And {managerItems.length - 24} more.</p>{/if}
+            {#if splitPlan}
+              <div class="split-plan">
+                <p class="ov-lead">{splitPlan.count === 1 ? "This file already fits in one part. Choose a smaller part size to split it." : `${plural(splitPlan.count, "part")}: ${splitPlan.count - 1} of ${formatBytes(splitPlan.part)}, and a last one of ${formatBytes(splitPlan.last)}.`}</p>
+                {#if splitPlan.count > 1}
+                  <ol aria-hidden="true">{#each { length: Math.min(splitPlan.count, 12) } as _, i}<li class:last={i === splitPlan.count - 1}>.{String(i + 1).padStart(3, "0")}</li>{/each}{#if splitPlan.count > 12}<li class="more">+{splitPlan.count - 12}</li>{/if}</ol>
+                  <p class="help">Join file parts puts them back together, and checks the result against the list saved with them.</p>
+                {/if}
+              </div>
+            {/if}
+          </div>
+        {/if}
+        {/if}
+        </PreviewStage>
+      {/snippet}
+      {#snippet wsSettings()}
+        <SettingsPanel onreset={resetSettings} {busy}>
+          <div hidden={!!saved} class="tw-form">
         <fieldset disabled={busy}>
           {#if targets.length && !["base64", "csv-split", "video-gif-edit", "archive-test", "qr-create", "barcode-create"].includes(tool)}
             <div class="input-row"><span aria-hidden="true">{tool === "file-hashes" ? "Checksum" : "Save as"}</span><ChoiceSelect label={tool === "file-hashes" ? "Checksum" : "Save as"} bind:value={to} onchange={() => (toTouched = true)} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} /></div>
@@ -1474,7 +1765,7 @@
             <Segmented label="Save as" bind:value={to} onchange={() => (toTouched = true)} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} />
           {/if}
           {#if (tool === "sheet-convert" || tool === "sheet-edit") && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}
-            <div class="input-row"><span aria-hidden="true">Sheets</span><ChoiceSelect label="Sheets" bind:value={sheetName} onchange={() => (previewSheet = sheetName)} options={[{ value: "", label: tool === "sheet-edit" ? "Choose a sheet…" : `All sheets (${tablePreview?.sheets.length})` }, ...(tablePreview?.sheets ?? []).map((s) => ({ value: s, label: s }))]} /></div>
+            <div class="input-row"><span aria-hidden="true">Sheets</span><ChoiceSelect label="Sheets" bind:value={sheetName} onchange={() => (previewSheet = sheetName)} options={[...(tool === "sheet-edit" ? [] : [{ value: "", label: `All sheets (${tablePreview?.sheets.length})` }]), ...(tablePreview?.sheets ?? []).map((s) => ({ value: s, label: s }))]} /></div>
             {#if tool === "sheet-convert" && !sheetName && (to === "csv" || to === "tsv")}<p class="help">Each sheet is saved as its own file in a new folder.</p>{/if}
           {/if}
           {#if tool === "sheet-edit"}
@@ -1572,7 +1863,7 @@
           {#if tool === "file-report" && multi}
             <p class="help">With several files the result also lists the total size, the ten largest files and folder totals. Only the chosen files are counted.</p>
           {/if}
-          {#if tool === "video-convert" && fullVideo && to !== "gif"}
+          {#if tool === "video-convert" && engineReady && to !== "gif"}
             <Segmented label="Speed" bind:value={speed} options={[{ value: "0.5", label: "0.5×" }, { value: "0.75", label: "0.75×" }, { value: "1", label: "1×" }, { value: "1.25", label: "1.25×" }, { value: "1.5", label: "1.5×" }, { value: "2", label: "2×" }]} help="Sound keeps its pitch." />
           {/if}
           {#if loudnessTools.includes(tool)}
@@ -1632,7 +1923,24 @@
             <p class="help">Reads every file without unpacking it, and saves a short text report. The archive isn’t changed or repaired.</p>
           {/if}
           {#if tool === "audio-split" || tool === "video-split"}
-            <TextField label="Length of each part" bind:value={segment} placeholder={segmentDefault} inputmode="decimal" error={typeof segmentSeconds === "number" && segmentSeconds >= 1 && segmentSeconds <= 36000 ? "" : "Write 1 second to 10 hours, such as 90 or 1:30."} help={`Seconds or minutes:seconds. The last part holds what remains, and all parts go in a new folder.${tool === "video-split" ? " The video is re-encoded so cuts fall exactly on time." : ""}`} />
+            <Segmented label="Split by" bind:value={splitBy} options={[{ value: "length", label: "Length" }, { value: "parts", label: "Equal parts" }, { value: "points", label: "Split points" }]} />
+            {#if splitBy === "parts"}
+              <Stepper label="Number of parts" bind:value={equalParts} min={2} max={100} defaultValue={2} help={mediaLength ? `Each part of ${mediaFile?.name ?? "the file"} lasts about ${clockTime(mediaLength / equalParts)}.` : ""} />
+            {:else if splitBy === "points"}
+              <form class="cut-add" onsubmit={(e) => { e.preventDefault(); typeCut(); }}>
+                <TextField label="Add a split point" bind:value={cutText} placeholder="Such as 1:30" inputmode="decimal" invalid={parseTime(cutText) === "invalid"} />
+                <button type="submit" disabled={typeof parseTime(cutText) !== "number"}>Add</button>
+              </form>
+              {#if cuts.length}
+                <ul class="cut-list" aria-label="Split points">
+                  {#each cuts as t (t)}<li><span>{exactTime(t)}</span><button type="button" aria-label={`Remove the split point at ${exactTime(t)}`} onclick={() => (cuts = cuts.filter((c) => c !== t))}>×</button></li>{/each}
+                </ul>
+              {/if}
+              <p class="help">{files.length > 1 ? "Every file is split at these times." : "Use “Split here” under the preview, or type a time."}</p>
+            {:else}
+            <TextField label="Length of each part" bind:value={segment} placeholder={segmentDefault} inputmode="decimal" error={typeof segmentSeconds === "number" && segmentSeconds >= 1 && segmentSeconds <= 36000 ? "" : "Write 1 second to 10 hours, such as 90 or 1:30."} help={`Seconds or minutes:seconds. The last part holds what remains.`} />
+            {/if}
+            <p class="help">The parts go in a new folder.{tool === "video-split" ? " The video is re-encoded so cuts fall exactly on time." : ""}</p>
           {/if}
           {#if tool === "video-split" || tool === "video-merge"}
             <PresetCards label="Quality" bind:value={videoQuality} options={qualityCards} />
@@ -1649,23 +1957,34 @@
             <p class="help">{multi ? "Filled fields are set on every file; empty ones are left as they are." : "Empty a field to remove that tag."} Copies are saved and the sound isn’t re-encoded.</p>
           {/if}
           {#if (tool === "audio-convert" && !manyIntoOne) || tool === "video-audio" || tool === "video-convert"}
+            <h3 class="set-title">Trim</h3>
             <div class="field-grid">
               <TextField label="Start" placeholder="0:00" bind:value={start} inputmode="decimal" invalid={startSeconds === "invalid"} describedby="files-problem" />
               <TextField label="End" placeholder="End" bind:value={end} inputmode="decimal" invalid={endSeconds === "invalid" || (typeof startSeconds === "number" && typeof endSeconds === "number" && endSeconds <= startSeconds)} describedby="files-problem" />
             </div>
           {/if}
           {#if videoWriters.includes(tool) || tool === "video-frames"}
-            <p class="help">Phone video (H.264 or HEVC) opens through your computer's own decoders, or through FFmpeg if you have installed it. Settings, under Advanced, lists what this computer can do.</p>
+            <details class="help-details"><summary>Which videos open?</summary><p>Phone video (H.264 or HEVC) opens through your computer's own decoders, or through FFmpeg if you have installed it. Settings, under Advanced, lists what this computer can do.</p></details>
           {/if}
           {#if tool === "video-convert" && fullVideo}
-            {#if to !== "gif"}
-              <PresetCards label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[...qualityCards, { value: "custom", label: "Custom bitrate", note: "Set under Advanced" }]} />
+            {#if choosesCodec}
+              <Segmented label="Video type" bind:value={videoCodec} options={codecChoices} help={codec === "hevc" ? "About a third smaller than H.264. Plays on phones, TVs and computers from recent years." : codec === "prores" ? "For editing. Files are very large and keep nearly all the detail." : "Plays on almost every device."} />
+            {/if}
+            {#if codec === "prores"}
+              <Toggle label="Remove sound" bind:checked={videoMute} />
+            {:else if to !== "gif"}
+            <PresetCards label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") advancedOpen = true; }} options={[...qualityCards, { value: "size", label: "Target size", note: "Never larger than you choose" }, { value: "custom", label: "Custom bitrate", note: "Set under Advanced" }]} />
+              {#if videoQuality === "size"}
+                <SizeField label="Largest size" bind:value={videoTargetMB} units={[{ id: "KB", factor: 0.001 }, { id: "MB", factor: 1 }]} min={0.1} max={100000} help={files.length > 1 ? "For each video. 1 MB is 1,000,000 bytes." : "1 MB is 1,000,000 bytes."} />
+                <Segmented label="Common sizes" hideLabel bind:value={videoTargetMB} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB", title: "Fits most email" }, { value: 100, label: "100 MB" }]} />
+                <p class="help">Long videos may be encoded more than once to fit. A smaller resolution looks clearer at small sizes.</p>
+              {/if}
               <Toggle label="Remove sound" bind:checked={videoMute} />
             {:else}
               <p class="help">GIFs are saved up to 480p at 12 frames per second unless you change it under Advanced.</p>
             {/if}
-            <div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: to === "gif" ? "Up to 480p" : "Keep original" }, ...["2160p", "1080p", "720p", "480p"].map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
-            <p class="help">Sizes are limits: a video is never enlarged.</p>
+            {#if codec !== "prores"}<div class="input-row"><span aria-hidden="true">Resolution</span><ChoiceSelect label="Resolution" bind:value={videoSize} options={[{ value: "best", label: to === "gif" ? "Up to 480p" : "Keep original" }, ...videoSizes.map((size) => ({ value: size, label: `Up to ${size === "2160p" ? "4K" : size}` }))]} /></div>
+            <p class="help">Videos are never enlarged.</p>{/if}
           {/if}
           {#if tool === "video-frames"}
             <Segmented label="Save" bind:value={frameMode} options={[{ value: "one", label: "One picture" }, { value: "many", label: "A series" }]} />
@@ -1681,7 +2000,8 @@
           {/if}
           {#if tool === "video-convert" && !fullVideo}
             <div class="input-row"><span aria-hidden="true">Quality</span><ChoiceSelect label="Quality" bind:value={preset} options={[{ value: "2160p", label: "4K (H.264)" }, { value: "1080p", label: "1080p (H.264)" }, { value: "720p", label: "720p (H.264)" }, { value: "540p", label: "540p (H.264)" }, { value: "480p", label: "480p (H.264)" }, { value: "hevc-1080p", label: "1080p HEVC (smaller)" }, { value: "hevc-2160p", label: "4K HEVC (smaller)" }, { value: "hevc-best", label: "Best HEVC" }, { value: "best", label: "Best quality" }, { value: "medium", label: "Medium quality" }, { value: "small", label: "Smallest file" }, ...(to === "mov" ? [{ value: "prores", label: "ProRes 422" }] : [])]} /></div>
-            <p class="help">Sizes are limits: a video is never enlarged.</p>
+            {#if engineReady}<Toggle label="Remove sound" bind:checked={videoMute} />{/if}
+            <p class="help">Videos are never enlarged.</p>
           {/if}
           {#if tool === "audio-convert" || tool === "audio-merge" || tool === "audio-split" || tool === "video-audio"}
             {#if ["m4a", "aac", "mp3", "opus"].includes(to)}
@@ -1698,7 +2018,9 @@
             <p class="help">Saves a list of duplicate groups. Nothing is deleted or moved.</p>
           {/if}
           {#if tool === "file-compare"}
-            <p class="help">Checks every byte. Text files also get a line-by-line list of changes.</p>
+            <Toggle label="Ignore spacing" bind:checked={compareSpace} />
+            <Toggle label="Ignore letter case" bind:checked={compareCase} />
+            <p class="help">Every byte is checked. Text files, and the words in documents and PDFs, are also compared line by line.</p>
           {/if}
           {#if tool === "file-split"}
             <SizeField label="Part size" bind:value={partMb} units={[{ id: "MB", factor: 1 }, { id: "GB", factor: 1000 }]} min={0.001} max={1000000} help="1 MB is 1,048,576 bytes; 1 GB is 1,000 MB." />
@@ -1720,8 +2042,9 @@
               <Stepper compact label="Left" unit="mm" min={0} max={2000} defaultValue={0} bind:value={cropMm.left} />
               <Stepper compact label="Right" unit="mm" min={0} max={2000} defaultValue={0} bind:value={cropMm.right} />
             </div>
+            <button type="button" class="crop-reset" onclick={cropWhite} disabled={!cropPages.length}>Trim white edges</button>
             <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
-            <p class="help">Margins are measured on the page as you see it. Cropping hides the trimmed edges but doesn’t delete what’s in them, so don’t use it to remove private content. Protected PDFs need unlocking first.</p>
+            <p class="help">Drag the frame on a page, or type the margins. They are measured on the page as you see it. Cropping hides the trimmed edges but doesn’t delete what’s in them, so don’t use it to remove private content. Protected PDFs need unlocking first.</p>
           {/if}
           {#if tool === "video-mute"}
             <p class="help">Saves a silent copy beside the original. The picture isn’t re-encoded, so quality is unchanged and it’s quick. Works on MP4, MOV, M4V, 3GP, WebM and MKV; the sound is removed from the file, not just switched off.</p>
@@ -1733,22 +2056,18 @@
             <p class="help">Choose every numbered part (.001, .002…). If Split's .sha256 list is beside them, the result is checked against it.</p>
           {/if}
           {#if tool === "batch-rename"}
-            <TextField label="Pattern" bind:value={pattern} help={"Use {name}, {n} for a number, {date} for the modified date and {folder}."} />
+            <TextField label="Pattern" bind:value={pattern} />
+            <div class="tokens" role="group" aria-label="Add to the pattern">
+              {#each [["{name}", "Name"], ["{n}", "Number"], ["{date}", "Date"], ["{folder}", "Folder"]] as [token, label]}
+                <button type="button" onclick={() => (pattern = pattern && !/[\s_-]$/.test(pattern) ? `${pattern}-${token}` : pattern + token)} disabled={pattern.includes(token)} title={token === "{date}" ? "The day the file was last changed" : token === "{folder}" ? "The folder the file is in" : undefined}>{label}</button>
+              {/each}
+            </div>
             <div class="field-grid">
               <TextField label="Find" bind:value={find} />
               <TextField label="Replace with" bind:value={replaceWith} />
             </div>
+            {#if find}<Toggle label="Any letter case" bind:checked={findAnyCase} />{/if}
             <Segmented label="How to rename" bind:value={inPlace} options={[{ value: false, label: "Make renamed copies" }, { value: true, label: "Rename originals" }]} />
-            {#if renamePreview.length}
-              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-              <div class="rename-preview" role="region" aria-label="Preview of new names" tabindex="0">
-                <table>
-                  <thead><tr><th scope="col">Now</th><th scope="col">Becomes</th></tr></thead>
-                  <tbody>{#each renamePreview.slice(0, 200) as [before, after]}<tr class:same={before === after}><td>{before}</td><td>{after}</td></tr>{/each}</tbody>
-                </table>
-                {#if renamePreview.length > 200}<p class="help">And {renamePreview.length - 200} more.</p>{/if}
-              </div>
-            {/if}
           {/if}
           {#if !(tool === "batch-rename" && inPlace)}
             <Segmented label="Save to" bind:value={destination} options={saveTo} />
@@ -1757,7 +2076,7 @@
           {#if hasAdvanced}
             <Advanced bind:open={advancedOpen}>
               {#if readsSettings.includes(tool) && csvLike}
-                <div class="input-row"><span aria-hidden="true">Columns split by</span><ChoiceSelect label="Columns split by" bind:value={inputDelim} options={[{ value: "auto", label: `Automatic${tablePreview?.delimiter ? ` (${tablePreview.delimiter === "tab" ? "tab" : tablePreview.delimiter})` : ""}` }, ...delimiters.slice(0, 2), { value: "tab", label: "Tab" }, delimiters[2]]} /></div>
+                <div class="input-row"><span aria-hidden="true">Columns split by</span><ChoiceSelect label="Columns split by" bind:value={inputDelim} options={[{ value: "auto", label: `Automatic${tablePreview?.delimiter ? ` (${({ ",": "commas", ";": "semicolons", "|": "pipes", tab: "tabs", "\t": "tabs" } as Record<string, string>)[tablePreview.delimiter] ?? tablePreview.delimiter})` : ""}` }, ...delimiters.slice(0, 2), { value: "tab", label: "Tab" }, delimiters[2]]} /></div>
                 <div class="input-row"><span aria-hidden="true">Text encoding</span><ChoiceSelect label="Text encoding" bind:value={readEncoding} options={[{ value: "auto", label: "Automatic" }, ...encodings]} /></div>
               {/if}
               {#if tool === "sheet-edit" && (to === "csv" || to === "tsv")}
@@ -1772,11 +2091,11 @@
               {#if tool === "text-encoding" || (textTarget && writesText.includes(tool))}
                 <Segmented label="Line endings" bind:value={lineEndings} options={[{ value: "lf", label: "LF", title: "macOS and Linux" }, { value: "crlf", label: "CRLF", title: "Windows" }, ...(tool === "text-encoding" ? [{ value: "keep", label: "Keep" }] : [])]} help="LF suits macOS and Linux; CRLF suits Windows." />
               {/if}
-              {#if (tool === "video-convert" && fullVideo) || tool === "video-merge"}
+              {#if (tool === "video-convert" && engineReady) || tool === "video-merge"}
                 <div class="input-row"><span aria-hidden="true">Frame rate</span><ChoiceSelect label="Frame rate" bind:value={videoFps} options={[{ value: "keep", label: to === "gif" ? "12 per second" : tool === "video-merge" ? "Same as the first video" : "Keep original" }, ...[10, 15, 24, 30, 60].map((rate) => ({ value: String(rate), label: `${rate} per second` }))]} /></div>
               {/if}
-              {#if tool === "video-convert" && fullVideo}
-                {#if to !== "gif"}
+              {#if tool === "video-convert" && engineReady}
+                {#if fullVideo && to !== "gif" && codec !== "prores"}
                   {#if videoQuality === "custom"}<TextField label="Bitrate (kbps)" bind:value={videoBitrate} inputmode="numeric" placeholder="Such as 4000" error={videoBitrate && !(Number(videoBitrate) >= 100 && Number(videoBitrate) <= 100000) ? "Use 100 to 100,000 kbps." : ""} />{/if}
                   <p class="help">The codec follows the format you save as. The result lists the codecs that were written.</p>
                 {/if}
@@ -1786,13 +2105,16 @@
                 {/if}
                 <Segmented label="Rotate" bind:value={videoRotate} options={[{ value: "0", label: "None" }, { value: "90", label: "90° right" }, { value: "180", label: "180°" }, { value: "270", label: "90° left" }]} />
                 <Segmented label="Flip" bind:value={videoFlip} options={[{ value: "none", label: "None" }, { value: "horizontal", label: "Left to right" }, { value: "vertical", label: "Top to bottom" }]} />
-                <p class="help">Crop, in pixels from each edge</p>
-                <div class="field-grid">
-                  <Stepper compact label="Top" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.top} />
-                  <Stepper compact label="Bottom" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.bottom} />
-                  <Stepper compact label="Left" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.left} />
-                  <Stepper compact label="Right" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.right} />
-                </div>
+                <Toggle label="Crop the picture" bind:checked={videoCropOn} />
+                {#if videoCropOn}
+                  <p class="help">Drag the frame on the video, or type the pixels to cut from each edge.</p>
+                  <div class="field-grid">
+                    <Stepper compact label="Top" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.top} />
+                    <Stepper compact label="Bottom" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.bottom} />
+                    <Stepper compact label="Left" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.left} />
+                    <Stepper compact label="Right" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.right} />
+                  </div>
+                {/if}
               {/if}
               {#if tool === "video-gif-edit"}
                 <div class="input-row"><span aria-hidden="true">Frame rate</span><ChoiceSelect label="Frame rate" bind:value={gifFps} options={[{ value: "keep", label: "Keep original" }, ...[5, 10, 15, 24].map((rate) => ({ value: String(rate), label: `At most ${rate} per second` }))]} /></div>
@@ -1833,8 +2155,15 @@
                 <Segmented label="Error correction" bind:value={qrLevel} options={[{ value: "low", label: "Low", title: "Holds the most text" }, { value: "medium", label: "Medium" }, { value: "quartile", label: "Quartile" }, { value: "high", label: "High", title: "Survives damage or a logo" }]} help="Higher levels survive damage but hold less text." />
               {/if}
               {#if tool === "batch-rename"}
+                {#if pattern.includes("{n}")}
+                <Segmented label="Number files by" bind:value={numberOrder} options={[{ value: "list", label: "List order" }, { value: "name", label: "Name" }, { value: "date", label: "Date", title: "Oldest first" }]} />
                 <Stepper label="Start at" min={0} max={999999} defaultValue={1} bind:value={startNumber} />
+                <Stepper label="Count by" min={1} max={1000} defaultValue={1} bind:value={numberStep} />
                 <Segmented label="Digits" bind:value={digits} options={[0, 2, 3, 4].map((d) => ({ value: d, label: d === 0 ? "Auto" : `${"0".repeat(d - 1)}1` }))} />
+                {/if}
+                <Segmented label="Spaces" bind:value={nameSpaces} options={[{ value: "keep", label: "Keep" }, { value: "dash", label: "Dash" }, { value: "underscore", label: "Underscore" }, { value: "remove", label: "Remove" }]} />
+                <Stepper label="Cut from the start" unit="letters" min={0} max={200} defaultValue={0} bind:value={dropStart} />
+                <Stepper label="Cut from the end" unit="letters" min={0} max={200} defaultValue={0} bind:value={dropEnd} />
                 <Segmented label="Letter case" bind:value={letterCase} options={[{ value: "keep", label: "Keep" }, { value: "lower", label: "lower case" }, { value: "upper", label: "UPPER CASE" }, { value: "title", label: "Title Case" }]} />
               {/if}
               {#if nameShown}
@@ -1843,47 +2172,104 @@
             </Advanced>
           {/if}
         </fieldset>
-        <div class="run-bar">
-          {#if problem && files.length}<p class="help pdf-problem" id="files-problem">{problem}</p>{/if}
-          <button class="run" disabled={!!problem || busy} onclick={confirmRun}>{busy ? "Working…" : runLabel}</button>
-          {#if busy}<button class="cancel" onclick={cancel}>Cancel</button>{/if}
-          {#if busy && total > 1}<progress value={completed} max={total} aria-label="Progress"></progress>{#if stage === "encoding" && previewKinds.includes(tool) && total === 1000}<span class="help">{Math.floor(completed / 10)}%</span>{/if}{/if}
-        </div>
-        {#if saved}
-          <div class="pdf-saved" bind:this={savedCard}>
-            <strong>{saved.outputs.length === 1 ? saved.outputs[0].name : `${saved.outputs.length} results`}</strong>
-            <p>{formatBytes(saved.outputs.reduce((s, o) => s + o.bytes, 0))}{saved.outputs.some((o) => o.directory) ? " · folder" : ""}{sizeChange ? ` · ${sizeChange}` : ""}</p>
-            {#if resultMedia}
-              {#key resultMedia.id}
-                <MediaPreview id={resultMedia.id} name={resultMedia.name} video={resultMedia.video} picture={resultMedia.picture} mode="result" {active} />
-              {/key}
-            {/if}
-            {#if resultDocument?.format}
-              {#key resultDocument.id}<DocumentPreview id={resultDocument.id} name={resultDocument.name} format={resultDocument.format} />{/key}
-            {:else if resultText}<TextPreview id={resultText.id} name={resultText.name} />{/if}
-            {#each saved.notices as notice}<p class="help">{notice}</p>{/each}
-            {#if saved.preview?.length && (tool === "duplicates" || tool === "archive-test")}
-              <ul class="files-results duplicates-list">{#each saved.preview.slice(0, 100) as [file, note]}<li><span>{file}</span><small>{note}</small></li>{/each}</ul>
-            {/if}
-            {#if saved.outputs.length === 1}
-              <button onclick={() => access("open_result", saved!.outputs[0].id)}>{saved.outputs[0].directory ? "Open folder" : "Open"}</button>
-              <button onclick={() => access("reveal_result", saved!.outputs[0].id)}>Show in folder</button>
-            {:else}
-              <ul class="files-results">
-                {#each saved.outputs.slice(0, 50) as output (output.id)}
-                  <li><span title={output.name}>{output.name}</span><button onclick={() => access("open_result", output.id)}>Open</button><button onclick={() => access("reveal_result", output.id)}>Show</button></li>
-                {/each}
-              </ul>
-              {#if saved.outputs.length > 50}<p class="help">And {saved.outputs.length - 50} more, saved in the same place.</p>{/if}
-            {/if}
           </div>
-        {/if}
-      </section>
-    </div>
+          {#if saved}
+            <div bind:this={savedCard}>
+              <ResultView
+                outputs={saved.outputs}
+                size={`${formatBytes(saved.outputs.reduce((s, o) => s + o.bytes, 0))}${saved.outputs.some((o) => o.directory) ? " · folder" : ""}`}
+                change={sizeChange ?? ""}
+                notices={saved.notices}
+                onopen={(id) => access("open_result", id)}
+                onreveal={(id) => access("reveal_result", id)}
+                onagain={() => (saved = null)}
+              >
+                {#snippet preview()}
+                  {#if resultMedia}
+                    {#key resultMedia.id}
+                      <MediaPreview id={resultMedia.id} name={resultMedia.name} video={resultMedia.video} picture={resultMedia.picture} mode="result" {active} />
+                    {/key}
+                  {/if}
+                  {#if resultDocument?.format}
+                    {#key resultDocument.id}<DocumentPreview id={resultDocument.id} name={resultDocument.name} format={resultDocument.format} />{/key}
+                  {/if}
+                  {#if saved?.preview?.length && tool === "archive-test"}
+                    <ul class="files-results duplicates-list">{#each saved.preview.slice(0, 100) as [file, note]}<li><span>{file}</span><small>{note}</small></li>{/each}</ul>
+                  {/if}
+                {/snippet}
+              </ResultView>
+            </div>
+          {/if}
+        </SettingsPanel>
+      {/snippet}
+      {#snippet wsFooter()}
+      <ToolActionBar failure={error} primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={files.length} outputSummary={to ? formatLabel(to) : ""} {status} problem={files.length ? problem : ""} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel={stage === "encoding" && previewKinds.includes(tool) && total === 1000 ? `${Math.floor(completed / 10)}%` : ""} onprimary={confirmRun} oncancel={cancel} />
+      {/snippet}
+    </ToolWorkspace>
   {/if}
 {/if}
-<p class="pdf-status" role="status" aria-live="polite">{status}</p>
+<p class="pdf-status sr-only" role="status" aria-live="polite">{status}</p>
 
 <style>
+  .stage-switch { flex: none; max-width: 260px; }
+  .answer { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; }
+  .tokens { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tokens button { min-height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--fw-accent) 12%, transparent); color: var(--fw-ink); font: inherit; font-size: var(--t-xs); font-weight: 600; cursor: pointer; }
+  .tokens button:hover:not(:disabled) { background: color-mix(in srgb, var(--fw-accent) 22%, transparent); }
+  .tokens button:disabled { opacity: .5; cursor: default; }
+  .split-plan { display: grid; gap: 12px; }
+  .split-plan ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .split-plan li { padding: 14px 10px; border-radius: var(--r-sm, 8px); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); font-size: var(--t-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .split-plan li.last { opacity: .7; }
+  .edit-group { gap: 6px; }
+  .edit-col { margin: 0; min-height: 32px; }
+  .cut-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+  .cut-add button { min-height: 36px; padding: 0 14px; border: 1px solid var(--card-border, var(--hairline)); border-radius: var(--r-md, 10px); background: var(--fw-panel); color: var(--fw-ink); font: inherit; font-size: var(--t-sm, 13px); font-weight: 600; cursor: pointer; }
+  .cut-add button:hover:not(:disabled) { background: var(--hover); }
+  .cut-add button:disabled { color: var(--fw-muted); cursor: default; }
+  .cut-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .cut-list li { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border: 1px solid var(--card-border, var(--hairline)); border-radius: 999px; font-size: var(--t-sm, 13px); font-variant-numeric: tabular-nums; }
+  .cut-list button { min-width: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--fw-muted); cursor: pointer; }
+  .cut-list button:hover { background: var(--hover); color: var(--fw-ink); }
+
   .set-aside { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0 30px 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--muted); }
+  .pdf-tools.files-tools, .pdf-tools.files-tools.with-preview { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); grid-template-rows: auto minmax(0, 1fr) auto; min-height: max(480px, calc(100dvh - 156px)); align-items: stretch; }
+  .files-list { grid-column: 1 / -1; padding: 12px 16px; max-height: none; overflow: visible; }
+  .files-list.expanded { max-height: min(42vh, 390px); overflow: auto; }
+  .files-dock-head, .files-dock-head > div { display: flex; align-items: center; gap: 10px; }
+  .files-dock-head { justify-content: space-between; min-width: 0; }
+  .files-dock-head strong { font-size: var(--t-sm); }
+  .files-dock-head span { color: var(--muted); font-size: var(--t-sm); }
+  .files-dock-actions { flex: none; }
+  .files-compact { display: flex; gap: 8px; align-items: center; min-width: 0; padding-top: 10px; overflow: hidden; }
+  .file-chip { display: flex; gap: 8px; align-items: center; min-width: 0; max-width: 44%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; font-size: var(--t-sm); }
+  .file-chip b { flex: none; color: var(--accent); font-size: var(--t-xs); }
+  .file-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .files-preview { grid-column: 1; min-width: 0; }
+  .pdf-settings { grid-column: 2; min-width: 0; }
+  .pdf-tools.files-tools:not(.with-preview) .pdf-settings { grid-column: 1 / -1; justify-self: center; width: min(100%, 720px); }
+  .pdf-tools.files-tools.with-preview > :is(.files-preview, .pdf-settings) { max-height: none; overflow: auto; }
+  :global(.files-tools > .tool-action-bar) { grid-column: 1 / -1; }
+  @media (max-width: 760px) { .pdf-tools.files-tools, .pdf-tools.files-tools.with-preview { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto; min-height: 0; } .files-preview, .pdf-settings { grid-column: 1; } .file-chip { max-width: 65%; } .file-chip:nth-child(2) { display: none; } }
+
+  /* Master layout: on a window of ordinary size the workspace fills it. The preview and the settings
+     scroll on their own, and the action bar stays at the bottom edge instead of under long content. */
+  @media (min-width: 761px) and (min-height: 560px) {
+    :global(main:has(> div > div > .files-tools)) { height: 100dvh; overflow: hidden; }
+    :global(main > div:has(> div > .files-tools)),
+    :global(main > div > div:has(> .files-tools)) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+    :global(main > div > div:has(> .files-tools) > :not(.files-tools)) { flex: none; }
+    .pdf-tools.files-tools, .pdf-tools.files-tools.with-preview { flex: 1; min-height: 0; }
+    :global(.files-tools.with-preview > section) { max-height: none; }
+    :global(.files-tools > section) { overflow: auto; overscroll-behavior: contain; }
+    .pdf-tools.files-tools { padding-bottom: 0; gap: 16px; }
+    .set-aside { margin-inline: 24px; }
+    /* The loaded files read as one slim row: label, a few files, then the actions. */
+    :global(.files-list:not(.expanded)) { display: flex; align-items: center; gap: 12px; padding: 8px 14px; }
+    :global(.files-list:not(.expanded) .files-dock-head) { display: contents; }
+    :global(.files-list:not(.expanded) .files-dock-head > div:first-child) { flex: none; display: flex; gap: 8px; align-items: baseline; }
+    :global(.files-list:not(.expanded) .files-dock-head > div:last-child) { order: 3; margin-left: auto; }
+    :global(.files-list:not(.expanded) .files-compact) { order: 2; flex: 1; padding-top: 0; min-width: 0; }
+    :global(.files-tools > .tool-action-bar) { margin: 0 -24px; }
+  }
 </style>

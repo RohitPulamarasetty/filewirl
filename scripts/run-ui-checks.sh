@@ -1,0 +1,31 @@
+#!/bin/bash
+# Runs the interface checks side by side against one built Studio.
+#
+#   scripts/run-ui-checks.sh LOG_DIRECTORY [CHECK...]
+#
+# Without names it runs every app check except the long screen sweep
+# (check-tool-screens.mjs); the website and release checks run on their
+# own, and the two decoder checks need fixtures as arguments. A check that
+# covers three browsers runs as three parts. FILEWIRL_CHECK_JOBS sets how many run at once
+# (default 3, which suits a computer with 8 GB). Exits 1 when any check fails.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+LOGS=${1:?Usage: scripts/run-ui-checks.sh LOG_DIRECTORY [CHECK...]}
+shift
+mkdir -p "$LOGS"
+if (( $# == 0 )); then
+  # shellcheck disable=SC2046 # file names here hold no spaces
+  set -- $(printf '%s\n' scripts/check-*.mjs | sed 's#scripts/##; s#\.mjs##' \
+    | grep -vxE 'check-(tool-screens|release-claims|seo|site-discovery|site-domain|website|svg-decoder|animation-decoder)')
+fi
+[[ -f "${FILEWIRL_STUDIO_WEB:-apps/studio/dist}/index.html" ]] || { echo 'Build Studio first: npm run build --prefix apps/studio' >&2; exit 2; }
+export LOGS
+# shellcheck disable=SC2016 # expanded by the inner shell
+for c in "$@"; do
+  if [[ -z "${FILEWIRL_TEST_BROWSER:-}" ]] && grep -q '\["chromium", "firefox", "webkit"\]' "scripts/$c.mjs"; then printf '%s\n' "$c:chromium" "$c:firefox" "$c:webkit"
+  else echo "$c"; fi
+done | xargs -n 1 -P "${FILEWIRL_CHECK_JOBS:-3}" bash -c '
+  began=$SECONDS
+  if [[ $1 == *:* ]]; then export FILEWIRL_TEST_BROWSER=${1#*:}; fi
+  if node "scripts/${1%%:*}.mjs" > "$LOGS/$1.log" 2>&1; then echo "pass  $1  $((SECONDS - began))s"
+  else echo "FAIL  $1  $((SECONDS - began))s  $LOGS/$1.log"; exit 1; fi' check

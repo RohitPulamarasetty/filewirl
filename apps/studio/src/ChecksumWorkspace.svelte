@@ -1,5 +1,9 @@
 <script lang="ts">
   import { intoView } from "./intoView";
+  import ToolActionBar from "./ToolActionBar.svelte";
+  import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ToolHeader from "./workspace/ToolHeader.svelte";
+  import DropStart from "./DropStart.svelte";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   let { busy = $bindable(false), smoke = false } = $props<{
@@ -22,7 +26,6 @@
   let percent = $state<number | undefined>();
   let expected = $state("");
   let comparison = $state("");
-  let runButton = $state<HTMLButtonElement>();
   const sizes = (n: number) =>
     new Intl.NumberFormat(undefined, {
       style: "unit",
@@ -123,10 +126,11 @@
   }
   function compare() {
     const value = expected.trim().toLowerCase();
+    const hit = results.find((r) => r.sha256.toLowerCase() === value);
     comparison = !/^[a-f0-9]{64}$/.test(value)
       ? "Enter a complete 64-character SHA-256 checksum."
-      : value === results[0]?.sha256.toLowerCase()
-        ? "Match. The file matches this checksum."
+      : hit
+        ? results.length > 1 ? `Match. ${hit.name} matches this checksum.` : "Match. The file matches this checksum."
         : "No match. Check the file and the expected checksum.";
   }
   onMount(() => {
@@ -135,7 +139,7 @@
         files = await invoke<FileItem[]>("utility_selection");
         if (smoke) {
           await tick();
-          runButton?.click();
+          void run();
         }
       } catch {
         error = "Open Studio from the desktop app to choose local files.";
@@ -143,127 +147,83 @@
     })();
   });
 </script>
+{#snippet headerActions()}<button class="secondary" onclick={choose} disabled={busy || choosing}>{choosing ? "Opening chooser…" : "Choose files"}</button>{/snippet}
 
-<section class="heading">
-  <div>
-    <p class="eyebrow">FILE UTILITIES / SHA-256</p>
-    <h1 tabindex="-1">Verify a file</h1>
-    <p>Calculate a checksum. Compare it with a trusted source.</p>
-  </div>
-  <button class="choose" onclick={choose} disabled={busy || choosing}>
-    {choosing ? "Opening chooser…" : "+ Choose files"}
-  </button>
-</section>
+{#if !files.length}
+<section class="heading"><div><p class="eyebrow">FILE UTILITIES / SHA-256</p><h1 tabindex="-1">Verify a file</h1><p>Calculate a checksum. Compare it with a trusted source.</p></div></section>
 {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
-<section class="checksum-workspace" aria-label="SHA-256 workspace">
-  <div class="checksum-intro">
-    <span class="hash-mark" aria-hidden="true">#</span>
-    <div>
-      <h2>A fingerprint for any file.</h2>
-      <p>
-        Images, documents, videos, archives — the same file produces the same
-        checksum. Calculation stays offline and leaves the file untouched.
-      </p>
-    </div>
-  </div>
-  {#if files.length}
-    <div class="section-title">
-      <span>SELECTED FILES · {files.length}</span><button
-        onclick={clear}
-        disabled={busy || choosing}
-      >
-        Clear
-      </button>
-    </div>
-    <div class="checksum-files">
-      {#each files as file}
-        {@const result = results.find((r) => r.input_id === file.id)}
-        <article>
-          <div class="checksum-file-heading">
-            <span class="file-glyph" aria-hidden="true">▤</span>
-            <div>
-              <strong>{file.name}</strong><small>
-                {sizes(result?.bytes ?? file.bytes)}
-              </small>
-            </div>
-            {#if result}<span class="hash-complete">Calculated ✓</span>{/if}
-          </div>
-          {#if result}<label class="checksum-label">
-              SHA-256<input
-                class="hash-value"
-                aria-label={`SHA-256 for ${file.name}`}
-                readonly
-                value={result.sha256}
-                onclick={(event) => event.currentTarget.select()}
-                onfocus={(event) => event.currentTarget.select()}
-                spellcheck="false"
-              />
-            </label>{/if}
-        </article>
-      {/each}
-    </div>
-  {:else}
-    <div class="checksum-empty">
-      <h2>Start with a file.</h2>
-      <p>
-        Choose one file or a batch of up to 100. No file-size limit imposed by
-        the checksum tool.
-      </p>
-      <button class="choose" onclick={choose} disabled={choosing}>
-        Choose files
-      </button>
-    </div>
-  {/if}
-  <div class="checksum-controls">
-    <div>
-      <p role="status">{status}</p>
-      {#if busy}<progress
-          aria-label="Checksum progress"
-          max="100"
-          value={percent}
-        ></progress>{/if}
-    </div>
-    {#if busy}<button onclick={cancel}>Cancel</button>{:else}<button
-        class="choose"
-        bind:this={runButton}
-        onclick={run}
-        disabled={!files.length || choosing}
-      >
-        Calculate SHA-256
-      </button>{/if}
-  </div>
-  {#each failures as failure}<p class="error" role="alert">
-      {failure.name}: {failure.message}
-    </p>{/each}
-  {#if results.length === 1 && !busy}
-    <form
-      class="checksum-compare"
-      onsubmit={(event) => {
-        event.preventDefault();
-        compare();
-      }}
-    >
-      <label for="expected-hash">Compare with an expected checksum</label>
-      <p>
-        Use a checksum from a source you trust. A match alone does not prove a
-        file is safe.
-      </p>
-      <div>
-        <input
-          id="expected-hash"
-          bind:value={expected}
-          oninput={() => (comparison = "")}
-          placeholder="Paste the 64-character SHA-256"
-          maxlength="128"
-          spellcheck="false"
-          autocapitalize="off"
-          autocomplete="off"
-        /><button type="submit">Compare</button>
-      </div>
-      <p role="status">{comparison}</p>
-    </form>
-  {/if}
-  {#if results.length}<p class="checksum-hint">
-      Select a checksum to copy it with ⌘C or Ctrl+C.
-    </p>{/if}
+  <DropStart icon="checksum" title="Drop files here" label="Choose files to verify" text="or choose from your computer. A checksum proves a file is exactly the one you expect." note="Any file type · up to 100 at a time">
+    {#snippet actions()}<button class="choose" onclick={choose} disabled={choosing}>{choosing ? "Opening chooser…" : "Choose files"}</button>{/snippet}
+  </DropStart>
+{:else}
+  <ToolWorkspace hasStage={true} settingsTitle="Verify">
+    {#snippet wsHeader()}<ToolHeader icon="checksum" title="Verify a file" description="Calculate a checksum. Compare it with a trusted source." actions={headerActions} />{/snippet}
+    {#snippet wsNotices()}{#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}{/snippet}
+    {#snippet wsBody()}
+<section class="pdf-board ck-files" aria-label="Files to verify" tabindex="0">
+  <header class="panel-head"><h2 class="panel-title">{files.length === 1 ? "1 file" : `${files.length} files`}</h2><div class="panel-actions"><button class="text-link" onclick={clear} disabled={busy || choosing}>Clear all</button></div></header>
+  <ul class="ck-list">
+    {#each files as file (file.id)}
+      {@const result = results.find((r) => r.input_id === file.id)}
+      {@const failed = failures.find((f) => f.name === file.name)}
+      <li class="ck-file" class:done={!!result} class:bad={!!failed}>
+        <span class="ck-kind" aria-hidden="true">{(file.name.split(".").pop() ?? "").slice(0, 4).toUpperCase() || "FILE"}</span>
+        <div class="ck-main">
+          <strong title={file.name}>{file.name}</strong>
+          <small>{sizes(result?.bytes ?? file.bytes)}</small>
+          {#if result}
+            <div class="ck-hash"><input class="hash-value" aria-label={`SHA-256 for ${file.name}`} readonly value={result.sha256} onclick={(event) => event.currentTarget.select()} onfocus={(event) => event.currentTarget.select()} spellcheck="false" />
+              <button type="button" class="ck-copy" onclick={() => navigator.clipboard?.writeText(result.sha256)} aria-label={`Copy SHA-256 for ${file.name}`}>Copy</button></div>
+          {/if}
+        </div>
+        <span class="ck-state">{#if result}Calculated{:else if failed}Failed{:else if busy}Working…{:else}Ready{/if}</span>
+      </li>
+    {/each}
+  </ul>
+  {#each failures as failure}<p class="error" role="alert">{failure.name}: {failure.message}</p>{/each}
 </section>
+<section class="pdf-settings" tabindex="0" aria-label="Compare">
+  <header class="panel-head"><h2 class="panel-title">Compare</h2></header>
+  <form class="ck-compare" onsubmit={(event) => { event.preventDefault(); compare(); }}>
+    <label for="expected-hash">Expected checksum</label>
+    <input id="expected-hash" bind:value={expected} oninput={() => (comparison = "")} placeholder="Paste the 64-character SHA-256" maxlength="128" spellcheck="false" autocapitalize="off" autocomplete="off" disabled={!results.length} />
+    <p class="ck-help">Use a checksum from a source you trust. A match alone does not prove a file is safe.</p>
+    <button type="submit" class="secondary" disabled={!results.length || !expected.trim()}>Compare</button>
+    <p role="status" class="ck-result" class:ok={comparison.startsWith("Match")} class:no={comparison.startsWith("No match")}>{comparison || (results.length ? "" : "Calculate first, then paste the checksum you expect.")}</p>
+  </form>
+  <p class="tw-assure">Select a checksum to copy it, or use Copy. Nothing leaves this computer.</p>
+</section>
+    {/snippet}
+    {#snippet wsFooter()}
+  <ToolActionBar failure={error} primaryLabel="Calculate SHA-256" primaryDisabled={!files.length || choosing} {busy} count={files.length} outputSummary="SHA-256 · No file changes" {status} problem={error} progress={percent} progressMax={100} progressLabel="Checksum progress" onprimary={run} oncancel={cancel} />
+    {/snippet}
+  </ToolWorkspace>
+{/if}
+
+<style>
+  .ck-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+  .ck-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-3); align-items: start; padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--fw-raised); box-shadow: inset 0 0 0 1px var(--hairline); transition: box-shadow var(--dur-toggle), background var(--dur-toggle); }
+  .ck-file.done { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fw-success) 40%, transparent); }
+  .ck-file.bad { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fw-danger) 45%, transparent); }
+  .ck-kind { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: color-mix(in srgb, var(--cat-utilities) 16%, var(--fw-panel)); color: var(--cat-utilities); font: 700 10px/1 var(--font-mono); }
+  .ck-main { display: grid; gap: 2px; min-width: 0; }
+  .ck-main strong { font-size: var(--t-md); font-weight: 620; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ck-main small { color: var(--fw-muted); font-size: var(--t-xs); }
+  .ck-hash { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
+  .ck-hash .hash-value { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--t-xs); padding: 6px 10px; border-radius: var(--r-sm); background: var(--fw-sunken); border: 0; color: var(--fw-ink); }
+  .ck-copy { border: 0; border-radius: var(--r-sm); padding: 0 12px; background: var(--hover); color: var(--fw-ink); font-size: var(--t-xs); font-weight: 600; }
+  .ck-copy:hover { background: var(--press); }
+  .ck-state { font-size: var(--t-xs); font-weight: 600; color: var(--fw-muted); padding: 3px 10px; border-radius: var(--r-pill); background: var(--hover); }
+  .ck-file.done .ck-state { color: var(--fw-success); background: color-mix(in srgb, var(--fw-success) 12%, transparent); }
+  .ck-file.bad .ck-state { color: var(--fw-danger); background: color-mix(in srgb, var(--fw-danger) 12%, transparent); }
+  :global(:root[data-theme="light"]) .ck-file.done .ck-state { color: color-mix(in srgb, var(--fw-success) 78%, #000); background: color-mix(in srgb, var(--fw-success) 9%, #fff); }
+  :global(:root[data-theme="light"]) .ck-file.bad .ck-state { color: color-mix(in srgb, var(--fw-danger) 78%, #000); }
+  .ck-compare { display: grid; gap: var(--s-3); }
+  .ck-compare label { font-size: var(--t-sm); font-weight: 600; }
+  .ck-compare input { width: 100%; box-sizing: border-box; min-height: 38px; padding: 0 12px; border: 1px solid var(--field-line); border-radius: var(--r-sm); background: var(--field); color: var(--fw-ink); font-family: var(--font-mono); font-size: var(--t-xs); }
+  .ck-help { margin: 0; color: var(--fw-muted); font-size: var(--t-xs); line-height: 1.5; }
+  .ck-compare button { justify-self: start; }
+  .ck-result { margin: 0; min-height: 1.4em; font-size: var(--t-sm); font-weight: 560; color: var(--fw-muted); }
+  .ck-result.ok { color: var(--fw-success); }
+  .ck-result.no { color: var(--fw-danger); }
+</style>

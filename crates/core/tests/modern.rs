@@ -268,7 +268,6 @@ fn animated_avif_and_compressed_jxl_metadata_are_refused_not_guessed() {
 /// chroma differently between macOS releases, which moves single pixels at
 /// sharp edges a lot but the image as a whole very little; a wrong
 /// orientation, colour space or alpha moves the mean by tens of levels.
-#[cfg(target_os = "macos")]
 fn mean_difference(a: &RgbaImage, b: &RgbaImage) -> f64 {
     assert_eq!(a.dimensions(), b.dimensions());
     let total: u64 = a
@@ -283,12 +282,27 @@ fn mean_difference(a: &RgbaImage, b: &RgbaImage) -> f64 {
 /// image: macOS 15 differs from the reference by about 4 levels on average.
 /// Wrong orientation, colour space or alpha differ by tens of levels, and the
 /// alpha rows and dimensions are checked exactly below.
-#[cfg(target_os = "macos")]
 const HEIC_TOLERANCE: f64 = 8.0;
 
-#[cfg(target_os = "macos")]
+/// Every Mac opens HEIC. Elsewhere it depends on what is installed, so a runner
+/// known to have the codec says so in `FILEWIRL_REQUIRE_HEIC`.
+fn heic_opens_here() -> bool {
+    let required = cfg!(target_os = "macos") || std::env::var_os("FILEWIRL_REQUIRE_HEIC").is_some();
+    match inspect(&fixture("gps.heic"), &Cancellation::default()) {
+        Ok(_) => true,
+        Err(Error::CodecUnavailable(why)) if !required => {
+            assert!(why.contains("Install"), "a way forward: {why}");
+            false
+        }
+        Err(e) => panic!("HEIC must open here: {e}"),
+    }
+}
+
 #[test]
 fn heic_matches_the_system_decoder_upright_and_with_alpha() {
+    if !heic_opens_here() {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let input = copy(dir.path(), "alpha.heic");
     let before = fs::read(&input).unwrap();
@@ -303,7 +317,11 @@ fn heic_matches_the_system_decoder_upright_and_with_alpha() {
         difference <= HEIC_TOLERANCE,
         "differs by {difference:.2} on average"
     );
-    assert_eq!(alpha_rows(&out), (vec![255], vec![128]));
+    let (top, bottom) = alpha_rows(&out);
+    assert!(
+        top.iter().all(|a| *a >= 253) && bottom.iter().all(|a| a.abs_diff(128) <= 2),
+        "transparency is {top:?} over {bottom:?}"
+    );
     assert_eq!(fs::read(&input).unwrap(), before);
     // `irot` turns the stored 24 × 16 pixels upright.
     let input = copy(dir.path(), "gps.heic");
@@ -637,19 +655,41 @@ fn heic_output_refuses_what_it_cannot_keep() {
     assert!(!done.icc_preserved && done.colour_converted);
 }
 
-#[cfg(not(target_os = "macos"))]
 #[test]
-fn heic_output_reports_the_missing_system_encoder() {
+fn heic_output_works_or_names_the_missing_encoder() {
     let dir = tempfile::tempdir().unwrap();
-    let (input, _) = gradient(dir.path());
-    if Format::outputs().contains(&Format::Heif) {
-        // libheif with an HEVC encoder is installed: saving must work.
-        run(&input, Format::Heif).unwrap();
+    let (_, original) = gradient(dir.path());
+    let opaque = |image: RgbaImage, name: &str| {
+        let path = dir.path().join(name);
+        let rgb = image::DynamicImage::ImageRgba8(image).to_rgb8();
+        rgb.save(&path).unwrap();
+        (path, image::DynamicImage::ImageRgb8(rgb).to_rgba8())
+    };
+    let (input, expected) = opaque(original.clone(), "opaque.png");
+    let required = cfg!(target_os = "macos") || std::env::var_os("FILEWIRL_REQUIRE_HEIC").is_some();
+    if !Format::outputs().contains(&Format::Heif) {
+        assert!(!required, "HEIC must be saved on this runner");
+        let files = fs::read_dir(dir.path()).unwrap().count();
+        assert!(matches!(
+            run(&input, Format::Heif),
+            Err(Error::CodecUnavailable(_))
+        ));
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), files);
         return;
     }
-    assert!(matches!(
-        run(&input, Format::Heif),
-        Err(Error::CodecUnavailable(_))
-    ));
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    let done = run(&input, Format::Heif).unwrap();
+    let back = rgba(&run(&done.output, Format::Png).unwrap().output);
+    let error = max_colour_error(&back, &expected);
+    assert!(error <= 16, "colour differs by {error}");
+    let low = Options {
+        quality: Some(10),
+        ..Options::default()
+    };
+    let low = run_with(&input, Format::Heif, low).unwrap();
+    assert!(low.output_bytes < done.output_bytes);
+    // An odd size comes back as it was.
+    let (odd, _) = opaque(original.view(3, 5, 31, 23).to_image(), "odd.png");
+    let done = run(&odd, Format::Heif).unwrap();
+    let back = rgba(&run(&done.output, Format::Png).unwrap().output);
+    assert_eq!(back.dimensions(), (31, 23));
 }

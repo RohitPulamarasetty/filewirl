@@ -49,6 +49,9 @@ pub struct PdfPageNumbers {
     /// sRGB colour.
     #[serde(default)]
     pub color: [u8; 3],
+    /// Pads `{n}` with zeros to at least this many digits, 0 to 12.
+    #[serde(default)]
+    pub digits: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -73,6 +76,18 @@ pub struct PdfTextWatermark {
     /// 1-based inclusive ranges; empty for every page.
     #[serde(default)]
     pub pages: Vec<[u32; 2]>,
+    /// Degrees anticlockwise, -180 to 180. Replaces `diagonal` when set.
+    #[serde(default)]
+    pub angle: Option<f32>,
+    /// Repeats the text over the whole page; `position` is then unused.
+    #[serde(default)]
+    pub tile: bool,
+    /// Space between repeated texts in points, 10 to 400.
+    #[serde(default = "default_gap")]
+    pub gap: f32,
+    /// Draws under the page's own content instead of over it.
+    #[serde(default)]
+    pub behind: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -104,6 +119,9 @@ fn default_margin() -> f32 {
 fn default_watermark_size() -> f32 {
     60.0
 }
+fn default_gap() -> f32 {
+    80.0
+}
 fn default_opacity() -> f32 {
     0.25
 }
@@ -113,6 +131,11 @@ fn yes() -> bool {
 fn default_watermark_color() -> [u8; 3] {
     [128, 128, 128]
 }
+
+/// The highest number numbering may start at.
+const MAX_START: u32 = 999_999_999;
+/// Repeated texts one page may hold; the spacing grows to stay under it.
+const MAX_TILES: f32 = 3000.0;
 
 fn invalid(message: &str) -> Error {
     Error::InvalidOptions(message.into())
@@ -139,8 +162,11 @@ pub(crate) fn validate(stamp: &PdfStamp) -> Result<(), Error> {
                 "The page number format needs {n}, and at most 80 characters.",
             ));
         }
-        if n.start > 1_000_000 {
-            return Err(invalid("Start numbering at 1,000,000 or lower."));
+        if n.start > MAX_START {
+            return Err(invalid("Start numbering at 999,999,999 or lower."));
+        }
+        if n.digits > 12 {
+            return Err(invalid("Page numbers can be padded to 12 digits."));
         }
     }
     if let Some(w) = &stamp.watermark {
@@ -156,6 +182,14 @@ pub(crate) fn validate(stamp: &PdfStamp) -> Result<(), Error> {
         }
         if !(0.0..=144.0).contains(&w.margin) {
             return Err(invalid("The margin must be 0 to 144 points."));
+        }
+        if w.angle.is_some_and(|a| !(-180.0..=180.0).contains(&a)) {
+            return Err(invalid("The watermark angle must be -180 to 180 degrees."));
+        }
+        if !(10.0..=400.0).contains(&w.gap) {
+            return Err(invalid(
+                "The space between watermarks must be 10 to 400 points.",
+            ));
         }
         if w.pages.iter().any(|[a, b]| *a == 0 || a > b) {
             return Err(invalid("Page ranges start at 1 and run first to last."));
@@ -345,6 +379,73 @@ fn place(
     (x, y)
 }
 
+/// Text matrices for a watermark of `width` points on a visible page of
+/// `w` × `h`: one for a single text, or one per repeat.
+fn watermark_places(o: &PdfTextWatermark, w: f32, h: f32, width: f32) -> Vec<[f32; 6]> {
+    let centred = o.tile || o.position == PdfStampPosition::Center;
+    let angle = match o.angle {
+        Some(degrees) => degrees.to_radians(),
+        None if o.diagonal && centred => h.atan2(w),
+        None => 0.0,
+    };
+    if angle == 0.0 && !o.tile {
+        let (x, y) = place(o.position, w, h, width, o.size, o.margin);
+        return vec![[1., 0., 0., 1., x, y]];
+    }
+    let (sin, cos) = angle.sin_cos();
+    // Where the text starts so that its middle lands on (x, y).
+    let at = |x: f32, y: f32| {
+        [
+            cos,
+            sin,
+            -sin,
+            cos,
+            x - (cos * width / 2.0 - sin * o.size * 0.35),
+            y - (sin * width / 2.0 + cos * o.size * 0.35),
+        ]
+    };
+    let cap = o.size * 0.7;
+    // The upright box around the turned text.
+    let box_w = cos.abs() * width + sin.abs() * cap;
+    let box_h = sin.abs() * width + cos.abs() * cap;
+    if !o.tile {
+        let (x, y) = place(o.position, w, h, box_w, 0.0, o.margin);
+        use PdfStampPosition::*;
+        let y = match o.position {
+            TopLeft | TopCenter | TopRight => y - box_h / 2.0,
+            MiddleLeft | Center | MiddleRight => h / 2.0,
+            BottomLeft | BottomCenter | BottomRight => y + box_h / 2.0,
+        };
+        return vec![at(x + box_w / 2.0, y)];
+    }
+    let reach = w.hypot(h) / 2.0;
+    let (mut across, mut up) = (width + o.gap, cap + o.gap);
+    let count = (2.0 * reach / across + 2.0) * (2.0 * reach / up + 2.0);
+    if count > MAX_TILES {
+        let grow = (count / MAX_TILES).sqrt();
+        across *= grow;
+        up *= grow;
+    }
+    let (columns, rows) = (
+        (reach / across).ceil() as i32 + 1,
+        (reach / up).ceil() as i32,
+    );
+    let mut places = Vec::new();
+    for row in -rows..=rows {
+        // Every other row is shifted, like bricks.
+        let shift = if row % 2 == 0 { 0.0 } else { across / 2.0 };
+        for column in -columns..=columns {
+            let (dx, dy) = (column as f32 * across + shift, row as f32 * up);
+            let x = w / 2.0 + cos * dx - sin * dy;
+            let y = h / 2.0 + sin * dx + cos * dy;
+            if x > -box_w / 2.0 && x < w + box_w / 2.0 && y > -box_h / 2.0 && y < h + box_h / 2.0 {
+                places.push(at(x, y));
+            }
+        }
+    }
+    places
+}
+
 fn in_ranges(ranges: &[[u32; 2]], page: u32) -> bool {
     ranges.is_empty() || ranges.iter().any(|[a, b]| (*a..=*b).contains(&page))
 }
@@ -401,6 +502,8 @@ pub(crate) fn apply(doc: &mut Document, stamp: &PdfStamp) -> Result<usize, Error
             Operation::new("q", vec![]),
             Operation::new("cm", matrix.iter().map(|v| (*v).into()).collect()),
         ];
+        let mut under = ops.clone();
+        let empty = under.len();
         let number = (index as u32) + 1;
         if let Some((w_opts, line)) = &watermark
             && in_ranges(&w_opts.pages, number)
@@ -408,35 +511,15 @@ pub(crate) fn apply(doc: &mut Document, stamp: &PdfStamp) -> Result<usize, Error
         {
             let width = line.width * w_opts.size / 1000.0;
             let [r, g, b] = w_opts.color.map(|c| f32::from(c) / 255.0);
+            let ops = if w_opts.behind { &mut under } else { &mut ops };
             ops.push(Operation::new("q", vec![]));
             ops.push(Operation::new("gs", vec![Object::Name(state_name.clone())]));
             ops.push(Operation::new("rg", vec![r.into(), g.into(), b.into()]));
             ops.push(Operation::new("BT", vec![]));
-            if w_opts.diagonal && w_opts.position == PdfStampPosition::Center {
-                let angle = h.atan2(w);
-                let (sin, cos) = angle.sin_cos();
-                // Centre of the text on the centre of the page.
-                let cx = w / 2.0 - (cos * width / 2.0 - sin * w_opts.size * 0.35);
-                let cy = h / 2.0 - (sin * width / 2.0 + cos * w_opts.size * 0.35);
-                ops.push(Operation::new(
-                    "Tm",
-                    vec![
-                        cos.into(),
-                        sin.into(),
-                        (-sin).into(),
-                        cos.into(),
-                        cx.into(),
-                        cy.into(),
-                    ],
-                ));
-            } else {
-                let (x, y) = place(w_opts.position, w, h, width, w_opts.size, w_opts.margin);
-                ops.push(Operation::new(
-                    "Tm",
-                    vec![1.into(), 0.into(), 0.into(), 1.into(), x.into(), y.into()],
-                ));
+            for matrix in watermark_places(w_opts, w, h, width) {
+                ops.push(Operation::new("Tm", matrix.map(Object::from).to_vec()));
+                text_ops(line, w_opts.size, &prefix, ops);
             }
-            text_ops(line, w_opts.size, &prefix, &mut ops);
             ops.push(Operation::new("ET", vec![]));
             ops.push(Operation::new("Q", vec![]));
         }
@@ -447,7 +530,10 @@ pub(crate) fn apply(doc: &mut Document, stamp: &PdfStamp) -> Result<usize, Error
             let total = n.start + numbered.saturating_sub(1);
             let text = n
                 .format
-                .replace("{n}", &value.to_string())
+                .replace(
+                    "{n}",
+                    &format!("{value:0digits$}", digits = n.digits as usize),
+                )
                 .replace("{total}", &total.to_string());
             let line = shape(&mut fonts, &text, &mut replaced);
             let width = line.width * n.size / 1000.0;
@@ -473,11 +559,14 @@ pub(crate) fn apply(doc: &mut Document, stamp: &PdfStamp) -> Result<usize, Error
                 &mut ops,
             );
         }
-        ops.push(Operation::new("Q", vec![]));
-        let bytes = Content { operations: ops }
-            .encode()
-            .map_err(|e| Error::Pdf(e.to_string()))?;
-        streams.push(bytes);
+        let finish = |mut ops: Vec<Operation>| {
+            ops.push(Operation::new("Q", vec![]));
+            Content { operations: ops }
+                .encode()
+                .map_err(|e| Error::Pdf(e.to_string()))
+        };
+        let below = (under.len() > empty).then(|| finish(under)).transpose()?;
+        streams.push((below, finish(ops)?));
     }
     let embedded = fonts.write(doc);
     let opacity = stamp.watermark.as_ref().map_or(1.0, |w| w.opacity);
@@ -487,7 +576,7 @@ pub(crate) fn apply(doc: &mut Document, stamp: &PdfStamp) -> Result<usize, Error
         "CA" => opacity,
     });
     let save = doc.add_object(Stream::new(Dictionary::new(), b"q\n".to_vec()));
-    for (&page, bytes) in pages.iter().zip(streams) {
+    for (&page, (below, bytes)) in pages.iter().zip(streams) {
         let stamp = doc.add_object(Stream::new(Dictionary::new(), bytes));
         // The page's own resources, made direct so other pages keep theirs.
         let mut resources = inherited(doc, page, b"Resources")
@@ -514,7 +603,13 @@ pub(crate) fn apply(doc: &mut Document, stamp: &PdfStamp) -> Result<usize, Error
         states.set(state_name.clone(), state);
         resources.set("ExtGState", states);
         let contents = content_list(doc, page);
-        let mut all = Vec::with_capacity(contents.len() + 2);
+        let mut all = Vec::with_capacity(contents.len() + 4);
+        if let Some(mut below) = below {
+            below.push(b'\n');
+            all.push(Object::Reference(
+                doc.add_object(Stream::new(Dictionary::new(), below)),
+            ));
+        }
         all.push(Object::Reference(save));
         all.extend(contents);
         // Restore the page's state before drawing the stamp.
@@ -592,6 +687,7 @@ mod tests {
                 skip_first: true,
                 margin: 30.0,
                 color: [0, 0, 0],
+                digits: 0,
             }),
             watermark: None,
             header_footer: None,
@@ -606,6 +702,71 @@ mod tests {
         assert!(text(pages[2]).contains("Page 2 of 2"));
         // The original text and font still work.
         assert!(text(pages[2]).contains("Body 2"));
+        let mut doc = pdf(2, 0);
+        let mut numbers = stamp.page_numbers.unwrap();
+        (numbers.format, numbers.digits) = ("ABC{n}".into(), 6);
+        (numbers.start, numbers.skip_first) = (99, false);
+        let stamp = PdfStamp {
+            page_numbers: Some(numbers),
+            ..PdfStamp::default()
+        };
+        apply(&mut doc, &stamp).unwrap();
+        let doc = reload(doc);
+        assert!(doc.extract_text(&[1]).unwrap().contains("ABC000099"));
+        assert!(doc.extract_text(&[2]).unwrap().contains("ABC000100"));
+    }
+
+    #[test]
+    fn watermarks_turn_repeat_and_go_under_the_page() {
+        let mut mark = PdfTextWatermark {
+            text: "COPY".into(),
+            size: 40.0,
+            opacity: 0.3,
+            diagonal: false,
+            position: PdfStampPosition::TopLeft,
+            margin: 28.0,
+            color: [0, 0, 0],
+            pages: Vec::new(),
+            angle: None,
+            tile: false,
+            gap: 80.0,
+            behind: false,
+        };
+        let (w, h, width) = (600.0, 800.0, 100.0);
+        assert_eq!(
+            watermark_places(&mark, w, h, width),
+            [[1., 0., 0., 1., 28., 742.]]
+        );
+        // Turned a quarter, the text runs up from its start, inside the margin.
+        mark.angle = Some(90.0);
+        let [_, sin, _, _, x, y] = watermark_places(&mark, w, h, width)[0];
+        assert!((sin - 1.0).abs() < 0.001);
+        assert!((x - 56.0).abs() < 0.1 && (y - 672.0).abs() < 0.1, "{x} {y}");
+        mark.tile = true;
+        mark.angle = Some(30.0);
+        let many = watermark_places(&mark, w, h, width).len();
+        mark.gap = 200.0;
+        let fewer = watermark_places(&mark, w, h, width).len();
+        assert!(many > fewer && fewer > 6, "{many} {fewer}");
+        mark.size = 8.0;
+        mark.gap = 10.0;
+        assert!(watermark_places(&mark, 14_400.0, 14_400.0, 10.0).len() < 4000);
+        if !crate::files::pdf_fonts::any_installed() {
+            return;
+        }
+        mark.size = 40.0;
+        mark.gap = 80.0;
+        mark.behind = true;
+        let mut doc = pdf(1, 0);
+        let stamp = PdfStamp {
+            watermark: Some(mark),
+            ..PdfStamp::default()
+        };
+        apply(&mut doc, &stamp).unwrap();
+        let doc = reload(doc);
+        let text = doc.extract_text(&[1]).unwrap();
+        assert!(text.matches("COPY").count() > 5, "{text}");
+        assert!(text.rfind("COPY") < text.find("Body 0"), "{text}");
     }
 
     #[test]
@@ -625,6 +786,10 @@ mod tests {
                 margin: 28.0,
                 color: [200, 0, 0],
                 pages: vec![[2, 3]],
+                angle: None,
+                tile: false,
+                gap: 80.0,
+                behind: false,
             }),
             header_footer: None,
         };
@@ -662,6 +827,7 @@ mod tests {
             skip_first: false,
             margin: 28.0,
             color: [0, 0, 0],
+            digits: 0,
         };
         assert!(bad(PdfStamp {
             page_numbers: Some(numbers.clone()),

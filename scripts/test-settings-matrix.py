@@ -2019,25 +2019,37 @@ def _():
 
 @row("video-convert", "mute / rotate / flip / crop / fps / bitrate / aspect / quality to MP4 (system engine)", "n/a", "each", needs_system=True)
 def _():
-    v = make_mp4("sys.mp4", seconds=1)
-    problems = []
-    for opts in [{"mute": True}, {"rotate": 90}, {"flip": "horizontal"}, {"crop": [10, 10, 10, 10]}, {"fps": 10}, {"video_bitrate": 500}, {"aspect": "1:1"}, {"quality": "high"}]:
+    v = make_mp4("sys.mp4", seconds=2)
+    before = probe(v)["video"]
+    width, height = before["size"]
+    size = lambda **o: probe(one("video-convert", [v], "mp4", **o))["video"]["size"]
+    got = {"rotate": size(rotate=90), "crop": size(crop=[10, 20, 30, 40]), "aspect": size(aspect="1:1", fit="crop")}
+    assert got == {"rotate": (height, width), "crop": (width - 60, height - 40), "aspect": (height, height)}, got
+    muted = probe(one("video-convert", [v], "mp4", mute=True))
+    assert muted["audio"] is None and muted["video"]["codec"] == "h264", muted
+    from PIL import ImageOps
+    flipped = probe(one("video-convert", [v], "mp4", flip="horizontal"))["video"]["first"]
+    assert mean_difference(flipped, ImageOps.mirror(before["first"])) < mean_difference(flipped, before["first"]), "not mirrored"
+    slow = probe(one("video-convert", [v], "mp4", fps=10, start=0.5, end=1.5))
+    assert 9 <= slow["video"]["frames"] <= 11 and abs(slow["seconds"] - 1.0) < 0.15, slow
+    for opts in [{"video_bitrate": 500}, {"quality": "high"}, {"target_bytes": 1_000_000}]:
         text = refused("tool", "video-convert", v, "--to", "mp4", "--options", json.dumps(opts))
-        if "own video engine" not in text:
-            problems.append((opts, text[:80]))
-    assert not problems, problems
-    return "each is refused with 'Save as WebM or MKV to use them, or turn them off' and nothing written", "message text, empty output folder"
+        assert "Apple's video converter" in text and "FFmpeg" in text, text
+    return f"{got}; mute, flip, 10 fps and trim applied; quality, bitrate and target size are refused with the reason", "PyAV size, frames, audio streams, mirrored first frame; message text"
 
 
 @row("video-frames / video-audio / video-mute", "MP4 input on macOS (system engine)", "-", "mp4 source", needs_system=True)
 def _():
-    v = make_mp4("sys.mp4", seconds=2)
-    limit = refused("tool", "video-frames", v, "--to", "png")
-    assert "H.264" in limit and "FFmpeg" in limit, limit
+    # Small, because this clip has no colour label and unlabelled HD means BT.709.
+    v = make_mp4("sys-small.mp4", seconds=2, size=(640, 360))
+    still = one("video-frames", [v], "png", start=0)
+    with Image.open(still) as picture:
+        diff = mean_difference(picture.convert("RGB"), frame_of(v))
+        assert picture.size == probe(v)["video"]["size"] and diff < 8, (picture.size, diff)
     s = probe(one("video-audio", [v], "m4a", start=0, end=1))
     assert s["video"] is None and abs(s["seconds"] - 1) < 0.2
     assert probe(one("video-mute", [v]))["audio"] is None
-    return "audio extract and mute read an H.264 MP4 through the system; video-frames cannot (open engine, no H.264) and says so, naming installed FFmpeg as the way", "PyAV; message text"
+    return f"a still (difference {diff:.1f}), audio extract and mute all read an H.264 MP4 through the system", "PyAV; picture difference"
 
 
 # ---- media routes found in the v1.0 audit (MP4 from WebM, MKV and AVI; split and merge; HEVC tags; Opus; Vorbis)
@@ -2177,7 +2189,7 @@ def _():
     got.update(crop=c, rotate=r, aspect=a, fps_frames=f["frames"], mute="no audio", trim=round(t["seconds"], 2))
     for opts in [{"quality": "smaller"}, {"video_bitrate": 500}]:
         text = refused("tool", "video-convert", v, "--to", "mp4", "--options", json.dumps(opts))
-        assert "Apple's video converter" in text and "no quality or bitrate setting" in text, text
+        assert "Apple's video converter" in text and "no quality, bitrate" in text, text
     return f"{got}; quality and video_bitrate are refused (Apple's converter has neither) with the reason", "PyAV size, frame count, audio streams, duration; message text"
 
 
@@ -2217,18 +2229,19 @@ def _():
     assert info["video"]["codec"] == "h264" and info["audio"] and abs(info["seconds"] - 5.0) < 0.3, info
     tidy(out.parent)
     h = make_mp4("m3.mp4", seconds=2, size=(640, 360))
-    text = refused("tool", "video-merge", h, h, "--to", "mp4")
-    assert "FFmpeg" in text and "H.264" in text, text
-    return f"two WebM files joined to {info['seconds']:.2f} s of H.264 + AAC; H.264 inputs refused naming H.264 and FFmpeg", "PyAV; message text"
+    phone = probe(one("video-merge", [h, h], "mp4"))
+    assert phone["video"]["codec"] == "h264" and phone["audio"] and abs(phone["seconds"] - 4.0) < 0.3, phone
+    return f"two WebM files joined to {info['seconds']:.2f} s and two H.264 MP4 files to {phone['seconds']:.2f} s of H.264 + AAC", "PyAV codecs and duration"
 
 
 @row("video-convert", "HEVC stored as hev1 (system engine)", "-", "x265 MP4 tagged hev1", needs_system=True)
 def _():
     h = make_hevc("hev1.mp4")
-    text = refused("tool", "video-convert", h, "--to", "mp4")
-    assert "hev1" in text and "hvc1" in text and "FFmpeg" in text, text
-    assert "may be damaged" not in text, text
-    return "refused saying the tag is the problem (hev1, not hvc1), that the file is not necessarily damaged, and what to do", "message text; nothing left behind"
+    info = probe(one("video-convert", [h], "mp4"))
+    diff = mean_difference(info["video"]["first"], frame_of(h))
+    assert info["video"]["codec"] == "h264" and diff < 12, (info["video"]["codec"], diff)
+    one("video-frames", [h], "png")
+    return f"opens and converts to H.264 (first frame difference {diff:.1f}), and gives a still", "PyAV codec, first frame against the source"
 
 
 @row("audio-convert", "bitrate against the file's real rate (opus)", "128", "32, 64, 128, 256", needs_media=True)
@@ -3266,6 +3279,194 @@ def _():
     titles = [o.title for o in each.outline if not isinstance(o, list)]
     assert len(titles) >= 2 and not none.outline, (titles, none.outline)
     return f"bookmarks {titles}; none with --no-bookmarks", "pypdf outline"
+
+
+# =================================================================== NEXT GENERATION OPTIONS
+def flat(name, colour, size=(300, 200)):
+    path = src / name
+    Image.new("RGB", size, colour).save(path)
+    return path
+
+
+def tone(path):
+    return ImageStat.Stat(rgb(path)).mean
+
+
+@row("adjust", "temperature / tint", "0", "+60 and -60")
+def _():
+    p = flat("grey.png", (128, 128, 128))
+    warm, cool = tone(convert(p, "png", "--temperature", "60")), tone(convert(p, "png", "--temperature", "-60"))
+    pink, green = tone(convert(p, "png", "--tint", "60")), tone(convert(p, "png", "--tint", "-60"))
+    assert warm[0] - warm[2] > 15 and cool[2] - cool[0] > 15, (warm, cool)
+    assert pink[1] < (pink[0] + pink[2]) / 2 - 5 and green[1] > (green[0] + green[2]) / 2 + 5, (pink, green)
+    refused("convert", p, "--to", "png", "--temperature", "101")
+    return f"grey becomes {[round(x) for x in warm]} warm, {[round(x) for x in cool]} cool; 101 refused", "Pillow channel means"
+
+
+@row("adjust", "vibrance", "0", "+80")
+def _():
+    chroma = lambda c: max(c) - min(c)
+    gain = {}
+    for name, colour in (("pale", (150, 130, 120)), ("strong", (230, 40, 20))):
+        p = flat(f"{name}.png", colour)
+        gain[name] = chroma(tone(convert(p, "png", "--vibrance", "80"))) / chroma(colour)
+    assert gain["pale"] > 1.1 and gain["pale"] > gain["strong"], gain
+    return f"pale colour gains {gain['pale']:.2f}x, strong colour {gain['strong']:.2f}x", "Pillow channel means"
+
+
+@row("adjust", "highlights / shadows", "0", "-80 and +80")
+def _():
+    dark, light = flat("dark.png", (40, 40, 40)), flat("light.png", (215, 215, 215))
+    shift = lambda p, *f: tone(convert(p, "png", *f))[0] - tone(p)[0]
+    lifted, spared = shift(dark, "--shadows", "80"), shift(light, "--shadows", "80")
+    pulled, kept = shift(light, "--highlights", "-80"), shift(dark, "--highlights", "-80")
+    assert lifted > 8 and abs(spared) < lifted / 2 and pulled < -8 and abs(kept) < -pulled / 2, (lifted, spared, pulled, kept)
+    return f"shadows move dark {lifted:+.0f}, light {spared:+.0f}; highlights move light {pulled:+.0f}, dark {kept:+.0f}", "Pillow means"
+
+
+@row("adjust", "sepia", "0", "100")
+def _():
+    r, g, b = tone(convert(flat("grey.png", (128, 128, 128)), "png", "--sepia", "100"))
+    assert r > g > b and r - b > 20, (r, g, b)
+    return f"grey becomes {r:.0f}, {g:.0f}, {b:.0f}", "Pillow channel means"
+
+
+@row("rotate", "straighten", "0", "10 and 46")
+def _():
+    p = flat("level.png", (250, 250, 250), (600, 400))
+    out = rgb(convert(p, "png", "--straighten", "10"))
+    w, h = out.size
+    corners = [out.getpixel(c) for c in ((1, 1), (w - 2, 1), (1, h - 2), (w - 2, h - 2))]
+    assert w < 600 and h < 400 and all(min(c) > 240 for c in corners), (out.size, corners)
+    half = Image.new("RGB", (600, 400), (255, 255, 255))
+    half.paste((0, 0, 0), (0, 200, 600, 400))
+    q = src / "horizon.png"
+    half.save(q)
+    turned = rgb(convert(q, "png", "--straighten", "10"))
+    edge = lambda x: next(y for y in range(turned.height) if turned.getpixel((x, y))[0] < 128)
+    slope = math.degrees(math.atan((edge(turned.width - 10) - edge(10)) / (turned.width - 20)))
+    assert abs(slope - 10) < 0.5, slope
+    refused("convert", p, "--to", "png", "--straighten", "46")
+    return f"horizon turns {slope:.1f} degrees clockwise, corners filled, {w}x{h}; 46 refused", "Pillow pixels"
+
+
+@row("watermark", "watermark-angle / watermark-repeat", "0, once", "90; every 40 px")
+def _():
+    p = flat("plain.png", (255, 255, 255), (900, 600))
+    mark = ["--watermark-text", "HELLO", "--watermark-size", "40", "--watermark-opacity", "100", "--watermark-colour", "000000", "--watermark-anchor", "center"]
+    box = lambda f: ImageChops.difference(rgb(f), rgb(p)).getbbox()
+    level, turned, many = (box(convert(p, "png", *mark, *f)) for f in ([], ["--watermark-angle", "90"], ["--watermark-repeat", "40"]))
+    size = lambda b: (b[2] - b[0], b[3] - b[1])
+    assert size(level)[0] > size(level)[1] and size(turned)[1] > size(turned)[0], (level, turned)
+    assert size(many)[0] > 800 and size(many)[1] > 500, many
+    return f"level {size(level)}, turned {size(turned)}, repeated {size(many)}", "bounding box of changed pixels"
+
+
+@row("pdf-split", "bookmarks / max-size", "1 page per file", "two chapters; 0.1 MB")
+def _():
+    w = PdfWriter()
+    for _ in range(5):
+        w.add_blank_page(width=300, height=300)
+    w.add_outline_item("Opening", 0)
+    w.add_outline_item("Closing", 3)
+    book = src / "book.pdf"
+    w.write(str(book))
+    parts = {p.name: len(PdfReader(p).pages) for p in tree(pdf("split", [book], "--bookmarks"))}
+    assert sorted(parts.values()) == [2, 3] and any("Opening" in n for n in parts) and any("Closing" in n for n in parts), parts
+    refused("pdf", "split", make_pdf("none.pdf", 2), "--bookmarks")
+    heavy = PdfWriter()
+    for i in range(6):
+        heavy.append(str(picture_pdf(f"heavy{i}.pdf", 1)))
+    big = src / "heavy.pdf"
+    heavy.write(str(big))
+    each = max(p.stat().st_size for p in tree(pdf("split", [big])))
+    limit = round(each * 2.5 / 1_000_000, 3)
+    sized = tree(pdf("split", [big], "--max-size", limit))
+    assert 1 < len(sized) < 6 and all(p.stat().st_size <= limit * 1_000_000 for p in sized), [p.stat().st_size for p in sized]
+    assert sum(len(PdfReader(p).pages) for p in sized) == 6
+    return f"{parts}; no bookmarks refused; {len(sized)} files, each at most {limit} MB", "pypdf page counts and file sizes"
+
+
+@row("pdf-number", "digits", "0", "6")
+def _():
+    out = PdfReader(pdf("number", [make_pdf("bates.pdf", 2)], "--format", "ABC-{n}", "--digits", "6", "--start", "41"))
+    w = [p.extract_text().strip() for p in out.pages]
+    assert w == ["ABC-000041", "ABC-000042"], w
+    return str(w), "pypdf text"
+
+
+@row("pdf-watermark", "tile / gap / behind", "once, 80, on top", "tile, gap 20 vs 200, behind")
+def _():
+    d = make_pdf("tile.pdf", 1)
+    count = lambda *f: PdfReader(pdf("watermark", [d], "--text", "DRAFT", "--size", "30", *f)).pages[0].extract_text().count("DRAFT")
+    once, close, far = count(), count("--tile", "--gap", "20"), count("--tile", "--gap", "200")
+    assert once == 1 and close > far > 1, (once, close, far)
+    t = text_pdf("behind.pdf", 1)
+    order = lambda *f: PdfReader(pdf("watermark", [t], "--text", "ZZTOP", *f)).pages[0].extract_text()
+    top, under = order(), order("--behind")
+    assert top.index("ZZTOP") > under.index("ZZTOP"), (top, under)
+    return f"{once} stamp, {close} close together, {far} far apart; behind is drawn first", "pypdf text and its drawing order"
+
+
+@row("audio-split", "parts / cuts", "-", "3 equal parts; cuts at 1 s and 4 s")
+def _():
+    w = make_wav("cuts.wav", seconds=6)
+    length = lambda p: len(pcm(p)[0]) / pcm(p)[1] / pcm(p)[2]
+    equal = [round(length(p), 2) for p in tree(one("audio-split", [w], "wav", parts=3))]
+    points = [round(length(p), 2) for p in tree(one("audio-split", [w], "wav", cuts=[1.0, 4.0]))]
+    assert all(abs(a - 2) < 0.05 for a in equal) and len(equal) == 3, equal
+    assert len(points) == 3 and all(abs(a - b) < 0.05 for a, b in zip(points, (1, 3, 2))), points
+    bad("audio-split", [w], "wav", cuts=[9.0])
+    return f"equal {equal}; points {points}; a cut past the end refused", "sample counts read with wave"
+
+
+@row("video-split", "parts / cuts", "-", "2 equal parts; cut at 1 s", needs_media=True)
+def _():
+    v = make_video("cutv.webm", seconds=4)
+    lengths = lambda folder: [round(probe(p)["video"]["frames"] / 24, 1) for p in tree(folder)]
+    equal, points = lengths(one("video-split", [v], "webm", parts=2)), lengths(one("video-split", [v], "webm", cuts=[1.0]))
+    assert len(equal) == 2 and all(abs(a - 2) < 0.3 for a in equal), equal
+    assert len(points) == 2 and abs(points[0] - 1) < 0.3 and abs(points[1] - 3) < 0.3, points
+    return f"equal {equal} s; at a point {points} s", "frames decoded by PyAV"
+
+
+@row("video-convert", "target_bytes", "none", "300 KB", needs_media=True)
+def _():
+    v = make_video("size.webm", seconds=6)
+    free, held = (one("video-convert", [v], "webm", **o).stat().st_size for o in ({"quality": "high"}, {"target_bytes": 300_000}))
+    assert held <= 300_000 and held != free, (free, held)
+    return f"{free} B without a limit, {held} B with 300 KB", "file size"
+
+
+@row("file-compare", "ignore_case / ignore_space", "off", "on")
+def _():
+    a, b, c = write("ca.txt", "Same line\n"), write("cb.txt", "same LINE\n"), write("cc.txt", "Same   line \n")
+    read = lambda x, y, **o: one("file-compare", [x, y], **o).read_text()
+    differ(read(a, b), read(a, b, ignore_case=True), "letter case")
+    differ(read(a, c), read(a, c, ignore_space=True), "spacing")
+    assert "+same LINE" in read(a, b).replace("+ ", "+") and "+same LINE" not in read(a, b, ignore_case=True).replace("+ ", "+")
+    return "case-only and spacing-only changes are reported, then left out", "report text"
+
+
+@row("file-compare", "(Word documents)", "-", "one sentence changed")
+def _():
+    files = [one("document-convert", [write(f"{n}.txt", f"Agreement\n\n{words}\n")], "docx") for n, words in (("va", "The fee is 100"), ("vb", "The fee is 250"))]
+    text = one("file-compare", files).read_text()
+    assert "100" in text and "250" in text, text
+    return "the changed sentence is shown for two Word files", "report text"
+
+
+@row("batch-rename", "spaces / drop_start / drop_end / order / number_step", "keep, 0, 0, list, 1", "each")
+def _():
+    a, b = write("IMG b 10.txt", "1"), write("IMG a 2.txt", "2")
+    names = lambda **o: {p.read_text(): p.stem for m in tool("batch-rename", [a, b], **o) for p in tree(m)}
+    assert names(pattern="{name}", spaces="dash") == {"1": "IMG-b-10", "2": "IMG-a-2"}
+    assert names(pattern="{name}", drop_start=4) == {"1": "b 10", "2": "a 2"}
+    assert names(pattern="{name}", drop_end=2)["2"] == "IMG a"
+    listed, sorted_ = names(pattern="f{n}", number_step=5, start_number=10), names(pattern="f{n}", order="name")
+    assert listed["1"].endswith("10") and listed["2"].endswith("15") and sorted_["2"] < sorted_["1"], (listed, sorted_)
+    bad("batch-rename", [a, b], pattern="{name}", spaces="tabs")
+    return f"dashes, trimmed ends, steps {listed}, by name {sorted_}; an unknown choice refused", "file names and contents"
 
 
 # =================================================================== NEW MEDIA

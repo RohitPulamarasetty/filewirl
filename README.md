@@ -2,19 +2,16 @@
   <img src="assets/brand/filewirl-192.png" width="96" height="96" alt="Filewirl logo">
 </p>
 
-<h1 align="center">Filewirl: free offline file converter for macOS, Windows and Linux</h1>
+<h1 align="center">Filewirl</h1>
 
 <p align="center"><b>All your file tools. Entirely offline.</b></p>
 
-<p align="center">A free, open-source desktop app for converting, compressing, editing and organising everyday files<br>directly on your computer. No uploads, no accounts, no subscriptions, no usage limits.</p>
+<p align="center">Convert, compress, edit and organise everyday files on macOS, Windows and Linux.<br>Free and open source. No uploads, accounts, subscriptions or plan-based quotas.</p>
 
 <p align="center">
   <picture><img src="assets/badges/open-source.svg" height="24" alt="Open source"></picture>
   <picture><img src="assets/badges/license.svg" height="24" alt="Apache 2.0"></picture>
   <picture><img src="assets/badges/offline.svg" height="24" alt="Offline first"></picture>
-  <picture><img src="assets/badges/macos.svg" height="24" alt="macOS 13 or later"></picture>
-  <picture><img src="assets/badges/windows.svg" height="24" alt="Windows 11"></picture>
-  <picture><img src="assets/badges/linux.svg" height="24" alt="Linux x64"></picture>
   <picture><img src="assets/badges/release.svg" height="24" alt="Preview release 0.7.0"></picture>
 </p>
 
@@ -29,62 +26,13 @@
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/assets/shots/studio-home-dark-1600.webp">
-  <img src="website/assets/shots/studio-home-light-1600.webp" alt="Filewirl Studio Home with tool search and file categories" width="49%">
+  <img src="website/assets/shots/studio-home-light-1600.webp" alt="Filewirl Studio Home with tool search and file categories" width="92%">
 </picture>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="website/assets/shots/studio-editor-dark-1600.webp">
-  <img src="website/assets/shots/studio-editor-light-1600.webp" alt="Filewirl Studio editing an image with a live preview and settings" width="49%">
-</picture>
+
 </p>
+<p align="center"><sub>Studio, shown in an earlier published preview.</sub></p>
 
 Filewirl is a desktop app with 72 tools for images, PDFs, Word and Excel files, slides, data, archives, audio and video. It converts HEIC to JPG on a Mac, merges and compresses PDFs, turns Word into PDF, CSV into Excel, video into GIF or MP3, and more, without sending a file anywhere. It is an offline alternative to online converters for anyone who would rather not upload private documents.
-
-## Why I built it
-
-Working with your own files shouldn't require uploading them to a website, creating an account, paying a subscription or switching between a dozen applications.
-
-I wanted one lightweight app that brings everyday file tools together, works entirely offline and leaves you in control. Filewirl is my attempt to make that simpler, more private and open to everyone.
-
-**You shouldn't have to pay to work with your own files.**
-
-## What it does
-
-| | Everyday jobs |
-| --- | --- |
-| Images | Convert, compress to a size, resize, crop, watermark, redact, adjust colours, combine and split |
-| PDFs | Merge, split, reorder, compress, protect and unlock, page numbers, watermarks, images and text in or out |
-| Documents | Word, OpenDocument, RTF, Markdown, HTML and EPUB conversion and merging |
-| Presentations | PowerPoint and OpenDocument slides to PDF or text |
-| Spreadsheets | Excel, ODS, CSV and TSV conversion, column edits, filtering, sorting, cleaning and splitting |
-| Audio | Convert, trim, join, split, change speed or volume, edit tags |
-| Video | Convert, trim, resize, join, extract sound or frames, make GIFs |
-| Archives | Create, browse, extract and test ZIP, 7Z and TAR |
-| Data and text | JSON, YAML, TOML and XML conversion and formatting, text encodings |
-| File utilities | Checksums, duplicates, compare, batch rename, split and join, QR codes |
-
-Audio and video formats depend on the build and the operating system. The [feature catalogue](https://filewirl.app/features) lists the tools, and the [capability matrix](docs/capability-matrix.md) says what has been verified.
-
-## Why it's different
-
-- Your files are processed on your computer and never uploaded.
-- Originals are not changed and existing files are not overwritten; results are new copies.
-- Simple settings first, with technical controls under Advanced.
-- Previews before you commit, and batches where they make sense.
-- Built to stay modest on older computers, with a resource-saver mode.
-
-## Two ways to use it
-
-**Studio** is the full workspace: choose files, preview, adjust settings, run batches and check the results.
-
-**Wirl** is a wheel of quick actions for the files you picked, up to six positions. Up to five depend on what they are, and the last, More tools, opens Studio with the same files loaded. On macOS it lives in the menu bar and can open while you drag; on Windows and Linux it opens from file-manager menus and the launcher. Simple conversions run straight away, and anything that needs settings opens the right Studio tool with your files already loaded.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/wirl-dark.png">
-    <img src="assets/screenshots/wirl-light.png" width="340" alt="Wirl, the quick-action wheel as it appears on Windows and Linux, offering WebP, Compress, PNG, Make PDF, Resize and More tools for a photo">
-  </picture>
-</p>
-<p align="center"><sub>The Windows and Linux wheel, shown with a sample photo. Simple conversions run straight away; options such as Compress or Resize open Studio with your files already loaded.</sub></p>
 
 ## Download
 
@@ -95,6 +43,9 @@ Filewirl 0.7.0 is a preview for all three systems: [download it from the website
 | macOS | macOS 13 or later, Apple silicon or Intel | [Universal DMG](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl-0.7.0-macos-universal.dmg) |
 | Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl.Studio_0.7.0_x64-setup.exe) |
 | Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl.Studio_0.7.0_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl.Studio_0.7.0_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.7.0/Filewirl.Studio-0.7.0-1.x86_64.rpm) |
+
+<details>
+<summary>Terminal installation (checksum verified)</summary>
 
 Or install from a terminal. Each command takes the same package and refuses it unless it matches the published checksum.
 
@@ -122,7 +73,56 @@ curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "01d72
 ```
 <!-- /install -->
 
+</details>
+
 macOS: open the DMG and drag Filewirl into Applications. Windows: run the installer. Linux: choose the package for your distribution. Preview builds are not notarized or signed with a paid certificate, so your system may ask for approval the first time; [installation](docs/installation.md) explains why and how. Updates inside the app are verified against Filewirl's own signing key. Want to help test? See the [testing guide](docs/testing-guide.md).
+
+## Why I built it
+
+Working with your own files shouldn't require uploading them to a website, creating an account, paying a subscription or switching between a dozen applications.
+
+I wanted one lightweight app that brings everyday file tools together, works entirely offline and leaves you in control. Filewirl is my attempt to make that simpler, more private and open to everyone.
+
+**You shouldn't have to pay to work with your own files.**
+
+## What it does
+
+| | Everyday jobs |
+| --- | --- |
+| Images | Convert, compress to a size, resize, crop, watermark, redact, adjust colours, combine and split |
+| PDFs | Merge, split, reorder, compress, protect and unlock, page numbers, watermarks, images and text in or out |
+| Documents | Word, OpenDocument, RTF, Markdown, HTML and EPUB conversion and merging |
+| Presentations | PowerPoint and OpenDocument slides to PDF or text |
+| Spreadsheets | Excel, ODS, CSV and TSV conversion, column edits, filtering, sorting, cleaning and splitting |
+| Audio | Convert, trim, join, split, change speed or volume, edit tags |
+| Video | Convert, trim, resize, join, extract sound or frames, make GIFs |
+| Archives | Create, browse, extract and test ZIP, 7Z and TAR |
+| Data and text | JSON, YAML, TOML and XML conversion and formatting, text encodings |
+| File utilities | Checksums, duplicates, compare, batch rename, split and join, QR codes |
+
+Audio and video formats depend on the build and the operating system. The [feature catalogue](https://filewirl.app/features) lists the tools, and the [capability matrix](docs/capability-matrix.md) says what has been verified.
+
+## What makes Filewirl different
+
+- Your files are processed on your computer and never uploaded.
+- Originals are not changed and existing files are not overwritten; results are new copies.
+- Simple settings first, with technical controls under Advanced.
+- Previews before you commit, and batches where they make sense.
+- Built to stay modest on older computers, with a resource-saver mode.
+
+## Two ways to use it
+
+**Studio** is the full workspace: choose files, preview, adjust settings, run batches and check the results.
+
+**Wirl** is a wheel of quick actions for the files you picked, up to six positions. Up to five depend on what they are, and the last, More tools, opens Studio with the same files loaded. On macOS it lives in the menu bar and can open while you drag; on Windows and Linux it opens from file-manager menus and the launcher. Simple conversions run straight away, and anything that needs settings opens the right Studio tool with your files already loaded.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/wirl-dark.png">
+    <img src="assets/screenshots/wirl-light.png" width="340" alt="Wirl, the quick-action wheel as it appears on Windows and Linux, offering WebP, Compress, PNG, Make PDF, Resize and More tools for a photo">
+  </picture>
+</p>
+<p align="center"><sub>The Windows and Linux wheel, shown with a sample photo. Simple conversions run straight away; options such as Compress or Resize open Studio with your files already loaded.</sub></p>
 
 ## Getting started
 
@@ -136,7 +136,7 @@ macOS: open the DMG and drag Filewirl into Applications. Windows: run the instal
 
 Processing happens locally. There is no account, telemetry or tracking, and History stays on your computer. The one network request Filewirl can make is an update check to GitHub, which tells you when a new version is out; the welcome screen and Settings can turn it off. See [updates](docs/updates.md) and the [security policy](SECURITY.md).
 
-## Under the hood
+## Architecture
 
 <p align="center"><img src="assets/architecture-flow.svg" width="760" alt="You use Studio or Wirl, then a native bridge passes the work to the processing engine, which writes new files"></p>
 
@@ -201,7 +201,7 @@ Bug reports, ideas, code, documentation, accessibility, performance and testing 
 
 The source is ahead of the published installers. Nothing here is in a download:
 
-- [1.0.0](docs/release-notes-1.0.0.md), with 87 tools.
+- [0.8.0](docs/release-notes-0.8.0.md), with 87 tools.
 
 ## Where it's going
 
@@ -214,3 +214,5 @@ Filewirl's own code is [Apache-2.0](LICENSE). Bundled projects, including FFmpeg
 ## Creator
 
 Created by [Rohit Kumar Pulamarasetty](https://github.com/RohitPulamarasetty) ([about](https://filewirl.app/about#creator)). If something breaks or feels awkward, please say so.
+
+Filewirl is free, and nothing is locked. If it helps you, you can support it through [Buy Me a Coffee](https://www.buymeacoffee.com/rohitpulamarasetty) or [GitHub Sponsors](https://github.com/sponsors/RohitPulamarasetty/).

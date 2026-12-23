@@ -4,7 +4,10 @@
 // controls outside the window). IPC doubles stand in for the native side, so
 // this audits layout only; native behaviour is verified in the installed app.
 //
-//   node scripts/capture-ui-audit.mjs OUTPUT_DIR [--quick]
+//   node scripts/capture-ui-audit.mjs OUTPUT_DIR [--quick] [--only=home,convert] [--size=standard] [--theme=dark]
+//
+// --size and --theme split the run into parts that can go side by side, each
+// with its own output folder.
 //
 // OUTPUT_DIR must be outside the repository: screenshots are review material,
 // not source.
@@ -13,11 +16,13 @@ import { readFile, stat, mkdir, writeFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium } from "../website/node_modules/playwright/index.mjs";
 import { studioDoubles } from "./studio-doubles.mjs";
+import { officeFixtureBase64 } from "./office-fixture.mjs";
 const root = resolve(import.meta.dirname, "..");
 const out = process.argv[2] && resolve(process.argv[2]);
 if (!out || out.startsWith(root + sep)) throw Error("Give an output folder outside the repository.");
 const quick = process.argv.includes("--quick");
 const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7).split(",");
+const pick = (flag, all) => { const v = process.argv.find((a) => a.startsWith(`--${flag}=`))?.slice(flag.length + 3); return v ? all.filter((x) => (Array.isArray(x) ? x[0] : x) === v) : all; };
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 const server = createServer(async (req, res) => {
@@ -34,10 +39,20 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 const preview = "data:image/png;base64," + (await readFile(resolve(root, "website/samples/thumbnail.png"))).toString("base64");
+const officeBytes = await officeFixtureBase64();
 
 const sizes = quick
   ? [["small", 360, 640], ["standard", 1280, 800]]
-  : [["small", 360, 640], ["narrow", 640, 720], ["standard", 1280, 800], ["wide", 1680, 1000], ["maximised", 1920, 1080]];
+  : [
+      ["small", 360, 640],
+      ["narrow", 640, 720],
+      ["compact", 1024, 768],
+      ["standard", 1280, 800],
+      ["large", 1440, 900],
+      ["full-hd", 1920, 1080],
+      ["quad-hd", 2560, 1440],
+      ["4k", 3840, 2160],
+    ];
 const scales = quick ? [1] : [1, 1.4];
 const pages = [
   ["home", null],
@@ -72,14 +87,14 @@ await mkdir(out, { recursive: true });
 const problems = [];
 const browser = await chromium.launch({ headless: true });
 try {
-  for (const [sizeName, width, height] of sizes)
-    for (const theme of ["light", "dark"])
+  for (const [sizeName, width, height] of pick("size", sizes))
+    for (const theme of pick("theme", ["light", "dark"]))
       for (const scale of scales) {
         if (scale !== 1 && theme === "dark") continue;
         // Native interface scale zooms the webview like page zoom: the layout sees a
         // smaller CSS viewport at a higher pixel ratio, and media queries respond.
         const context = await browser.newContext({ viewport: { width: Math.round(width / scale), height: Math.round(height / scale) }, deviceScaleFactor: scale, colorScheme: theme, reducedMotion: "reduce" });
-        await context.addInitScript(studioDoubles, { preview, scale });
+        await context.addInitScript(studioDoubles, { preview, scale, officeBytes });
         const page = await context.newPage();
         const errors = [];
         let current = "start";

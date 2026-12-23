@@ -16,7 +16,7 @@ execFileSync(process.execPath, [join(web, "scripts/prepare-site.mjs"), dist], { 
 const origin = JSON.parse(await readFile(join(web, "site-config.json"), "utf8")).origin;
 const problems = [];
 const bad = (page, msg) => problems.push(`${page}: ${msg}`);
-const pages = (await readdir(dist)).filter((f) => f.endsWith(".html") && f !== "404.html");
+const pages = (await readdir(dist, { recursive: true })).filter((f) => f.endsWith(".html") && f !== "404.html").map((f) => f.replaceAll("\\", "/"));
 const titles = new Map(), descriptions = new Map();
 let graphs = 0;
 for (const file of pages) {
@@ -25,7 +25,7 @@ for (const file of pages) {
   const one = (re) => html.match(re)?.[1];
   const fontPreload = '<link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font"';
   if (html.split(fontPreload).length !== 2 || html.indexOf(fontPreload) > html.indexOf('rel="stylesheet"') || html.indexOf(fontPreload) > html.search(/<script src="\/?theme\.js"/)) bad(file, "Original font must be preloaded exactly once, before CSS");
-  if (!html.includes('<link rel="icon" href="/favicon.ico" sizes="any" />') || !html.includes('<link rel="icon" href="/assets/filewirl-96.png" sizes="96x96" type="image/png" />')) bad(file, "Stable square favicon references missing");
+  if (!html.includes('<link rel="icon" href="/favicon.ico" sizes="any" />') || !html.includes('<link rel="icon" href="/assets/favicon-96.png" sizes="96x96" type="image/png" />')) bad(file, "Stable square favicon references missing");
   const title = one(/<title>([^<]*)<\/title>/);
   const description = one(/<meta name="description" content="([^"]*)"/);
   if (!title || title.length > 70) bad(file, `title length ${title?.length}`);

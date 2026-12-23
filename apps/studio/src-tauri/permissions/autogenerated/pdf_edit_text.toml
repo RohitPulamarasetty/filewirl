@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pdf-edit-text"
+description = "Enables the pdf_edit_text command without any pre-configured scope."
+commands.allow = ["pdf_edit_text"]
+
+[[permission]]
+identifier = "deny-pdf-edit-text"
+description = "Denies the pdf_edit_text command without any pre-configured scope."
+commands.deny = ["pdf_edit_text"]

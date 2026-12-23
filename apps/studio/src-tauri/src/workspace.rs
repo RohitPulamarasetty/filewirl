@@ -22,6 +22,7 @@ use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
 mod files;
+mod folders;
 use crate::updater::{self, Updater};
 use crate::updates::*;
 mod pdf;
@@ -302,11 +303,17 @@ struct Workspace {
     pending_pdf_paths: Mutex<Option<Vec<PathBuf>>>,
     /// Documents, sheets, audio and other files waiting for the Files workspace.
     pending_file_paths: Mutex<Option<Vec<PathBuf>>>,
+    /// The opened folder each waiting file came from, so results keep its layout.
+    folder_roots: Mutex<HashMap<PathBuf, PathBuf>>,
+    /// Set to stop reading a folder that was opened.
+    folder_cancel: AtomicBool,
     file_drop_enabled: AtomicBool,
     file_drop_updates: Mutex<Option<Channel<files::FileDropUpdate>>>,
     drop_enabled: AtomicBool,
     /// Multi-image tools add dropped images to the selection instead of replacing it.
     drop_append: AtomicBool,
+    /// Home and All tools route a drop to the tool chooser, like Wirl's More tools.
+    drop_catalog: AtomicBool,
     drop_updates: Mutex<Option<Channel<ImageDropUpdate>>>,
     drop_cancel: Mutex<Option<Arc<Cancellation>>>,
     pdf_drop_enabled: AtomicBool,
@@ -395,6 +402,7 @@ struct ResultFile {
 }
 #[derive(Serialize)]
 struct Failure {
+    input_id: String,
     name: String,
     message: String,
 }
@@ -517,7 +525,11 @@ fn enable_image_drop(
     state: State<'_, Workspace>,
     enabled: bool,
     append: Option<bool>,
+    catalog: Option<bool>,
 ) {
+    state
+        .drop_catalog
+        .store(catalog.unwrap_or(false), Ordering::Release);
     state
         .drop_append
         .store(append.unwrap_or(false), Ordering::Release);
@@ -627,9 +639,19 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
                 });
                 return;
             }
+            // The installed-app smoke run checks native admission, so it stays here.
+            if state.drop_catalog.load(Ordering::Acquire) && state.smoke_receipt.is_none() {
+                drop(inner);
+                open_catalog(window.app_handle(), paths.clone());
+                let _ = updates.send(ImageDropUpdate::Leave);
+                return;
+            }
             // Mixed drops are grouped, not refused: images open here, PDFs
             // wait for the PDF workspace and other files are named.
-            let sorted = sort_paths(paths);
+            // A folder dropped on an open tool stands for the files inside it.
+            let opened = folders::open(paths.clone(), |_| true).unwrap_or_default();
+            let mut sorted = sort_paths(&opened.files);
+            sorted.skipped.extend(opened.problems);
             let others = sorted.others.len();
             if others > 0 {
                 *state.pending_file_paths.lock().unwrap() = Some(sorted.others.clone());
@@ -717,12 +739,22 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
         _ => {}
     }
 }
-/// Files handed to Studio by the operating system. While another screen is
-/// open they take the same route as a second launch, which leaves it; before
-/// the page is listening they wait until it accepts drops.
+/// Open-document events follow the same category handoff as a second launch.
+/// The automated installed-app smoke path still exercises native drop admission.
 #[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
 fn open_paths(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
     let state = app.state::<Workspace>();
+    if state.smoke_receipt.is_none() {
+        wirl::dispatch(
+            app,
+            handoff::Launch {
+                mode: handoff::Mode::Studio,
+                tool: None,
+                files: paths,
+            },
+        );
+        return;
+    }
     let Some(webview) = app.get_webview_window("studio") else {
         *state.pending_open_paths.lock().unwrap() = Some(paths);
         return;
@@ -736,15 +768,6 @@ fn open_paths(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
             &tauri::DragDropEvent::Drop {
                 paths,
                 position: tauri::PhysicalPosition::new(0., 0.),
-            },
-        );
-    } else if wirl::listening(app) {
-        wirl::dispatch(
-            app,
-            handoff::Launch {
-                mode: handoff::Mode::Studio,
-                tool: None,
-                files: paths,
             },
         );
     } else {
@@ -946,19 +969,11 @@ fn store_images(
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum AnyChoice {
-    /// Images become the selection; `pdfs` more wait for the PDF workspace.
-    Chosen {
-        files: Vec<Selected>,
-        pdfs: usize,
-        /// Documents, sheets, audio and other files, waiting for the Files workspace.
-        others: usize,
-        skipped: Vec<String>,
-    },
+    /// The choice was handed to the tool chooser.
+    Routed,
     Cancelled,
 }
-/// One chooser for every supported file. Images and PDFs open different
-/// workspaces, so a mixed choice is grouped: images become the selection and
-/// PDFs wait for the PDF workspace, which the page offers to open.
+/// One chooser for every supported file.
 #[tauri::command]
 async fn choose_any_files(
     app: tauri::AppHandle,
@@ -977,8 +992,9 @@ async fn choose_any_files(
     if state.inner.lock().unwrap().active.is_some() {
         return Err("Finish or cancel the current operation first.".into());
     }
+    let picker = app.clone();
     let paths = tauri::async_runtime::spawn_blocking(move || {
-        studio_picker(&app)
+        studio_picker(&picker)
             .add_filter("Supported files", &SUPPORTED_EXTENSIONS)
             .add_filter(
                 "Images",
@@ -1004,38 +1020,48 @@ async fn choose_any_files(
     if sorted.images.is_empty() && sorted.pdfs.is_empty() && sorted.others.is_empty() {
         return Err(unsupported_message(&sorted.skipped));
     }
-    let others = sorted.others.len();
-    if others > 0 {
-        *state.pending_file_paths.lock().unwrap() = Some(sorted.others);
+    // The hand-off is refused while the chooser is marked open.
+    drop(_reset);
+    open_catalog(&app, paths);
+    Ok(AnyChoice::Routed)
+}
+/// A whole folder, opened through the same route as files.
+#[tauri::command]
+async fn choose_any_folder(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+) -> Result<AnyChoice, String> {
+    if state.choosing.swap(true, Ordering::AcqRel) {
+        return Err("A chooser is already open.".into());
     }
-    let pdfs = sorted.pdfs.len();
-    let skipped = sorted.skipped;
-    if pdfs > 0 {
-        *state.pending_pdf_paths.lock().unwrap() = Some(sorted.pdfs);
+    let reset = pdf::ChooserReset(&state.choosing);
+    if state.inner.lock().unwrap().active.is_some() {
+        return Err("Finish or cancel the current operation first.".into());
     }
-    if sorted.images.is_empty() {
-        return Ok(AnyChoice::Chosen {
-            files: Vec::new(),
-            pdfs,
-            others,
-            skipped,
-        });
-    }
-    let paths = sorted.images;
-    let files = tauri::async_runtime::spawn_blocking(move || {
-        paths
-            .into_iter()
-            .map(selected)
-            .collect::<Result<Vec<_>, String>>()
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    store_images(&state, files, false).map(|files| AnyChoice::Chosen {
-        files,
-        pdfs,
-        others,
-        skipped,
-    })
+    let picker = app.clone();
+    let folder =
+        tauri::async_runtime::spawn_blocking(move || studio_picker(&picker).blocking_pick_folder())
+            .await
+            .map_err(|_| "The chooser could not open.")?;
+    let Some(folder) = folder.and_then(|f| f.into_path().ok()) else {
+        return Ok(AnyChoice::Cancelled);
+    };
+    // The hand-off is refused while the chooser is marked open.
+    drop(reset);
+    open_catalog(&app, vec![folder]);
+    Ok(AnyChoice::Routed)
+}
+/// The one route for files that arrive without a tool: each kind opens its
+/// compatible tools, and a mixed selection asks instead of guessing.
+fn open_catalog(app: &tauri::AppHandle, files: Vec<PathBuf>) {
+    wirl::dispatch(
+        app,
+        handoff::Launch {
+            mode: handoff::Mode::Studio,
+            tool: None,
+            files,
+        },
+    );
 }
 /// Dropped or chosen paths grouped by what can open them.
 struct SortedPaths {
@@ -1425,6 +1451,7 @@ async fn hash_files(
                     })
                 }
                 Ok(_) => result.failures.push(Failure {
+                    input_id: file.id,
                     name: file.name,
                     message: "The engine returned an invalid checksum.".into(),
                 }),
@@ -1434,6 +1461,7 @@ async fn hash_files(
                         break;
                     }
                     result.failures.push(Failure {
+                        input_id: file.id,
                         name: file.name,
                         message,
                     });
@@ -2211,6 +2239,26 @@ async fn split_image(
 const AUTHOR_PAGE: &str = "https://filewirl.app/about#creator";
 #[tauri::command]
 async fn open_author_page() -> Result<(), String> {
+    open_fixed_page(AUTHOR_PAGE).await
+}
+const COFFEE_PAGE: &str = "https://www.buymeacoffee.com/rohitpulamarasetty";
+const SPONSORS_PAGE: &str = "https://github.com/sponsors/RohitPulamarasetty/";
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum SupportPlace {
+    Coffee,
+    Sponsors,
+}
+#[tauri::command]
+async fn open_support_page(place: SupportPlace) -> Result<(), String> {
+    open_fixed_page(match place {
+        SupportPlace::Coffee => COFFEE_PAGE,
+        SupportPlace::Sponsors => SPONSORS_PAGE,
+    })
+    .await
+}
+/// Opens one of the addresses written here; the page never supplies one.
+async fn open_fixed_page(page: &'static str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let program = "/usr/bin/open";
     #[cfg(target_os = "windows")]
@@ -2218,9 +2266,7 @@ async fn open_author_page() -> Result<(), String> {
     #[cfg(all(unix, not(target_os = "macos")))]
     let program = "xdg-open";
     let status = tauri::async_runtime::spawn_blocking(move || {
-        std::process::Command::new(program)
-            .arg(AUTHOR_PAGE)
-            .status()
+        std::process::Command::new(program).arg(page).status()
     })
     .await
     .map_err(|_| "The browser task ended unexpectedly.".to_owned())?
@@ -2229,7 +2275,7 @@ async fn open_author_page() -> Result<(), String> {
     if status.success() || cfg!(target_os = "windows") {
         Ok(())
     } else {
-        Err(format!("Your browser could not open. Visit {AUTHOR_PAGE}"))
+        Err(format!("Your browser could not open. Visit {page}"))
     }
 }
 #[tauri::command]
@@ -2385,6 +2431,7 @@ async fn run_job(
                         || !done.output.is_file()
                     {
                         return Outcome::Failed(Failure {
+                            input_id: file.id,
                             name: file.name,
                             message: "The output location could not be validated.".into(),
                         });
@@ -2421,6 +2468,7 @@ async fn run_job(
                         Outcome::Cancelled
                     } else {
                         Outcome::Failed(Failure {
+                            input_id: file.id,
                             name: file.name,
                             message,
                         })
@@ -2661,6 +2709,12 @@ fn audio_outputs() -> Vec<&'static str> {
 fn video_outputs() -> Vec<&'static str> {
     filewirl_core::files::video_outputs_with(runner::media_engine().as_deref())
 }
+/// HEVC and ProRes, where an encoder on this computer can save them.
+#[tauri::command(async)]
+fn video_codecs() -> Vec<&'static str> {
+    filewirl_core::files::video_codecs_with(runner::media_engine().as_deref())
+}
+
 #[tauri::command]
 fn system_video_outputs() -> Vec<&'static str> {
     filewirl_core::files::system_video_outputs_with(runner::media_engine().as_deref())
@@ -3090,6 +3144,8 @@ pub fn start() {
             preview_image,
             choose_images,
             choose_any_files,
+            choose_any_folder,
+            wirl::cancel_handoff,
             choose_watermark,
             choose_output_directory,
             settings::default_folder_get,
@@ -3109,10 +3165,12 @@ pub fn start() {
             open_result,
             open_wirl_settings,
             open_author_page,
+            open_support_page,
             app_version,
             audio_outputs,
             video_outputs,
             system_video_outputs,
+            video_codecs,
             media_codecs,
             check_for_updates,
             open_filewirl_page,
@@ -3121,6 +3179,7 @@ pub fn start() {
             inspect_image_metadata,
             cancel_job,
             reveal_result,
+            files::reveal_chosen,
             license_text,
             history_list,
             history_record,
@@ -3137,6 +3196,7 @@ pub fn start() {
             pdf::unlock_pdf,
             pdf::pdf_pages,
             pdf::edit::pdf_edit_info,
+            pdf::edit::pdf_edit_text,
             pdf::edit::save_pdf_edit,
             pdf::edit::signature_list,
             pdf::edit::signature_save,

@@ -28,6 +28,7 @@
   import AspectPicker from "./controls/AspectPicker.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import PanelHandle from "./PanelHandle.svelte";
+  import PreviewZoom from "./PreviewZoom.svelte";
   import ImageViewer from "./ImageViewer.svelte";
   import ImageThumbnail from "./ImageThumbnail.svelte";
   import {
@@ -38,20 +39,35 @@
   import CropPreview from "./CropPreview.svelte";
   import RedactPreview, { type Area } from "./RedactPreview.svelte";
   import NavIcon from "./NavIcon.svelte";
+  import Sidebar from "./shell/Sidebar.svelte";
+  import Home from "./pages/Home.svelte";
+  import { formatBytes } from "./pdfPages";
+  import TopBar, { type Crumb } from "./shell/TopBar.svelte";
   import { applyScale, clampScale, isMac, maxScale, minScale, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
   import FilesWorkspace, { type FileSaveRecord } from "./FilesWorkspace.svelte";
+  import PanelHead from "./PanelHead.svelte";
+  import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ToolHeader from "./workspace/ToolHeader.svelte";
+  import FileTray from "./workspace/FileTray.svelte";
+  import SettingsPanel from "./workspace/SettingsPanel.svelte";
+  import type { ManagerItem } from "./FileManager.svelte";
+  import ToolActionBar from "./ToolActionBar.svelte";
   import { fileFamilies, familyForCategory, familyForIndex, formatLabel, imageInputs } from "./files";
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
   import ToolSearch, { type Destination } from "./ToolSearch.svelte";
   import CommandPalette from "./CommandPalette.svelte";
   import { resetToolPrefs, toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { version as appVersion } from "../package.json";
   import { updates, loadUpdates, dismissRelease, remindLater, openPage, pendingRelease, megabytes } from "./updates.svelte";
   import UpdatePanel from "./UpdatePanel.svelte";
+  import SupportButtons from "./SupportButtons.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import Toaster from "./Toaster.svelte";
+  import { notify } from "./toast.svelte";
+  import { allowSupportNote, supportNoteAllowed } from "./support";
   import { ask } from "./dialog.svelte";
   import { chooseOutputDefault, clearOutputDefault, loadOutputDefault, outputDefault } from "./outputDefault.svelte";
   import { resetAllSettings } from "./resetSettings";
@@ -61,7 +77,9 @@
   import Onboarding from "./Onboarding.svelte";
   import { showWelcome } from "./welcome.svelte";
   import { loadPerformance, performance as performanceState } from "./performance.svelte";
-  import { invoke, Channel } from "@tauri-apps/api/core";
+  import { invoke as native, Channel } from "@tauri-apps/api/core";
+  import LookPicker from "./LookPicker.svelte";
+  import { NEUTRAL, sameTone, type Tone } from "./imageLooks";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import logo from "../../../assets/brand/filewirl-192.png";
   type GifTransparency =
@@ -124,7 +142,7 @@
   };
   type Receipt = {
     results: ResultItem[];
-    failures: { name: string; message: string }[];
+    failures: { input_id: string; name: string; message: string }[];
     cancelled: boolean;
   };
   type ImageDropUpdate =
@@ -149,8 +167,9 @@
   }
   /** Files in the last selection that Filewirl cannot open. */
   let skippedNote = $state("");
-  function noteSkipped(names: string[]) {
+  function noteSkipped(names: string[], announce = true) {
     skippedNote = !names.length ? "" : `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""} ${names.length === 1 ? "was left out: it’s damaged" : "were left out: they’re damaged"} or not a supported type.`;
+    if (names.length && announce) notify("warning", names.length === 1 ? "1 file was left out" : `${names.length} files were left out`, skippedNote, "skipped");
   }
   let dropSmoke = $state(false);
   let dropState = $state<"idle" | "hover" | "loading">("idle");
@@ -192,16 +211,16 @@
     { value: "ico", label: "ICO", group: "Icons", description: "Windows and website icons.", keywords: "icon favicon" },
   ];
   const formatHelp: Record<Format, string> = {
-    webp: "Lossless pixels by default, with optional lossy RGB compression.",
-    png: "Lossless pixels with transparency.",
-    jpeg: "Smaller photos with adjustable quality and a chosen background.",
-    avif: "Modern, very small files with transparency. Saved in sRGB, without EXIF.",
-    jxl: "Lossless 8-bit JPEG XL with transparency. Saved in sRGB, without EXIF.",
-    heic: "Small photos with transparency, written by macOS. Saved in sRGB, without EXIF.",
-    tiff: "Single-page, lossless 8-bit TIFF with supported colour profiles.",
-    bmp: "Lossless sRGB bitmap. Profiled images need explicit sRGB conversion.",
-    ico: "PNG-compressed icon images, up to 256 pixels. Profiled sources need explicit sRGB conversion.",
-    gif: "Single-frame GIF: up to 256 colours and binary transparency. Colours may change.",
+    webp: "Small files for the web, with transparency.",
+    png: "Sharp, exact pixels with transparency.",
+    jpeg: "Small photo files. Quality is adjustable.",
+    avif: "Very small files with transparency.",
+    jxl: "Exact pixels with transparency, in a modern format.",
+    heic: "Small photos with transparency. Made by macOS.",
+    tiff: "Exact pixels for print and archives.",
+    bmp: "Plain uncompressed pictures.",
+    ico: "Icons up to 256 px.",
+    gif: "Up to 256 colours. Colours may change.",
   };
   const exportBlocked = $derived(
     ((format === "bmp" || format === "ico" || format === "gif" || format === "avif" || format === "jxl" || format === "heic") &&
@@ -377,7 +396,6 @@
   let paletteResult = $state<Palette | null>(null),
     paletteLoading = $state(false),
     paletteResultId = $state("");
-  let paletteButton = $state<HTMLButtonElement>();
   $effect(() => {
     if (paletteSource === "saved" && !output) paletteSource = "original";
   });
@@ -433,6 +451,8 @@
     watermarkMargin = $state(24);
   let watermarkAnchor = $state("bottom_right"),
     watermarkColour = $state("#ffffff");
+  let watermarkAngle = $state(0), watermarkRepeat = $state(false), watermarkGap = $state(80);
+  let imageMarkAngle = $state(0), imageMarkRepeat = $state(false), imageMarkGap = $state(80);
   const watermarkValid = $derived(
     !textWatermarkEnabled ||
       (watermarkText.trim().length > 0 &&
@@ -466,12 +486,16 @@
   let sharpen = $state(0);
   let denoise = $state(0);
   let autoLevels = $state(false);
+  let temperature = $state(0), tint = $state(0), vibrance = $state(0);
+  let highlights = $state(0), shadows = $state(0), sepia = $state(0);
+  let straighten = $state(0);
+  const tone = $derived<Tone>({ exposure, contrast, highlights, shadows, temperature, tint, saturation, vibrance, sepia, grayscale });
+  function setTone(next: Tone) {
+    ({ exposure, contrast, highlights, shadows, temperature, tint, saturation, vibrance, sepia, grayscale } = next);
+  }
   let background = $state("#ffffff");
   function resetAdjustments() {
-    grayscale = false;
-    exposure = 0;
-    contrast = 0;
-    saturation = 0;
+    setTone(NEUTRAL);
     sharpen = 0;
     denoise = 0;
     autoLevels = false;
@@ -565,26 +589,49 @@
   let moreEditsOpen = $state(false);
   let exportOptionsOpen = $state(false);
   let imageToolId = $state("all");
+  const conversionOutputChoices = $derived(
+    imageToolId === "convert" && selectedFormats.length === 1
+      ? outputChoices.filter((choice) => choice.value !== selectedFormats[0])
+      : outputChoices,
+  );
+  $effect(() => {
+    if (imageToolId === "convert" && files.length && !conversionOutputChoices.some((choice) => choice.value === format)) {
+      format = (conversionOutputChoices.find((choice) => choice.recommended)?.value as Format | undefined) ?? "png";
+    }
+  });
   let needsTool = $state(false);
   let catalogQuery = $state("");
   let catalogGroup=$state("All"),catalogFilter=$state("All tools"),imageQuery=$state("");
-  let markedFiles = $state<string[]>([]),
-    draggedFile = "";
+  let markedFiles = $state<string[]>([]);
+  let markAnchor = "";
+  let draggedFile = "";
+  function markFile(id: string, checked: boolean, range = false) {
+    const anchor = files.findIndex((file) => file.id === markAnchor);
+    const at = files.findIndex((file) => file.id === id);
+    const ids = range && anchor >= 0
+      ? files.slice(Math.min(at, anchor), Math.max(at, anchor) + 1).map((file) => file.id)
+      : [id];
+    const marks = new Set(markedFiles);
+    for (const target of ids) {
+      if (checked) marks.add(target);
+      else marks.delete(target);
+    }
+    markedFiles = [...marks];
+    if (!range || anchor < 0) markAnchor = id;
+  }
   /** Tells the app about removals and reordering, so adding images keeps them. */
   function keepSelection() {
     void invoke("keep_images", { ids: files.map((f) => f.id) }).catch(() => {});
   }
   function removeMarked() {
     if (busy || choosing) return;
-    const ids = markedFiles.length ? markedFiles : [selectedId];
-    markedFiles = [];
-    if (files.every((f) => ids.includes(f.id))) {
+    const ids = new Set(markedFiles);
+    if (!ids.size) return;
+    if (files.every((f) => ids.has(f.id))) {
       void clear();
       return;
     }
-    files = files.filter((f) => !ids.includes(f.id));
-    if (!files.some((f) => f.id === selectedId)) selectedId = files[0]?.id ?? "";
-    keepSelection();
+    retainImages(files.filter((f) => !ids.has(f.id)));
   }
   /** Removes one file from the selection; files on disk are never touched. */
   function removeFile(id: string) {
@@ -594,23 +641,35 @@
       void clear();
       return;
     }
+    retainImages(rest);
+  }
+  function retainImages(rest: FileItem[]) {
+    const activeIndex = files.findIndex((file) => file.id === selectedId);
+    const ids = new Set(rest.map((file) => file.id));
     files = rest;
-    markedFiles = markedFiles.filter((m) => m !== id);
-    if (selectedId === id) selectedId = files[0]?.id ?? "";
+    markedFiles = markedFiles.filter((id) => ids.has(id));
+    if (!ids.has(markAnchor)) markAnchor = "";
+    if (!ids.has(selectedId)) {
+      selectedId = rest[Math.max(0, Math.min(activeIndex, rest.length - 1))]?.id ?? "";
+    }
     keepSelection();
   }
   /** The expanded list on the Images page. The editor's Files panel lists the same files. */
   let selectionOpen = $state(false);
-  function reorderFile(id: string) {
-    if (busy || choosing || !draggedFile || draggedFile === id) return;
-    const from = files.findIndex((f) => f.id === draggedFile),
+  function reorderFile(source: string, id: string) {
+    if (busy || choosing || !source || source === id) return;
+    const from = files.findIndex((f) => f.id === source),
       to = files.findIndex((f) => f.id === id);
     if (from < 0 || to < 0) return;
     const reordered = [...files];
     reordered.splice(to, 0, ...reordered.splice(from, 1));
     files = reordered;
-    draggedFile = "";
     keepSelection();
+  }
+  function moveImage(id: string, offset: number) {
+    const at = files.findIndex((file) => file.id === id);
+    const target = files[at + offset];
+    if (target) reorderFile(id, target.id);
   }
   let allowedTools = $state<string[] | undefined>();
   let checkingTools = $state(false);
@@ -619,17 +678,17 @@
   const toolSwitchOptions = $derived([{value:'all',label:'Full image editor'},...toolRegistry.filter(t=>t.category==="images"&&t.id!=="animation"&&(!allowedTools||allowedTools.includes(t.id))).map(t=>({value:t.id,label:t.title}))]);
   let compatibilityTicket=0;
   $effect(()=>{const ids=files.map(f=>f.id);const ticket=++compatibilityTicket;if(!ids.length){allowedTools=undefined;checkingTools=false;return;}checkingTools=true;void invoke<string[]>("compatible_image_tools",{ids}).then(ids=>{if(ticket===compatibilityTicket)allowedTools=ids;}).catch(()=>{if(ticket===compatibilityTicket)allowedTools=[];}).finally(()=>{if(ticket===compatibilityTicket)checkingTools=false;});});
-  function activateImageTool(id:string, params?:SearchParams) {
+  function activateImageTool(id:string, params?:SearchParams, record = true) {
     if(busy||utilityBusy||choosing)return;
-    if(id==="animation"){navigateTool(3);return;}
-    if(id==="checksum"){navigateTool(19);return;}
-    if(id==="images-pdf"){navigateTool(7);return;}
-    if(id==="combine"){combinePreset=params?.layout?{...params}:undefined;navigateTool(8);return;}
-    if(id==="split"){splitPreset=params?.columns&&params?.rows?{columns:params.columns,rows:params.rows}:undefined;navigateTool(9);return;}
-    {const entry=toolRegistry.find(t=>t.id===id);const family=(filesView&&entry?.categories.includes(filesFamily.category)?filesFamily:undefined)??familyForCategory(entry?.category??"");if(family){waitingFiles=0;filesPreset=params?.format||params?.preset||params?.start!==undefined?{format:params?.format,preset:params?.preset,start:params?.start}:undefined;navigateTool(family.index);filesTool=id;return;}}
-    if(pdfToolIds.includes(id)){pdfPagesPreset=params?.pages;pdfFormatPreset=params?.format;waitingPdfs=0;navigateTool(6);pdfMode=id;return;}
+    if(id==="animation"){navigateTool(3, record);return;}
+    if(id==="checksum"){navigateTool(19, record);return;}
+    if(id==="images-pdf"){navigateTool(7, record);return;}
+    if(id==="combine"){combinePreset=params?.layout?{...params}:undefined;navigateTool(8, record);return;}
+    if(id==="split"){splitPreset=params?.columns&&params?.rows?{columns:params.columns,rows:params.rows}:undefined;navigateTool(9, record);return;}
+    {const entry=toolRegistry.find(t=>t.id===id);const family=(filesView&&entry?.categories.includes(filesFamily.category)?filesFamily:undefined)??familyForCategory(entry?.category??"");if(family){waitingFiles=0;filesPreset=params?.format||params?.preset||params?.start!==undefined?{format:params?.format,preset:params?.preset,start:params?.start}:undefined;navigateTool(family.index, record);filesTool=id;return;}}
+    if(pdfToolIds.includes(id)){pdfPagesPreset=params?.pages;pdfFormatPreset=params?.format;waitingPdfs=0;navigateTool(6, record);pdfMode=id;return;}
     if(!toolRegistry.some(t=>t.id===id))return;
-    remember();navigateTool(0,false);imageToolId=id;needsTool=false;
+    if(record)remember();navigateTool(0,false);imageToolId=id;needsTool=false;
     applyToolDefaults(id);
     // Settings understood from a search are shown, never run automatically.
     const understood:string[]=[];
@@ -646,7 +705,7 @@
   $effect(() => { if (!allowUpscale && resize && resizeMode === "percent" && percent > 100) resizeAdvanced = true; });
   /** How a tool opens: other tools' edits are switched off. */
   function applyToolDefaults(id: string) {
-    resize=false;cropping=false;redacting=false;redactSelected=null;rotate=0;flipH=false;flipV=false;
+    resize=false;cropping=false;redacting=false;redactSelected=null;rotate=0;straighten=0;flipH=false;flipV=false;
     adjusting=false;canvasEnabled=false;borderEnabled=false;textWatermarkEnabled=false;imageWatermarkEnabled=false;dpiEnabled=false;dpi=300;
     metadataPolicy={authorship:false,camera:false,capture_time:false,location:false};metadataOpen=false;paletteOpen=false;
     format="webp";webpChosen=false;webpCompression=photoSelection?"lossy":"lossless";if(photoSelection)webpQuality=80;targetEnabled=false;allowDownscale=false;colourPolicy="preserve";
@@ -772,11 +831,51 @@
   );
   let dark = $state(window.StudioAppearance.theme() === "dark");
   let aboutDialog = $state<HTMLDialogElement>();
+  /** About is a pane beside the navigation, not a modal: the rail stays usable and closes it. */
+  function openAbout() {
+    if (!aboutDialog) return;
+    if (!aboutDialog.open) aboutDialog.show();
+    aboutOpen = true;
+    // On narrow windows the navigation is a drawer over the page: get it out of the way.
+    if (matchMedia("(max-width: 850px)").matches) sidebarCollapsed = true;
+    void tick().then(() => document.getElementById("about-title")?.focus());
+  }
+  let aboutOpen = $state(false);
+  function closeAbout() {
+    aboutDialog?.close();
+    aboutOpen = false;
+  }
   /** Settings: the section in view and History's current state. */
   let settingsSection = $state("general");
+  let supportNote = $state(supportNoteAllowed());
+  // "Don’t show again" on the note itself changes the same choice.
+  $effect(() => { if (settings) supportNote = supportNoteAllowed(); });
+  async function openSupport(place: "coffee" | "sponsors") {
+    try { await invoke("open_support_page", { place }); } catch (e) { error = message(e); }
+  }
   let settingsHistory = $state<HistoryView | null>(null);
+  let savingHistory = $state(false);
+  let historySettingsError = $state("");
   async function loadSettingsHistory() {
     try { settingsHistory = await invoke<HistoryView>("history_list"); } catch { settingsHistory = null; }
+  }
+  async function setHistoryEnabled(input: HTMLInputElement) {
+    if (!settingsHistory || savingHistory) return;
+    const previous = settingsHistory;
+    const enabled = input.checked;
+    savingHistory = true;
+    historySettingsError = "";
+    try {
+      await invoke("history_configure", { enabled, retentionDays: previous.retention_days });
+      settingsHistory = { ...previous, enabled };
+      historyVersion++;
+      await loadSettingsHistory();
+    } catch (e) {
+      input.checked = previous.enabled;
+      historySettingsError = message(e);
+    } finally {
+      savingHistory = false;
+    }
   }
   /** What this installation can write, as the app itself reports it. */
   let writable = $state("");
@@ -796,31 +895,26 @@
       codecs = Array.isArray(list) ? list : [];
     } catch { codecs = []; }
   }
-  let preferenceNote = $state("");
   async function changeOutputDefault(change: () => Promise<void>) {
-    preferenceNote = "";
     try {
       await change();
       outputFolder = outputDefault.folder;
       outputMode = outputFolder ? "folder" : "originals";
     } catch (e) {
-      preferenceNote = message(e);
+      notify("error", "That output setting could not be changed", message(e), "pref");
     }
   }
   async function clearTemporary() {
-    preferenceNote = "";
     try {
       const done = await invoke<{ items: number; bytes: number }>("temporary_clear");
-      preferenceNote = done.items
-        ? `Removed ${done.items} temporary ${done.items === 1 ? "item" : "items"} (${megabytes(done.bytes)}).`
-        : "There was nothing to remove.";
+      if (done.items) notify("success", `Removed ${done.items} temporary ${done.items === 1 ? "item" : "items"}`, megabytes(done.bytes), "temporary");
+      else notify("info", "There was nothing to remove", undefined, "temporary");
     } catch (e) {
-      preferenceNote = message(e);
+      notify("error", "Temporary files could not be cleared", message(e), "temporary");
     }
   }
   let diagnosticsText = $state("");
   async function copyDiagnostics() {
-    preferenceNote = "";
     diagnosticsText = diagnostics({
       version: updates.version,
       system: navigator.userAgent,
@@ -831,27 +925,24 @@
     });
     try {
       await navigator.clipboard.writeText(diagnosticsText);
-      preferenceNote = "Diagnostics copied. It holds no file names or folders.";
+      notify("success", "Diagnostics copied", "It holds no file names or folders.", "diagnostics");
     } catch {
-      preferenceNote = "Select the text below to copy it.";
+      notify("info", "Select the text below to copy it", undefined, "diagnostics");
     }
   }
   async function resetSettingsToDefaults() {
     if (!(await ask({ title: "Reset all settings?", body: "Appearance, layout, output folder, performance, notifications and update choices return to their defaults. Studio reloads and lets go of the open files. History, favourites and your files stay.", action: "Reset", danger: true }))) return;
-    preferenceNote = "";
     try {
       await resetAllSettings();
       location.reload();
     } catch (e) {
-      preferenceNote = message(e);
+      notify("error", "Settings could not be reset", message(e), "pref");
     }
   }
   const routes = (list: string[]) => (list.length ? list.join("; ") : "nothing on this computer");
   $effect(() => { if (settings) { void loadSettingsHistory(); void loadWritable(); void loadCodecs(); } });
   let licenses = $state("");
   let licenseTitle = $state("Apache License 2.0");
-  let runButton = $state<HTMLButtonElement>();
-  let editButton = $state<HTMLButtonElement>();
   let editedPreview = $state<EditedPreview | null>(null);
   let editedSignature = $state("");
   let showingEdit = $state(false);
@@ -860,10 +951,6 @@
   let previewTicket = 0;
   let previewAbort: AbortController | undefined;
   let previewZoom = $state("fit");
-  // While the zoom box has focus it shows what the user is typing; a layout change that moves the
-  // fit value must not rewrite it underneath them (the typed digits were appended to the stale text).
-  let zoomEditing = $state(false);
-  let zoomDraft = $state("");
   let fitPercent=$state(100),comparisonSplit=$state(50),wipeComparison=$state(false);
   const selected = $derived(files.find((f) => f.id === selectedId));
   const output = $derived(results.find((r) => r.input_id === selectedId));
@@ -891,6 +978,7 @@
           anchor: imageMarkAnchor,
           margin: imageMarkMargin,
           allow_upscale: imageMarkUpscale,
+          layout: { angle: imageMarkAngle, repeat_gap: imageMarkRepeat ? imageMarkGap : null },
         }
       : null,
     text_watermark: textWatermarkEnabled
@@ -901,6 +989,7 @@
           anchor: watermarkAnchor,
           margin: watermarkMargin,
           colour: rgba(watermarkColour).slice(0, 3),
+          layout: { angle: watermarkAngle, repeat_gap: watermarkRepeat ? watermarkGap : null },
         }
       : null,
     canvas: canvasEnabled
@@ -923,6 +1012,7 @@
           sharpen,
           denoise,
           auto_levels: autoLevels,
+          temperature, tint, vibrance, highlights, shadows, sepia,
         }
       : {},
     background: [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16)),
@@ -963,6 +1053,7 @@
     keep_aspect: !resize || resizeMode !== "exact",
     allow_upscale: (resize || format === "ico") && allowUpscale,
     rotate,
+    straighten: Math.round(straighten * 10),
     flip_horizontal: flipH,
     flip_vertical: flipV,
     target_bytes: targetSupported && targetEnabled ? targetBytes : null,
@@ -979,6 +1070,9 @@
         files.findIndex((file) => file.id === selectedId),
       ),
   });
+  /** What the shown results were made with. */
+  let savedWith = $state("");
+  const saveSignature = $derived(JSON.stringify({ format, options: imageOptions, redactAreas, watermark: imageWatermarkEnabled ? watermarkImage?.id : null }));
   const editSignature = $derived(
     JSON.stringify({
       id: selectedId,
@@ -1093,7 +1187,6 @@
     previewAbort?.abort();
     previewAbort = new AbortController();
     const signal = previewAbort.signal;
-    previewZoom = "fit";
     inputPreview = null;
     outputPreview = null;
     if (!selected) {
@@ -1123,6 +1216,14 @@
   }
   $effect(() => {
     selectedId;
+    previewZoom = "fit";
+    previewPan = { x: 0.5, y: 0.5 };
+    after = false;
+    showingEdit = false;
+    untrack(() => { if (editAbort) void cancel(); });
+  });
+  $effect(() => {
+    selectedId;
     output?.id;
     void loadPreview();
   });
@@ -1140,11 +1241,18 @@
   function acceptImages(picked: FileItem[]) {
     if (picked.map((f) => f.id).join() === files.map((f) => f.id).join())
       return;
-    const fromHome=home||allTools;
+    const fromHome=home||allTools, firstFiles=!files.length;
     clearPreviewCache();
     editedPreview = null;
     showingEdit = false;
     files = picked;
+    // On a tablet-width window the preview keeps the full width and settings open as a drawer on request.
+    if (firstFiles && matchMedia("(max-width: 900px)").matches) settingsCollapsed = true;
+    // A short batch starts as the compact strip; a long one opens the list so order and selection are visible.
+    if (fromHome || firstFiles) filesCollapsed = picked.length <= 4;
+    const pickedIds = new Set(picked.map((file) => file.id));
+    markedFiles = markedFiles.filter((id) => pickedIds.has(id));
+    if (!pickedIds.has(markAnchor)) markAnchor = "";
     cropping = imageToolId==="crop";
     if(cropping&&files.length)resetCrop();
     // Areas already marked stay with their images when more are added.
@@ -1181,7 +1289,7 @@
       dropState = "loading";
       choosing = true;
       error = "";
-      status = "Opening dropped images…";
+      status = "Opening your files…";
       void tick().then(() =>
         document
           .querySelector<HTMLButtonElement>(".drop-message button")
@@ -1202,9 +1310,9 @@
       noteSkipped(update.skipped ?? []);
       waitingPdfs = 0;
       waitingFiles = update.others ?? 0;
-      // The PDF workspace collects the dropped documents once it opens.
-      remember();
-      activateImageTool("pdf-organize");
+      // The PDF workspace collects the dropped documents; the person picks the tool.
+      navigateTool(6);
+      pdfMode = "";
       return;
     }
     if (update.state === "accepted") {
@@ -1214,7 +1322,7 @@
       noteSkipped(update.skipped ?? []);
       if (dropSmoke) {
         dropSmoke = false;
-        if (!pdfSmoke) void tick().then(() => runButton?.click());
+        if (!pdfSmoke) void tick().then(() => run());
       }
     } else if (update.state === "cancelled")
       status = "Selection cancelled. Your previous images are unchanged.";
@@ -1236,6 +1344,7 @@
     void invoke("enable_image_drop", {
       enabled: !settings && !animations && !utilities && !pdfTools && !filesView && !activity && !busy && !utilityBusy,
       append: combineImages && files.length > 0,
+      catalog: home || allTools,
     }).catch(() => {
       error = "Native image drops could not start. Use Choose images.";
     });
@@ -1253,75 +1362,169 @@
     }
   }
   /** Home's universal chooser: images open the image tools, PDFs the page organiser. */
-  async function chooseAny() {
+  /** The host hands the chosen files to the same route Wirl's More tools uses. */
+  async function chooseAny(folder = false) {
     choosing = true;
     error = "";
-    let pdfs = false, others = false;
     try {
-      const picked = await invoke<{ kind: "chosen"; files: FileItem[]; pdfs: number; others: number; skipped: string[] } | { kind: "cancelled" }>("choose_any_files");
-      if (picked.kind === "chosen") {
-        noteSkipped(picked.skipped);
-        waitingFiles = picked.others;
-        if (picked.files.length) {
-          acceptImages(picked.files);
-          waitingPdfs = picked.pdfs;
-        } else {
-          waitingPdfs = 0;
-          pdfs = picked.pdfs > 0;
-          others = !pdfs && picked.others > 0;
-        }
-      }
+      await invoke(folder ? "choose_any_folder" : "choose_any_files");
     } catch (e) {
       error = message(e);
     } finally {
       choosing = false;
     }
-    // The PDF workspace collects the chosen documents once it opens.
-    if (pdfs) activateImageTool("pdf-organize");
-    // The Files workspace collects the chosen files once it opens.
-    if (others) { waitingFiles = 0; openFiles(); }
+  }
+  type HandoffCategory = Exclude<Destination, "home" | "all" | "history" | "settings">;
+  type HandoffInput = { name: string; format: string; category: HandoffCategory };
+  type Handoff = { tool: string | null; files: FileItem[] | null; pdfs: number; others: number; skipped: string[]; inputs: HandoffInput[]; folders?: { name: string; files: number; bytes: number }[]; problems?: string[]; more: boolean };
+  /** How far a large selection or folder has been read; a total of 0 means still counting. */
+  let opening = $state<{ completed: number; total: number } | null>(null);
+  let openedFolders = $state<NonNullable<Handoff["folders"]>>([]);
+  const openedFrom = $derived(openedFolders.length ? `From ${openedFolders.map((f) => `${f.name} (${f.files.toLocaleString()} ${f.files === 1 ? "file" : "files"}, ${formatBytes(f.bytes)})`).join(", ")}.` : "");
+  let handoffWaiting = $state(false), handoffTaking = $state(false), handoffRevision = $state(0);
+  let receivedHandoff = $state<Handoff>();
+  let handedInputs = $state<HandoffInput[]>([]);
+  let mixedHandoff = $state(false);
+  let pdfCatalogSelection = $state<{ names: string[]; problems: string[]; status: string }>({ names: [], problems: [], status: "" });
+  const handoffGroups = $derived.by(() => {
+    const groups = new Map<HandoffCategory, HandoffInput[]>();
+    for (const input of handedInputs) {
+      const group = groups.get(input.category);
+      if (group) group.push(input);
+      else groups.set(input.category, [input]);
+    }
+    return [...groups];
+  });
+  const displayedFiles = $derived.by(() => {
+    const group = handoffGroups.find(([category]) => category === filesFamily.category)?.[1];
+    if (!group || filesFamily.category === "utilities") return filesSelection;
+    const formats = new Set(group.map((file) => file.format));
+    return filesSelection.filter((file) => formats.has(file.format));
+  });
+  function toolsForFiles(formats: string[]) {
+    return toolRegistry.filter((tool) => tool.input_formats.some((format) => format === "any_regular_file" || formats.includes(format))).map((tool) => tool.id);
+  }
+  /** Tools that need at least two files, so one file never suggests them. */
+  const joinsFiles = new Set(["pdf-merge", "document-merge", "sheet-merge", "csv-merge", "audio-merge", "video-merge", "combine", "file-compare", "duplicates"]);
+  function handoffSuggestions(category: HandoffCategory, group: HandoffInput[]) {
+    const matches = toolsForFiles(group.map((file) => file.format));
+    return toolRegistry.filter((tool) =>
+      tool.categories.includes(category) && matches.includes(tool.id)
+      && (category !== "images" || allowedTools?.includes(tool.id))
+      && (group.length > 1 || !joinsFiles.has(tool.id)),
+    ).slice(0, 5);
   }
   /** Files and a tool handed over by Wirl, a file manager or a second launch. */
-  let handoffWaiting = $state(false), handoffRetry = $state(0);
   $effect(() => {
-    handoffRetry;
-    if (!handoffWaiting || !dropReady || busy || utilityBusy || choosing) return;
-    handoffWaiting = false;
-    void takeHandoff();
+    if (handoffTaking || !dropReady || busy || utilityBusy || choosing) return;
+    if (receivedHandoff) {
+      const handed = receivedHandoff;
+      receivedHandoff = undefined;
+      void showHandoff(handed);
+    } else if (handoffWaiting) {
+      handoffWaiting = false;
+      void takeHandoff();
+    }
   });
   async function takeHandoff() {
-    type Handoff = { tool: string | null; files: FileItem[] | null; pdfs: number; others: number; skipped: string[] };
-    let handed: Handoff | null;
+    handoffTaking = true;
     try {
-      handed = await invoke<Handoff | null>("accept_handoff");
+      const progress = new Channel<{ completed: number; total: number }>();
+      progress.onmessage = (p) => { opening = p; };
+      receivedHandoff = await invoke<Handoff | null>("accept_handoff", { progress }) ?? undefined;
     } catch {
-      setTimeout(() => { handoffWaiting = true; handoffRetry++; }, 1000);
-      return;
+      setTimeout(() => { handoffWaiting = true; }, 1000);
+    } finally {
+      handoffTaking = false;
+      opening = null;
     }
-    if (!handed) return;
-    // Leaving the current workspace lets the next one collect the new files.
-    navigateTool(4);
-    await tick();
-    noteSkipped(handed.skipped);
-    if (handed.files) acceptImages(handed.files);
-    waitingPdfs = handed.files ? handed.pdfs : 0;
-    waitingFiles = handed.files || handed.pdfs ? handed.others : 0;
-    if (handed.tool) activateImageTool(handed.tool);
-    else if (!handed.files && handed.pdfs) activateImageTool("pdf-organize");
-    else if (!handed.files && handed.others) openFiles();
+  }
+  async function showHandoff(handed: Handoff) {
+    handoffTaking = true;
+    try {
+      remember();
+      navigateTool(4, false);
+      await tick();
+      handoffRevision++;
+      pdfCatalogSelection = { names: [], problems: [], status: "" };
+      // The next page shows the note itself unless it is a tool or the Images page.
+      const announce = !!handed.tool || (handed.inputs.length > 0 && handed.inputs.every((file) => file.category === "images"));
+      noteSkipped(handed.skipped, announce);
+      openedFolders = handed.folders ?? [];
+      if (handed.problems?.length) {
+        skippedNote = [handed.problems.join(" "), skippedNote].filter(Boolean).join(" ");
+        if (announce) notify("warning", handed.inputs.length ? "Some of the folder was left out" : "The folder wasn’t opened", handed.problems.join(" "), "folder");
+      }
+      handedInputs = handed.inputs;
+      if (handed.files) acceptImages(handed.files);
+      if (handed.tool) {
+        activateImageTool(handed.tool, undefined, false);
+      } else {
+        const first = handedInputs[0]?.category;
+        if (first && handedInputs.every((file) => file.category === first)) {
+          if (first === "images") needsTool = true;
+          go(first, "", false);
+        } else if (first || handed.skipped.length || handed.problems?.length) {
+          navigateTool(20, false);
+        }
+      }
+      waitingPdfs = handed.tool?.startsWith("pdf-") || pdfTools ? 0 : handed.pdfs;
+      waitingFiles = filesView ? 0 : handed.others;
+      if (handed.more) handoffWaiting = true;
+    } finally {
+      handoffTaking = false;
+    }
   }
   /** Search and palette destinations. */
-  function go(to: Destination, query = "") {
+  function go(to: Destination, query = "", record = true) {
     const index = { home: 4, all: 10, images: 0, pdf: 6, documents: 11, presentations: 17, spreadsheets: 12, data: 13, archives: 14, audio: 15, video: 16, utilities: 2, history: 1, settings: 5 }[to];
     if (to === "all") { catalogQuery = query; catalogGroup = "All"; catalogFilter = "All tools"; }
-    navigateTool(index);
+    navigateTool(index, record);
   }
   /** Local History powers Home's recently used list; nothing leaves the computer. */
   let recentRuns = $state<HistoryEntry[]>([]);
   $effect(() => {
     if (!home) return;
     historyVersion;
-    void invoke<HistoryView>("history_list").then((view) => { recentRuns = view?.entries?.slice(0, 3) ?? []; }).catch(() => { recentRuns = []; });
+    void invoke<HistoryView>("history_list").then((view) => { recentRuns = view?.entries?.slice(0, 5) ?? []; }).catch(() => { recentRuns = []; });
+  });
+  /** Crop, text, repair and size-limit tools share the document workspace but belong with PDF. */
+  const pdfFileTool = $derived(filesView && filesTool.startsWith("pdf-"));
+  const pdfSwitcher = (value: string) => ({ label: "PDF tool", value, disabled: utilityBusy, options: toolRegistry.filter((t) => t.categories.includes("pdf")).map((t) => ({ value: t.id, label: t.title })), onchange: (id: string) => {
+    // Tools of one workspace keep the files that are open in it.
+    const same = pdfTools ? pdfToolIds.includes(id) : id.startsWith("pdf-") && !pdfToolIds.includes(id);
+    if (!same) return activateImageTool(id);
+    remember();
+    if (pdfTools) pdfMode = id; else filesTool = id;
+  } });
+  const crumbs = $derived.by((): Crumb[] => {
+    if (home) return [{ label: "Home" }];
+    if (allTools) return [{ label: mixedHandoff ? "Opened files" : "All tools" }];
+    if (settings) return [{ label: "Settings" }];
+    if (activity) return [{ label: tools.find((t) => t.index === 1)?.title ?? "History" }];
+    if (utilities) return [{ label: "File utilities", title: "All file utilities", disabled: utilityBusy, onclick: () => { remember(); navigateTool(2); } }, { label: "Verify a file" }];
+    if (filesView) {
+      if (!filesTool) return [{ label: filesFamily.title }];
+      if (pdfFileTool) return [{ label: "PDF", title: "All PDF tools", disabled: utilityBusy, onclick: () => navigateTool(6) }, { label: "", switcher: pdfSwitcher(filesTool) }];
+      return [
+        { label: filesFamily.title, title: `All ${filesFamily.title.toLowerCase()} tools`, disabled: utilityBusy, onclick: () => { remember(); filesTool = ""; } },
+        { label: "", switcher: { label: `${filesFamily.title} tool`, value: filesTool, disabled: utilityBusy, options: toolRegistry.filter((t) => t.categories.includes(filesFamily.category)).map((t) => ({ value: t.id, label: t.title })), onchange: (id) => { remember(); filesTool = id; } } },
+      ];
+    }
+    if (pdfTools) {
+      if (!pdfMode) return [{ label: "PDF" }];
+      return [
+        { label: "PDF", title: "All PDF tools", disabled: utilityBusy, onclick: () => { remember(); pdfMode = ""; } },
+        { label: "", switcher: pdfSwitcher(pdfMode) },
+      ];
+    }
+    const special = imagePdf || combineImages || splitImage || animations;
+    const root: Crumb = { label: "Images", title: "All image tools", disabled: busy || utilityBusy || choosing, onclick: () => { if (!needsTool || special) { remember(); navigateTool(0, false); needsTool = true; } } };
+    if (needsTool && !special) return [{ label: "Images" }];
+    if (files.length && !special) {
+      return [root, { label: "", switcher: { label: "Image tool", value: imageToolId, searchable: true, disabled: busy || choosing, options: toolSwitchOptions, onchange: (id) => { if (id === "all") { remember(); imageToolId = "all"; } else activateImageTool(id); } } }];
+    }
+    return [root, { label: imagePdf ? "Images to PDF" : combineImages ? "Combine images" : splitImage ? "Split image" : animations ? "Extract GIF frames" : selectedTool?.title ?? "Image editor" }];
   });
   const homeFamilies = $derived([
     { to: "images" as Destination, title: "Images", icon: "image", sample: "Convert, compress, resize, crop", count: toolsIn("images").length },
@@ -1337,6 +1540,7 @@
   }
   const homeFormats = ["JPG", "PNG", "WebP", ...(isMac ? ["HEIC"] : []), "AVIF", "PDF", "DOCX", "XLSX", "CSV", "JSON", "ZIP", "MP3", "MP4"];
   const popularTools = POPULAR.map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t);
+  const usedTools = $derived(toolPrefs.recent.filter((id) => !toolPrefs.favourites.includes(id)).map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t));
   const favouriteTools = $derived(toolPrefs.favourites.map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t));
   /** File-first: the most useful next steps for what was chosen, when compatible. */
   const suggestedTools = $derived.by(() => {
@@ -1448,6 +1652,8 @@
       editedPreview = null;
       showingEdit = false;
       files = [];
+      markedFiles = [];
+      markAnchor = "";
       cropping = false;
       selectedId = "";
       results = [];
@@ -1459,6 +1665,79 @@
       error = message(e);
     }
   }
+  /*
+   * Editing tools refresh their preview by themselves shortly after a change,
+   * through the same engine that saves the file. It never blocks the controls:
+   * any other work stops it first.
+   */
+  const PREVIEWS_ITSELF = ["rotate", "adjust", "enhance", "watermark", "canvas"];
+  /** Larger pictures are previewed on request only. */
+  const AUTO_PIXELS = 40_000_000;
+  let refreshing = $state(false);
+  let autoRun: { stop: AbortController; done: Promise<void> } | null = null;
+  const changesPicture = $derived(
+    rotate !== 0 || straighten !== 0 || flipH || flipV || canvasEnabled || borderEnabled || textWatermarkEnabled || imageWatermarkEnabled ||
+      (adjusting && (!sameTone(tone, NEUTRAL) || sharpen > 0 || denoise > 0 || autoLevels)),
+  );
+  const previewsItself = $derived(
+    PREVIEWS_ITSELF.includes(imageToolId) && !!selected?.info.editable && selected.info.width * selected.info.height <= AUTO_PIXELS,
+  );
+  async function stopRefresh() {
+    const running = autoRun;
+    if (!running) return;
+    running.stop.abort();
+    await native("cancel_job").catch(() => {});
+    await running.done;
+  }
+  /** Commands that run beside a refreshing preview; anything else stops it first. */
+  const BESIDE = ["compatible_image_tools", "history_list", "enable_image_drop", "keep_images", "cancel_job", "reveal_result"];
+  async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+    if (autoRun && !BESIDE.includes(command)) await stopRefresh();
+    return native<T>(command, args);
+  }
+  $effect(() => {
+    const signature = editSignature;
+    if (!imageWorkspace || !previewsItself || busy || choosing) return;
+    // The saved copy already shows these settings.
+    if (output && savedWith === saveSignature) return;
+    if (!changesPicture) {
+      untrack(() => { if (showingEdit) { showingEdit = false; after = false; comparing = false; } });
+      return;
+    }
+    if (!settingsValid || flattenBlocked || exportBlocked || untrack(() => editedSignature === signature && !!currentEdit)) return;
+    const timer = setTimeout(() => void refreshPreview(), 300);
+    return () => { clearTimeout(timer); void stopRefresh(); };
+  });
+  async function refreshPreview() {
+    await stopRefresh();
+    if (busy || choosing || !selected) return;
+    const id = selected.id, signature = editSignature, stop = new AbortController();
+    const args = { id, format, options: $state.snapshot(previewOptions), attachments: { watermark_id: imageWatermarkEnabled ? watermarkImage?.id : null }, progress: new Channel<unknown>() };
+    refreshing = true;
+    const work = (async () => {
+      try {
+        const result = await runPreviewOperation(() => native<EditedPreview>("preview_edits", args), stop.signal);
+        if (stop.signal.aborted || selectedId !== id) return;
+        const first = !currentEdit;
+        editedPreview = result;
+        editedSignature = signature;
+        showingEdit = true;
+        if (first) after = true;
+        status = "Edit preview ready. Nothing saved.";
+        if (error === refreshProblem) error = "";
+        refreshProblem = "";
+      } catch (e) {
+        // Shown in place, where a wrong setting (such as text that doesn't fit) can be fixed.
+        if (!stop.signal.aborted) error = refreshProblem = message(e);
+      }
+    })();
+    const run = { stop, done: work };
+    autoRun = run;
+    await work;
+    if (autoRun === run) { autoRun = null; refreshing = false; }
+  }
+  // Shown state: while it is set, the Preview button returns so the person can try again.
+  let refreshProblem = $state("");
   async function previewEdits() {
     if (
       busy ||
@@ -1470,6 +1749,7 @@
     )
       return;
     busy = true;
+    await stopRefresh();
     editingPreview = true;
     error = "";
     // A new preview opens fitted, unless the user picks a zoom while it is being made.
@@ -1515,6 +1795,7 @@
         if (previewZoom === zoomWhenStarted) previewZoom = "fit";
       }
       status = "Edit preview ready. Nothing saved.";
+      refreshProblem = "";
     } catch (e) {
       if (controller.signal.aborted) status = "Preview stopped. Nothing saved.";
       else {
@@ -1537,6 +1818,8 @@
     )
       return;
     busy = true;
+    savedWith = saveSignature;
+    await stopRefresh();
     comparing = false;
     error = "";
     results = [];
@@ -1671,6 +1954,7 @@
     fileWidth = $state(240),
     settingsWidth = $state(312);
   let filesCollapsed = $state(false),
+    settingsCollapsed = $state(false),
     focusPreview = $state(false);
   let previewPan = $state({ x: 0.5, y: 0.5 });
   function captureSettings() {
@@ -1721,11 +2005,11 @@
       watermarkMargin,
       watermarkAnchor,
       watermarkColour,
+      watermarkAngle, watermarkRepeat, watermarkGap,
+      imageMarkAngle, imageMarkRepeat, imageMarkGap,
+      tone: { ...tone },
+      straighten,
       adjusting,
-      grayscale,
-      exposure,
-      contrast,
-      saturation,
       sharpen,
       denoise,
       autoLevels,
@@ -1800,10 +2084,11 @@
     watermarkAnchor = v.watermarkAnchor;
     watermarkColour = v.watermarkColour;
     adjusting = v.adjusting;
-    grayscale = v.grayscale;
-    exposure = v.exposure;
-    contrast = v.contrast;
-    saturation = v.saturation;
+    // History kept these one by one before looks existed.
+    const older = Object.fromEntries(Object.entries(v).filter(([key]) => key in NEUTRAL)) as Partial<Tone>;
+    setTone({ ...NEUTRAL, ...older, ...v.tone });
+    straighten = v.straighten ?? 0;
+    ({ watermarkAngle = 0, watermarkRepeat = false, watermarkGap = 80, imageMarkAngle = 0, imageMarkRepeat = false, imageMarkGap = 80 } = v);
     sharpen = v.sharpen ?? 0;
     denoise = v.denoise ?? 0;
     autoLevels = v.autoLevels ?? false;
@@ -1920,12 +2205,14 @@
     filesView = !!family;
     if (family) { filesIndex = index; waitingFiles = 0; }
     home = index === 4;
-    allTools = index === 10;
+    mixedHandoff = index === 20;
+    allTools = index === 10 || mixedHandoff;
     settings = index === 5;
     animations = index === 3;
     utilities = index === 19;
     activity = index === 1;
     toolSearch = "";
+    aboutDialog?.close();
     if (matchMedia("(max-width: 850px)").matches) sidebarCollapsed = true;
     void tick().then(() =>
       document.querySelector<HTMLElement>("main > section h1, main > div:not([hidden]) h1")?.focus(),
@@ -2067,6 +2354,7 @@
               anchor: string;
               margin: number;
               allow_upscale: boolean;
+              layout?: { angle: number; repeat_gap: number | null };
             };
             text_watermark?: {
               text: string;
@@ -2075,6 +2363,7 @@
               anchor: string;
               margin: number;
               colour: number[];
+              layout?: { angle: number; repeat_gap: number | null };
             };
             canvas?: {
               width: number;
@@ -2091,7 +2380,7 @@
               sharpen?: number;
               denoise?: number;
               auto_levels?: boolean;
-            };
+            } & Partial<Tone>;
             background?: number[];
             width?: number;
             height?: number;
@@ -2099,6 +2388,7 @@
             keep_aspect: boolean;
             allow_upscale: boolean;
             rotate: number;
+            straighten?: number;
             flip_horizontal: boolean;
             flip_vertical: boolean;
           };
@@ -2168,6 +2458,9 @@
             imageMarkAnchor = mark.anchor;
             imageMarkMargin = mark.margin;
             imageMarkUpscale = mark.allow_upscale;
+            imageMarkAngle = mark.layout?.angle ?? 0;
+            imageMarkRepeat = !!mark.layout?.repeat_gap;
+            imageMarkGap = mark.layout?.repeat_gap ?? 80;
           }
           if (value.text_watermark) {
             const mark = value.text_watermark;
@@ -2177,6 +2470,9 @@
             watermarkOpacity = mark.opacity;
             watermarkAnchor = mark.anchor;
             watermarkMargin = mark.margin;
+            watermarkAngle = mark.layout?.angle ?? 0;
+            watermarkRepeat = !!mark.layout?.repeat_gap;
+            watermarkGap = mark.layout?.repeat_gap ?? 80;
             watermarkColour =
               "#" +
               mark.colour.map((v) => v.toString(16).padStart(2, "0")).join("");
@@ -2206,10 +2502,8 @@
           }
           if (value.adjustments) {
             adjusting = true;
-            grayscale = value.adjustments.grayscale;
-            exposure = value.adjustments.exposure / 10;
-            contrast = value.adjustments.contrast;
-            saturation = value.adjustments.saturation;
+            const known = Object.fromEntries(Object.entries(value.adjustments).filter(([key]) => key in NEUTRAL)) as Partial<Tone>;
+            setTone({ ...NEUTRAL, ...known, exposure: value.adjustments.exposure / 10 });
             sharpen = value.adjustments.sharpen ?? 0;
             denoise = value.adjustments.denoise ?? 0;
             autoLevels = value.adjustments.auto_levels ?? false;
@@ -2232,6 +2526,7 @@
           percent = value.resize_percent ?? 50;
           allowUpscale = value.allow_upscale;
           rotate = value.rotate;
+          straighten = (value.straighten ?? 0) / 10;
           flipH = value.flip_horizontal;
           flipV = value.flip_vertical;
         }
@@ -2261,9 +2556,9 @@
           if (initial.metadata) metadataOpen = true;
           await tick();
           if (initial.metadata) metadataButton?.click();
-          else if (initial.palette) paletteButton?.click();
-          else if (initial.edit_preview) editButton?.click();
-          else if (!initial.preview) runButton?.click();
+          else if (initial.palette) void extractPalette();
+          else if (initial.edit_preview) void previewEdits();
+          else if (!initial.preview) void run();
         }
       } catch {
         error =
@@ -2280,7 +2575,44 @@
         void invoke("enable_image_drop", { enabled: false }).catch(() => {});
     };
   });
+  const navGroups = $derived.by(() => {
+    const isCurrent = (tool: (typeof tools)[number]) =>
+      !aboutOpen && (tool.index === 4 ? home : tool.index === 10 ? allTools : !home && !allTools && !settings && (tool.index === 2 ? utilities || (filesView && filesIndex === 2) : tool.index === 1 ? activity : tool.index === 6 ? pdfTools || pdfFileTool : familyForIndex(tool.index) ? filesView && filesIndex === tool.index && !pdfFileTool : !utilities && !activity && !pdfTools && !filesView));
+    const item = (tool: (typeof tools)[number]) => ({ index: tool.index, title: tool.title, icon: tool.icon, current: isCurrent(tool), count: tool.index === 0 ? files.length : tool.index === 1 ? results.length : 0 });
+    const home_ = tools.filter((t) => t.index === 4 || t.index === 10);
+    const library = tools.filter((t) => t.index === 1);
+    const categories = tools.filter((t) => ![4, 10, 1].includes(t.index));
+    return [{ items: home_.map(item) }, { caption: "Categories", items: categories.map(item) }, { caption: "Library", items: library.map(item) }];
+  });
+  /* The image workspace shows once images are chosen and a tool is picked. */
+  const imageWorkspace = $derived(!needsTool && !activity && files.length > 0);
+  let trayOpen = $state(false);
+  let thumbs = $state<Record<string, string>>({});
+  const thumbRequested = new Set<string>();
+  $effect(() => {
+    if (!imageWorkspace) return;
+    const controller = new AbortController();
+    const wanted = files.filter((f) => f.info.editable && !thumbRequested.has(f.id)).slice(0, 80);
+    void (async () => {
+      for (const f of wanted) {
+        if (controller.signal.aborted) return;
+        thumbRequested.add(f.id);
+        const uri = await requestPreview(f.id, 96, controller.signal, true).catch(() => null);
+        if (uri) thumbs[f.id] = uri;
+      }
+    })();
+    return () => controller.abort();
+  });
+  const imageManagerItems = $derived<ManagerItem[]>(files.map((f) => ({
+    id: f.id,
+    name: f.name,
+    kind: f.info.format.toUpperCase(),
+    meta: `${f.info.width} × ${f.info.height}${f.info.bytes ? ` · ${sizes(f.info.bytes)}` : ""}`,
+    thumb: thumbs[f.id],
+    status: results.some((r) => r.input_id === f.id) ? "done" : failures.some((x) => x.input_id === f.id) ? "failed" : "ready",
+  })));
 </script>
+
 
 <div
   class:dark
@@ -2290,7 +2622,9 @@
     files.length > 0}
   class:sidebar-collapsed={sidebarCollapsed}
   class:files-collapsed={filesCollapsed}
+  class:settings-collapsed={settingsCollapsed}
   class:focus-preview={focusPreview}
+  class:animation-mode={animations}
   style={`--nav-width:${navWidth}px;--file-width:${fileWidth}px;--settings-width:${settingsWidth}px`}
   class="studio"
 >
@@ -2300,128 +2634,39 @@
       tabindex="-1"
       onclick={closeSidebar}
     ></button>{/if}
-  <aside id="studio-navigation" class="sidebar" aria-label="Studio navigation">
-    <a class="brand" href="#workspace" aria-label="Filewirl Studio workspace">
-      <img src={logo} alt="" width="36" height="36" /><span>
-        filewirl<span class="edition">STUDIO</span>
-      </span>
-    </a>
-    <button
-      class="sidebar-close"
-      aria-label="Close navigation"
-      onclick={closeSidebar}
-    >
-      <svg
-        width="18"
-        height="18"
-        viewBox="0 0 20 20"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        aria-hidden="true"
-      >
-        <path d="m5 5 10 10M15 5 5 15" />
-      </svg>
-    </button>
-    <button class="tool-search" onclick={() => (searchOpen = true)} aria-keyshortcuts={modKey === "⌘" ? "Meta+K" : "Control+K"} title={`Search (${modKey} K)`}>
-      <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.6" /><path d="m13 13 4 4" /></svg>
-      <span class="nav-label">Search</span>
-      <kbd aria-hidden="true">{modKey} K</kbd>
-    </button>
-    <!-- While work runs every item is disabled; the list must stay scrollable by keyboard. -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <nav class="tool-navigation" aria-label="File tools" tabindex={busy || utilityBusy ? 0 : undefined}>
-      {#each tools as tool}
-        {@const current = tool.index === 4 ? home : tool.index === 10 ? allTools : !home && !allTools && !settings && (tool.index === 2 ? utilities || (filesView && filesIndex === 2) : tool.index === 1 ? activity : tool.index === 6 ? pdfTools : familyForIndex(tool.index) ? filesView && filesIndex === tool.index : !utilities && !activity && !pdfTools && !filesView)}
-        {#if tool.index === 0}<p class="nav-caption">Categories</p>{/if}
-        {#if tool.index === 1}<p class="nav-caption">Activity</p>{/if}
-        <button
-          aria-label={tool.title}
-          title={tool.title}
-          aria-current={current ? "page" : undefined}
-          class:active={current}
-          disabled={busy || utilityBusy || choosing}
-          onclick={() => navigateTool(tool.index)}
-        >
-          <NavIcon kind={tool.icon} /><span class="nav-label">{tool.title}</span>
-          {#if tool.index === 0 && files.length}<span class="count">{files.length}</span>{/if}
-          {#if tool.index === 1 && results.length}<span class="count">{results.length}</span>{/if}
-        </button>
-      {/each}
-    </nav>
-    <div class="sidebar-bottom">
-      <div class="appearance-controls">
-        <button
-          class="theme-toggle"
-          aria-label={`Switch to ${dark ? "light" : "dark"} appearance`}
-          title={`Switch to ${dark ? "light" : "dark"} appearance`}
-          onclick={(event) =>
-            changeAppearance(dark ? "light" : "dark", event.currentTarget)}
-        >
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <g class="theme-sun">
-              <circle cx="12" cy="12" r="4" /><path
-                d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
-              />
-            </g>
-            <path
-              class="theme-moon"
-              d="M20.5 13.1A8.6 8.6 0 0 1 10.9 3.5 8.6 8.6 0 1 0 20.5 13.1Z"
-            />
-          </svg>
-          <span>{dark ? "Dark" : "Light"}</span>
-        </button>
-      </div>
-      <button aria-label="Settings" title="Settings" class:active={settings}
-        disabled={busy || utilityBusy || choosing} onclick={() => navigateTool(5)}>
-        <NavIcon kind="settings" /><span class="nav-label">Settings</span>
-      </button>
-      <button
-        aria-label="About Filewirl"
-        title="About Filewirl"
-        onclick={() => aboutDialog?.showModal()}
-      >
-        <NavIcon kind="info" /><span class="nav-label">About Filewirl</span>
-      </button><span class="development">Version {appVersion}</span>
-    </div>
-  </aside>
+  <Sidebar
+    groups={navGroups}
+    collapsed={sidebarCollapsed}
+    disabled={busy || utilityBusy || choosing}
+    navigationBusy={busy || utilityBusy}
+    {dark}
+    settingsCurrent={settings && !aboutOpen}
+    aboutCurrent={aboutOpen}
+    version={updates.version || appVersion}
+    {logo}
+    {modKey}
+    onnavigate={navigateTool}
+    onsearch={() => (searchOpen = true)}
+    onabout={openAbout}
+    ontheme={(event) => changeAppearance(dark ? "light" : "dark", event.currentTarget as HTMLElement)}
+    onclose={closeSidebar}
+  />
   <CommandPalette bind:open={searchOpen} disabled={busy || utilityBusy || choosing} selected={selectedFormats} onselect={activateImageTool} onnavigate={go} />
   <PanelHandle label="Navigation width" bind:value={navWidth} min={192} max={280} initial={216} storageKey="filewirl-nav-width"/>
-  <main id="workspace">
-    <header class="topbar">
-      <button
-        bind:this={navigationButton}
-        class="sidebar-toggle"
-        aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-        title={`Toggle sidebar (${modKey} \\)`}
-        aria-controls="studio-navigation"
-        aria-expanded={!sidebarCollapsed}
-        onclick={toggleSidebar}
-      >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
-          aria-hidden="true"
-        >
-          <rect x="2" y="3" width="16" height="14" rx="3" /><path d="M7 3v14" />
-        </svg>
-      </button>
-      <div class="history-actions"><button aria-label="Go back" title={`Go back (${modKey} [)`} onclick={()=>travel()} disabled={!history.length||busy||utilityBusy||choosing}><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><button aria-label="Go forward" title={`Go forward (${modKey} ])`} onclick={()=>travel(true)} disabled={!future.length||busy||utilityBusy||choosing}><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button></div>
-      <nav class="breadcrumb" aria-label="Location">
-        {#if home}<span aria-current="page">Home</span>
-        {:else if allTools}<span aria-current="page">All tools</span>
-        {:else if settings}<span aria-current="page">Settings</span>
-        {:else if activity}<span aria-current="page">{tools.find(t=>t.index===1)?.title}</span>
-        {:else if utilities}<button class="crumb" title="All file utilities" onclick={()=>{remember();navigateTool(2);}} disabled={utilityBusy}>File utilities</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span aria-current="page">Verify a file</span>
-        {:else if filesView}{#if filesTool}<button class="crumb" title={`All ${filesFamily.title.toLowerCase()} tools`} onclick={()=>{remember();filesTool="";}} disabled={utilityBusy}>{filesFamily.title}</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span class="crumb-switch" aria-current="page"><ChoiceSelect label={`${filesFamily.title} tool`} value={filesTool} quiet disabled={utilityBusy} options={toolRegistry.filter(t=>t.categories.includes(filesFamily.category)).map(t=>({value:t.id,label:t.title}))} onchange={id=>{remember();filesTool=id;}}/></span>{:else}<span aria-current="page">{filesFamily.title}</span>{/if}
-        {:else if pdfTools}{#if pdfMode}<button class="crumb" title="All PDF tools" onclick={()=>{remember();pdfMode="";}} disabled={utilityBusy}>PDF</button><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><span class="crumb-switch" aria-current="page"><ChoiceSelect label="PDF tool" value={pdfMode} quiet disabled={utilityBusy} options={toolRegistry.filter(t=>t.category==="pdf").map(t=>({value:t.id,label:t.title}))} onchange={id=>{remember();pdfMode=id;}}/></span>{:else}<span aria-current="page">PDF</span>{/if}
-        {:else}<button class="crumb" title="All image tools" onclick={()=>{if(!needsTool||imagePdf||combineImages||splitImage||animations){remember();navigateTool(0,false);needsTool=true;}}} disabled={busy||utilityBusy||choosing}>Images</button>{#if !needsTool||imagePdf||combineImages||splitImage||animations}<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>{#if files.length&&!imagePdf&&!combineImages&&!splitImage&&!animations}<span class="crumb-switch" aria-current="page"><ChoiceSelect label="Image tool" value={imageToolId} searchable quiet disabled={busy||choosing} options={toolSwitchOptions} onchange={id=>{if(id==='all'){remember();imageToolId='all';}else activateImageTool(id);}}/></span>{:else}<span aria-current="page">{imagePdf?"Images to PDF":combineImages?"Combine images":splitImage?"Split image":animations?"Extract GIF frames":selectedTool?.title??"Image editor"}</span>{/if}{/if}{/if}
-      </nav>
-    </header>
+  <main id="workspace" data-cat={navGroups.flatMap((g) => g.items).find((i) => i.current)?.icon}>
+    <TopBar
+      {crumbs}
+      collapsed={sidebarCollapsed}
+      {modKey}
+      canBack={!!history.length && !busy && !utilityBusy && !choosing}
+      canForward={!!future.length && !busy && !utilityBusy && !choosing}
+      onToggle={toggleSidebar}
+      onBack={() => travel()}
+      onForward={() => travel(true)}
+      bind:toggleButton={navigationButton}
+    >
+      {#snippet status()}{#if handoffTaking}<span class="handoff-progress" role="status">{opening?.total ? `Reading ${opening.completed.toLocaleString()} of ${opening.total.toLocaleString()} files…` : opening ? `Looking in the folder… ${opening.completed.toLocaleString()} files` : "Opening selected files…"}</span>{#if opening}<button class="text-link" onclick={() => void invoke("cancel_handoff")}>Cancel</button>{/if}{/if}{/snippet}
+    </TopBar>
     {#if utilities || utilityOpened}
       <div hidden={!utilities}>
         <ChecksumWorkspace bind:busy={utilityBusy} smoke={checksumSmoke} />
@@ -2435,115 +2680,101 @@
         />
       </div>{/if}
     {#if home}
-      <div class="home">
-        {#if pendingRelease()}
-          {@const release = pendingRelease()!}
-          <section class="update-note" aria-label="Update available">
-            <span class="update-dot" aria-hidden="true"></span>
-            <p><strong>{release.name}</strong> is available. You have {updates.result?.current}.</p>
-            <button class="primary" onclick={()=>aboutDialog?.showModal()}>View update</button>
-            <button class="secondary" onclick={remindLater}>Remind me later</button>
-            <button class="close-note" aria-label="Hide this update notice" onclick={()=>dismissRelease(release.tag)}>×</button>
-          </section>
-        {/if}
-        <section class="home-hero" aria-labelledby="home-title">
-          <div class="home-glow-clip" aria-hidden="true"><div class="home-glow"></div></div>
-          <p class="home-eyebrow"><span class="home-dot" aria-hidden="true"></span>Offline · Private · Free</p>
-          <h1 id="home-title" tabindex="-1" class="home-title">What would you like to do?</h1>
-          <p class="home-lede">Describe a task, drop your files or pick a tool. Everything runs on this computer, and your originals stay untouched.</p>
-          <div class="home-search"><ToolSearch bind:query={homeQuery} bind:input={homeSearch} disabled={busy || utilityBusy || choosing} selected={selectedFormats} onselect={activateImageTool} onnavigate={go} /></div>
-          <div class="home-try" role="group" aria-label="Example requests">
-            <span aria-hidden="true">Try</span>
-            {#each tryRequests as request (request)}<button class="try-chip" onclick={() => tryRequest(request)} disabled={busy || utilityBusy || choosing}>{request}</button>{/each}
-          </div>
-        </section>
-        <section class="home-drop" class:hover={dropState === "hover"} aria-label="Add files">
-          <div class="home-drop-art" aria-hidden="true">
-            <svg viewBox="0 0 168 120" width="168" height="120" fill="none">
-              <g class="art-card art-pdf"><rect x="18" y="26" width="58" height="74" rx="10" transform="rotate(-10 47 63)" /><path d="M32 58h26M32 68h30M32 78h20" transform="rotate(-10 47 63)" /></g>
-              <g class="art-card art-image"><rect x="92" y="26" width="58" height="74" rx="10" transform="rotate(10 121 63)" /><path d="m100 84 13-14 9 9 6-6 12 12" transform="rotate(10 121 63)" /><circle cx="132" cy="48" r="5" transform="rotate(10 121 63)" /></g>
-              <g class="art-card art-main"><rect x="54" y="12" width="60" height="78" rx="11" /><path d="M84 36v28m-11-11 11 11 11-11" /></g>
-            </svg>
-          </div>
-          <div class="home-drop-copy">
-            <strong>{dropState === "hover" ? `Drop ${dropCount === 1 ? "it" : `${dropCount} files`} to see what you can do` : "Drop any supported file here"}</strong>
-            <p>Images, PDFs, documents, sheets, archives, audio and video: we’ll sort them by type and suggest the right tools.</p>
-            <div class="home-drop-actions">
-              <button class="choose" onclick={chooseAny} disabled={choosing || busy || utilityBusy}>Choose files</button>
-              <ul class="home-formats" aria-label="Supported file types">{#each homeFormats as format (format)}<li>{format}</li>{/each}</ul>
-            </div>
-          </div>
-        </section>
-        {#if error}<div role="alert" use:intoView class="error">{error}</div>{/if}
-        <section class="home-section" aria-labelledby="home-popular">
-          <h2 id="home-popular">Popular tools</h2>
-          <div class="home-tools">
-            {#each popularTools as tool (tool.id)}
-              <button class="home-tool" style={`--op:${operationHue[tool.icon] ?? "var(--accent)"}`} disabled={busy || utilityBusy || choosing} onclick={() => { noteUse(tool.id); activateImageTool(tool.id); }}>
-                <OperationIcon kind={tool.icon} size={38} /><span class="home-tool-text"><span>{tool.title}</span><small>{tool.description}</small></span>
+      <Home
+        bind:query={homeQuery}
+        bind:input={homeSearch}
+        locked={busy || utilityBusy || choosing}
+        {selectedFormats}
+        {dropState}
+        {dropCount}
+        formats={homeFormats}
+        {tryRequests}
+        tools={popularTools.filter((t) => !favouriteTools.some((f) => f.id === t.id))}
+        used={usedTools}
+        favourites={favouriteTools}
+        families={homeFamilies}
+        recent={recentRuns}
+        release={pendingRelease() ? { name: pendingRelease()!.name, tag: pendingRelease()!.tag, current: updates.result?.current } : null}
+        {error}
+        totalTools={toolRegistry.length}
+        {relativeTime}
+        onchoose={() => chooseAny()}
+        onfolder={() => chooseAny(true)}
+        onselect={activateImageTool}
+        onnavigate={go}
+        ontry={tryRequest}
+        onopentool={(id) => { noteUse(id); activateImageTool(id); }}
+        onrepeat={repeatFromHistory}
+        onupdate={openAbout}
+        onremind={remindLater}
+        ondismiss={dismissRelease}
+      />
+    {:else if allTools && mixedHandoff}
+      <section class="heading"><div><h1 tabindex="-1">Opened files</h1>{#if handoffGroups.length}<p>{openedFrom || "Choose a file type to see its tools."}</p>{/if}</div>
+        {#if handoffGroups.length && !handoffGroups.some(([category]) => category === "utilities")}<button class="secondary" onclick={() => go("utilities")}>Use all files in File utilities</button>{/if}
+      </section>
+      {#if skippedNote}<p class="catalog-notice" role="status">{skippedNote}</p>{/if}
+      {#each handoffGroups as [category, group] (category)}
+        {@const family = tools.find((tool) => tool.index === (category === "images" ? 0 : category === "pdf" ? 6 : familyForCategory(category)?.index))}
+        <section class="opened-file-group" aria-label={family?.title ?? category}>
+          <header class="catalog-section family">
+            <OperationIcon kind={family?.icon ?? "document"} size={28} />
+            <h2>{family?.title ?? category}</h2>
+            <p>{group.length} {group.length === 1 ? "file" : "files"}</p>
+            <button class="catalog-more" onclick={() => go(category)} disabled={busy || utilityBusy || choosing}>View {family?.title ?? category} tools</button>
+          </header>
+          <ul class="opened-file-list">{#each group.slice(0, 12) as file}<li title={file.name}>{file.name}</li>{/each}{#if group.length > 12}<li class="more">and {(group.length - 12).toLocaleString()} more</li>{/if}</ul>
+          <div class="home-chips">
+            {#each handoffSuggestions(category, group) as tool (tool.id)}
+              <button class="recent-chip" disabled={busy || utilityBusy || choosing} onclick={() => { noteUse(tool.id); activateImageTool(tool.id); }}>
+                <OperationIcon kind={tool.icon} size={20} />{tool.title}
               </button>
             {/each}
           </div>
         </section>
-        {#if favouriteTools.length}<section class="home-section" aria-labelledby="home-favourites">
-            <h2 id="home-favourites">Favourites</h2>
-            <div class="home-chips">
-              {#each favouriteTools as tool (tool.id)}<button class="recent-chip" disabled={busy || utilityBusy || choosing} onclick={() => { noteUse(tool.id); activateImageTool(tool.id); }}><OperationIcon kind={tool.icon} size={20} />{tool.title}</button>{/each}
-            </div>
-          </section>{/if}
-        <section class="home-section" aria-labelledby="home-types">
-          <div class="home-section-head"><h2 id="home-types">Explore by file type</h2><button class="text-link" onclick={() => go("all")} disabled={busy || utilityBusy || choosing}>All {toolRegistry.length} tools</button></div>
-          <div class="home-families">
-            {#each homeFamilies as family (family.to)}
-              <button class={`home-family family-${family.to}`} onclick={() => go(family.to)} disabled={busy || utilityBusy || choosing}>
-                <OperationIcon kind={family.icon} size={36} /><span class="home-family-text"><strong>{family.title}</strong><small>{family.count} {family.count === 1 ? "tool" : "tools"} · {family.sample}</small></span>
-                <svg class="home-family-go" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
-              </button>
-            {/each}
-          </div>
-        </section>
-        <section class="home-section" aria-labelledby="home-recent">
-          <div class="home-section-head"><h2 id="home-recent">Recently used</h2>{#if recentRuns.length}<button class="text-link" onclick={() => go("history")} disabled={busy || utilityBusy || choosing}>View history</button>{/if}</div>
-          {#if recentRuns.length}<ul class="home-recent">
-              {#each recentRuns as run (run.id)}<li>
-                  <button onclick={() => repeatFromHistory(run)} disabled={busy || utilityBusy || choosing} aria-label={`Use ${run.title} again, ${run.files} ${run.files === 1 ? "file" : "files"} processed ${relativeTime(run.at_ms)}`}>
-                    <OperationIcon kind={toolRegistry.find((t) => t.id === run.operation)?.icon ?? "convert"} size={30} />
-                    <span><strong>{run.title}</strong><small>{run.files} {run.files === 1 ? "file" : "files"} processed · {relativeTime(run.at_ms)}</small></span>
-                    <span class="home-again" aria-hidden="true">Use again</span>
-                  </button>
-                </li>{/each}
-            </ul>{:else}<p class="home-empty">Files you process will appear here, so you can repeat a task in one click. History stays on this computer.</p>{/if}
-        </section>
-        <ul class="home-promises" aria-label="How Filewirl handles your files">
-          <li><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0 7 7 0 0 0-14 0M3.5 7.5h13M3.5 12.5h13M10 3c-2.2 2-2.2 12 0 14M10 3c2.2 2 2.2 12 0 14" /><path d="m3 3 14 14" /></svg><span><strong>Works offline</strong><small>Nothing is uploaded.</small></span></li>
-          <li><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="9" height="12" rx="2" /><path d="M7 17h7a2 2 0 0 0 2-2V7" /></svg><span><strong>Originals untouched</strong><small>Results are new copies.</small></span></li>
-          <li><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.8 4 5v4.6c0 3.7 2.5 6.4 6 7.6 3.5-1.2 6-3.9 6-7.6V5z" /><path d="m7.4 10 1.8 1.8 3.5-3.6" /></svg><span><strong>Private history</strong><small>Kept only on this computer.</small></span></li>
-        </ul>
-      </div>
+      {/each}
     {:else if allTools}
       <section class="heading"><div><h1 tabindex="-1">All tools</h1><p>Every tool Filewirl offers today. Search by task or format, or filter by file type.</p></div></section>
       <ToolCatalog layout="all" onselect={activateImageTool} onopen={(family)=>{remember();navigateTool(family==="images"?0:family==="pdf"?6:fileFamilies.find(f=>f.id===family)?.index??2);}} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery} bind:group={catalogGroup} bind:filter={catalogFilter}/>
     {:else if settings}
-      <section class="heading"><div><h1 tabindex="-1">Settings</h1>
-        <p>Everything stays on this computer.</p></div></section>
       <div class="settings-layout">
         <nav class="settings-nav" aria-label="Settings sections">
-          {#each [["general","General"],["appearance","Appearance"],["output","Output"],["performance","Performance"],["wirl","Wirl and startup"],["privacy","Privacy and history"],["updates","Updates"],["shortcuts","Keyboard shortcuts"],["advanced","Advanced"]] as [id,label]}
-            <a href={`#pref-${id}`} aria-current={settingsSection===id?"true":undefined} onclick={(e)=>{e.preventDefault();settingsSection=id;document.getElementById(`pref-${id}`)?.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}}>{label}</a>
+          <h1 tabindex="-1">Settings</h1>
+          <p class="settings-sub">Everything stays on this computer.</p>
+          {#each [["general","General","M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"],["appearance","Appearance","M12 3a9 9 0 1 0 9 9c0-.5-.4-1-1-1a4 4 0 0 1-4-4c0-.6-.5-1-1-1-.7-.2-2-3-3-3z"],["output","Files and output","M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"],["performance","Performance","M4 17a8 8 0 1 1 16 0M12 17l4-5"],["wirl","Wirl and startup","M13 3 5 14h6l-1 7 8-11h-6z"],["privacy","Privacy and history","M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.500 7-10V6zm-3 9 2 2 4-4"],["updates","Updates","M20 12a8 8 0 1 1-2.500-5.800M20 4v5h-5"],["shortcuts","Keyboard shortcuts","M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8"],["advanced","Advanced","M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4"]] as [id,label,icon]}
+            <button class="settings-tab" aria-current={settingsSection===id?"page":undefined} onclick={()=>{settingsSection=id;}}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon}/></svg>{label}
+            </button>
           {/each}
         </nav>
         <section class="preferences" aria-label="Studio settings">
-          <section class="pref-group" aria-labelledby="pref-general"><h2 id="pref-general">General</h2>
+          <section class="pref-group" id="pref-general-panel" hidden={settingsSection!=="general"} aria-labelledby="pref-general"><h2 id="pref-general">General</h2>
             <div class="pref-row"><div><strong>Find any tool</strong><p>Search understands everyday requests, such as “make this photo smaller” or “word to pdf”.</p></div>
               <button class="secondary" onclick={()=>{searchOpen=true;}}><kbd>{modKey}</kbd> <kbd>K</kbd> Search</button></div>
             <div class="pref-row"><div><strong>Favourite and recent tools</strong><p>{toolPrefs.favourites.length} favourite{toolPrefs.favourites.length===1?"":"s"} and {toolPrefs.recent.length} recently used, shown on Home.</p></div>
               <button class="secondary" disabled={!toolPrefs.favourites.length&&!toolPrefs.recent.length} onclick={async()=>{if(await ask({title:"Forget favourites and recent tools?",body:"Your files and History are not affected.",action:"Forget",danger:true}))resetToolPrefs();}}>Reset</button></div>
+            <h3 class="pref-sub">At a glance</h3>
+            <div class="pref-glance">
+              {#each [
+                ["appearance", "Appearance", `${appearance === "system" ? "System" : appearance === "dark" ? "Dark" : "Light"} · ${Math.round(interfaceScale * 100)}%`],
+                ["output", "New files go", outputDefault.folder ? outputDefault.folder.name : "Beside the originals"],
+                ["privacy", "History", settingsHistory ? (settingsHistory.enabled ? "On, kept on this computer" : "Off") : "Kept on this computer"],
+                ["shortcuts", "Keyboard", `${modKey} K finds any tool`],
+              ] as [id, label, value] (id)}
+                <button type="button" onclick={() => (settingsSection = id)}><span>{label}</span><strong title={value}>{value}</strong></button>
+              {/each}
+            </div>
+            <h3 class="pref-sub">Support Filewirl</h3>
+            <div class="pref-row"><div><strong>Help keep Filewirl free</strong><p>Optional, and nothing is locked either way. Both links open in your browser.</p></div>
+              <SupportButtons onsupport={openSupport} /></div>
+            <div class="pref-row"><div><strong>Support note</strong><p>A small note at the bottom of Home, at most once every three days and never while files are being worked on. Your choice is kept on this computer.</p></div>
+              <label class="pref-switch"><input type="checkbox" checked={supportNote} onchange={(event)=>{allowSupportNote(event.currentTarget.checked);supportNote=supportNoteAllowed();event.currentTarget.checked=supportNote;}}/> Show</label></div>
           </section>
-          <section class="pref-group" aria-labelledby="pref-appearance"><h2 id="pref-appearance">Appearance</h2>
+          <section class="pref-group" id="pref-appearance-panel" hidden={settingsSection!=="appearance"} aria-labelledby="pref-appearance"><h2 id="pref-appearance">Appearance</h2>
             <div class="pref-row"><div><strong id="pref-theme">Theme</strong><p>{appearance === "system" ? "Following your computer’s appearance." : `Always ${appearance}.`}</p></div>
-              <div class="segmented" role="radiogroup" aria-labelledby="pref-theme">
+              <div class="theme-cards" role="radiogroup" aria-labelledby="pref-theme">
                 {#each [["system","System"],["light","Light"],["dark","Dark"]] as [value,label]}
-                  <label><input type="radio" name="appearance-preference" {value} checked={appearance===value} onchange={(event) => changeAppearance(value as AppearancePreference, event.currentTarget)}/>{label}</label>
+                  <label class={`theme-card t-${value}`}><input type="radio" name="appearance-preference" {value} checked={appearance===value} onchange={(event) => changeAppearance(value as AppearancePreference, event.currentTarget)}/><span class="theme-prev" aria-hidden="true"><i></i><i></i><i></i></span><span>{label}</span></label>
                 {/each}
               </div></div>
             <div class="pref-row"><div><strong>Interface size</strong><p>Text, controls and panels scale together. {modKey} + and {modKey} − also work; {modKey} 0 resets.</p></div>
@@ -2559,7 +2790,7 @@
                 <label><input type="radio" name="sidebar-preference" checked={sidebarCollapsed} onchange={()=>{if(!sidebarCollapsed)toggleSidebar();}}/>Icons</label>
               </div></div>
           </section>
-          <section class="pref-group" aria-labelledby="pref-output"><h2 id="pref-output">Output</h2>
+          <section class="pref-group" id="pref-output-panel" hidden={settingsSection!=="output"} aria-labelledby="pref-output"><h2 id="pref-output">Files and output</h2>
             <div class="pref-row"><div><strong>Where new files go</strong><p>{outputDefault.folder ? `Studio tools start with the folder “${outputDefault.folder.name}”. Wirl’s quick actions still save beside the originals.` : "Beside the originals, unless you choose a folder here or in a tool."} A name that’s taken gets a number; existing files are never replaced.</p>{#if outputDefault.missing}<p class="pref-note">The saved folder “{outputDefault.missing}” is not there, so files go beside the originals.</p>{/if}</div>
               <div class="pref-actions">
                 <button class="secondary" disabled={busy||utilityBusy} onclick={()=>changeOutputDefault(chooseOutputDefault)}>Choose folder…</button>
@@ -2567,47 +2798,47 @@
               </div></div>
             <div class="pref-row"><div><strong>Originals</strong><p>Every tool writes new files and checks them before saving. Only Rename files can change an original’s name, and only after you confirm.</p></div></div>
           </section>
-          <section class="pref-group" aria-labelledby="pref-performance"><h2 id="pref-performance">Performance</h2>
+          <section class="pref-group" id="pref-performance-panel" hidden={settingsSection!=="performance"} aria-labelledby="pref-performance"><h2 id="pref-performance">Performance</h2>
             <PerformancePanel />
           </section>
-          <section class="pref-group" aria-labelledby="pref-wirl"><h2 id="pref-wirl">Wirl and startup</h2>
+          <section class="pref-group" id="pref-wirl-panel" hidden={settingsSection!=="wirl"} aria-labelledby="pref-wirl"><h2 id="pref-wirl">Wirl and startup</h2>
             <div class="pref-row"><div><strong>Wirl</strong><p>{onMac ? "Quick actions from the menu bar and Finder: when Wirl appears, its quality preset, and whether Filewirl starts when you log in." : "Quick actions for selected files, opened from your file manager’s menu."}</p></div>
               {#if hostSettings}<button class="secondary" onclick={async()=>{try{await invoke("open_wirl_settings");}catch(e){error=message(e);}}}>Open Wirl settings</button>{:else if onMac}<p class="pref-note">Available in the Filewirl app, or from the Wirl menu-bar icon.</p>{/if}</div>
             <DesktopSettings />
           </section>
-          <section class="pref-group" aria-labelledby="pref-privacy"><h2 id="pref-privacy">Privacy and history</h2>
+          <section class="pref-group" id="pref-privacy-panel" hidden={settingsSection!=="privacy"} aria-labelledby="pref-privacy"><h2 id="pref-privacy">Privacy and history</h2>
             <div class="pref-row"><div><strong>Offline by design</strong><p>Files are processed on this computer. Nothing is uploaded and there is no usage tracking.</p></div></div>
             <div class="pref-row"><div><strong>History</strong><p>{settingsHistory ? (settingsHistory.enabled ? `On, kept for ${settingsHistory.retention_days ? `${settingsHistory.retention_days} days` : "until cleared"} · ${settingsHistory.entries.length} ${settingsHistory.entries.length === 1 ? "entry" : "entries"}` : "Off. Nothing new is recorded.") : "A private list of what you made, on this computer."}</p></div>
               <div class="pref-actions">
-                {#if settingsHistory}<label class="pref-switch"><input type="checkbox" checked={settingsHistory.enabled} onchange={async(e)=>{try{await invoke("history_configure",{enabled:e.currentTarget.checked,retentionDays:settingsHistory!.retention_days});}finally{await loadSettingsHistory();historyVersion++;}}}/> Keep</label>{/if}
+                {#if settingsHistory}<label class="pref-switch"><input type="checkbox" checked={settingsHistory.enabled} disabled={savingHistory} onchange={(event) => setHistoryEnabled(event.currentTarget)}/> Keep</label>{/if}
                 <button class="secondary" onclick={()=>navigateTool(1)}>Open History</button>
               </div></div>
+            {#if historySettingsError}<p class="pref-note" role="alert">{historySettingsError}</p>{/if}
           </section>
-          <section class="pref-group" aria-labelledby="pref-updates"><h2 id="pref-updates">Updates</h2>
+          <section class="pref-group" id="pref-updates-panel" hidden={settingsSection!=="updates"} aria-labelledby="pref-updates"><h2 id="pref-updates">Updates</h2>
             <UpdatePanel variant="settings" />
           </section>
-          <section class="pref-group" aria-labelledby="pref-shortcuts"><h2 id="pref-shortcuts">Keyboard shortcuts</h2>
+          <section class="pref-group" id="pref-shortcuts-panel" hidden={settingsSection!=="shortcuts"} aria-labelledby="pref-shortcuts"><h2 id="pref-shortcuts">Keyboard shortcuts</h2>
             <dl class="pref-shortcuts"><dt>Find a tool</dt><dd><kbd>{modKey}</kbd><kbd>K</kbd></dd><dt>Home · Images · PDF · File utilities · History</dt><dd><kbd>{modKey}</kbd><kbd>1–5</kbd></dd><dt>Show or hide the sidebar</dt><dd><kbd>{modKey}</kbd><kbd>\</kbd></dd><dt>Back · Forward</dt><dd><kbd>{modKey}</kbd><kbd>[</kbd> · <kbd>{modKey}</kbd><kbd>]</kbd></dd><dt>Interface size</dt><dd><kbd>{modKey}</kbd><kbd>+</kbd> · <kbd>{modKey}</kbd><kbd>−</kbd> · <kbd>{modKey}</kbd><kbd>0</kbd></dd></dl>
           </section>
-          <section class="pref-group" aria-labelledby="pref-advanced"><h2 id="pref-advanced">Advanced</h2>
+          <section class="pref-group" id="pref-advanced-panel" hidden={settingsSection!=="advanced"} aria-labelledby="pref-advanced"><h2 id="pref-advanced">Advanced</h2>
             <div class="pref-row"><div><strong>Audio and video encoders</strong><p>{writable || "WAV and FLAC are always built in. Other formats depend on this installation."}</p></div></div>
             {#if codecs.length}
               <div class="pref-row"><div><strong>Phone video: H.264, HEVC and AAC</strong>
                 <p>Filewirl's bundled engine includes none of these. It uses what this computer has, and only when it is there.</p>
-                {#each codecs as c (c.codec)}<p><strong>{c.codec}</strong> opens with: {routes(c.decode)}. Saves with: {routes(c.encode)}.{#each c.notes as note} {note}{/each}</p>{/each}
+                {#each codecs as c (c.codec)}<p><strong>{c.codec}</strong>Opens with: {routes(c.decode)}. Saves with: {routes(c.encode)}.{#each c.notes as note}{` ${note}`}{/each}</p>{/each}
               </div></div>
             {/if}
             <div class="pref-row"><div><strong>Welcome tour</strong><p>What Filewirl does, how it keeps your files private, where results go and how to open files.</p></div>
               <button class="secondary" onclick={showWelcome}>Show welcome</button></div>
             <div class="pref-row"><div><strong>About and licences</strong><p>Version, author and the open-source software Filewirl uses.</p></div>
-              <button class="secondary" onclick={()=>aboutDialog?.showModal()}>About Filewirl</button></div>
+              <button class="secondary" onclick={openAbout}>About Filewirl</button></div>
             <div class="pref-row"><div><strong>Temporary files</strong><p>Removes what an interrupted job left in the system’s temporary folder, once it is an hour old.</p></div>
               <button class="secondary" disabled={busy||utilityBusy} onclick={clearTemporary}>Clear</button></div>
             <div class="pref-row"><div><strong>Diagnostics</strong><p>Version, system and encoders, to paste into a bug report. Nothing is sent.</p></div>
               <button class="secondary" onclick={copyDiagnostics}>Copy</button></div>
             <div class="pref-row"><div><strong>Reset settings</strong><p>Back to the defaults. History, favourites and your files stay.</p></div>
               <button class="secondary" disabled={busy||utilityBusy} onclick={resetSettingsToDefaults}>Reset…</button></div>
-            {#if preferenceNote}<p class="pref-note" role="status">{preferenceNote}</p>{/if}
             {#if diagnosticsText}<textarea readonly rows="6" style="width:100%;box-sizing:border-box" aria-label="Diagnostics text" value={diagnosticsText}></textarea>{/if}
           </section>
         </section>
@@ -2618,19 +2849,55 @@
     {#if pdfOpened || imagePdf}<div hidden={!imagePdf}><ImagesPdfWorkspace {files} hovering={dropState === "hover"} onchoose={(append=false)=>choose(append)} onclear={clear} onsaved={(saved)=>recordHistory({operation:"images-pdf",title:"Images to PDF",files:files.length,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy} smoke={pdfSmoke}/></div>{/if}
     {#if combineOpened || combineImages}<div hidden={!combineImages}><CombineWorkspace {files} hovering={dropState === "hover"} active={combineImages} request={combinePreset} onchoose={(append=false)=>choose(append)} onclear={clear} onsaved={(saved)=>recordHistory({operation:"combine",title:"Combine images",files:saved.images,failed:0,cancelled:false,input_formats:[...new Set(files.map(f=>f.info.format))],input_bytes:files.reduce((n,f)=>n+(f.info.bytes??0),0),outputs:[{id:saved.id,bytes:saved.bytes,width:saved.width,height:saved.height}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
     {#if splitOpened || splitImage}<div hidden={!splitImage}><SplitWorkspace {files} hovering={dropState === "hover"} active={splitImage} preset={splitPreset} onchoose={()=>choose(false)} onclear={clear} onsaved={(saved,file)=>recordHistory({operation:"split",title:"Split image",files:1,failed:0,cancelled:false,input_formats:[file.info.format],input_bytes:file.info.bytes??0,outputs:[{id:saved.id,bytes:saved.bytes,width:0,height:0}],settings:null})} bind:busy={utilityBusy}/></div>{/if}
+    {#snippet otherFiles()}
+      {#if waitingFiles}<p><OperationIcon kind="document" size={22}/><span>{waitingFiles === 1 ? "1 other file" : `${waitingFiles} other files`} from the same selection {waitingFiles === 1 ? "is" : "are"} ready in the file tools.</span><button class="secondary" onclick={openFiles} disabled={busy||utilityBusy||choosing}>Open {waitingFiles === 1 ? "file" : "files"}</button></p>{/if}
+    {/snippet}
     {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
-      {#if !pdfMode}<section class="heading"><div><h1 tabindex="-1">PDF tools</h1><p>Arrange, compress and protect documents. Every tool works on copies, offline.</p></div></section>
-        <ToolCatalog category="pdf" disabled={utilityBusy} onselect={activateImageTool}/>{/if}
-      <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} pages={pdfPagesPreset} format={pdfFormatPreset} active={pdfTools && !!pdfMode} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
+      {#if !pdfMode}
+        <section class="heading"><div><h1 tabindex="-1">PDF tools</h1><p>{pdfCatalogSelection.names.length ? "Choose what to do with your selection." : "Arrange, compress and protect documents."}</p></div></section>
+        {#if pdfCatalogSelection.names.length}
+          <ul class="opened-file-list" aria-label="Selected PDFs">{#each pdfCatalogSelection.names as name}<li title={name}>{name}</li>{/each}</ul>
+        {/if}
+        {#if skippedNote}<p class="catalog-notice" role="status">{skippedNote}</p>{/if}
+        {#if waitingFiles}<div class="selection-groups" role="status">{@render otherFiles()}</div>{/if}
+        {#if pdfCatalogSelection.problems.length || pdfCatalogSelection.status}
+          <div class="catalog-notice" role="status">
+            {#if pdfCatalogSelection.status}<p>{pdfCatalogSelection.status}</p>{/if}
+            {#each pdfCatalogSelection.problems as problem}<p>{problem}</p>{/each}
+          </div>
+        {/if}
+        <ToolCatalog category="pdf" allowed={pdfCatalogSelection.names.length ? toolsForFiles(["pdf"]) : undefined} disabled={utilityBusy} onselect={activateImageTool}/>
+      {/if}
+      {#key handoffRevision}
+        <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} pages={pdfPagesPreset} format={pdfFormatPreset} active={pdfTools && !!pdfMode} browsing={pdfTools && !pdfMode} bind:catalogSelection={pdfCatalogSelection} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
+      {/key}
     </div>{/if}
     {#if filesView || filesOpened}<div hidden={!filesView}>
-      {#if !filesTool}<section class="heading"><div><span class="heading-icon"><OperationIcon kind={filesFamily.icon} size={36} /></span><h1 tabindex="-1">{filesFamily.title}</h1><p>{filesSelection.length ? "Choose what to do with your selection." : filesFamily.description}</p></div>
-          {#if filesSelection.length}<div class="selection-bar"><span class="selection-count" title={filesSelection.map((f) => f.name).join(", ")}>{filesSelection.length === 1 ? filesSelection[0].name : `${filesSelection.length} files`} selected</span><button class="text-link" onclick={() => filesWorkspace?.clearAll()} disabled={utilityBusy}>Clear</button></div>{/if}</section>
-        <ToolCatalog category={filesFamily.category} formats={filesSelection.map((f) => f.format)} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
-      <div hidden={!filesTool}><FilesWorkspace bind:this={filesWorkspace} bind:selection={filesSelection} family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={onMac} bind:arriving={filesArriving} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
+      {#if !filesTool}<section class="heading"><div><span class="heading-icon"><OperationIcon kind={filesFamily.icon} size={36} /></span><h1 tabindex="-1">{filesFamily.title}</h1><p>{displayedFiles.length ? "Choose what to do with your selection." : filesFamily.description}</p></div>
+          {#if displayedFiles.length}<div class="selection-bar"><span class="selection-count" title={displayedFiles.map((f) => f.name).join(", ")}>{displayedFiles.length === 1 ? displayedFiles[0].name : `${displayedFiles.length} files`} selected</span><button class="text-link" onclick={() => filesWorkspace?.clearAll()} disabled={utilityBusy}>Clear</button></div>{/if}</section>
+        {#if skippedNote}<p class="catalog-notice" role="status">{skippedNote}</p>{/if}
+        {#if displayedFiles.length}
+          <ul class="opened-file-list" aria-label="Selected files">{#each displayedFiles as file}<li title={file.name}>{file.name}</li>{/each}</ul>
+        {/if}
+        <ToolCatalog category={filesFamily.category} formats={displayedFiles.map((f) => f.format)} allowed={handedInputs.length && displayedFiles.length ? toolsForFiles(displayedFiles.map((f) => f.format)) : undefined} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
+      {#key handoffRevision}
+        <div hidden={!filesTool}><FilesWorkspace bind:this={filesWorkspace} bind:selection={filesSelection} family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={onMac} bind:arriving={filesArriving} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
+      {/key}
     </div>{/if}
     {#if !imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools && !filesView}
-      <section class="heading">
+      {#snippet imgNotices()}
+      {#if error && !(imageToolId === "palette" && !needsTool && files.length && !activity)}<div role="alert" use:intoView class="error">{error}</div>{/if}
+      {#if !activity&&(waitingPdfs||waitingFiles||skippedNote)&&!home}<div class="selection-groups" role="status">
+          {@render otherFiles()}
+          {#if waitingPdfs}<p><OperationIcon kind="pdf" size={22}/><span>{waitingPdfs === 1 ? "1 PDF" : `${waitingPdfs} PDFs`} from the same selection {waitingPdfs === 1 ? "is" : "are"} ready in PDF tools.</span><button class="secondary" onclick={()=>{ navigateTool(6); pdfMode = ""; }} disabled={busy||utilityBusy||choosing}>Open {waitingPdfs === 1 ? "PDF" : "PDFs"}</button></p>{/if}
+          {#if skippedNote}<p><span>{skippedNote}</span><button class="text-link" onclick={()=>(skippedNote="")}>Dismiss</button></p>{/if}
+        </div>{/if}
+      {#each failures as failure}<div role="alert" class="error">
+          <strong>{failure.name}</strong> — {failure.message}
+        </div>{/each}
+      {/snippet}
+      {#if !imageWorkspace}
+      <section class="heading" class:tool-identity={!!selectedTool && !needsTool && !activity}>
         <div>
           {#if selectedTool && !needsTool && !activity}<span class="heading-icon"><OperationIcon kind={selectedTool.icon} size={36} /></span>{/if}
           <h1 tabindex="-1">{activity ? "History" : needsTool?"Images":selectedTool?.title??"Image tools"}</h1>
@@ -2640,7 +2907,7 @@
               : needsTool?(files.length?"Choose what to do with your selection.":"Convert, refine and create. All on your computer."):selectedTool?.description??"Edit, compare, and save new copies."}
           </p>
         </div>
-        {#if files.length&&!activity}<div class="selection-bar">
+        {#if files.length&&!activity&&needsTool}<div class="selection-bar">
           {#if needsTool}<button class="selection-summary" aria-expanded={selectionOpen} aria-controls="selection-details" onclick={()=>selectionOpen=!selectionOpen}>
             <span class="selection-stack" aria-hidden="true">{#each files.slice(0,3) as file (file.id)}<ImageThumbnail id={file.id}/>{/each}</span>
             <span>{files.length} {files.length===1?"image":"images"} selected</span><span class="chevron" aria-hidden="true">{selectionOpen?"▴":"▾"}</span>
@@ -2651,6 +2918,7 @@
           </button>
         </div>{/if}
       </section>
+      {/if}
       {#if files.length&&!activity&&needsTool&&selectionOpen}<ul id="selection-details" class="selection-details" aria-label="Selected images">
         {#each files as file (file.id)}<li>
           <ImageThumbnail id={file.id}/>
@@ -2659,12 +2927,7 @@
           <button class="selection-remove" aria-label={`Remove ${file.name} from the selection`} title="Remove from selection (the file stays on your computer)" onclick={()=>removeFile(file.id)} disabled={busy||choosing}>×</button>
         </li>{/each}
       </ul>{/if}
-      {#if error}<div role="alert" use:intoView class="error">{error}</div>{/if}
-      {#if !activity&&(waitingPdfs||waitingFiles||skippedNote)&&!home}<div class="selection-groups" role="status">
-          {#if waitingFiles}<p><OperationIcon kind="document" size={22}/><span>{waitingFiles === 1 ? "1 other file" : `${waitingFiles} other files`} from the same selection {waitingFiles === 1 ? "is" : "are"} ready in the file tools.</span><button class="secondary" onclick={openFiles} disabled={busy||utilityBusy||choosing}>Open {waitingFiles === 1 ? "file" : "files"}</button></p>{/if}
-          {#if waitingPdfs}<p><OperationIcon kind="pdf" size={22}/><span>{waitingPdfs === 1 ? "1 PDF" : `${waitingPdfs} PDFs`} from the same selection {waitingPdfs === 1 ? "is" : "are"} ready in PDF tools.</span><button class="secondary" onclick={()=>activateImageTool("pdf-organize")} disabled={busy||utilityBusy||choosing}>Open {waitingPdfs === 1 ? "PDF" : "PDFs"}</button></p>{/if}
-          {#if skippedNote}<p><span>{skippedNote}</span><button class="text-link" onclick={()=>(skippedNote="")}>Dismiss</button></p>{/if}
-        </div>{/if}
+      {#if !imageWorkspace}{@render imgNotices()}{/if}
       {#if needsTool&&!activity&&suggestedTools.length}<section class="suggested-tools" aria-labelledby="suggested-heading"><h2 id="suggested-heading">Suggested for {files.length === 1 ? "this image" : `these ${files.length} images`}</h2><div class="home-chips">{#each suggestedTools as tool (tool.id)}<button class="recent-chip" disabled={busy||utilityBusy||choosing||checkingTools} onclick={()=>{noteUse(tool.id);activateImageTool(tool.id);}}><OperationIcon kind={tool.icon} size={20} />{tool.title}</button>{/each}</div></section>{/if}
       {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();needsTool=false;imageToolId="all";if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} category="images" allowed={allowedTools} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
       {:else if activity}
@@ -2693,57 +2956,34 @@
           {#snippet actions()}<button class="choose" onclick={() => choose()} disabled={choosing}>{choosing ? "Reading…" : "Choose images"}</button>{/snippet}
         </DropStart>
       {:else}
-        <div class="workbench">
-          <section class="file-list" aria-label="Selected images">
-            <div class="section-title">
-              <span>Files · {files.length}</span><button aria-label="Add images" title="Add images" onclick={()=>choose(true)} disabled={busy||choosing}>＋</button><button aria-label="Collapse files" title="Collapse files" onclick={()=>filesCollapsed=true}>‹</button><button
-                onclick={clear}
-                disabled={busy || choosing}
-              >
-                Clear
-              </button>
-            </div>
-            <div class="file-batch-actions"><button onclick={removeMarked} disabled={busy||choosing}>Remove {markedFiles.length?`(${markedFiles.length})`:'selected'}</button><button onclick={()=>markedFiles=markedFiles.length===files.length?[]:files.map(f=>f.id)} disabled={busy||choosing}>{markedFiles.length===files.length?'Deselect all':'Select all'}</button></div>
-            {#each files as file (file.id)}<div class="file-row" draggable={!busy&&!choosing} ondragstart={()=>draggedFile=file.id} ondragover={e=>e.preventDefault()} ondrop={e=>{e.preventDefault();reorderFile(file.id);}} role="group" aria-label={file.name}>
-              <input class="file-mark" type="checkbox" aria-label={`Select ${file.name} for removal`} checked={markedFiles.includes(file.id)} onchange={e=>markedFiles=e.currentTarget.checked?[...markedFiles,file.id]:markedFiles.filter(id=>id!==file.id)} disabled={busy||choosing}/><button
-                class="file-item"
-                title={`${file.name} · ${file.info.format.toUpperCase()} · ${file.info.width} × ${file.info.height}`}
-                class:selected={file.id === selectedId}
-                onclick={() => {
-                  selectedId = file.id;
-                  showingEdit = false;
-                  after = false;
-                }}
-                aria-pressed={file.id === selectedId}
-              >
-                <ImageThumbnail
-                  id={file.id}
-                  available={file.info.editable}
-                /><span>
-                  <strong>{file.name}</strong><small>
-                    {file.info.width} × {file.info.height} · {sizes(file.info.bytes)}
-                  </small>
-                </span>{#if results.some((r) => r.input_id === file.id)}<span
-                    class="done"
-                    aria-label="Completed"
-                  >
-                    ✓
-                  </span>{/if}
-              </button><div class="file-order"><button aria-label={`Move ${file.name} earlier`} disabled={busy||choosing||file.id===files[0]?.id} onclick={()=>{draggedFile=file.id;reorderFile(files[files.indexOf(file)-1].id);}}>↑</button><button aria-label={`Move ${file.name} later`} disabled={busy||choosing||file.id===files[files.length-1]?.id} onclick={()=>{draggedFile=file.id;reorderFile(files[files.indexOf(file)+1].id);}}>↓</button></div></div>{/each}
-          </section>
-          <PanelHandle label="File panel width" bind:value={fileWidth} min={200} max={360} initial={240} storageKey="filewirl-file-width"/>
+        <ToolWorkspace hasStage={true} settingsTitle="Settings">
+          {#snippet wsHeader()}
+            <ToolHeader icon={selectedTool?.icon ?? "convert"} title={selectedTool?.title ?? "Image tools"} description={selectedTool?.description ?? ""} />
+          {/snippet}
+          {#snippet wsNotices()}{@render imgNotices()}{/snippet}
+          {#snippet wsTray()}
+            <FileTray
+              items={imageManagerItems}
+              activeId={selectedId}
+              bind:expanded={trayOpen}
+              total={sizes(files.reduce((sum, f) => sum + (f.info.bytes || 0), 0))}
+              ordered={true}
+              busy={busy || choosing}
+              {choosing}
+              selectable={files.length > 1}
+              canReplace={false}
+              onactivate={(id) => { if (id !== selectedId) selectedId = id; }}
+              onmove={(id, to) => { const at = files.findIndex((f) => f.id === id); const target = files[to]; if (at >= 0 && target) reorderFile(id, target.id); }}
+              onremove={(ids) => { markedFiles = ids; removeMarked(); }}
+              onadd={() => choose(true)}
+              onclear={clear}
+            />
+          {/snippet}
+          {#snippet wsStage()}
           <section class="preview-area" aria-label="Image preview">
-            <div class="workspace-actions"><button onclick={()=>filesCollapsed=!filesCollapsed} aria-pressed={!filesCollapsed}>{filesCollapsed?'Show files':'Hide files'} · {files.length}</button><button onclick={()=>focusPreview=!focusPreview} aria-pressed={focusPreview}>{focusPreview?'Exit focus':'Focus preview'}</button></div>
-            <div class="preview-toolbar">
-              <span>
-                {comparing
-                  ? "COMPARE"
-                  : after && activeCopy
-                    ? showingEdit
-                      ? "EDIT PREVIEW"
-                      : "NEW COPY"
-                    : "ORIGINAL"}
-              </span>{#if output || currentEdit}<div
+            <div class="stage-frame">
+            <div class="preview-toolbar" class:reserved={!(output || currentEdit)} inert={!(output || currentEdit)}>
+                <div
                   class="view-switch"
                   aria-label="Preview version"
                 >
@@ -2783,19 +3023,8 @@
                     >
                       Compare
                     </button>{/if}
-                </div>{/if}
+                </div>
             </div>
-            {#if inputPreview && (!cropping || after || comparing) && !previewLoading}
-              <div class="preview-zoom" aria-label="Canvas controls">
-                <button aria-label="Zoom out" onclick={()=>previewZoom=String(Math.max(10,Number(previewZoom==='fit'?String(fitPercent):previewZoom)-10))}>−</button>
-                <input aria-label="Preview zoom" type="range" min="10" max="800" step="1" value={previewZoom==='fit'?fitPercent:Number(previewZoom)} oninput={e=>previewZoom=e.currentTarget.value}/>
-                <label class="zoom-number"><input aria-label="Zoom percentage" type="number" min="10" max="800" onfocus={e=>{zoomDraft=e.currentTarget.value;zoomEditing=true;}} onblur={()=>{zoomEditing=false;}} oninput={e=>{zoomDraft=e.currentTarget.value;const n=Number(e.currentTarget.value);if(n>=10&&n<=800)previewZoom=String(n);}} value={zoomEditing?zoomDraft:(previewZoom==='fit'?fitPercent:Number(previewZoom))} onchange={e=>{const n=Number(e.currentTarget.value);if(Number.isFinite(n))previewZoom=String(Math.max(10,Math.min(800,n)));}}/>%</label>
-                <button aria-label="Zoom in" onclick={()=>previewZoom=String(Math.min(800,Number(previewZoom==='fit'?String(fitPercent):previewZoom)+10))}>＋</button>
-                <button class:active={previewZoom==='fit'} onclick={()=>{previewZoom='fit';previewPan={x:.5,y:.5};}}>Fit</button>
-                <button onclick={()=>{previewZoom='100';previewPan={x:.5,y:.5};}} title="Actual preview pixels (preview limited to 2048 px)">1:1</button>
-                <span title="Previews use up to 2048 pixels. Exports use the original files.">Preview · up to 2048 px</span>
-              </div>
-            {/if}
             {#if comparing && selected && activeCopy && selected.info.width===activeCopy.width && selected.info.height===activeCopy.height}<div class="comparison-controls"><button aria-pressed={!wipeComparison} onclick={()=>wipeComparison=false}>Side by side</button><button aria-pressed={wipeComparison} onclick={()=>wipeComparison=true}>Before / after slider</button>{#if wipeComparison}<label>Reveal edited<input aria-label="Reveal edited image" type="range" min="0" max="100" bind:value={comparisonSplit}/></label>{/if}</div>{/if}
             <div
               class="image-stage"
@@ -2918,6 +3147,10 @@
                   <small>Processing validates the actual file.</small>
                 </div>{/if}
             </div>
+            {#if inputPreview && (!(cropping || redacting) || after || comparing) && !previewLoading}
+              <PreviewZoom bind:zoom={previewZoom} {fitPercent} oncenter={() => { previewPan = { x: 0.5, y: 0.5 }; }} />
+            {/if}
+            </div>
             <div class="image-caption">
               <strong>
                 {comparing
@@ -2937,6 +3170,7 @@
                     : `${selected?.info.width} × ${selected?.info.height} · ${sizes(selected?.info.bytes ?? 0)}`}
               </span>
             </div>
+            <div class="preview-notes">
             {#if selected?.info.format === "ico"}<p class="icon-note">
                 Using the largest of {selected.info.icon_images?.length ?? 1} ICO
                 images ({selected.info.width} × {selected.info.height}). Other
@@ -2946,9 +3180,11 @@
                 class="edit-preview-note"
                 role="status"
               >
-                {editStale
-                  ? "Settings changed. Update the edit preview."
-                  : "Preview only. Nothing saved."}
+                {refreshing
+                  ? "Updating the preview…"
+                  : editStale
+                    ? "Settings changed. Update the edit preview."
+                    : "Preview only. Nothing saved."}
                 {#if currentEdit.webp_compression === "lossy"}
                   Lossy WebP · quality {currentEdit.quality}.{/if}
               </p>{/if}
@@ -2974,16 +3210,14 @@
                   Show in folder
                 </button>
               </div>{/if}
-          </section>
-          <PanelHandle label="Settings panel width" bind:value={settingsWidth} min={280} max={440} initial={312} reverse storageKey="filewirl-settings-width"/>
-          <section class="inspector" aria-label="Image settings">
-            <div class="settings-head">
-              <h2 class="inspector-title">Settings</h2>
-              <button class="text-link" onclick={resetImageSettings} disabled={busy}>Reset</button>
             </div>
-            {#if files.some(f => f.info.format === "svg")}<p class="help svg-policy">
-              SVGs become images at their natural size (96 DPI) before edits. Text uses Filewirl Sans; outline text first to keep exact lettering. Linked/embedded images, external resources, scripts and animation are unsupported.
-            </p>{/if}
+          </section>
+          {/snippet}
+          {#snippet wsSettings()}
+            <SettingsPanel title="Settings" onreset={resetImageSettings} {busy}>
+              {#if files.some(f => f.info.format === "svg")}<p class="help svg-policy">
+                SVGs become images at their natural size (96 DPI) before edits. Text uses Filewirl Sans; outline text first to keep exact lettering. Linked/embedded images, external resources, scripts and animation are unsupported.
+              </p>{/if}
             <fieldset disabled={busy}>
               <legend class="sr-only">Image settings</legend>
               {#snippet metadataSection()}
@@ -3004,7 +3238,8 @@
               <!-- The metadata tool shows what it is named for before the output format. -->
               {#if imageToolId === "metadata"}{@render metadataSection()}<hr />{/if}
               <div hidden={!["all","convert","compress","icons","metadata"].includes(imageToolId)}>
-              <FormatPicker bind:value={format} formats={outputChoices} describe={false} />
+              <h3 class="set-title">Format</h3>
+              <FormatPicker bind:value={format} formats={conversionOutputChoices} describe={false} />
               <p class="help">{formatHelp[format]}</p>
               {#if exportBlocked}<p class="error">
                   {colourPolicy === "preserve"
@@ -3027,21 +3262,15 @@
                 <Toggle label="Allow enlargement" bind:checked={allowUpscale} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
               {/if}
               {#if format === "webp"}
-                <Segmented label="WebP compression" bind:value={webpCompression} onchange={() => (webpChosen = true)} options={[{ value: "lossless", label: "Lossless" }, { value: "lossy", label: "Lossy (smaller)" }]} />
-                {#if webpCompression === "lossy"}<PresetChoice label="WebP quality" bind:value={webpQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />
-                  <p class="help">
-                    Lossy WebP changes colours slightly to save space;
-                    transparency stays exact. Images can be up to 16,383 pixels
-                    on each side. Use Preview to compare the file size.
-                  </p>
-                {:else}<p class="help">
-                    Retains every decoded pixel value. Quality settings apply
-                    only to lossy RGB.
-                  </p>{/if}
+                <h3 class="set-title">Compression</h3>
+                <Segmented label="Compression" hideLabel bind:value={webpCompression} onchange={() => (webpChosen = true)} options={[{ value: "lossless", label: "Lossless" }, { value: "lossy", label: "Smaller file" }]} />
+                {#if webpCompression === "lossy"}<PresetChoice label="Quality" bind:value={webpQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />
+                  <p class="help">Colours change slightly to save space. Use Preview to compare sizes.</p>
+                {:else}<p class="help">Keeps every pixel exactly. Files are larger.</p>{/if}
               {/if}
-              {#if format === "avif"}<PresetChoice label="AVIF quality" bind:value={avifQuality} presets={qualityPresets(55, 70, 85)} min={1} max={100} />{/if}
-              {#if format === "heic"}<PresetChoice label="HEIC quality" bind:value={heicQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />{/if}
-              {#if format === "jpeg"}<PresetChoice label="JPEG quality" bind:value={quality} presets={qualityPresets(70, 85, 93)} min={1} max={100} />{/if}
+              {#if format === "avif"}<h3 class="set-title">Compression</h3><PresetChoice label="Quality" bind:value={avifQuality} presets={qualityPresets(55, 70, 85)} min={1} max={100} />{/if}
+              {#if format === "heic"}<h3 class="set-title">Compression</h3><PresetChoice label="Quality" bind:value={heicQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />{/if}
+              {#if format === "jpeg"}<h3 class="set-title">Compression</h3><PresetChoice label="Quality" bind:value={quality} presets={qualityPresets(70, 85, 93)} min={1} max={100} />{/if}
               {#if targetSupported}
                 <Toggle label="Set a size limit" bind:checked={targetEnabled} />
                 {#if targetEnabled}
@@ -3198,15 +3427,30 @@
               <details class="edit-disclosure" class:primary-edits={imageToolId!=="all"} bind:open={moreEditsOpen} hidden={!["all","adjust","enhance","watermark","canvas"].includes(imageToolId)}>
                 <summary>{imageToolId==="all"?"More image edits":selectedTool?.title??"Edit settings"}</summary>
               <div hidden={!["all","adjust","enhance"].includes(imageToolId)}>
-              <Toggle label="Adjust colours" bind:checked={adjusting} disabledReason={colourBlocked ? "This colour profile cannot be adjusted yet." : ""} />
+              {#if imageToolId === "all" || colourBlocked}<Toggle label="Adjust colours" bind:checked={adjusting} disabledReason={colourBlocked ? "This colour profile cannot be adjusted yet." : ""} />{/if}
               {#if adjusting}
-                <Toggle label="Grayscale" bind:checked={grayscale} />
+                {#snippet detail()}
+                  <h3 class="set-title">Detail</h3>
+                  <Toggle label="Auto levels" bind:checked={autoLevels} help="Stretches the tones to full black and white." />
+                  <SliderField label="Sharpen" min={0} max={100} bind:value={sharpen} defaultValue={0} />
+                  <SliderField label="Reduce noise" min={0} max={100} bind:value={denoise} defaultValue={0} />
+                {/snippet}
+                {#if imageToolId === "enhance"}{@render detail()}{/if}
+                <h3 class="set-title">Looks</h3>
+                <LookPicker {tone} onpick={setTone} />
+                <h3 class="set-title">Light</h3>
                 <SliderField label="Exposure" min={-5} max={5} step={0.1} bind:value={exposure} defaultValue={0} unit="EV" />
                 <SliderField label="Contrast" min={-100} max={100} bind:value={contrast} defaultValue={0} />
+                <SliderField label="Highlights" min={-100} max={100} bind:value={highlights} defaultValue={0} />
+                <SliderField label="Shadows" min={-100} max={100} bind:value={shadows} defaultValue={0} />
+                <h3 class="set-title">Colour</h3>
+                <SliderField label="Temperature" min={-100} max={100} bind:value={temperature} defaultValue={0} valuetext={(v) => (v ? `${Math.abs(v)} ${v > 0 ? "warmer" : "cooler"}` : "unchanged")} />
+                <SliderField label="Tint" min={-100} max={100} bind:value={tint} defaultValue={0} valuetext={(v) => (v ? `${Math.abs(v)} ${v > 0 ? "pinker" : "greener"}` : "unchanged")} />
                 <SliderField label="Saturation" min={-100} max={100} bind:value={saturation} defaultValue={0} disabledReason={grayscale ? "Grayscale removes all colour." : ""} />
-                <Toggle label="Auto levels" bind:checked={autoLevels} />
-                <SliderField label="Sharpen" min={0} max={100} bind:value={sharpen} defaultValue={0} />
-                <SliderField label="Reduce noise" min={0} max={100} bind:value={denoise} defaultValue={0} />
+                <SliderField label="Vibrance" min={-100} max={100} bind:value={vibrance} defaultValue={0} disabledReason={grayscale ? "Grayscale removes all colour." : ""} />
+                <SliderField label="Sepia" min={0} max={100} bind:value={sepia} defaultValue={0} />
+                <Toggle label="Grayscale" bind:checked={grayscale} />
+                {#if imageToolId !== "enhance"}{@render detail()}{/if}
                 <button
                   class="crop-reset"
                   type="button"
@@ -3214,10 +3458,6 @@
                 >
                   Reset adjustments
                 </button>
-                <p class="help">
-                  Applies to the saved copy. Compare it with your original after
-                  processing.
-                </p>
               {/if}
               </div>
               <div hidden={!["all","canvas"].includes(imageToolId)}>
@@ -3257,8 +3497,14 @@
                 </label>
                 <Stepper label="Text size (px)" min={8} max={512} defaultValue={32} bind:value={watermarkSize} />
                 <SliderField label="Text opacity" min={1} max={100} bind:value={watermarkOpacity} defaultValue={80} unit="%" />
-                <AnchorPicker label="Text position" bind:value={watermarkAnchor} />
-                <Stepper label="Text margin (px)" min={0} max={16384} defaultValue={24} bind:value={watermarkMargin} />
+                <SliderField label="Text angle" min={-180} max={180} bind:value={watermarkAngle} defaultValue={0} unit="°" />
+                <Toggle label="Repeat text over the picture" bind:checked={watermarkRepeat} />
+                {#if watermarkRepeat}
+                  <SliderField label="Text spacing" min={10} max={1000} step={10} bind:value={watermarkGap} defaultValue={80} unit="px" />
+                {:else}
+                  <AnchorPicker label="Text position" bind:value={watermarkAnchor} />
+                  <Stepper label="Text margin (px)" min={0} max={16384} defaultValue={24} bind:value={watermarkMargin} />
+                {/if}
                 <ColorField label="Text colour" bind:value={watermarkColour} defaultValue="#ffffff" />
                 <p class="help">
                   Uses the included Filewirl Sans font. Up to eight lines. Text
@@ -3283,8 +3529,14 @@
                   </p>{/if}
                 <SliderField label="Image width" min={1} max={100} bind:value={imageMarkWidth} defaultValue={20} unit="%" />
                 <SliderField label="Image opacity" min={1} max={100} bind:value={imageMarkOpacity} defaultValue={80} unit="%" />
-                <AnchorPicker label="Watermark position" bind:value={imageMarkAnchor} />
-                <Stepper label="Image margin (px)" min={0} max={16384} defaultValue={24} bind:value={imageMarkMargin} />
+                <SliderField label="Image angle" min={-180} max={180} bind:value={imageMarkAngle} defaultValue={0} unit="°" />
+                <Toggle label="Repeat image over the picture" bind:checked={imageMarkRepeat} />
+                {#if imageMarkRepeat}
+                  <SliderField label="Image spacing" min={10} max={1000} step={10} bind:value={imageMarkGap} defaultValue={80} unit="px" />
+                {:else}
+                  <AnchorPicker label="Watermark position" bind:value={imageMarkAnchor} />
+                  <Stepper label="Image margin (px)" min={0} max={16384} defaultValue={24} bind:value={imageMarkMargin} />
+                {/if}
                 <Toggle label="Enlarge watermark if needed" bind:checked={imageMarkUpscale} />
                 <p class="help">
                   Fits within the chosen percentage of the finished image width
@@ -3301,7 +3553,7 @@
                 bind:open={paletteOpen}
                 bind:source={paletteSource}
                 bind:colours={paletteSize}
-                bind:extractButton={paletteButton}
+                showAction={imageToolId !== "palette"}
                 result={paletteResult}
                 disabled={busy || choosing}
                 loading={paletteLoading}
@@ -3312,6 +3564,8 @@
               </div>
               <div hidden={!["all","rotate"].includes(imageToolId)}>
               <Segmented label="Rotation" bind:value={rotate} options={[{ value: 0, label: "None" }, { value: 90, label: "90° right" }, { value: 180, label: "180°" }, { value: 270, label: "90° left" }]} />
+              <SliderField label="Straighten" min={-45} max={45} step={0.1} bind:value={straighten} defaultValue={0} unit="°" disabledReason={colourBlocked ? "This colour profile cannot be straightened yet." : ""} valuetext={(v) => (v ? `${Math.abs(v)} degrees ${v > 0 ? "right" : "left"}` : "level")} />
+              {#if straighten}<p class="help">The picture keeps its shape; the corners are trimmed so none are empty.</p>{/if}
               <div class="flips">
                 <Toggle label="Flip left to right" bind:checked={flipH} />
                 <Toggle label="Flip top to bottom" bind:checked={flipV} />
@@ -3341,151 +3595,130 @@
               {/if}
               </details>
               <div class="policy" hidden={imageToolId==="palette"}>
-                {metadataKept
-                  ? `Keep EXIF: ${metadataLabels}. Other metadata removed.`
-                  : "EXIF/XMP removed."}
-                {colourPolicy === "srgb"
-                  ? "Colours converted to sRGB."
-                  : "Supported RGB colour profiles retained."}
-                {format === "jpeg"
-                  ? "JPEG re-encodes your image."
-                  : "Orientation is normalized."}
+                <div class="policy-row"><span>Metadata</span><strong>{metadataKept ? `Kept: ${metadataLabels}` : "Removed for privacy"}</strong></div>
+                <details class="policy-details"><summary>Details</summary>
+                  <p>{metadataKept ? `Keeping ${metadataLabels}; other metadata is removed.` : "Camera, location and editing details are removed."} {colourPolicy === "srgb" ? "Colours are converted to sRGB." : "Supported colour profiles are kept."} {format === "jpeg" ? "JPEG saves a re-encoded copy." : "Rotation is applied to the pixels."}</p>
+                </details>
               </div>
             </fieldset>
             {#if flattenBlocked}<p class="error">
                 Profiled transparency cannot be flattened safely yet. Choose PNG
                 or WebP.
               </p>{/if}
-            <div class="export-actions">
-            {#if !optionsValid && !(redacting && redactCount === 0)}<p class={textWatermarkEnabled && !watermarkText.trim() ? "help export-problem" : "error export-problem"}>
-                {textWatermarkEnabled && !watermarkText.trim()
-                  ? "Enter the watermark text."
-                  : redacting && redactCount === 0
-                    ? "Mark at least one area to blur or cover."
-                    : metadataBlocked
-                  ? `${formatLabels[format]} cannot retain EXIF. Turn off retention or choose another format.`
-                  : !namingValid
-                    ? "Check the filename template and sequence number."
-                    : outputMode === "folder" && !outputFolder
-                      ? "Choose an output folder."
-                      : "Check the settings above and their displayed limits."}
-              </p>{/if}
-            <div class="output-summary" hidden={imageToolId==="palette"}><span>Output</span><strong>{formatLabels[format]} · {outputMode==='folder'?'Chosen folder':'Original folder'}</strong></div>
-            <button
-              bind:this={editButton}
-              class="preview-edit"
-              hidden={imageToolId==="palette"}
-              onclick={previewEdits}
-              disabled={busy ||
-                choosing ||
-                flattenBlocked ||
-                exportBlocked ||
-                !settingsValid}
-            >
-              {editingPreview
-                ? "Preparing preview…"
-                : editStale
-                  ? "Update edit preview"
-                  : "Preview selected image"}
-            </button>
-            <button
-              bind:this={runButton}
-              class="run"
-              hidden={imageToolId==="palette"}
-              onclick={run}
-              disabled={busy ||
-                choosing ||
-                flattenBlocked ||
-                exportBlocked ||
-                !optionsValid}
-            >
-              {busy
-                ? editingPreview
-                  ? "Preparing preview…"
-                  : "Creating new files…"
-                : imageToolId==='all'?`Create ${files.length === 1 ? "new copy" : `${files.length} new copies`}`:imageToolId==='compress'?'Compress images':imageToolId==='convert'?'Convert images':`Export ${files.length===1?'image':`${files.length} images`}`}
-            </button>{#if busy}<button class="cancel" onclick={cancel}>
-                Cancel operation
-              </button>{/if}
-            </div>
-          </section>
-        </div>
+            </SettingsPanel>
+          {/snippet}
+          {#snippet wsFooter()}
+            <ToolActionBar failure={error} partialNote={failures.length ? status : ""}
+              count={files.length}
+              outputSummary={imageToolId === "palette" ? "Colour palette · Preview only" : `${formatLabels[format]} · ${outputMode === 'folder' ? 'Chosen folder' : 'Original folder'}`}
+              {status}
+              problem={imageToolId === "palette" ? error : !optionsValid ? (textWatermarkEnabled && !watermarkText.trim() ? "Enter the watermark text." : redacting && redactCount === 0 ? "Mark at least one area to blur or cover." : metadataBlocked ? `${formatLabels[format]} cannot retain EXIF.` : !namingValid ? "Check the filename template and sequence number." : outputMode === "folder" && !outputFolder ? "Choose an output folder." : "Check the settings above and their displayed limits.") : ""}
+              problemRole={imageToolId === "palette" ? "alert" : "status"}
+              primaryLabel={imageToolId === 'palette' ? 'Extract colours' : imageToolId === 'all' ? `Create ${files.length === 1 ? 'new copy' : `${files.length} new copies`}` : imageToolId === 'compress' ? 'Compress images' : imageToolId === 'convert' ? 'Convert images' : `Export ${files.length === 1 ? 'image' : `${files.length} images`}`}
+              primaryDisabled={imageToolId === "palette" ? choosing || !selected?.info.editable : choosing || flattenBlocked || exportBlocked || !optionsValid}
+              secondaryLabel={imageToolId === "palette" || (previewsItself && !refreshProblem) ? "" : editStale ? "Update preview" : "Preview"}
+              secondaryDisabled={choosing || flattenBlocked || exportBlocked || !settingsValid}
+              secondaryAriaLabel={editStale ? "Update edit preview" : "Preview selected image"}
+              onprimary={() => { if (imageToolId === "palette") void extractPalette(); else void run(); }}
+              onsecondary={imageToolId === "palette" ? undefined : () => { void previewEdits(); }}
+              oncancel={() => { void cancel(); }}
+              cancelAriaLabel="Cancel operation"
+              {busy}
+            />
+          {/snippet}
+        </ToolWorkspace>
       {/if}
-      {#each failures as failure}<div role="alert" class="error">
-          <strong>{failure.name}</strong> — {failure.message}
-        </div>{/each}
+      {#if !imageWorkspace}
       <footer class="statusbar" class:status-hidden={activity}>
         <span role="status" aria-live="polite">{status}</span>
       </footer>
+      {/if}
     {/if}
   </main>
   <Onboarding />
   <dialog
     bind:this={aboutDialog}
-    onclose={() => (licenses = "")}
+    onclose={() => { licenses = ""; aboutOpen = false; }}
+    onkeydown={(event) => { if (event.key === "Escape") closeAbout(); }}
     aria-labelledby="about-title"
-    class="about"
+    class="about-sheet"
   >
-    <button
-      class="close"
-      onclick={() => aboutDialog?.close()}
-      aria-label="Close About"
-    >
-      ×
-    </button><img src={logo} width="72" height="72" alt="Filewirl" />
-    <h2 id="about-title">Filewirl</h2>
-    <p class="about-tagline">All your file tools. One app.</p>
-    <p class="about-version">Version {updates.version || appVersion}</p>
-    <UpdatePanel variant="about" />
-    <ul class="about-points">
-      <li>Works offline. Files never leave this computer.</li>
-      <li>Originals are never changed or overwritten.</li>
-      <li>No account, no tracking, no daily limits.</li>
-    </ul>
-    <nav class="about-links" aria-label="Filewirl links">
-      {#each [["website","Website"],["source","Source code"],["issues","Report a problem"],["releases","All releases"]] as [page,label] (page)}
-        <button class="link" onclick={async()=>{try{await openPage(page as "website");}catch(e){error=message(e);}}}>{label}</button>
-      {/each}
-    </nav>
-    <p class="about-creator">
-      Created by <a
-        href="https://filewirl.app/about#creator"
-        onclick={async (event) => {
-          event.preventDefault();
-          try {
-            await invoke("open_author_page");
-          } catch (e) {
-            error = message(e);
-          }
-        }}>Rohit Kumar Pulamarasetty</a
-      >.
-    </p>
-    <p class="legal">
-      Copyright © 2026 Rohit Kumar Pulamarasetty.<br />Software: Apache-2.0.
-      Branding has separate terms.
-    </p>
-    <button onclick={() => showLicenses(false)}>Software license</button><button
-      onclick={() => showLicenses(true)}
-    >
-      Third-party notices
-    </button>{#if licenses}<textarea
-        class="licenses"
-        aria-label={licenseTitle}
-        readonly
-        value={licenses}></textarea>{/if}
+    <header class="about-bar">
+      <h2 id="about-title" tabindex="-1">About Filewirl</h2>
+      <button class="about-close" onclick={closeAbout} aria-label="Close About">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
+        <span>Close</span>
+      </button>
+    </header>
+    <div class="about-body">
+      <section class="about-hero" aria-label="This version">
+        <div class="about-aurora" aria-hidden="true"><i></i><i></i></div>
+        <img src={logo} width="88" height="88" alt="Filewirl" />
+        <div class="about-hero-text">
+          <p class="about-name">Filewirl <span>Studio</span></p>
+          <p class="about-tagline">All your file tools. One app.</p>
+          <p class="about-chips"><span class="about-chip">Version <span class="mono">{updates.version || appVersion}</span></span><span class="about-chip ok"><i aria-hidden="true"></i>Works offline</span><span class="about-chip">Apache-2.0</span></p>
+        </div>
+        <div class="about-update-slot"><UpdatePanel variant="about" /></div>
+      </section>
+      <ul class="about-points" aria-label="How Filewirl treats your files">
+        <li><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a7 7 0 0 1 14 0M8 15.500a4 4 0 0 1 8 0M12 19h.01M3 3l18 18"/></svg><div><strong>Works offline</strong><span>Files never leave this computer. Nothing is uploaded.</span></div></li>
+        <li><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="11" height="14" rx="2"/><path d="M5 7v11a3 3 0 0 0 3 3h8"/></svg><div><strong>Originals stay untouched</strong><span>Results are saved as new copies, never over your files.</span></div></li>
+        <li><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.500 3 8 7 10 4-2 7-5.500 7-10V6zM9 12l2 2 4-4"/></svg><div><strong>No account, no tracking</strong><span>No sign-in, no daily limits, no analytics.</span></div></li>
+      </ul>
+      <section class="about-grid">
+        <div class="about-card">
+          <h3>Open source</h3>
+          <p>Filewirl is free software under the Apache-2.0 license. The name and logo are covered by separate branding terms.</p>
+          <div class="about-actions">
+            <button class="secondary" aria-pressed={!!licenses && licenseTitle !== "Third-party notices"} onclick={() => showLicenses(false)}>Software license</button>
+            <button class="secondary" aria-pressed={!!licenses && licenseTitle === "Third-party notices"} onclick={() => showLicenses(true)}>Third-party notices</button>
+          </div>
+<div class="about-credit">
+          <h4>Created by</h4>
+          <p class="about-creator"><a
+            href="https://filewirl.app/about#creator"
+            onclick={async (event) => {
+              event.preventDefault();
+              try {
+                await invoke("open_author_page");
+              } catch (e) {
+                error = message(e);
+              }
+            }}>Rohit Kumar Pulamarasetty</a></p>
+        </div>
+          <p class="legal">Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
+        </div>
+        <div class="about-card">
+          <h3>Links</h3>
+          <nav class="about-linklist" aria-label="Filewirl links">
+            {#each [["website","Website","Product pages and downloads"],["source","Source code","Read or build Filewirl yourself"],["issues","Report a problem","Open an issue with details"],["releases","Release notes","What changed in each version"]] as [page,label,hint] (page)}
+              <button onclick={async()=>{try{await openPage(page as "website");}catch(e){error=message(e);}}}><span><strong>{label}</strong><small>{hint}</small></span><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+            {/each}
+          </nav>
+        </div>
+        <div class="about-card about-support">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h11v5.5A4.5 4.5 0 0 1 11.500 19h-2A4.500 4.500 0 0 1 5 14.500zM16 10.500h1.500a2.500 2.500 0 0 1 0 5H16M8 3.500c-.8 1 .8 1.800 0 2.800m4-2.800c-.8 1 .8 1.800 0 2.800"/></svg>
+          <div><h3>Support Filewirl</h3><p>Filewirl is free. If it helps you, you can support its creator. Both links open in your browser.</p></div>
+          <SupportButtons onsupport={openSupport} />
+        </div>
+      </section>
+      {#if licenses}<section class="about-card about-licenses"><h3>{licenseTitle}</h3><textarea class="licenses" aria-label={licenseTitle} readonly value={licenses}></textarea></section>{/if}
+    </div>
   </dialog>
     <ConfirmDialog />
+    <Toaster />
 </div>
 
 {#if dropState !== "idle"}
   <section
     class="native-drop"
     class:loading={dropState === "loading"}
-    aria-label="Image drop"
+    aria-label="File drop"
   >
     <div class="drop-frame"></div>
     <div class="drop-message">
-      <NavIcon kind="image" />
+      <NavIcon kind="document" />
       <h2>
         {dropState === "loading"
           ? "Opening your files…"
@@ -3494,7 +3727,7 @@
       <p>
         {dropState === "loading"
           ? "Checking the files. Your previous selection stays safe."
-          : "JPEG, PNG, WebP, TIFF, BMP, ICO, GIF and static SVG. Processing stays on your computer."}
+          : "Images, PDFs and other files open in the tools that fit. Everything stays on your computer."}
       </p>
       {#if dropState === "loading"}<button onclick={cancelDrop}>
           Cancel selection

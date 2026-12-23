@@ -5,8 +5,8 @@ use clap::{Parser, Subcommand};
 use filewirl_core::resources::{PerformanceMode, SystemResources, plan};
 use filewirl_core::{
     Adjustments, Anchor, Border, Cancellation, Canvas, ColourPolicy, Crop, FileRequest, Format,
-    GifTransparency, ImageWatermark, Options, PngCompression, RedactStyle, Redaction, Request,
-    TextWatermark, capabilities, checksum_with_progress, convert, inspect, palette,
+    GifTransparency, ImageWatermark, MarkLayout, Options, PngCompression, RedactStyle, Redaction,
+    Request, TextWatermark, capabilities, checksum_with_progress, convert, inspect, palette,
 };
 use serde_json::{Value, json};
 use std::{
@@ -214,6 +214,34 @@ struct ConvertArgs {
     contrast: i16,
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     saturation: i16,
+    /// White balance, -100 (cooler) to 100 (warmer).
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    temperature: i16,
+    /// White balance, -100 (greener) to 100 (pinker).
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    tint: i16,
+    /// Saturation that spares strong colours, -100..100.
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    vibrance: i16,
+    /// Brightness of the light parts, -100..100.
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    highlights: i16,
+    /// Brightness of the dark parts, -100..100.
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    shadows: i16,
+    /// Brown toning, 0..100.
+    #[arg(long, default_value_t = 0)]
+    sepia: u8,
+    /// Straighten by -45 to 45 degrees clockwise, in steps of 0.1; the corners
+    /// are trimmed so none are empty.
+    #[arg(long, default_value = "0", value_parser=parse_straighten, allow_negative_numbers = true)]
+    straighten: i16,
+    /// Turn the text and image watermark anticlockwise, in degrees.
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    watermark_angle: i16,
+    /// Repeat the watermark over the whole picture, this many pixels apart.
+    #[arg(long)]
+    watermark_repeat: Option<u16>,
     /// Print resolution in pixels per inch for JPEG or PNG output; pixels are not resampled.
     #[arg(long)]
     dpi: Option<u16>,
@@ -343,6 +371,14 @@ fn parse_rgba(value: &str) -> Result<[u8; 4], String> {
         u8::from_str_radix(&value[4..6], 16).unwrap(),
         u8::from_str_radix(&value[6..8], 16).unwrap(),
     ])
+}
+fn parse_straighten(value: &str) -> Result<i16, String> {
+    let message = "Straighten by -45 to 45 degrees in steps of 0.1.";
+    let tenths = value.parse::<f64>().map_err(|_| message)? * 10.;
+    if !(-450. ..=450.).contains(&tenths) || (tenths - tenths.round()).abs() > 1e-6 {
+        return Err(message.into());
+    }
+    Ok(tenths.round() as i16)
 }
 fn parse_exposure(value: &str) -> Result<i16, String> {
     let ev = value
@@ -804,6 +840,15 @@ fn engine() -> ExitCode {
                 sharpen,
                 denoise,
                 auto_levels,
+                temperature,
+                tint,
+                vibrance,
+                highlights,
+                shadows,
+                sepia,
+                straighten,
+                watermark_angle,
+                watermark_repeat,
                 dpi,
                 background,
                 quality,
@@ -844,6 +889,10 @@ fn engine() -> ExitCode {
                     }
                 }
             }
+            let layout = MarkLayout {
+                angle: watermark_angle,
+                repeat_gap: watermark_repeat,
+            };
             let options = Options {
                 metadata: filewirl_core::MetadataPolicy {
                     authorship: keep_authorship,
@@ -859,6 +908,7 @@ fn engine() -> ExitCode {
                     anchor: watermark_image_anchor.unwrap_or(Anchor::BottomRight),
                     margin: watermark_image_margin.unwrap_or(24),
                     allow_upscale: watermark_image_upscale,
+                    layout,
                 }),
                 text_watermark: watermark_text.map(|text| TextWatermark {
                     text,
@@ -867,6 +917,7 @@ fn engine() -> ExitCode {
                     anchor: watermark_anchor.unwrap_or(Anchor::BottomRight),
                     margin: watermark_margin.unwrap_or(24),
                     colour: watermark_colour.unwrap_or([255, 255, 255]),
+                    layout,
                 }),
                 colour_policy,
                 canvas: canvas.map(|size| Canvas {
@@ -887,7 +938,14 @@ fn engine() -> ExitCode {
                     sharpen,
                     denoise,
                     auto_levels,
+                    temperature,
+                    tint,
+                    vibrance,
+                    highlights,
+                    shadows,
+                    sepia,
                 },
+                straighten,
                 background,
                 crop,
                 redactions: redact
@@ -1262,7 +1320,6 @@ struct InspectRequest {
 }
 
 #[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
 struct TablePreviewRequest {
     protocol: u8,
     #[allow(dead_code)]
@@ -1270,11 +1327,11 @@ struct TablePreviewRequest {
     path: std::path::PathBuf,
     #[serde(default)]
     options: filewirl_core::files::FileToolOptions,
-    max_rows: usize,
-    max_columns: usize,
+    #[serde(flatten)]
+    view: filewirl_core::files::TableView,
 }
 
-/// The first rows of a table as the chosen settings would read it.
+/// Part of a table as the chosen settings would read it.
 fn table_preview_worker(bytes: &[u8]) -> ExitCode {
     let request: TablePreviewRequest = match serde_json::from_slice(bytes) {
         Ok(v) => v,
@@ -1283,15 +1340,10 @@ fn table_preview_worker(bytes: &[u8]) -> ExitCode {
     if request.protocol != 1 {
         return fail("protocol_version", "Unsupported worker protocol version.");
     }
-    if request.max_rows > 500 || request.max_columns > 100 {
+    if request.view.max_rows > 500 || request.view.max_columns > 100 {
         return fail("invalid_request", "That preview window is too large.");
     }
-    match filewirl_core::files::table_preview(
-        &request.path,
-        &request.options,
-        request.max_rows,
-        request.max_columns,
-    ) {
+    match filewirl_core::files::table_preview(&request.path, &request.options, &request.view) {
         Ok(preview) => {
             emit(&json!({"protocol":1,"event":"completed","result":preview}));
             ExitCode::SUCCESS

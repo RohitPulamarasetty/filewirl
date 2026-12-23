@@ -31,7 +31,7 @@ mod edit;
 mod gapless;
 mod loudness;
 pub(crate) use add_audio::run as add_audio;
-pub(crate) use edit::{segment, split as audio_split, tags as audio_tags};
+pub(crate) use edit::{Parts, split as audio_split, tags as audio_tags};
 
 pub(crate) const AUDIO_READS: &[&str] = &[
     "mp3", "m4a", "aac", "wav", "flac", "ogg", "aiff", "caf", "mp4", "mov", "m4v", "mkv", "webm",
@@ -47,6 +47,57 @@ pub fn system_media_available() -> bool {
     cfg!(target_os = "macos")
         && Path::new("/usr/bin/afconvert").exists()
         && Path::new("/usr/bin/avconvert").exists()
+}
+
+/// Recent macOS installations can include afconvert while omitting its AAC
+/// and ALAC encoders. Check the actual encoder before advertising a route.
+pub(crate) fn system_audio_encoder_available(to: &str) -> bool {
+    use std::sync::OnceLock;
+    static AAC: OnceLock<bool> = OnceLock::new();
+    static ALAC: OnceLock<bool> = OnceLock::new();
+    let probe = || {
+        if !system_media_available() {
+            return false;
+        }
+        let Ok(dir) = tempfile::tempdir() else {
+            return false;
+        };
+        let input = dir.path().join("probe.wav");
+        let output = dir.path().join("probe.m4a");
+        // A tenth of a second of silent PCM, long enough for encoders that
+        // reject empty or single-frame recordings.
+        let mut wav = b"RIFF".to_vec();
+        wav.extend_from_slice(&8_856u32.to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&44_100u32.to_le_bytes());
+        wav.extend_from_slice(&88_200u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&8_820u32.to_le_bytes());
+        wav.resize(wav.len() + 8_820, 0);
+        if std::fs::write(&input, wav).is_err() {
+            return false;
+        }
+        Command::new("/usr/bin/afconvert")
+            .args(["-f", "m4af", "-d", to])
+            .arg(&input)
+            .arg(&output)
+            .output()
+            .is_ok_and(|result| {
+                result.status.success()
+                    && output.metadata().is_ok_and(|file| file.len() > 0)
+                    && open_audio(&output).is_ok()
+            })
+    };
+    match to {
+        "aac" => *AAC.get_or_init(probe),
+        "alac" => *ALAC.get_or_init(probe),
+        _ => system_media_available(),
+    }
 }
 
 /// Filewirl's own media engine (a minimal LGPL FFmpeg build), shipped beside
@@ -120,14 +171,15 @@ pub fn audio_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
             "mp3" => has("libmp3lame"),
             "opus" => has("libopus"),
             "m4a" | "aac" => {
-                system
+                system_audio_encoder_available("aac")
                     || super::system_video::pick_aac(&encoders).is_some()
                     || super::system_video::system_ffmpeg()
                         .is_some_and(|f| super::system_video::pick_aac(&f.encoders()).is_some())
             }
-            "alac" => system || has("alac"),
+            "alac" => system_audio_encoder_available("alac") || has("alac"),
             "aiff" => system || has("pcm_s16be"),
-            _ => system,
+            "caf" => system || has("pcm_s16le"),
+            _ => false,
         })
         .collect()
 }
@@ -137,20 +189,22 @@ pub fn audio_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
 /// AAC encoder. The second value names the AAC encoder to use.
 fn audio_encoder(to: &str) -> Result<(PathBuf, Option<&'static str>), Error> {
     use super::system_video::{pick_aac, system_ffmpeg};
-    let engine = media_engine().ok_or_else(|| {
-        Error::CodecUnavailable("Filewirl's media engine isn't installed.".into())
-    })?;
     if !matches!(to, "m4a" | "aac") {
+        let engine = media_engine().ok_or_else(|| {
+            Error::CodecUnavailable("Filewirl's media engine isn't installed.".into())
+        })?;
         return Ok((engine, None));
     }
-    if let Some(name) = pick_aac(&engine_encoders(&engine)) {
+    if let Some(engine) = media_engine()
+        && let Some(name) = pick_aac(&engine_encoders(&engine))
+    {
         return Ok((engine, Some(name)));
     }
     system_ffmpeg()
         .and_then(|f| pick_aac(&f.encoders()).map(|name| (f.path.clone(), Some(name))))
         .ok_or_else(|| {
             Error::CodecUnavailable(
-                "Saving AAC needs an AAC encoder, and this computer has none Filewirl can use. macOS has one built in; elsewhere, installing FFmpeg adds it.".into(),
+                "Saving AAC needs an AAC encoder, and this computer has none Filewirl can use. Installing FFmpeg with AAC encoding can add it.".into(),
             )
         })
 }
@@ -172,6 +226,7 @@ fn engine_args(to: &str, bits: u16, bitrate: Option<u32>, aac: &str) -> Vec<Stri
         "m4a" | "aac" => vec![aac.into(), "-b:a".into(), rate(256)],
         "alac" => vec!["alac".into()],
         "aiff" => vec![if bits == 24 { "pcm_s24be" } else { "pcm_s16be" }.into()],
+        "caf" => vec![if bits == 24 { "pcm_s24le" } else { "pcm_s16le" }.into()],
         _ => return Vec::new(),
     };
     std::iter::once("-c:a".to_string()).chain(codec).collect()
@@ -1108,7 +1163,7 @@ fn container_for(to: &str) -> &str {
     match to {
         "m4a" | "alac" => "ipod",
         "aac" => "adts",
-        "mp3" | "opus" | "flac" => to,
+        "mp3" | "opus" | "flac" | "caf" => to,
         _ => "aiff",
     }
 }
@@ -1214,7 +1269,11 @@ fn encode_audio(
         }
     }
     // macOS keeps using its own encoders; the engine fills the gaps.
-    if !system_media_available() || matches!(to, "mp3" | "opus") {
+    if !system_media_available()
+        || (matches!(to, "m4a" | "aac") && !system_audio_encoder_available("aac"))
+        || (to == "alac" && !system_audio_encoder_available("alac"))
+        || matches!(to, "mp3" | "opus")
+    {
         let mut staged = ctx.stage(input)?;
         let extension = extension_for(to);
         // The staged name has no extension, so name the container explicitly.
@@ -1616,6 +1675,18 @@ pub(crate) fn avconvert_range(
     }
     let refs: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_os_str()).collect();
     let outcome = run_tool("/usr/bin/avconvert", &refs, ctx.cancel);
+    // avconvert can report success and leave the picture out. Never pass such
+    // a file on.
+    let has_picture = |p: &Path| mp4_info(p).is_ok_and(|i| !i.video_codec.is_empty());
+    if preset != "PresetAppleM4A"
+        && outcome.is_ok()
+        && has_picture(input)
+        && !has_picture(target.path())
+    {
+        return Err(Error::InvalidInput(
+            "Apple's video converter saved this video without its picture, so nothing was kept. Save it as WebM or MKV instead, or install FFmpeg (for example `brew install ffmpeg`).".into(),
+        ));
+    }
     if outcome.is_err() {
         // Stopped part-way, avconvert leaves the safe-save file it was writing
         // (`<output>.sb-<id>`) beside the output. It is ours; remove it.
@@ -1677,8 +1748,10 @@ fn avconvert_failure(input: &Path, preset: &str, reason: &str) -> String {
 /// What decides whether Convert video runs on the engine or on Apple's converter.
 struct Route {
     engine: bool,
-    /// A preset only Apple's converter has (HEVC, ProRes).
-    apple_only: bool,
+    /// An HEVC or ProRes preset, which the bundled engine can't encode itself.
+    special: bool,
+    /// An FFmpeg installed on this computer encodes that preset.
+    special_with_ffmpeg: bool,
     /// The bundled engine can write the target.
     writes: bool,
     system: bool,
@@ -1691,8 +1764,13 @@ struct Route {
 }
 
 fn engine_does_it(r: &Route) -> bool {
+    if r.special {
+        // Apple's converter has these presets; elsewhere, and for settings or
+        // files Apple's can't take, an encoder on this computer does the work.
+        return r.engine
+            && (!r.system || (r.special_with_ffmpeg && (r.wants_settings || !r.system_reads)));
+    }
     r.engine
-        && !r.apple_only
         && (r.writes
             || !r.system
             || (r.writes_with_ffmpeg && (r.wants_settings || !r.system_reads)))
@@ -1702,11 +1780,9 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
     validate(ctx)?;
     let to = ctx.target().unwrap_or_else(|| "mp4".into());
     let o = ctx.options();
-    // The media engine does everything except Apple's HEVC and ProRes presets.
-    let apple_only = o
-        .preset
-        .as_deref()
-        .is_some_and(|p| p.starts_with("hevc") || p == "prores");
+    let special = super::video::special_preset(o.preset.as_deref());
+    let special_with_ffmpeg =
+        special && super::video::ffmpeg_writes_preset(o.preset.as_deref(), &to);
     // An engine without that format leaves it to macOS, which has its own
     // encoder for the same codec; elsewhere the engine explains the refusal.
     // Settings only the engine applies go to it (and to an FFmpeg installed
@@ -1723,6 +1799,7 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         || o.flip.is_some()
         || o.fps.is_some()
         || o.video_bitrate.is_some()
+        || o.target_bytes.is_some()
         || o.quality.is_some()
         || o.mute == Some(true)
         || o.aspect.is_some()
@@ -1735,7 +1812,8 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         .all(|i| detect_format(i).is_ok_and(|f| VIDEO_READS.contains(&f.as_str())));
     if engine_does_it(&Route {
         engine: engine.is_some(),
-        apple_only,
+        special,
+        special_with_ffmpeg,
         writes,
         system: system_media_available(),
         writes_with_ffmpeg,
@@ -1744,12 +1822,13 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
     }) {
         return super::video::convert(ctx, done, &to);
     }
-    // A WebM, MKV or AVI that Apple's converter cannot open goes through the
-    // engine first: it writes a temporary Motion JPEG movie (applying trim,
+    // A WebM, MKV or AVI that Apple's converter cannot open, and any video with
+    // settings it cannot apply, goes through the engine first: it writes a temporary Motion JPEG movie (applying trim,
     // crop, rotate, flip, shape, frame rate and mute), which Apple's converter
     // then saves as H.264 and AAC. `quality` and `video_bitrate` are Apple's
     // presets' business, so they are not applied on this route.
-    let quality_or_bitrate = o.video_bitrate.is_some() || o.quality.is_some();
+    let quality_or_bitrate =
+        o.video_bitrate.is_some() || o.quality.is_some() || o.target_bytes.is_some();
     let engine_settings = o.crop.is_some()
         || o.rotate.is_some()
         || o.flip.is_some()
@@ -1757,28 +1836,14 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         || o.mute == Some(true)
         || o.aspect.is_some()
         || o.speed.is_some_and(|s| s != 1.0);
-    let any_system_input = ctx
-        .inputs()
-        .iter()
-        .any(|i| detect_format(i).is_ok_and(|f| VIDEO_READS.contains(&f.as_str())));
-    let bridge = engine.is_some()
-        && !system_reads
-        && !quality_or_bitrate
-        && !(engine_settings && any_system_input);
+    let bridge = engine.is_some() && (!system_reads || engine_settings) && !quality_or_bitrate;
     if wants_settings && !bridge {
         return Err(Error::CodecUnavailable(if engine.is_some() {
             // The engine is here; it just has no encoder for this container.
-            if quality_or_bitrate && !system_reads && !engine_settings {
-                format!(
-                    "This computer saves {} with Apple's video converter, which has no quality or bitrate setting for this file. Choose a size preset instead, save as WebM or MKV, or install FFmpeg.",
-                    to.to_uppercase()
-                )
-            } else {
-                format!(
-                    "This computer saves {} with its own video engine, which can't apply those settings. Save as WebM or MKV to use them, or turn them off.",
-                    to.to_uppercase()
-                )
-            }
+            format!(
+                "This computer saves {} with Apple's video converter, which has no quality, bitrate or target size setting. Choose a size preset instead, save as WebM or MKV, or install FFmpeg.",
+                to.to_uppercase()
+            )
         } else {
             "Those video settings need Filewirl's media engine and, for MP4, MOV or M4V on a Mac, an installed FFmpeg too.".into()
         }));
@@ -1795,7 +1860,7 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         ctx.step("encoding", i, total);
         let format = detect_format(input)?;
         let mut copy = None;
-        if !VIDEO_READS.contains(&format.as_str()) {
+        if !VIDEO_READS.contains(&format.as_str()) || engine_settings {
             if !bridge {
                 return Err(Error::CodecUnavailable(format!(
                     "{} is {}; the system video engine reads MP4, MOV and M4V.",
@@ -1805,13 +1870,22 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
             }
             copy = Some(super::video::movie_for_apple(ctx, input)?);
         }
+        #[cfg(target_os = "macos")]
+        let holder = match copy {
+            None => super::system_video::relabelled(input, ctx.cancel)?,
+            Some(_) => None,
+        };
         let read = copy.as_ref().map_or(input.as_path(), |c| c.path());
+        #[cfg(target_os = "macos")]
+        let read = holder.as_ref().map_or(read, |h| h.path.as_path());
         let target = match avconvert(ctx, read, preset, &to, copy.is_none()) {
             Ok(target) => target,
             // Apple's converter refuses some files that are fine (HEVC stored as
             // hev1, for one). An FFmpeg installed on this computer can still do
             // that one, so it gets the chance before the person is told no.
-            Err(Error::InvalidInput(_)) if copy.is_none() && writes_with_ffmpeg && !apple_only => {
+            Err(Error::InvalidInput(_))
+                if copy.is_none() && writes_with_ffmpeg && (!special || special_with_ffmpeg) =>
+            {
                 let request = super::FileToolRequest {
                     inputs: vec![input.clone()],
                     ..ctx.request.clone()
@@ -2245,7 +2319,7 @@ mod tests {
     }
     #[test]
     fn saves_m4a_from_a_low_rate_recording() {
-        if !system_media_available() {
+        if !system_audio_encoder_available("aac") {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -2261,7 +2335,7 @@ mod tests {
     fn m4a_keeps_the_sample_rate_at_low_bitrates() {
         // Apple's encoder, left alone, wrote 64 kbps stereo at 32 kHz and
         // 32 kbps at 12 kHz, with no word to the person.
-        if !system_media_available() {
+        if !system_audio_encoder_available("aac") {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -2289,7 +2363,7 @@ mod tests {
     }
     #[test]
     fn aac_above_48_khz_says_it_was_lowered() {
-        if !system_media_available() {
+        if !system_audio_encoder_available("aac") {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -2315,7 +2389,7 @@ mod tests {
     fn m4a_decodes_without_the_encoders_priming_and_padding() {
         // afconvert's file starts with 2,112 frames of priming and ends with
         // padding; its iTunSMPB tag says how long the recording really is.
-        if !system_media_available() {
+        if !system_audio_encoder_available("aac") {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -2341,7 +2415,8 @@ mod tests {
     fn convert_video_routes_to_the_engine_when_apple_cannot_read_the_input() {
         let base = Route {
             engine: true,
-            apple_only: false,
+            special: false,
+            special_with_ffmpeg: false,
             writes: false,
             system: true,
             writes_with_ffmpeg: true,
@@ -2369,7 +2444,8 @@ mod tests {
         }));
         // Apple-only presets and a missing engine never use it.
         assert!(!engine_does_it(&Route {
-            apple_only: true,
+            special: true,
+            special_with_ffmpeg: false,
             system_reads: false,
             ..base
         }));
@@ -2975,8 +3051,7 @@ mod tests {
         if crate::files::system_video::system_ffmpeg().is_none() {
             let error = bitrate.unwrap_err().to_string();
             assert!(
-                error.contains("Apple's video converter")
-                    && error.contains("no quality or bitrate"),
+                error.contains("Apple's video converter") && error.contains("no quality, bitrate"),
                 "{error}"
             );
         }
@@ -3096,6 +3171,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let src = tone(dir.path(), "tone.wav", 44_100, 2, 1.0);
         for to in ["m4a", "alac", "aiff", "caf", "aac"] {
+            if matches!(to, "m4a" | "aac" | "alac")
+                && !system_audio_encoder_available(if to == "alac" { "alac" } else { "aac" })
+            {
+                continue;
+            }
             let done = run(&request(
                 "audio-convert",
                 vec![src.clone()],
@@ -3119,6 +3199,24 @@ mod tests {
                 0.01
             };
             assert!((seconds - 1.0).abs() < slack, "{to} {seconds}");
+        }
+    }
+
+    #[test]
+    fn advertised_system_audio_formats_have_working_encoders() {
+        if !system_media_available() {
+            return;
+        }
+        let outputs = available_audio_outputs();
+        for (format, encoder) in [("m4a", "aac"), ("aac", "aac"), ("alac", "alac")] {
+            if outputs.contains(&format) {
+                assert!(
+                    system_audio_encoder_available(encoder) || audio_encoder(format).is_ok(),
+                    "{format}"
+                );
+            } else {
+                assert!(!system_audio_encoder_available(encoder), "{format}");
+            }
         }
     }
 }

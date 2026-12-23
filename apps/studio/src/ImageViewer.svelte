@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { watchSize } from "./watchSize";
+  import { clampPreviewZoom } from "./previewZoom";
   let {
     source,
     name,
@@ -23,6 +25,8 @@
     naturalWidth = $state(1),
     naturalHeight = $state(1),
     dragging = $state(false);
+  let dragPointer: number | undefined;
+  let scrollTarget: { x: number; y: number } | undefined;
   const fit = $derived(
     Math.min(1, width / naturalWidth, height / naturalHeight),
   );
@@ -41,9 +45,12 @@
     if (!viewport) return;
     const x = viewport.scrollWidth - viewport.clientWidth,
       y = viewport.scrollHeight - viewport.clientHeight;
+    if (scrollTarget && Math.abs(viewport.scrollLeft - scrollTarget.x) <= 1 &&
+        Math.abs(viewport.scrollTop - scrollTarget.y) <= 1) return;
+    scrollTarget = undefined;
     const next = {
-      x: x ? viewport.scrollLeft / x : 0.5,
-      y: y ? viewport.scrollTop / y : 0.5,
+      x: x ? Math.max(0, Math.min(1, viewport.scrollLeft / x)) : pan.x,
+      y: y ? Math.max(0, Math.min(1, viewport.scrollTop / y)) : pan.y,
     };
     if (Math.abs(next.x - pan.x) > 0.002 || Math.abs(next.y - pan.y) > 0.002)
       pan = next;
@@ -57,9 +64,14 @@
     const old = scale,
       px = viewport.scrollLeft + x - Math.max(0, (width - imageWidth) / 2),
       py = viewport.scrollTop + y - Math.max(0, (height - imageHeight) / 2);
-    const next = Math.max(0.1, Math.min(8, old * Math.exp(-e.deltaY * 0.005)));
-    zoom = String(Math.round(next * 100));
+    if (old <= 0) return;
+    const percent = clampPreviewZoom(old * 100 * Math.exp(-e.deltaY * 0.005));
+    const next = percent / 100;
+    const canvas = viewport;
+    zoom = String(percent);
     await tick();
+    if (!canvas.isConnected || zoom !== String(percent)) return;
+    scrollTarget = undefined;
     viewport.scrollLeft =
       (px * next) / old - x + Math.max(0, (width - naturalWidth * next) / 2);
     viewport.scrollTop =
@@ -87,42 +99,37 @@
           ? "fit"
           : e.key === "1"
             ? "100"
-            : String(
-                Math.max(
-                  10,
-                  Math.min(
-                    800,
-                    Math.round(scale * 100 + (e.key === "-" ? -10 : 10)),
-                  ),
-                ),
-              );
+            : String(clampPreviewZoom(scale * 100 + (e.key === "-" ? -10 : 10)));
+      if (e.key === "0" || e.key === "1") center();
     }
   }
   function start(e: PointerEvent) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || dragPointer !== undefined) return;
     const target = e.target as HTMLElement;
     if (target.closest("button")) return;
-    viewport.focus();
+    viewport.focus({ preventScroll: true });
     viewport.setPointerCapture(e.pointerId);
+    dragPointer = e.pointerId;
     dragging = true;
     const x = e.clientX,
       y = e.clientY,
       left = viewport.scrollLeft,
       top = viewport.scrollTop;
     const move = (p: PointerEvent) => {
+      if (p.pointerId !== dragPointer) return;
       viewport.scrollLeft = left + x - p.clientX;
       viewport.scrollTop = top + y - p.clientY;
       publish();
     };
-    const end = () => {
+    const end = (event: PointerEvent) => {
+      if (event.pointerId !== dragPointer) return;
+      dragPointer = undefined;
       dragging = false;
       viewport.removeEventListener("pointermove", move);
-      viewport.removeEventListener("pointerup", end);
-      viewport.removeEventListener("pointercancel", end);
+      viewport.removeEventListener("lostpointercapture", end);
     };
     viewport.addEventListener("pointermove", move);
-    viewport.addEventListener("pointerup", end);
-    viewport.addEventListener("pointercancel", end);
+    viewport.addEventListener("lostpointercapture", end);
   }
   $effect(() => {
     const x = pan.x,
@@ -131,29 +138,26 @@
     imageHeight;
     width;
     height;
-    void tick().then(() =>
-      viewport?.scrollTo({
-        left: (viewport.scrollWidth - viewport.clientWidth) * x,
-        top: (viewport.scrollHeight - viewport.clientHeight) * y,
-      }),
-    );
-  });
-  $effect(() => {
-    source;
-    pan = { x: 0.5, y: 0.5 };
+    void tick().then(() => {
+      if (!viewport?.isConnected) return;
+      scrollTarget = {
+        x: (viewport.scrollWidth - viewport.clientWidth) * x,
+        y: (viewport.scrollHeight - viewport.clientHeight) * y,
+      };
+      viewport.scrollTo({ left: scrollTarget.x, top: scrollTarget.y });
+    });
   });
   $effect(() => {
     onfit?.(Math.round(fit * 100));
   });
   onMount(() => {
-    const observer = new ResizeObserver(([e]) => {
-      width = e.contentRect.width;
-      height = e.contentRect.height;
+    const stop = watchSize(viewport, (w, h) => {
+      width = w;
+      height = h;
     });
-    observer.observe(viewport);
     viewport.addEventListener("wheel", wheel, { passive: false });
     return () => {
-      observer.disconnect();
+      stop();
       viewport.removeEventListener("wheel", wheel);
     };
   });
