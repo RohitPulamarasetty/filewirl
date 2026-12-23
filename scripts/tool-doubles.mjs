@@ -119,7 +119,7 @@ export function toolDoubles() {
     if (tool === "video-add-audio") formats = ["mp4", "mp3"];
     if (tool === "sheet-edit") formats = ["xlsx"];
     if (tool === "subtitle-add") formats = ["mkv", "srt", "vtt"];
-    if (tool === "pdf-repair") formats = ["pdf"];
+    if (tool === "pdf-repair" || tool === "pdf-sheets") formats = ["pdf"];
     if (tool === "hash-verify") formats = ["sha256", "mp4", "zip"];
     if (tool === "file-join") formats = ["001", "002", "003"];
     if (tool === "data-convert" || tool === "data-format") formats = ["json", "json"];
@@ -183,6 +183,7 @@ export function toolDoubles() {
       if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a", "alac", "aac", "aiff", "caf"];
       if (command === "video_outputs") return ["mp4", "mov", "m4v", "webm", "mkv", "gif"];
       if (command === "system_video_outputs") return ["mp4", "mov", "m4v"];
+      if (command === "ocr_languages") return ["en-US", "fr-FR", "ja-JP"];
       if (command === "video_codecs") return ["hevc", "prores"];
       if (command === "choose_images") return choose(window.__tool === "split" ? images.slice(0, 1) : images);
       // The host hands chosen files to the same route Wirl's More tools uses.

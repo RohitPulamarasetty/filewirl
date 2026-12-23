@@ -41,6 +41,8 @@ import openpyxl
 from PIL import Image, ImageChops, ImageCms, ImageDraw, ImageStat
 from pypdf import PdfReader, PdfWriter
 
+from words_picture import can_read, words_picture
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--engine", required=True)
 parser.add_argument("--only", help="run rows whose tool, setting or section contains this")
@@ -1229,6 +1231,70 @@ def _():
     assert "Word1" in one("pdf-text", [locked], "txt", password="pw12345").read_text()
     bad("pdf-text", [locked], "txt", password="wrong")
     return "format, page range and password measured; wrong password refused", "file text"
+
+
+@row("ocr", "to (pdf / txt / docx / md / json) / language / pages / password / combine", "searchable PDF, automatic, every page", "every format; first language; page 2; password; combined")
+def _():
+    known = can_read(ENGINE)
+    if not known:
+        bad("ocr", [words_picture(src / "none.png")], "txt")
+        return "this computer has no recogniser: refused, saying what to install", "error text"
+    scan, receipt = words_picture(src / "letter.png"), words_picture(src / "receipt.jpg", ("Corner Cafe", "Paid by card"))
+    page = PdfReader(one("ocr", [scan], "pdf")).pages[0]
+    assert "Invoice number 2041" in page.extract_text() and len(page.images) == 1, page.extract_text()
+    for to in ("txt", "md"):
+        assert "Invoice number 2041" in one("ocr", [scan], to).read_text(), to
+    assert b"Invoice number 2041" in zipfile.ZipFile(one("ocr", [scan], "docx")).read("word/document.xml")
+    entry = json.loads(one("ocr", [scan], "json").read_text())[0]
+    left, top, width, height = next(l for l in entry["lines"] if "Invoice" in l["text"])["area"]
+    # Drawn at (90, 220) on a 1240 by 900 picture.
+    assert abs(left * 1240 - 90) < 15 and abs((top + height / 2) * 900 - 250) < 20 and 0.3 < width < 0.45, entry
+    english = next((l for l in known if l.startswith("en")), known[0])
+    assert "Quarterly" in one("ocr", [scan], "txt", language=english).read_text()
+    bad("ocr", [scan], "txt", language="xx-none")
+    both = one("ocr", [scan, receipt], "txt", combine=True).read_text()
+    assert "Quarterly" in both and "Corner" in both
+    joined = PdfReader(one("ocr", [scan, receipt], "pdf", combine=True))
+    assert len(joined.pages) == 2 and "Corner" in joined.pages[1].extract_text()
+    assert len(tool("ocr", [scan, receipt], "txt")) == 2
+    book = src / "scans.pdf"
+    Image.open(scan).save(book, save_all=True, append_images=[Image.open(receipt)], resolution=150)
+    second = one("ocr", [book], "txt", pages="2").read_text()
+    assert "Corner" in second and "Quarterly" not in second
+    whole = PdfReader(one("ocr", [book], "pdf"))
+    assert "Quarterly" in whole.pages[0].extract_text() and "Corner" in whole.pages[1].extract_text()
+    locked = pdf("protect", [book], "--new-password", "pw12345")
+    assert "Quarterly" in one("ocr", [locked], "txt", password="pw12345").read_text()
+    bad("ocr", [locked], "txt", password="wrong")
+    blank = src / "blank.png"
+    Image.new("RGB", (600, 400), "white").save(blank)
+    bad("ocr", [blank], "txt")
+    return "words, their place, language, page range, password and combining measured; a blank picture and unknown language refused", "pypdf, zipfile, json"
+
+
+@row("pdf-sheets", "per_sheet / booklet / page / gap_mm / border / pages / password", "2, off, A4, 5 mm, off, every page", "2 to 16; booklet; A3 and Letter; 0 and 30 mm; on; 2-5; password")
+def _():
+    d = text_pdf("sheets.pdf", 10)
+    words = lambda path: [[n for n in range(1, 11) if re.search(rf"Word{n}\b", p.extract_text())] for p in PdfReader(path).pages]
+    total = len(PdfReader(d).pages)
+    assert total == 10, total
+    for n in (2, 4, 6, 8, 9, 16):
+        groups = [list(range(i, min(i + n, 11))) for i in range(1, 11, n)]
+        assert words(one("pdf-sheets", [d], per_sheet=n)) == groups, n
+    assert [sorted(w) for w in words(one("pdf-sheets", [d], booklet=True))] == [[1], [2], [3, 10], [4, 9], [5, 8], [6, 7]]
+    size = lambda **o: tuple(round(float(v)) for v in PdfReader(one("pdf-sheets", [d], **o)).pages[0].mediabox[2:])
+    assert size() == (842, 595) and size(page="a3") == (1191, 842) and size(page="letter") == (792, 612)
+    scale = lambda **o: float(re.search(rb"([\d.]+) \S+ \S+ [\d.]+ [\d.]+ [\d.]+ cm", PdfReader(one("pdf-sheets", [d], **o)).pages[0].get_contents().get_data()).group(1))
+    assert scale(gap_mm=0) > scale() > scale(gap_mm=30)
+    lines = lambda **o: PdfReader(one("pdf-sheets", [d], **o)).pages[0].get_contents().get_data().count(b" re")
+    assert (lines(), lines(border=True)) == (0, 2)
+    assert words(one("pdf-sheets", [d], pages="2-5")) == [[2, 3], [4, 5]]
+    locked = pdf("protect", [d], "--new-password", "pw12345")
+    assert words(one("pdf-sheets", [locked], password="pw12345"))[0] == [1, 2]
+    bad("pdf-sheets", [locked], password="wrong")
+    for wrong in ({"per_sheet": 3}, {"gap_mm": 31}, {"gap_mm": -1}, {"page": "b5"}, {"pages": "11"}, {"booklet": True, "per_sheet": 4}):
+        bad("pdf-sheets", [d], **wrong)
+    return "order for every count, booklet order, paper, spacing, lines, range and password measured; wrong values refused", "pypdf"
 
 
 @row("pdf-crop", "margins / pages", "none", "[10,0,0,0] mm on page 2; page 9")

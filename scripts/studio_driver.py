@@ -84,9 +84,9 @@ class Studio:
                 self.call(command)
             except AssertionError:
                 pass
-        self.js("window.__d = undefined; location.reload(); true")
-        time.sleep(0.15)
-        self.until(lambda: self.js("document.readyState === 'complete' && !window.__d && !!document.querySelector('main h1')"), "the page did not reload")
+        # Marked, so the page about to go is never taken for the new one.
+        self.js("window.__leaving = true; location.reload(); true")
+        self.until(lambda: self.js("document.readyState === 'complete' && !window.__leaving && !!document.querySelector('main h1')"), "the page did not reload")
         self.ready()
 
     def controls(self, *areas):

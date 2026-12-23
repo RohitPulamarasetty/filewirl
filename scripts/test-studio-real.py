@@ -201,7 +201,8 @@ class Tool:
             return [("set", f"{v:g}") for v in dict.fromkeys(values) if v != now]
         if kind == "combobox":
             self.shut()
-            self.s.d("click", self.get(key(c))["i"])
+            self.expand()
+            self.s.d("click", self.s.until(lambda: self.get(key(c)), f"{c['name']} is no longer there", 2)["i"])
             time.sleep(0.05)
             found = [o for o in self.s.controls() if o["kind"] == "option"]
             self.shut()
@@ -260,7 +261,13 @@ class Tool:
             k = key(c)
             if lead and k == lead[0]:
                 continue
-            for how, value in self.options(c):
+            try:
+                choices = self.options(c)
+            except AssertionError as e:
+                self.record["tested"].append({"control": c["name"], "kind": c["kind"], "to": "", "flag": str(e)[:200]})
+                self.open()
+                continue
+            for how, value in choices:
                 entry = {"control": " / ".join(x for x in (c["group"], c["name"]) if x), "kind": c["kind"], "to": value or how, **({"after": lead[3]} if lead else {})}
                 self.record["tested"].append(entry)
                 try:

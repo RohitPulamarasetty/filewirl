@@ -489,6 +489,21 @@ async function payloads() {
   await files().getByLabel("Language", { exact: true }).fill("eng");
   await save("subtitle-add: with a language");
 
+  await pick("Read text in scans", "png");
+  await save("ocr: a searchable PDF");
+  await pick("Read text in scans", "png");
+  await chooseOption(files().getByLabel("Save as"), "txt");
+  await save("ocr: text");
+
+  await pick("Pages per sheet", "pdf");
+  await files().getByRole("radio", { name: "4", exact: true }).click();
+  await files().getByRole("radio", { name: "Letter", exact: true }).click();
+  await files().getByRole("switch", { name: "Line round each page" }).check();
+  await save("pdf-sheets: four pages with lines");
+  await pick("Pages per sheet", "pdf");
+  await files().getByRole("radio", { name: "Booklet" }).click();
+  await save("pdf-sheets: a booklet");
+
   await pick("Repair PDF", "pdf");
   await save("pdf-repair");
 

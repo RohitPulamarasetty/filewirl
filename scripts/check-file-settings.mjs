@@ -40,7 +40,7 @@ try {
         if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
         if (command === "choose_documents") {
           const format = window.__format;
-          const file = (id, name) => ({ id, name: `${name}.${format}`, report: { family: ["mp4", "mkv"].includes(format) ? "video" : ["wav", "mp3"].includes(format) ? "audio" : format === "zip" ? "archive" : format === "gif" ? "image" : "data", format, bytes: 100, details: [], items: [] } });
+          const file = (id, name) => ({ id, name: `${name}.${format}`, report: { family: ["mp4", "mkv"].includes(format) ? "video" : ["wav", "mp3"].includes(format) ? "audio" : format === "zip" ? "archive" : format === "gif" ? "image" : "data", format, bytes: window.__bytes ?? 100, details: [], items: [] } });
           return { files: [file("a", "one"), file("b", "two")].slice(0, window.__count ?? 2), rejected: [] };
         }
         if (command === "file_selection" || command === "pdf_selection" || command === "utility_selection") return [];
@@ -341,6 +341,7 @@ try {
   // Shared controls. A part size has a unit, common sizes and a limit.
   await page.evaluate(() => (window.__count = 2));
   await page.evaluate(() => (window.__count = 1));
+  await page.evaluate(() => (window.__bytes = 3000 * 1048576));
   await open("Split a file", "csv", "split a file into parts");
   assert.equal((await run()).part_bytes, 100 * 1048576);
   await chooseOption(settings.getByRole("radiogroup", { name: "Common part sizes" }), "25");
@@ -353,6 +354,14 @@ try {
   await size.fill("0");
   assert.equal(await size.getAttribute("aria-invalid"), "true");
   assert(await page.locator(".tool-action-bar button.primary").isDisabled());
+  await size.fill("4");
+  await page.getByText(/is smaller than one part/).first().waitFor();
+  assert(await page.locator(".tool-action-bar button.primary").isDisabled(), "one part is no split");
+  // A small file starts with a part size that splits it.
+  await page.evaluate(() => (window.__bytes = 6 * 1048576));
+  await open("Split a file", "csv", "split a file into parts");
+  assert.equal((await run()).part_bytes, 3 * 1048576);
+  await page.evaluate(() => delete window.__bytes);
 
   // A stepper moves by buttons and keys, explains a bad value and resets.
   await open("Split CSV", "csv");

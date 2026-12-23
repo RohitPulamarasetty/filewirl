@@ -53,7 +53,7 @@ jobs:
         run: rustup show active-toolchain
       - name: Install NASM (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y nasm pkg-config zlib1g-dev fonts-noto-core libheif1 libheif-plugin-libde265 libheif-plugin-x265 libheif-examples
+        run: sudo apt-get update && sudo apt-get install -y nasm pkg-config zlib1g-dev fonts-noto-core tesseract-ocr libheif1 libheif-plugin-libde265 libheif-plugin-x265 libheif-examples
       - name: Install NASM (macOS)
         if: runner.os == 'macOS'
         run: brew install nasm

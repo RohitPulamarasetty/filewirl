@@ -1746,10 +1746,8 @@ try {
         name: "Create new copy",
         exact: true,
       });
-      assert(await singleRun.isDisabled());
-      await openAdvanced(page);
-      await chooseOption(page
-        .getByRole("radiogroup", { name: "Colour profile", exact: true }), "srgb");
+      // BMP can't hold the profile: the colours are converted, and it says so.
+      await page.getByText(/BMP can’t hold a photo’s colour profile/).waitFor();
       assert(await singleRun.isEnabled());
       await singleRun.click();
       assert.equal(
@@ -1760,14 +1758,18 @@ try {
       );
       await chooseFormat(page, "TIFF");
       await singleRun.click();
-      assert.equal(
-        await page.evaluate(() => window.__cropRequests.at(-1).format),
-        "tiff",
+      assert.deepEqual(
+        await page.evaluate(() => [window.__cropRequests.at(-1).format, window.__cropRequests.at(-1).options.colour_policy]),
+        ["tiff", "preserve"],
       );
-      await chooseFormat(page, "WebP");
       await openAdvanced(page);
       await chooseOption(page
+        .getByRole("radiogroup", { name: "Colour profile", exact: true }), "srgb");
+      await singleRun.click();
+      assert.equal(await page.evaluate(() => window.__cropRequests.at(-1).options.colour_policy), "srgb");
+      await chooseOption(page
         .getByRole("radiogroup", { name: "Colour profile", exact: true }), "preserve");
+      await chooseFormat(page, "WebP");
 
       await drop({
         state: "accepted",
@@ -1788,6 +1790,11 @@ try {
         ],
       });
       assert.equal(await resizeToggle.isDisabled(), true);
+      // A profile that can't be converted is still refused, with the reason beside the button.
+      await chooseFormat(page, "BMP");
+      assert(await singleRun.isDisabled());
+      await page.getByText(/unsupported\.png has a colour profile that can’t be converted/).first().waitFor();
+      await chooseFormat(page, "WebP");
       await drop({ state: "accepted", files: [{ id: "svg-token", name: "drawing.svg", info: { format: "svg", width: 40, height: 20, bytes: 350, alpha: true, icc: false, editable: true } }] });
       await page.locator(".svg-policy").waitFor();
       assert.match(await page.locator(".svg-policy").innerText(), /Filewirl Sans/);

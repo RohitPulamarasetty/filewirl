@@ -22,6 +22,8 @@ from PIL import Image, ImageDraw
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, DictionaryObject, FloatObject, NameObject, NumberObject, TextStringObject
 
+from words_picture import words_picture
+
 
 def _base():
     spec = importlib.util.spec_from_file_location("installed", Path(__file__).parent / "test-installed-app.py")
@@ -277,6 +279,7 @@ class Fixtures:
             "split": lambda: [self.photo()], "animation": lambda: [self.gif()],
             "pdf-merge": lambda: [self.report(), self.report("appendix.pdf", ("Appendix one", "Appendix two"))],
             "pdf-fill": lambda: [self.form()], "pdf-unlock": lambda: [self.locked()], "pdf-repair": lambda: [self.broken_pdf()],
+            "ocr": lambda: [self.file("letter scan.pdf", words_picture), self.file("receipt photo.jpg", lambda p: words_picture(p, ("Corner Cafe", "Two coffees 7.50", "Paid by card")))],
             "pdf-compress": lambda: [self.scan()], "pdf-target-size": lambda: [self.scan()],
             "document-convert": lambda: [self.docx()], "document-merge": lambda: [self.docx(), self.slides(), self.text("notes.md", "# Notes\n\nBody of the notes\n")],
             "ebook-convert": lambda: [self.book()], "office-media": lambda: [self.illustrated()], "slides-convert": lambda: [self.slides()],

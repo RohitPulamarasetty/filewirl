@@ -31,6 +31,8 @@ from pathlib import Path
 
 import av
 from PIL import Image, ImageDraw
+
+from words_picture import can_read, words_picture
 from pypdf import PdfWriter
 from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObject, TextStringObject
 
@@ -171,6 +173,10 @@ spec.loader.exec_module(base)
 manypages = src / "manypages.pdf"
 base.pdf(manypages, [f"Page number {i} of a long report" for i in range(400)])
 photopdf = src / "photos.pdf"
+# Twenty scanned pages.
+scanned = src / "scanned.pdf"
+_sheet = Image.open(words_picture(src / "sheet.png", size=(2480, 3508)))
+_sheet.save(scanned, save_all=True, append_images=[_sheet] * 19, resolution=300)
 subprocess.run([ENGINE, "images-to-pdf", *map(str, photos[:20]), "--output-dir", str(src)], check=True, capture_output=True)
 next(p for p in src.glob("*.pdf") if p != manypages).rename(photopdf)
 
@@ -389,6 +395,8 @@ JOBS = {
     "video-add-audio": tool("video-add-audio", [clip, sound]),
     "media-strip": tool("media-strip", [clip]),
     "pdf-text": tool("pdf-text", [manypages], "txt"),
+    **({"ocr": tool("ocr", [scanned], "pdf")} if can_read(ENGINE) else {}),
+    "pdf-sheets": tool("pdf-sheets", [manypages], per_sheet=4, border=True),
     "pdf-crop": tool("pdf-crop", [manypages], margins=[10, 10, 10, 10]),
     "document-convert": tool("document-convert", [doc], "pdf"),
     "document-merge": tool("document-merge", [doc, doc2, markdown], "docx"),
@@ -445,7 +453,7 @@ JOBS = {
 READ_ONLY = {"metadata": ["metadata", big_jpg], "palette": ["palette", big], "checksum": ["checksum", blob]}
 
 registry = json.loads((Path(__file__).parent.parent / "apps/studio/src/toolRegistry.json").read_text())
-uncovered = [t["id"] for t in registry if t["id"] not in JOBS and t["id"] not in READ_ONLY]
+uncovered = [t["id"] for t in registry if t["id"] not in JOBS and t["id"] not in READ_ONLY and (t["id"] != "ocr" or can_read(ENGINE))]
 rows, failures = [], [f"no large-input case for {name}" for name in uncovered]
 
 for name, command in JOBS.items():

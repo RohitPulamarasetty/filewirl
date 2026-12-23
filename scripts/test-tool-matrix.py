@@ -28,6 +28,8 @@ import av
 import openpyxl
 from docx import Document
 from PIL import Image, ImageDraw
+
+from words_picture import can_read, words_picture
 from pptx import Presentation
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -223,7 +225,7 @@ TO = {
     "sheet-convert": "csv", "sheet-merge": "xlsx", "sheet-edit": "csv", "data-convert": "json",
     "archive-create": "zip", "archive-convert": "zip", "audio-convert": "wav", "audio-merge": "wav",
     "audio-split": "wav", "video-convert": "webm", "video-split": "webm", "video-merge": "webm",
-    "video-frames": "jpg", "video-audio": "wav", "pdf-text": "txt", "qr-create": "png", "qr-read": "txt",
+    "video-frames": "jpg", "video-audio": "wav", "pdf-text": "txt", "ocr": "txt", "qr-create": "png", "qr-read": "txt",
     "barcode-create": "png", "barcode-read": "txt", "subtitle-convert": "vtt", "subtitle-extract": "srt", "subtitle-add": "mkv",
 }
 PAIRS = {"csv-merge", "sheet-merge", "document-merge", "audio-merge", "video-merge", "duplicates", "file-compare"}
@@ -265,6 +267,9 @@ def run_one(name, fmt, work):
         return tool(name, inputs, out, to="mkv")
     if name == "subtitle-extract":
         inputs = [build(work, "subtitle-add", [source, FIX["srt"]], {}, fmt)]
+    if name == "ocr":
+        inputs = [work / f"words.{fmt}"]
+        words_picture(inputs[0])
     if name == "qr-read":
         code = build(work, "qr-create", [FIX["txt"]], {"text": "hello"}, "png")
         folder = code if code.is_dir() else code.parent
@@ -308,7 +313,10 @@ def main():
             # Pictures and page tools have their own commands and tests.
             if args.only and name != args.only:
                 continue
-            if name == "checksum" or (name.startswith("pdf-") and name not in ("pdf-text", "pdf-crop", "pdf-repair")):
+            if name == "checksum" or (name.startswith("pdf-") and name not in ("pdf-text", "pdf-crop", "pdf-repair", "pdf-sheets")):
+                continue
+            if name == "ocr" and not can_read(ENGINE):
+                skipped.append("ocr: this computer has no recogniser")
                 continue
             formats = entry["input_formats"]
             if formats == ["any_regular_file"]:

@@ -54,6 +54,8 @@
       if (!e?.isConnected) return "gone";
       let target = (e.type === "checkbox" || e.type === "radio") && e.labels?.length ? e.labels[0] : e;
       target.scrollIntoView({ block: "center", inline: "center" });
+      // Buttons that appear under the pointer appear for the keyboard too.
+      if (getComputedStyle(target).pointerEvents === "none") e.focus({ preventScroll: true });
       const r = target.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
       const top = document.elementFromPoint(x, y);
       if (top && (target.contains(top) || top.contains(e) || e.contains(top) || (e.labels && [...e.labels].some((l) => l.contains(top))))) return true;
