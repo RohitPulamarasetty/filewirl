@@ -1,24 +1,37 @@
-.DS_Store
-node_modules
-dist/
+# Build output
 target/
+dist/
 .build/
-.env*
-!.env.example
-*.log
-/research/
-/.private/
-/docs/STATUS.md
-/docs/RESEARCH.md
+node_modules/
 __pycache__/
 *.py[cod]
-
 website/.output/
 website/.vercel/
 
-# Tauri sidecar staged by CI
-apps/studio/src-tauri/binaries/
-
-# Media engine build output in CI
+# Engines and sources staged by the build scripts
+/apps/studio/src-tauri/binaries/
 /media-engine/
 /media-sources/
+
+# Local settings and secrets
+.env*
+!.env.example
+*.key
+*.p12
+*.pfx
+
+# Editors, assistants and the operating system
+.DS_Store
+.idea/
+.vscode/
+.claude/
+.codex/
+.cursor/
+AGENTS.md
+CLAUDE.md
+
+# Working notes and scratch files that stay on your machine
+/.private/
+/research/
+/generated_images/
+*.log
