@@ -86,7 +86,7 @@ await run("downloads.json never answers", "downloads.json", () => {}, async (pag
     "verified false": (x) => (x.verified = false),
     "url on another host": (x) => (x.url = "https://evil.example/Filewirl.dmg"),
     "url with query": (x) => (x.url += "?x=1"),
-    "URL tag disagrees with version": (x) => (x.url = x.url.replace("/v0.7.0/", "/v0.6.0/")),
+    "URL tag disagrees with version": (x) => (x.url = x.url.replace(/\/v[\d.]+\//, "/v0.0.1/")),
     "missing artifact": (_x, list) => (list[0] = null),
     "wrong extension": (x) => (x.url = x.url.replace(".dmg", ".exe")),
     "bad checksum": (x) => (x.sha256 = "nope"),
