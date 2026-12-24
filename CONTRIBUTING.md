@@ -20,6 +20,10 @@ For anything larger, such as a new tool, a new format or a new dependency, pleas
 5. Add a line to the Unreleased section of [CHANGELOG.md](CHANGELOG.md) if users will notice.
 6. Open a pull request that does one thing.
 
+## Review
+
+The maintainer reviews every pull request and is the only one who merges. The checks have to pass first; on your first pull request they start once the maintainer approves the run. If changes are asked for, push them to the same branch. A good pull request can still be turned down when it doesn't fit the project, which is why larger work starts with an issue.
+
 ## Rules the code follows
 
 - **Never touch the original.** Results are new files, and nothing that exists is overwritten.
