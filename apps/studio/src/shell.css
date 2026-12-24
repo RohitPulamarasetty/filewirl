@@ -22,22 +22,18 @@
 .studio main:has(.tool-action-bar) .statusbar { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
 
 /* ── File tray (filmstrip) ── */
-@keyframes tray-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 @keyframes card-in { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
 
 /* ── Stage: preview first; controls float inside the canvas ── */
-.studio .preview-area { position: relative; }
-.studio .preview-area { background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--fw-ink) 3%, transparent), transparent 70%); }
 
 /* ── Settings: sectioned panel ── */
 .studio .inspector-title, .studio .settings-head .inspector-title { font-size: var(--t-2xs); color: var(--fw-muted); font-weight: 650; }
-@keyframes panel-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
 
 /* ── One action dock ── */
 .studio .tool-action-bar {
   padding: 12px 20px; gap: 12px 20px;
 }
-.studio .tool-action-bar .chip { padding: 3px 10px; border-radius: var(--r-pill); background: var(--hover); color: var(--fw-ink); font-size: var(--t-xs); font-weight: 550; white-space: nowrap; }
+.studio .tool-action-bar .chip { padding: 3px 10px; border-radius: var(--r-xs); background: var(--hover); color: var(--fw-ink); font-size: var(--t-xs); font-weight: 550; white-space: nowrap; }
 .studio .tool-action-bar .action-status.quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .studio .tool-action-bar .action-buttons button { min-height: var(--ctl-h-lg); border-radius: var(--r-md); transition: background var(--t-quick), transform var(--t-quick), box-shadow var(--t-quick), filter var(--t-quick); }
 .studio .tool-action-bar button.primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 148px; }
@@ -55,7 +51,6 @@
 .studio .set-title:first-child { margin-top: 4px; }
 
 /* Stage frame: controls float over the canvas; nothing stacks under it */
-.studio .stage-frame { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .studio .stage-frame > .image-stage { flex: 1 1 auto; min-height: 0; }
 .studio .image-workspace .preview-notes { min-height: 0; }
 .studio .image-workspace .preview-area { gap: var(--s-3); }
@@ -63,7 +58,6 @@
 .studio .image-workspace .preview-area > .stage-frame { margin-top: var(--s-3); }
 
 /* ── Expanded file drawer: a small file manager ── */
-@keyframes drawer-left { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
 
 /* ── Results: one designed card, failures never shout ── */
 .studio .result-note { border: 1px solid color-mix(in srgb, var(--fw-success) 28%, transparent); }
@@ -76,13 +70,11 @@
 
 /* ── Phone: controls return to the flow; the preview keeps a fixed, generous height ── */
 @media (max-width: 640px) {
-  .studio .stage-frame { flex: none; }
   .studio .stage-frame > .image-stage { min-height: 260px; }
   .studio .tool-action-bar { grid-column: 1 / -1; margin-inline: 0; width: 100%; align-self: stretch; flex: none; }
   .studio .image-workspace .preview-area > .stage-frame { margin-top: var(--s-2); }
   .studio .tool-action-bar { padding: 10px 14px; }
 }
-@keyframes sheet-in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 
 /* ── File tools (video, audio, documents, data, archives, utilities) ── */
 /* Expanded: a grid of cards */
@@ -97,6 +89,3 @@
 /* ── Empty workspace: the loaded layout with nothing in it yet ── */
 
 /* ── About: a compact product card ── */
-@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
-
-/* ── A faint indigo wash under the top bar gives the canvas depth without competing with content ── */

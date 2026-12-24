@@ -30,7 +30,7 @@
 .studio .tw :is(.tw-panel-body, .pdf-settings) .field,
 .studio .tw :is(.tw-panel-body, .pdf-settings) .field.inline { margin-block: 0; padding-block: 0; border: 0; }
 .studio .tw :is(.tw-panel-body, .pdf-settings) .edit-group { display: flex; flex-direction: column; gap: 14px; }
-.studio .tw :is(.tw-panel-body, .pdf-settings) .edit-group > legend { margin-bottom: 10px; float: left; width: 100%; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .edit-group > legend { float: left; width: 100%; }
 .studio .tw :is(.tw-panel-body, .pdf-settings) > fieldset > .set-title { margin-top: 6px; margin-bottom: -6px; }
 .studio .tw :is(.tw-panel-body, .pdf-settings) > fieldset > :is(.help, .field-help) { margin-top: -8px; }
 .studio .tw-body.custom > .pdf-settings > fieldset > .field:first-child { padding-top: 0; }

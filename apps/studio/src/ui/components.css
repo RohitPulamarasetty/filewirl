@@ -6,7 +6,7 @@
 
 /* Page headings */
 .studio .heading, .studio .heading.tool-identity, .studio main > .heading:not(.tool-identity) { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s-3) var(--s-6); padding: clamp(22px, 3.6vh, 36px) var(--page-x) var(--s-5); }
-.studio .heading > div { display: block; min-width: 0; }
+.studio .heading > div:not(.selection-bar) { display: block; min-width: 0; }
 .studio .heading h1, .studio .heading.tool-identity h1 { margin: 0; font-size: var(--t-2xl); font-weight: 670; letter-spacing: var(--track-title); line-height: 1.2; }
 .studio .heading p, .studio .heading.tool-identity p { max-width: 72ch; margin: 6px 0 0; color: var(--fw-muted); font-size: var(--t-md); line-height: 1.5; white-space: normal; }
 

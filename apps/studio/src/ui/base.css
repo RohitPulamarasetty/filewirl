@@ -36,5 +36,3 @@ kbd { font-size: 0.86em; }
 
 /* Disabled controls read as disabled in both themes */
 button:disabled, [aria-disabled="true"] { opacity: 0.5; }
-
-/* History: align toolbar and lists with the page heading */

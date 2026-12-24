@@ -27,17 +27,14 @@
 
 /* ── File strip ────────────────────────────────────────────────────── */
 .tw-tray { border-radius: 0; box-shadow: none; background: var(--fw-panel); border-bottom: 1px solid var(--hairline); overflow: visible; }
-.tw-tray-bar { gap: var(--s-4); min-height: 64px; padding: 10px var(--pad-x); }
-.tw-tray-toggle { gap: var(--s-3); padding: 5px 12px 5px 6px; border-radius: var(--r-lg); max-width: 40%; }
-.tw-tile { width: 42px; height: 42px; border-radius: 12px; margin-left: calc(var(--i) * -12px); box-shadow: 0 0 0 2px var(--fw-panel), 0 3px 8px -2px rgb(0 0 0 / .25); font-size: var(--t-2xs); }
+.tw-tray-toggle { gap: var(--s-3); max-width: 40%; }
+.tw-tile { margin-left: calc(var(--i) * -12px); box-shadow: 0 0 0 2px var(--fw-panel), 0 3px 8px -2px rgb(0 0 0 / .25); }
 .tw-tray-text strong { font-size: var(--t-md); font-weight: 620; }
 .tw-tray-text small { font-size: var(--t-xs); }
 .tw-pick { gap: 8px; }
-.tw-pick-chip { height: 30px; padding: 0 12px; background: transparent; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.tw-pick-chip { padding: 0 12px; background: transparent; }
 .tw-pick-chip:hover { background: var(--hover); }
-.tw-pick-chip.active { background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent-line); color: var(--fw-accent); }
 .tw-tray-actions { gap: 6px; }
-.tw-tray-panel { background: color-mix(in srgb, var(--fw-canvas) 55%, var(--fw-panel)); }
 .tw-tray.open .tw-tray-panel { box-shadow: inset 0 1px 0 var(--hairline); }
 /* One scroller: the list. Its toolbar, hint and document facts stay put, and the
    whole panel keeps to a share of the window, so the preview and the action below
@@ -59,14 +56,14 @@
 .tw-body { gap: 0; grid-template-columns: minmax(0, 1fr) var(--tw-settings, clamp(330px, 27vw, 360px)); }
 .tw-stage { min-height: 0; }
 .tw-pane { background: transparent; border-radius: 0; box-shadow: none; }
-.tw-pane-bar { min-height: 52px; padding: 0 var(--pad-x); border-bottom: 0; }
+.tw-pane-bar { padding: 0 var(--pad-x); border-bottom: 0; }
 .tw-pane-bar h2 { font-size: var(--t-sm); font-weight: 650; color: var(--fw-ink); }
-.tw-pane-body { padding: 4px var(--pad-x) var(--s-6); background: transparent; }
+.tw-pane-body { background: transparent; }
 .tw-pane-body > .table-preview, .tw-pane-body > .table-preview > :is(.editor, .document-preview, .sheet-wrap) { border-radius: var(--r-lg); }
 
-.tw-settings { background: var(--fw-panel); box-shadow: inset 1px 0 0 var(--hairline); }
+.tw-settings { box-shadow: inset 1px 0 0 var(--hairline); }
 .tw-panel { border-radius: 0; box-shadow: none; background: transparent; }
-.tw-panel-head { min-height: 52px; padding: 0 var(--s-4) 0 var(--s-5); border-bottom: 1px solid var(--hairline); }
+.tw-panel-head { padding: 0 var(--s-4) 0 var(--s-5); border-bottom: 1px solid var(--hairline); }
 .tw-panel-head h2 { font-size: var(--t-md); font-weight: 650; }
 .tw-panel-body { padding: var(--s-5); gap: 0; }
 .tw-panel-body > fieldset, .tw-panel-body > fieldset > * { margin: 0; }
@@ -76,8 +73,8 @@
 /* Edge-to-edge custom bodies (PDF boards, editors, Verify, GIF frames) follow the same split */
 .tw-body.custom { row-gap: 0; }
 .tw-body.custom > :is(.pdf-board, .pdf-editor-board, .pdf-preview, .combine-preview, .animation-workspace, .checksum-workspace) { border-radius: 0; box-shadow: none; background: transparent; padding: var(--s-5) var(--pad-x); }
-.tw-body.custom > .pdf-settings { border-radius: 0; box-shadow: inset 1px 0 0 var(--hairline); background: var(--fw-panel); padding: 0 var(--s-5) var(--s-5); }
-.tw .panel-head, .tw .settings-head { margin-inline: calc(var(--s-5) * -1); padding-inline: var(--s-5) var(--s-4); min-height: 52px; margin-bottom: var(--s-4); }
+.tw-body.custom > .pdf-settings { border-radius: 0; box-shadow: inset 1px 0 0 var(--hairline); padding: 0 var(--s-5) var(--s-5); }
+.tw .panel-head, .tw .settings-head { margin-inline: calc(var(--s-5) * -1); padding-inline: var(--s-5) var(--s-4); margin-bottom: var(--s-4); }
 .tw .panel-head .panel-title, .tw .panel-head h2, .tw .settings-head h2, .tw .settings-head .inspector-title { font-size: var(--t-md); font-weight: 650; }
 .tw-body.custom > .pdf-board > .panel-head, .tw-body.custom > .anim-board > .panel-head { margin-inline: calc(var(--pad-x) * -1); padding-inline: var(--pad-x); border-bottom: 0; }
 
@@ -90,19 +87,17 @@
 /* Segmented controls: one rounded track, a raised selected segment */
 /* One rule for every segmented choice: equal segments, centred words. A segment never
    breaks a word; when they cannot share a row they wrap as whole segments. */
-.studio .segmented { display: flex; flex-wrap: wrap; gap: 2px; box-sizing: border-box; width: 100%; margin: 0; padding: 3px; border: 0; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--hairline); }
-.studio .segmented label { position: relative; flex: 1 1 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: max-content; min-height: 32px; margin: 0; padding: 0 var(--s-2); border-radius: 8px; background: transparent; box-shadow: none; color: var(--fw-muted); font-size: var(--t-xs); font-weight: 580; text-align: center; white-space: nowrap; cursor: pointer; }
+.studio .segmented { display: flex; flex-wrap: wrap; gap: 2px; box-sizing: border-box; width: 100%; margin: 0; border: 0; }
+.studio .segmented label { position: relative; flex: 1 1 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: max-content; margin: 0; padding: 0 var(--s-2); background: transparent; box-shadow: none; color: var(--fw-muted); font-weight: 580; text-align: center; white-space: nowrap; cursor: pointer; }
 .studio .segmented input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
 .studio .segmented label:hover { color: var(--fw-ink); }
-.studio .segmented label:has(input:checked) { font-weight: 650; }
-:root[data-theme="light"] .studio .segmented label:has(input:checked) { box-shadow: 0 1px 3px rgb(19 23 53 / .12), 0 0 0 1px var(--hairline); }
 .studio .segmented label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 /* Selects and text inputs share one height and radius */
 .tw-panel-body :is(select, input[type=text], input[type=password], input[type=number], input:not([type]), textarea) { min-height: 38px; border-radius: var(--r-md); }
 
 /* Advanced / Export sections as quiet disclosure rows */
-.tw-panel-body details > summary { display: flex; align-items: center; gap: var(--s-2); min-height: 40px; padding: 0 var(--s-1); font-size: var(--t-sm); font-weight: 620; color: var(--fw-ink); cursor: pointer; list-style: none; border-radius: var(--r-sm); transition: background var(--dur-hover) var(--ease); }
+.tw-panel-body details > summary { display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-1); font-size: var(--t-sm); font-weight: 620; color: var(--fw-ink); cursor: pointer; list-style: none; border-radius: var(--r-sm); transition: background var(--dur-hover) var(--ease); }
 .tw-panel-body details > summary:hover { background: var(--hover); }
 .tw-panel-body details[open] > summary { color: var(--fw-accent); }
 
@@ -179,7 +174,7 @@
 
 /* Solo tools (no preview): a centred, comfortable form column */
 .tw.solo .tw-body { align-content: start; justify-items: center; padding: var(--s-8) var(--pad-x); background: var(--fw-canvas); }
-.tw.solo .tw-settings { width: min(100%, 720px); height: auto; border-radius: var(--r-xl); box-shadow: var(--elev-2); overflow: hidden; }
+.tw.solo .tw-settings { width: min(100%, 720px); height: auto; overflow: hidden; }
 
 /* ── Inspector polish ─────────────────────────────────────────────── */
 .tw-panel-body :is(select, .field-control > select), .tw-body.custom > .pdf-settings select { width: 100%; max-width: none; }
@@ -219,8 +214,8 @@
 .tw-check .ring { stroke-dasharray: 64; stroke-dashoffset: 64; animation: ab-draw 520ms var(--ease) forwards; }
 .tw-check .tick { stroke-dasharray: 16; stroke-dashoffset: 16; animation: ab-draw 360ms 320ms var(--ease) forwards; }
 .tw-outputs { gap: var(--s-2); max-height: min(44vh, 360px); padding: 2px; margin: -2px; }
-.tw-outputs li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-2); border-radius: var(--r-md); background: var(--fw-sunken); box-shadow: inset 0 0 0 1px var(--hairline); }
-.tw-out-tile { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--accent-wash); font-size: var(--t-2xs); font-weight: 750; }
+.tw-outputs li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-2); }
+.tw-out-tile { display: grid; place-items: center; width: 36px; height: 36px; background: var(--accent-wash); font-size: var(--t-2xs); font-weight: 750; }
 .tw-out-text { display: grid; min-width: 0; line-height: 1.3; }
 .tw-out-text strong { padding: 0; font-size: var(--t-sm); font-weight: 620; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tw-out-text small { color: var(--fw-muted); font-size: var(--t-xs); }
@@ -256,14 +251,13 @@
 
 /* Contrast: tinted chips use text mixed toward the page ink so they read on their wash in both themes */
 .tw-out-tile { color: color-mix(in srgb, var(--fw-accent) 55%, var(--fw-ink)); }
-.toast-actions button { color: color-mix(in srgb, var(--tone) 50%, var(--fw-ink)); }
 
 /* Overview for tools with nothing to draw: what will be processed, in plain terms */
 .ov { display: grid; gap: var(--s-5); align-content: start; padding-top: var(--s-2); }
-.ov-lead { margin: 0; max-width: 56ch; font-size: var(--t-lg); line-height: 1.45; color: var(--fw-ink); font-weight: 560; letter-spacing: -.01em; }
+.ov-lead { margin: 0; max-width: 56ch; line-height: 1.45; letter-spacing: -.01em; }
 .ov-files { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s-3); }
-.ov-files li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-lg); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); }
-.ov-tile { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 14px; overflow: hidden; background: var(--accent-wash); color: color-mix(in srgb, var(--fw-accent) 60%, var(--fw-ink)); font-size: var(--t-2xs); font-weight: 750; }
+.ov-files li { display: flex; align-items: center; gap: var(--s-3); }
+.ov-tile { display: grid; place-items: center; flex: none; width: 52px; height: 52px; overflow: hidden; background: var(--accent-wash); color: color-mix(in srgb, var(--fw-accent) 60%, var(--fw-ink)); font-size: var(--t-2xs); font-weight: 750; }
 .ov-tile img { width: 100%; height: 100%; object-fit: cover; }
 .ov-text { display: grid; min-width: 0; gap: 2px; }
 .ov-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-md); font-weight: 620; }
@@ -282,7 +276,6 @@
 .tw.settings-hidden .tw-edge { right: 8px; }
 
 /* The Before / After / Compare switch sits above the picture, never over it, so drawing and cropping start anywhere on the image */
-.studio .stage-frame { position: relative; }
 /* The Before / Edit preview / Compare switch floats over the top edge of the picture frame, so showing it never moves the picture; only its buttons take clicks. */
 
 /* Controls scrolled into view (keyboard focus, find) clear the sticky panel head and the footer dock */
@@ -295,7 +288,6 @@
   .tw-header { padding-block: 10px 8px; gap: var(--s-3); }
   .tw-header h1 { font-size: var(--t-xl); }
   .tw-header p { display: none; }
-  .tw-header-icon { zoom: .72; }
   .tw-tray-bar { min-height: 52px; padding-block: 6px; }
 }
 
@@ -330,7 +322,7 @@
 /* Video interior when the window cannot play the format: the still frame fills the stage, the scrubber is a control bar beneath it. */
 .studio .tw-pane-body .media-preview:has(> img) { display: flex; flex-direction: column; gap: 10px; }
 .studio .tw-pane-body .media-preview > img { flex: 1 1 0; width: 100%; max-width: none; max-height: none; margin: 0; object-fit: contain; background: #05070d; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06); }
-.studio .tw-pane-body .media-preview > .help { flex: none; align-self: flex-start; margin: 0; padding: 5px 12px; border-radius: 999px; background: var(--hover); color: var(--fw-muted); font-size: var(--t-xs, 12px); }
+.studio .tw-pane-body .media-preview > .help { flex: none; align-self: flex-start; margin: 0; padding: 5px 12px; border-radius: var(--r-sm); background: var(--hover); color: var(--fw-muted); font-size: var(--t-xs, 12px); }
 .studio .tw-pane-body .media-preview > :is(.trim-row, fieldset.trim, .dock) { flex: none; padding: 10px 14px; border-radius: var(--r-md); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); }
 .studio .tw-pane-body .media-preview > .dock { padding: 10px 14px; }
 .studio .tw-pane-body .media-preview > .trim-row { font-size: var(--t-sm, 13px); font-weight: 600; color: var(--fw-muted); }

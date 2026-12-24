@@ -209,7 +209,7 @@
   .fm-bar { display: flex; align-items: center; gap: var(--s-3); min-height: 44px; padding: 4px 6px 4px var(--s-3); border-radius: var(--r-md); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); transition: background var(--dur-toggle) var(--ease), box-shadow var(--dur-toggle) var(--ease); }
   .fm-bar.active { background: color-mix(in srgb, var(--fw-accent) 10%, var(--fw-panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fw-accent) 36%, transparent); }
   .fm-all { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--t-sm); font-weight: 620; cursor: pointer; }
-  .fm-warn-count { padding: 2px 10px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--fw-warning) 16%, transparent); color: color-mix(in srgb, var(--fw-warning) 55%, var(--fw-ink)); font-size: var(--t-xs); font-weight: 650; }
+  .fm-warn-count { padding: 2px 10px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--fw-warning) 16%, transparent); color: color-mix(in srgb, var(--fw-warning) 55%, var(--fw-ink)); font-size: var(--t-xs); font-weight: 650; }
   .fm-spacer { flex: 1; }
   .fm-bulk { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
   .fm-btn { min-height: 32px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-sm); background: transparent; box-shadow: inset 0 0 0 1px var(--hairline-strong); color: var(--fw-ink); font-size: var(--t-xs); font-weight: 620; cursor: pointer; transition: background var(--dur-hover) var(--ease); }
@@ -241,7 +241,7 @@
   .fm-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); font-weight: 620; }
   .fm-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fw-muted); font-size: var(--t-xs); }
   .fm-row.bad .fm-text small { color: var(--fw-warning); }
-  .fm-status { flex: none; padding: 2px 10px; border-radius: var(--r-pill); background: var(--hover); font-size: var(--t-xs); font-weight: 650; }
+  .fm-status { flex: none; padding: 2px 10px; border-radius: var(--r-xs); background: var(--hover); font-size: var(--t-xs); font-weight: 650; }
   .fm-status[data-status="done"] { background: color-mix(in srgb, var(--fw-success) 16%, transparent); color: color-mix(in srgb, var(--fw-success) 55%, var(--fw-ink)); }
   .fm-status[data-status="failed"] { background: color-mix(in srgb, var(--fw-danger) 14%, transparent); color: color-mix(in srgb, var(--fw-danger) 55%, var(--fw-ink)); }
   .fm-status[data-status="working"] { background: var(--accent-wash, var(--hover)); color: color-mix(in srgb, var(--fw-accent) 55%, var(--fw-ink)); }

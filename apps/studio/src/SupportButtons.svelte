@@ -16,15 +16,12 @@
 <style>
   .support-choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); --h: 44px; }
   .support-choices.compact { --h: 38px; gap: var(--s-2); }
-  button { flex: none; height: var(--h); min-height: 0; border-radius: 999px; cursor: pointer; transition: transform var(--dur-hover) var(--ease), box-shadow var(--dur-hover) var(--ease), filter var(--dur-hover) var(--ease); }
-  .coffee-button { padding: 0; border: 0; background: none; box-shadow: 0 6px 16px -8px rgb(150 120 0 / 0.55); }
+  button { flex: none; height: var(--h); min-height: 0; border-radius: 999px; cursor: pointer; }
+  .coffee-button { padding: 0; border: 0; background: none; }
   .coffee-button img { display: block; height: var(--h); width: auto; }
   .sponsor-button { display: inline-flex; align-items: center; gap: 8px; padding: 0 18px; border: 1px solid var(--field-line); background: var(--field); color: var(--fw-ink); font: inherit; font-size: var(--t-sm); font-weight: 620; }
-  .sponsor-button svg { color: #bf3989; transition: transform var(--dur-toggle) var(--ease-spring); }
+  .sponsor-button svg { color: #bf3989; }
   :global(:root:not([data-theme="light"])) .sponsor-button svg { color: #f778ba; }
-  button:hover { transform: translateY(-1px); }
-  .coffee-button:hover { filter: brightness(1.03); box-shadow: 0 10px 20px -8px rgb(150 120 0 / 0.65); }
+  .coffee-button:hover { filter: brightness(1.04); }
   .sponsor-button:hover { border-color: #db61a2; }
-  .sponsor-button:hover svg { transform: scale(1.15); }
-  button:active { transform: scale(0.98); }
 </style>

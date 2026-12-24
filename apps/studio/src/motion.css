@@ -1,46 +1,26 @@
 /*
- * Filewirl Studio - motion system. 120-250 ms, ease-out, transform/opacity only.
- * Everything here is switched off under prefers-reduced-motion.
+ * Motion: a short response to a press, a change of state or something arriving.
+ * 120 to 250 ms, and off under "Reduce motion" and Resource saver.
  */
 
-@keyframes m-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes m-drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-@keyframes m-pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
-@keyframes m-slide-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
-@keyframes m-sheen { to { background-position: -200% 0; } }
-
-/* Tool switching: file-tool pages arrive in sequence (the image stage is left alone: its pointer maths needs a still layout) */
-
-/* File tray: opening reveals, it does not snap */
-#files-management:not([hidden]) { animation: m-drop var(--m-base) var(--m-ease); transform-origin: top; }
-
-/* Accordions: content eases in; the chevron turns */
-details.edit-disclosure > summary { transition: color var(--m-fast), background var(--m-fast); }
-details.edit-disclosure > summary::before, details.edit-disclosure > summary::marker { transition: transform var(--m-base) var(--m-ease); }
-details.edit-disclosure[open] > :not(summary) { animation: m-fade var(--m-base) var(--m-ease) backwards; }
-details.edit-disclosure[open] > summary::before { transform: rotate(90deg); }
-
-/* Controls: toggles slide, segmented choices glide, buttons press */
-.studio button { transition: background var(--m-fast), color var(--m-fast), border-color var(--m-fast), box-shadow var(--m-base) var(--m-ease), transform var(--m-fast) var(--m-ease), opacity var(--m-fast); }
-.studio button:not(:disabled):active { transform: scale(.98); }
-.studio .switch, .studio [role="switch"] { transition: background var(--m-base) var(--m-ease), box-shadow var(--m-base); }
-.studio [role="switch"] > *, .studio .switch::after { transition: transform var(--m-base) var(--m-spring); }
-.studio .segmented label { transition: background var(--m-base) var(--m-ease), color var(--m-fast), box-shadow var(--m-base) var(--m-ease); }
-.studio input, .studio select, .studio .choice-select { transition: border-color var(--m-fast), box-shadow var(--m-base) var(--m-ease), background var(--m-fast); }
-
-/* Cards and lists: hover lift, staggered arrival */
-
-/* Preview: switching files cross-fades; loading shimmers */
-
-/* Sidebar: width and labels glide; labels fade */
-
-/* Overlays */
-dialog[open] { animation: m-pop var(--m-base) var(--m-ease); }
-dialog::backdrop { animation: m-fade var(--m-base) ease-out; }
 @keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
-.toast { animation: m-slide-in var(--m-base) var(--m-ease) !important; }
-.studio [role="progressbar"] > *, .studio progress { transition: width var(--m-base) linear, transform var(--m-base) linear; }
-.studio .tool-action-bar { animation: m-fade var(--m-slow) var(--m-ease) 80ms backwards; }
+@keyframes m-drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes m-pop { from { opacity: 0; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: none; } }
+
+.studio button { transition: background var(--m-fast), color var(--m-fast), border-color var(--m-fast), opacity var(--m-fast); }
+.studio .switch, .studio [role="switch"] { transition: background var(--m-base) var(--m-ease); }
+.studio [role="switch"] > *, .studio .switch::after { transition: transform var(--m-base) var(--m-ease); }
+.studio :is(.segmented label, input, select, .choice-select) { transition: background var(--m-fast), color var(--m-fast), border-color var(--m-fast); }
+.studio :is([role="progressbar"] > *, progress) { transition: width var(--m-base) linear, transform var(--m-base) linear; }
+
+#files-management:not([hidden]) { animation: m-drop var(--m-base) var(--m-ease); }
+details.edit-disclosure > summary::before { transition: transform var(--m-base) var(--m-ease); }
+details.edit-disclosure[open] > summary::before { transform: rotate(90deg); }
+details.edit-disclosure[open] > :not(summary) { animation: m-fade var(--m-base) var(--m-ease) backwards; }
+
+/* About is a page beside the sidebar, so it does not pop up like a dialog. */
+dialog[open]:not(.about-sheet) { animation: m-pop var(--m-base) var(--m-ease); }
+dialog::backdrop { animation: m-fade var(--m-base) ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
   .studio *, .studio *::before, .studio *::after, dialog, dialog::backdrop, .toast { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 0s !important; scroll-behavior: auto !important; }

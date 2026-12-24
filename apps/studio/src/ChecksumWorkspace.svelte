@@ -224,7 +224,7 @@
   .ck-hash .hash-value { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--t-xs); padding: 6px 10px; border-radius: var(--r-sm); background: var(--fw-sunken); border: 0; color: var(--fw-ink); }
   .ck-copy { border: 0; border-radius: var(--r-sm); padding: 0 12px; background: var(--hover); color: var(--fw-ink); font-size: var(--t-xs); font-weight: 600; }
   .ck-copy:hover { background: var(--press); }
-  .ck-state { font-size: var(--t-xs); font-weight: 600; color: var(--fw-muted); padding: 3px 10px; border-radius: var(--r-pill); background: var(--hover); }
+  .ck-state { font-size: var(--t-xs); font-weight: 600; color: var(--fw-muted); padding: 3px 10px; border-radius: var(--r-xs); background: var(--hover); }
   .ck-file.done .ck-state { color: var(--fw-success); background: color-mix(in srgb, var(--fw-success) 12%, transparent); }
   .ck-file.bad .ck-state { color: var(--fw-danger); background: color-mix(in srgb, var(--fw-danger) 12%, transparent); }
   :global(:root[data-theme="light"]) .ck-file.done .ck-state { color: color-mix(in srgb, var(--fw-success) 78%, #000); background: color-mix(in srgb, var(--fw-success) 9%, #fff); }

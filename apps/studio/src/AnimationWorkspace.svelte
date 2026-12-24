@@ -292,7 +292,7 @@
 <style>
   .animation-workspace { padding: var(--s-4); }
   .anim-facts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: var(--s-3) 0; }
-  .anim-facts .chip { padding: 3px 10px; border-radius: var(--r-pill); background: var(--fw-selection); color: var(--fw-accent); font-size: var(--t-xs); font-weight: 600; }
+  .anim-facts .chip { padding: 3px 10px; border-radius: var(--r-xs); background: var(--fw-selection); color: var(--fw-accent); font-size: var(--t-xs); font-weight: 600; }
   .anim-stage { margin: 0; min-height: 260px; display: grid; place-items: center; gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-lg); background-color: var(--fw-sunken); background-image: conic-gradient(rgb(128 128 128 / .14) 25%, transparent 0 50%, rgb(128 128 128 / .14) 0 75%, transparent 0); background-size: 16px 16px; }
   .anim-stage img { max-width: 100%; max-height: 46vh; object-fit: contain; image-rendering: auto; }
   .anim-stage p { margin: 0; color: var(--fw-muted); }

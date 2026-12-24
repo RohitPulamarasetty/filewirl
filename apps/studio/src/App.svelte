@@ -2269,7 +2269,7 @@
     interfaceScale = await applyScale(interfaceScale);
   }
   let toolSearch = $state("");
-  let navigationButton: HTMLButtonElement;
+  let navigationButton: HTMLButtonElement | undefined = $state();
   function navigateTool(index: number, record=true) {
     if (choosing || ((busy || utilityBusy) && record && ![1, 5].includes(index))) return;
     if(record)remember();

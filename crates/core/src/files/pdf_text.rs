@@ -37,7 +37,13 @@ pub(crate) fn open(bytes: Vec<u8>, password: Option<&str>) -> Result<Pdf, Error>
 pub(crate) fn parse_pages(spec: Option<&str>, total: u32) -> Result<Vec<u32>, Error> {
     let bad = |part: &str| {
         Error::InvalidOptions(format!(
-            "“{part}” isn't a page or range. Use numbers like 1-3, 5 (this PDF has {total} pages)."
+            "“{part}” isn't a page or range. Use numbers like 1-3, 5."
+        ))
+    };
+    let outside = |part: &str| {
+        let pages = if total == 1 { "page" } else { "pages" };
+        Error::InvalidOptions(format!(
+            "This PDF has {total} {pages}, so “{part}” is outside it."
         ))
     };
     let spec = spec.map(str::trim).unwrap_or_default();
@@ -65,8 +71,11 @@ pub(crate) fn parse_pages(spec: Option<&str>, total: u32) -> Result<Vec<u32>, Er
                 (n, n)
             }
         };
-        if from == 0 || from > to || to > total {
+        if from == 0 || from > to {
             return Err(bad(part));
+        }
+        if to > total {
+            return Err(outside(part));
         }
         for n in from..=to {
             keep[n as usize] = true;
@@ -498,6 +507,11 @@ mod tests {
         for bad in ["0", "5", "3-2", "a", "1-9"] {
             assert!(parse_pages(Some(bad), 4).is_err(), "{bad}");
         }
+        // A real range past the end is told apart from something unreadable.
+        assert_eq!(
+            parse_pages(Some("2-3"), 1).unwrap_err().to_string(),
+            "This PDF has 1 page, so “2-3” is outside it."
+        );
     }
 
     #[test]

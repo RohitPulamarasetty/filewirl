@@ -8,15 +8,14 @@
 
 /* ── Tool header: always visible, one size, one structure ── */
 .studio main .heading.tool-identity { position: static; clip-path: none; overflow: visible; width: auto; height: auto; pointer-events: auto; white-space: normal; }
-.studio .heading.tool-identity { display: flex; align-items: center; gap: 14px; margin: 0; padding: 16px 24px 4px; background: none; border: 0; }
+.studio .heading.tool-identity { margin: 0; background: none; border: 0; }
 .studio .heading.tool-identity > div { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; row-gap: 1px; align-items: center; }
-.studio .heading.tool-identity h1 { margin: 0; font-size: 22px; font-weight: 680; letter-spacing: -0.02em; line-height: 1.2; }
-.studio .heading.tool-identity p { margin: 0; color: var(--fw-muted); font-size: var(--t-sm); line-height: 1.4; max-width: 72ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio .heading.tool-identity p { overflow: hidden; text-overflow: ellipsis; }
 
 /* ── Surfaces: every panel is the same card with the same head ── */
 .studio .panel-head, .studio .settings-head { display: flex; align-items: center; gap: 10px; min-height: 48px; margin: 0 -16px 12px; padding: 0 16px; border-bottom: 1px solid var(--card-border); }
 .studio .panel-title { margin: 0; font-size: var(--t-md, 15px); font-weight: 650; letter-spacing: -0.01em; color: var(--fw-ink); }
-.studio .panel-meta { flex: 0 1 auto; margin-inline-start: auto; min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 10px; border-radius: var(--r-pill); background: var(--hover); color: var(--fw-muted); font-size: var(--t-xs); text-align: right; }
+.studio .panel-meta { flex: 0 1 auto; margin-inline-start: auto; min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fw-muted); font-size: var(--t-xs); text-align: right; }
 .studio .panel-actions { margin-inline-start: auto; display: flex; gap: 4px; }
 .studio .panel-head .text-link { min-height: 30px; padding: 0 10px; border-radius: var(--r-sm); color: var(--fw-muted); font-weight: 600; text-decoration: none; transition: background var(--t-quick), color var(--t-quick); }
 .studio .panel-head .text-link:hover:not(:disabled) { background: var(--hover); color: var(--fw-ink); }
@@ -60,7 +59,6 @@
 .studio .tool-action-bar { width: auto; box-sizing: border-box; }
 
 /* ── History ── */
-.studio main > .heading:not(.tool-identity) { padding-inline: 32px 24px; }
 @media (max-width: 760px) { .studio main > .heading:not(.tool-identity) { padding-inline: 14px; } }
 /* Short windows give the room to the work: the header collapses to a screen-reader heading */
 @media (max-height: 700px) { .studio .tool-action-bar { margin-block: 0 8px; } }
@@ -85,5 +83,3 @@
 .studio table.grid thead .corner { z-index: 3; }
 
 /* ── Settings: the section list stays under the top bar, and choices are selectable cards ── */
-
-/* ── Settings: every section has an icon tile, in the list and on its card ── */

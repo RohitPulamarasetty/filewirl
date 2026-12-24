@@ -53,7 +53,7 @@
   .groups { display: grid; gap: 14px; }
   .groups > li { padding: 14px; border-radius: var(--r-lg); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); }
   h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: var(--t-sm); font-weight: 600; color: var(--fw-muted); }
-  .tag { padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, var(--fw-accent) 14%, transparent); color: var(--fw-ink); font-size: var(--t-xs); font-weight: 650; }
+  .tag { padding: 2px 10px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--fw-accent) 14%, transparent); color: var(--fw-ink); font-size: var(--t-xs); font-weight: 650; }
   .tag.alike { background: color-mix(in srgb, #d9822b 18%, transparent); }
   .file { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
   .file + .file { border-top: 1px solid var(--hairline); }

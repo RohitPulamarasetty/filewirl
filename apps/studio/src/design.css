@@ -45,11 +45,6 @@
 }
 /* WebKit draws no box-shadow on natively drawn inputs and buttons, so the ring
    is an outline too; the two cover the same band where both are drawn. */
-.eyebrow {
-  font-size: var(--t-2xs);
-  font-weight: 600;
-  color: var(--muted);
-}
 .help {
   color: var(--muted);
 }
@@ -261,12 +256,12 @@
 :is(.formats, .watermark-modes) button:hover:not(:disabled) {
   color: var(--ink);
 }
-:is(.formats) button.active, :is(.watermark-modes) button[aria-pressed="true"] {
+:is(.watermark-modes) button[aria-pressed="true"] {
   background: var(--fw-panel);
   color: var(--ink);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.14), 0 0 0 1px var(--hairline);
 }
-.dark :is(.formats) button.active, .dark :is(.watermark-modes) button[aria-pressed="true"] {
+.dark :is(.watermark-modes) button[aria-pressed="true"] {
   background: var(--fw-raised);
 }
 
@@ -301,7 +296,7 @@
 .count {
   min-width: 20px;
   padding: 1px 6px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--fw-ink) 8%, transparent);
   color: var(--muted);
   font-size: var(--t-2xs);
@@ -326,24 +321,11 @@
    work and what Filewirl promises about files. The full catalogue lives in All
    tools so Home stays calm as the toolkit grows. */
 /* Only the glow is clipped to the banner, never the search results. */
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes home-drift {
-    to {
-      transform: translate3d(2%, 3%, 0) scale(1.04);
-    }
-  }
-}
 .text-link:hover:not(:disabled) {
   color: var(--fw-ink);
   background: var(--hover);
 }
-.suggested-tools {
-  padding: 0 var(--s-8) var(--s-4);
-}
 .suggested-tools h2 {
-  margin: 0 0 var(--s-2);
-  font-size: var(--t-sm);
-  font-weight: 600;
   color: var(--muted);
 }
 @media (max-width: 640px) {
@@ -380,13 +362,6 @@
   color: var(--fw-ink);
   font-size: var(--t-lg);
   transition: box-shadow var(--dur-2) var(--ease);
-}
-.search-input input::placeholder {
-  color: color-mix(in srgb, var(--fw-ink) 45%, transparent);
-}
-.studio .search-input input:focus-visible {
-  outline: none;
-  border-color: transparent;
 }
 .tool-search-box.open:not(.palette) .search-input input {
   border-radius: var(--r-lg) var(--r-lg) 0 0;
@@ -449,7 +424,6 @@
 }
 .search-section {
   padding: 10px 10px 4px;
-  font-size: var(--t-2xs);
   font-weight: 600;
   color: var(--muted);
 }
@@ -463,9 +437,6 @@
   border-radius: var(--r-md);
   cursor: pointer;
   color: var(--fw-ink);
-}
-.search-option.active {
-  background: color-mix(in srgb, var(--op, var(--fw-accent)) 11%, transparent);
 }
 .search-option[aria-disabled="true"] {
   opacity: 0.55;
@@ -503,10 +474,7 @@
 }
 .option-chip {
   flex: none;
-  padding: 3px 9px;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--op, var(--fw-accent)) 15%, transparent);
-  color: color-mix(in srgb, var(--op, var(--fw-accent)) 70%, var(--fw-ink));
+  border-radius: var(--r-sm);
   font-size: var(--t-xs);
   font-weight: 600;
   white-space: nowrap;
@@ -518,12 +486,9 @@
 }
 .option-glyph {
   flex: none;
-  width: 30px;
-  height: 30px;
   display: grid;
   place-items: center;
   border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--fw-ink) 6%, transparent);
   color: var(--fw-ink);
 }
 .option-enter {
@@ -632,9 +597,6 @@
 
 /* ── Tool catalogue ─────────────────────────────────────────────────────── */
 /* Home: one section per file family, each with a way into its own page. */
-.category-intro {
-  padding: 0 var(--s-8) var(--s-4);
-}
 
 /* ── Settings ───────────────────────────────────────────────────────────── */
 .studio button.secondary {
@@ -653,7 +615,6 @@
 
 /* ── Workspace surfaces ─────────────────────────────────────────────────── */
 .image-stage {
-  border-radius: var(--r-lg);
   background-color: color-mix(in srgb, var(--fw-sunken) 70%, var(--fw-page));
   background-image: conic-gradient(
     color-mix(in srgb, var(--fw-ink) 5%, transparent) 25%,
@@ -661,7 +622,6 @@
     color-mix(in srgb, var(--fw-ink) 5%, transparent) 0 75%,
     transparent 0
   );
-  background-size: 20px 20px;
   box-shadow: inset 0 0 0 1px var(--hairline);
 }
 .error {
@@ -1023,7 +983,7 @@ h1[tabindex="-1"]:focus,
   right: 4px;
   bottom: 4px;
   padding: 1px 5px;
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   background: var(--doc);
   color: #fff;
   font-size: var(--t-2xs);
@@ -1107,11 +1067,6 @@ h1[tabindex="-1"]:focus,
   color: var(--muted);
   font-size: var(--t-xl);
 }
-@keyframes pdf-veil {
-  from {
-    opacity: 0;
-  }
-}
 .pdf-estimate {
   margin-top: var(--s-2);
   color: var(--muted);
@@ -1140,7 +1095,7 @@ h1[tabindex="-1"]:focus,
 }
 .pdf-compare-bar {
   height: 8px;
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   background: var(--hairline);
   overflow: hidden;
 }
@@ -1202,7 +1157,7 @@ h1[tabindex="-1"]:focus,
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   background: var(--surface);
   box-shadow: var(--elev-2, var(--elev-1));
 }
@@ -1222,7 +1177,7 @@ h1[tabindex="-1"]:focus,
   min-width: 32px;
   height: 32px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   background: var(--hover);
   color: var(--ink);
   font-size: var(--t-md, 16px);
@@ -1483,9 +1438,7 @@ h1[tabindex="-1"]:focus,
   height: max(320px, calc(100vh - 230px));
   overflow: auto;
   border-radius: var(--r-lg);
-  background:
-    radial-gradient(circle at 1px 1px, var(--hairline-strong) 1px, transparent 0) 0 0 / 16px 16px,
-    var(--fw-sunken);
+  background: var(--fw-sunken);
   box-shadow: inset 0 0 0 1px var(--hairline);
   overscroll-behavior: contain;
 }
@@ -1721,9 +1674,6 @@ h1[tabindex="-1"]:focus,
 }
 
 /* A result that does not open the selected files stays findable but says so. */
-.search-option .option-note {
-  font-weight: 600;
-}
 
 /* ── Pointer targets and narrow-window fixes from the layout audit ──────── */
 /* Every control is at least 24 × 24 px (WCAG 2.2 target size). */
@@ -1784,9 +1734,10 @@ h1[tabindex="-1"]:focus,
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  padding: 5px 10px 5px 6px;
+  min-height: 36px;
+  padding: 0 10px 0 6px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-md);
   background: var(--fw-panel);
   box-shadow: inset 0 0 0 1px var(--hairline);
   color: var(--ink);
@@ -1868,7 +1819,7 @@ h1[tabindex="-1"]:focus,
   width: 26px;
   height: 26px;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--muted);
   font-size: var(--t-lg);
@@ -1996,7 +1947,7 @@ h1[tabindex="-1"]:focus,
 .table-preview .input-row { margin: 6px 0; }
 .sheet-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
 .sheet-tabs button {
-  font: inherit; font-size: var(--t-xs); padding: 4px 10px; border-radius: 999px;
+  font: inherit; font-size: var(--t-xs); padding: 4px 10px; border-radius: var(--r-sm);
   border: 1px solid var(--line, rgba(127, 127, 127, 0.3)); background: transparent; color: inherit; cursor: pointer;
 }
 .sheet-tabs button.on { background: var(--accent); border-color: var(--accent); color: var(--on-fill); }
@@ -2316,14 +2267,12 @@ body.panel-resizing * {
    Same height, type sizes and padding whether the tool is an image, PDF, video or data tool. */
 @media (min-width: 761px) {
   .studio main .heading { padding: 14px var(--s-8) 12px; gap: 16px; align-items: center; }
-  .studio main .heading .eyebrow { display: none; }
   .studio main .heading h1 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -.6px; }
   .studio main .heading p:last-child { margin: 3px 0 0; font-size: var(--t-xs); line-height: 1.4; }
   .studio main .heading > div { gap: 4px 12px; }
 }
 
 /* ── Tablet: the preview keeps the whole width; settings open as a drawer over it ── */
-@keyframes drawer-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 
 /* An empty page added while organising. */
 .pdf-paper.pdf-blank { display: grid; place-items: center; color: #64748b; font-size: var(--t-2xs); border: 1px dashed #94a3b8; background: #fff; }

@@ -2342,7 +2342,7 @@
   .stage-switch { flex: none; max-width: 260px; }
   .answer { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; }
   .tokens { display: flex; flex-wrap: wrap; gap: 6px; }
-  .tokens button { min-height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--fw-accent) 12%, transparent); color: var(--fw-ink); font: inherit; font-size: var(--t-xs); font-weight: 600; cursor: pointer; }
+  .tokens button { min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: color-mix(in srgb, var(--fw-accent) 12%, transparent); color: var(--fw-ink); font: inherit; font-size: var(--t-xs); font-weight: 600; cursor: pointer; }
   .tokens button:hover:not(:disabled) { background: color-mix(in srgb, var(--fw-accent) 22%, transparent); }
   .tokens button:disabled { opacity: .5; cursor: default; }
   .split-plan { display: grid; gap: 12px; }
@@ -2356,8 +2356,8 @@
   .cut-add button:hover:not(:disabled) { background: var(--hover); }
   .cut-add button:disabled { color: var(--fw-muted); cursor: default; }
   .cut-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-  .cut-list li { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border: 1px solid var(--card-border, var(--hairline)); border-radius: 999px; font-size: var(--t-sm, 13px); font-variant-numeric: tabular-nums; }
-  .cut-list button { min-width: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--fw-muted); cursor: pointer; }
+  .cut-list li { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border: 1px solid var(--card-border, var(--hairline)); border-radius: var(--r-sm); font-size: var(--t-sm, 13px); font-variant-numeric: tabular-nums; }
+  .cut-list button { min-width: 28px; min-height: 28px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fw-muted); cursor: pointer; }
   .cut-list button:hover { background: var(--hover); color: var(--fw-ink); }
 
   .set-aside { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0 30px 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: var(--t-xs); color: var(--muted); }

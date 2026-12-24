@@ -330,7 +330,7 @@
   .audio-meta strong { font-size: var(--t-lg, 17px); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .audio-meta small { color: var(--fw-muted); font-size: var(--t-sm, 13px); font-variant-numeric: tabular-nums; }
   .media-preview:has(.audio-hero) { justify-content: center; max-width: 760px; margin-inline: auto; width: 100%; }
-  .media-preview:has(.audio-hero) > .help { margin: 0; align-self: flex-start; padding: 6px 12px; border-radius: 999px; background: var(--hover); font-size: var(--t-xs, 12px); color: var(--fw-muted); }
+  .media-preview:has(.audio-hero) > .help { margin: 0; align-self: flex-start; padding: 6px 12px; border-radius: var(--r-sm); background: var(--hover); font-size: var(--t-xs, 12px); color: var(--fw-muted); }
   .band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--fw-accent) 14%, transparent); border-inline: 2px solid var(--fw-accent); pointer-events: none; }
   .playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--fw-ink); pointer-events: none; transition: left 80ms linear; }
   .mark { position: absolute; z-index: 1; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--fw-ink); opacity: .55; pointer-events: none; }
