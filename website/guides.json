@@ -89,7 +89,7 @@
         ["Other outputs", "HEIC photos can also be saved as PNG, WebP, TIFF, AVIF and other formats. Choose PNG when you need every pixel kept exactly, since JPEG is lossy at any quality below the top."]
       ],
       "questions": [
-        ["Is there a limit on how many photos?", "There is no daily or per-batch fee. Very large batches simply take longer."],
+        ["Is there a limit on how many photos?", "There is no daily or per-batch fee. Very large batches take longer."],
         ["What about Windows or Linux?", "Linux works once libheif and an HEVC plugin are installed. Windows works once Microsoft's HEIF and HEVC extensions are installed. Otherwise, export JPEG from the phone."],
         ["Are my HEIC originals kept?", "Yes. The JPG files are new copies, and a name that already exists gets a number such as (2). The HEIC files remain unchanged."],
         ["Will the JPG look the same as the HEIC?", "JPEG is lossy, so some detail is lost. The Best preset, quality 93, stays closest to the original. Under Advanced the colour profile can be kept or converted to sRGB."]

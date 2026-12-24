@@ -14,7 +14,7 @@ const inline = (text) =>
   escape(text).replace(/\[([^\]]+)\]\(((?:\/|https:\/\/)[^)\s]*)\)/g, (_, label, href) =>
     href.startsWith("/") ? `<a href="${href}">${label}</a>` : `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`);
 
-const FORMATS = { jpeg: "JPG", webp: "WebP", jxl: "JPEG XL", jp2: "JPEG 2000", alac: "Apple Lossless", any_regular_file: "any file" };
+const FORMATS = { jpeg: "JPG", jpg: "JPG", webp: "WebP", jxl: "JPEG XL", jp2: "JPEG 2000", alac: "Apple Lossless", any_regular_file: "any file" };
 
 function formatTable(catalogue, capabilities) {
   const heicPlatforms = capabilities?.imageFormats?.heic;
@@ -23,7 +23,7 @@ function formatTable(catalogue, capabilities) {
   const rows = catalogue.categories.map((category) => {
     // Upcoming tools are listed on the features page but are not yet offered.
     const tools = category.tools.filter((t) => t.status === "source");
-    const formats = [...new Set(tools.flatMap((t) => inputs.get(t.id)))].map((f) => (f === "heic" ? heicLabel : FORMATS[f]) ?? f.toUpperCase());
+    const formats = [...new Set(tools.flatMap((t) => inputs.get(t.id)).map((f) => (f === "heic" ? heicLabel : FORMATS[f]) ?? f.toUpperCase()))];
     return [`<a href="/features?category=${category.id}">${escape(category.name)}</a>`, String(tools.length), escape(formats.join(", "))];
   });
   return table(["Category", "Tools", "Opens"], rows);
@@ -41,7 +41,7 @@ function table(head, rows, matrix = false) {
   const body = rows
     .map(([first, ...rest]) => `<tr><th scope="row">${first}</th>${rest.map((c, i) => `<td data-label="${escape(head[i + 1])}">${matrix ? status(c) : c}</td>`).join("")}</tr>`)
     .join("\n              ");
-  return `<div class="table-scroll${matrix ? " feature-matrix" : ""}"><table class="data-table">
+  return `<div${matrix ? ' class="feature-matrix"' : ""}><table class="data-table">
             <thead><tr>${header}</tr></thead>
             <tbody>
               ${body}
@@ -71,17 +71,6 @@ function section(s, index, catalogue, capabilities, releasePage = false) {
       </section>`;
 }
 
-// Compact route-specific visual explanations; no extra runtime assets or scripts.
-function editorialVisual(page) {
-  if (page.slug === "docs") return `<figure class="hero-visual docs-visual">
-    <picture><source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-home-dark-960.webp" /><source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-home-light-960.webp" /><img src="assets/shots/studio-home-light-960.webp" width="960" height="521" alt="Studio’s file workspace and tool categories." decoding="async" /></picture>
-    <figcaption>Filewirl Studio</figcaption></figure>`;
-  if (page.slug === "faq") return `<div class="hero-visual faq-visual" aria-hidden="true"><div class="answer-bubble question-bubble">?</div><div class="answer-bubble reply-bubble">✓</div><span class="answer-line"></span><span class="answer-line"></span></div>`;
-  if (page.slug === "changelog") return `<div class="hero-visual history-visual" aria-hidden="true"><div class="history-track">${page.sections.filter(s => s.heading.startsWith("Version ")).slice(0, 2).map(s => `<span class="history-node">${escape(s.heading.split(",")[0])}</span>`).join("")}</div><img src="/assets/filewirl-96.png" width="72" height="72" alt="" /></div>`;
-  const desktopAlternative = ["filewirl-vs-pdf24", "offline-file-converters"].includes(page.slug);
-  return `<div class="hero-visual compare-visual" aria-hidden="true"><div class="compare-path local-path"><span class="visual-file">File</span><span class="path-arrow">→</span><span class="visual-computer"><img src="/assets/filewirl-96.png" width="40" height="40" alt="" />Local</span></div><div class="compare-path hosted-path"><span class="visual-file">File</span><span class="path-arrow">→</span><span class="visual-cloud">${desktopAlternative ? "Desktop" : "Hosted"}</span></div></div>`;
-}
-
 function render(page, shell, catalogue, capabilities) {
   const contents = page.sections.map((s, i) => `<li><a href="#${anchor(s, i)}">${escape(s.heading)}</a></li>`).join("");
   const releasePage = page.slug === "changelog";
@@ -91,7 +80,7 @@ function render(page, shell, catalogue, capabilities) {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0d0e11" />
+    <meta name="theme-color" content="#131824" />
     <meta name="description" content="${escape(page.description)}" />
     <title>${escape(page.title)}</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
@@ -103,12 +92,11 @@ function render(page, shell, catalogue, capabilities) {
   <body>
 ${shell.header.replace(new RegExp(`(<a href="/${page.slug}")`), '$1 aria-current="page"')}
     <main id="main" class="editorial-page editorial-${page.slug}">
-      <section class="page-hero illustrated-hero editorial-hero" aria-labelledby="page-title">
+      <section class="page-hero" aria-labelledby="page-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb">${trail.join(" / ")}</nav>
           <h1 id="page-title">${escape(page.heading)}</h1>
           <p class="lede">${inline(page.lede)}</p>
-          ${editorialVisual(page)}
         </div>
       </section>
       <div class="wrap-wide editorial-layout">
@@ -121,9 +109,9 @@ ${shell.header.replace(new RegExp(`(<a href="/${page.slug}")`), '$1 aria-current
 ${page.sections.map((s, i) => section(s, i, catalogue, capabilities, releasePage && s.heading.startsWith("Version "))).join("\n")}
         </div>
       </div>
-      <section class="section content-section" aria-label="Get Filewirl">
+      <section class="section closing" aria-label="Get Filewirl">
         <div class="wrap-wide">
-          <div class="cta cta-compact"><h2>Your next file task starts here.</h2><p>Free, open-source desktop tools. No file uploads.</p><div class="hero-actions"><a class="button button-primary" href="/download">Download Filewirl</a><a class="button button-ghost action-arrow" href="/features">Explore every tool</a></div></div>
+          <div class="cta"><div><h2>Get Filewirl</h2><p>Free for macOS, Windows and Linux.</p></div><div class="hero-actions"><a class="button button-primary" href="/download">Download Filewirl</a><a class="button button-ghost" href="/features">See every tool</a></div></div>
         </div>
       </section>
     </main>

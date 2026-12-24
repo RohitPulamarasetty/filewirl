@@ -39,17 +39,7 @@
     p.classList.add("wheel-sector");
     sectors.append(p);
   }
-  const paths = [...sectors.children],
-    ticks = document.querySelector("#wheel-ticks");
-  for (let i = 0; i < 60; i++) {
-    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    p.setAttribute(
-      "d",
-      `M${point(i * 6, 238)}L${point(i * 6, i % 5 === 0 ? 244 : 241)}`,
-    );
-    p.classList.add("wheel-tick");
-    ticks.append(p);
-  }
+  const paths = [...sectors.children];
   function highlight(index) {
     actions.forEach((b, i) => b.classList.toggle("active", i === index));
     paths.forEach((p, i) => p.classList.toggle("active", i === index));

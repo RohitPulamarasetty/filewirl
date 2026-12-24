@@ -139,18 +139,18 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 - [Headers and footers](https://filewirl.app/tools/headers-and-footers): Add running text, page numbers or the date to the top and bottom of pages.
 - [Image watermark on PDF](https://filewirl.app/tools/image-watermark-on-pdf): Place a faint logo or picture on every page, or on a range of pages.
 - [Resize PDF pages](https://filewirl.app/tools/resize-pdf-pages): Change pages to A4, US Letter or another size, scaling the content to suit.
-- [Unlock PDF](https://filewirl.app/tools/unlock-pdf): Save a copy of a protected PDF without its password, when you know the password.
 - [Extract PDF text](https://filewirl.app/tools/extract-pdf-text): Save the text in a PDF as plain text, Markdown or JSON, page by page.
 - [Pages per sheet](https://filewirl.app/tools/pages-per-sheet): Put several PDF pages on each sheet, or arrange them as a booklet to print and fold.
 - [Read text in scans](https://filewirl.app/tools/read-text-in-scans): Turn scans, photos and screenshots into a searchable PDF, plain text or a Word document.
 - [Crop PDF](https://filewirl.app/tools/crop-pdf): Trim the margins from every page or from a range.
 - [Compress PDF to a size](https://filewirl.app/tools/compress-pdf-to-a-size): Make a PDF fit a size limit for email or an upload form, lowering picture quality only as far as needed.
+- [Unlock PDF](https://filewirl.app/tools/unlock-pdf): Save a copy of a protected PDF without its password, when you know the password.
+- [Repair PDF](https://filewirl.app/tools/repair-pdf): Rebuild a damaged PDF and save the pages that can still be read.
 - [Convert documents](https://filewirl.app/tools/convert-documents): Turn Word, OpenDocument, RTF, Markdown, HTML or plain text files into another document format.
 - [Combine documents](https://filewirl.app/tools/combine-documents): Join documents, slides and spreadsheets of mixed types into one PDF, Word or text file.
 - [Convert ebooks](https://filewirl.app/tools/convert-ebooks): Save EPUB books as PDF, Word, Markdown, HTML or text.
 - [Extract embedded media](https://filewirl.app/tools/extract-embedded-media): Save the pictures, audio and video embedded inside PDF, Office, OpenDocument and EPUB files.
 - [Convert presentations](https://filewirl.app/tools/convert-presentations): Turn PowerPoint or OpenDocument slides into a PDF, Word, Markdown or text document, with speaker notes if you want them.
-- [Repair PDF](https://filewirl.app/tools/repair-pdf): Rebuild a damaged PDF and save the pages that can still be read.
 - [Convert spreadsheets](https://filewirl.app/tools/convert-spreadsheets): Save Excel, OpenDocument or data files as XLSX, CSV, JSON, HTML, PDF and more.
 - [Combine spreadsheets](https://filewirl.app/tools/combine-spreadsheets): Gather sheets from several files into one Excel workbook.
 - [Edit a table](https://filewirl.app/tools/edit-a-table): Clean and reshape a table without opening a spreadsheet program: choose columns, filter, sort, replace, fill gaps and remove duplicates.

@@ -10,15 +10,7 @@ export async function readGuides(source) {
   return JSON.parse(await readFile(resolve(source, "guides.json"), "utf8"));
 }
 
-const guideThemes = {
-  Images: ["image", "IMG", "PHOTO"],
-  PDF: ["pdf", "PDF", "PDF"],
-  "Documents and data": ["document", "DOC", "DATA"],
-  "Audio, video and archives": ["media", "MEDIA", "FILE"],
-  "Files and utilities": ["utility", "FILE", "FILE"],
-};
 function render(guide, guides, shell) {
-  const [family, input, output] = guideThemes[guide.group] ?? guideThemes["Files and utilities"];
   const related = guide.related.map((slug) => {
     const other = guides.find((g) => g.slug === slug);
     if (!other) throw Error(`${guide.slug} links to a missing guide: ${slug}`);
@@ -29,7 +21,7 @@ function render(guide, guides, shell) {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0d0e11" />
+    <meta name="theme-color" content="#131824" />
     <meta name="description" content="${escape(guide.description)}" />
     <title>${escape(guide.title)}</title>
     <link rel="icon" href="assets/filewirl.ico" sizes="any" />
@@ -40,15 +32,13 @@ function render(guide, guides, shell) {
   </head>
   <body>
 ${shell.header}
-    <main id="main" class="task-guide guide-${family}">
-      <section class="page-hero illustrated-hero guide-hero" aria-labelledby="guide-title">
+    <main id="main" class="task-guide">
+      <section class="page-hero" aria-labelledby="guide-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features#guides">Guides</a> / <span aria-current="page">${escape(guide.link)}</span></nav>
           <h1 id="guide-title">${escape(guide.heading)}</h1>
           <p class="lede">${escape(guide.lede)}</p>
-          <nav class="guide-jumps" aria-label="Jump to guide section"><a href="#steps-title">Steps</a><a href="#guide-details">Details</a><a href="#questions-title">Questions</a><a href="#related-title">Related tasks</a></nav>
           <p class="guide-cta"><a class="button button-primary" href="/download">Download Filewirl</a></p>
-          <div class="hero-visual guide-visual" aria-hidden="true"><div class="guide-file-pair"><span class="visual-file guide-input">${input}</span><span class="guide-connector"><img src="/assets/filewirl-96.png" width="48" height="48" alt="" /></span><span class="visual-file guide-output">${output}</span></div><div class="guide-device-label">On your computer</div></div>
         </div>
       </section>
       <section class="section" aria-label="At a glance">
@@ -60,7 +50,7 @@ ${guide.facts.map(([name, text]) => `            <div><dt>${escape(name)}</dt><d
       </section>
       <section class="section" aria-labelledby="steps-title">
         <div class="wrap-wide split">
-          <div class="section-head" style="margin-bottom:0">
+          <div class="section-head">
             <h2 id="steps-title">How to do it</h2>
           </div>
           <ol class="steps">
@@ -74,7 +64,7 @@ ${guide.details.map(([heading, text]) => `          <div class="prose"><h2>${esc
         </div>
       </section>
       <section class="section" aria-labelledby="questions-title">
-        <div class="wrap-wide">
+        <div class="wrap-wide split">
           <div class="section-head"><h2 id="questions-title">Questions</h2></div>
           <div class="faq-list">
 ${guide.questions.map(([question, answer]) => `            <details><summary>${escape(question)}</summary><p>${escape(answer)}</p></details>`).join("\n")}
@@ -82,7 +72,7 @@ ${guide.questions.map(([question, answer]) => `            <details><summary>${e
         </div>
       </section>
       <section class="section" aria-labelledby="related-title">
-        <div class="wrap-wide">
+        <div class="wrap-wide split">
           <div class="section-head"><h2 id="related-title">Related tasks</h2></div>
           <ul class="guide-links">
             ${related.join("\n            ")}

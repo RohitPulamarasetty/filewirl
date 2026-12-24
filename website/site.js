@@ -26,22 +26,6 @@ for (const button of document.querySelectorAll(".theme-system")) {
   );
   addEventListener("filewirl-appearance", sync);
 }
-if ("IntersectionObserver" in window) {
-  document.documentElement.classList.add("has-reveals");
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries)
-        if (entry.isIntersecting) {
-          entry.target.classList.add("in-view");
-          observer.unobserve(entry.target);
-        }
-    },
-    { threshold: 0.06 },
-  );
-  document
-    .querySelectorAll(".reveal, .editorial-body .content-section, .task-guide .guide-details > div, .footer-signature")
-    .forEach((element) => observer.observe(element));
-}
 // ── Release metadata ────────────────────────────────────────────────────
 // downloads.json is the single source for versions, installers and sizes.
 // Only artifacts that are verified and hosted on this repository's GitHub
@@ -193,12 +177,20 @@ for (const info of document.querySelectorAll(".preview-info")) {
   matchMedia("(min-width: 1024px)").addEventListener("change", () => set(false));
 })();
 
-// Studio screenshot tabs and guided tour.
+// Studio screenshot tabs. Without script every screenshot is simply shown.
 (() => {
   const root = document.querySelector("[data-showcase]");
   if (!root) return;
   const panels = [...root.querySelectorAll(".showcase-panel")];
   const list = root.querySelector('[role="tablist"]');
+  const select = (next) => {
+    tabs.forEach((tab, index) => {
+      tab.setAttribute("aria-selected", String(index === next));
+      tab.tabIndex = index === next ? 0 : -1;
+      panels[index].hidden = index !== next;
+    });
+    panels[next].querySelector("img").loading = "eager";
+  };
   const tabs = panels.map((panel, index) => {
     const tab = document.createElement("button");
     tab.type = "button";
@@ -208,111 +200,19 @@ for (const info of document.querySelectorAll(".preview-info")) {
     tab.setAttribute("aria-controls", panel.id);
     panel.setAttribute("role", "tabpanel");
     panel.setAttribute("aria-labelledby", tab.id);
-    tab.addEventListener("click", () => { select(index); schedule(); });
+    tab.addEventListener("click", () => select(index));
     tab.addEventListener("keydown", (event) => {
-      const next = {
-        ArrowRight: (index + 1) % tabs.length,
-        ArrowLeft: (index + tabs.length - 1) % tabs.length,
-        Home: 0,
-        End: tabs.length - 1,
-      }[event.key];
+      const next = { ArrowRight: (index + 1) % panels.length, ArrowLeft: (index + panels.length - 1) % panels.length, Home: 0, End: panels.length - 1 }[event.key];
       if (next === undefined) return;
       event.preventDefault();
       select(next);
-      schedule();
       tabs[next].focus();
     });
     list.append(tab);
     return tab;
   });
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  let current = -1;
-  let fade, ghost, transitionId = 0;
-  const pause = root.querySelector("[data-slide-pause]");
-  let timer, visible = false, hovering = false, focused = false, paused = false;
-  function schedule() {
-    clearTimeout(timer);
-    if (!visible || hovering || focused || paused || reduced.matches || document.hidden) return;
-    timer = setTimeout(() => { select((current + 1) % panels.length); schedule(); }, 5600);
-  }
-  if (pause) {
-    pause.hidden = reduced.matches;
-    pause.addEventListener("click", () => {
-      paused = !paused;
-      pause.textContent = paused ? "Resume" : "Pause";
-      pause.setAttribute("aria-label", paused ? "Resume screenshot rotation" : "Pause screenshot rotation");
-      schedule();
-    });
-  }
-  root.addEventListener("pointerenter", () => { hovering = true; schedule(); });
-  root.addEventListener("pointerleave", () => { hovering = false; schedule(); });
-  root.addEventListener("focusin", () => { focused = true; schedule(); });
-  root.addEventListener("focusout", e => { focused = root.contains(e.relatedTarget); schedule(); });
-  document.addEventListener("visibilitychange", schedule);
-  reduced.addEventListener("change", () => { if (pause) pause.hidden = reduced.matches; schedule(); });
-  if ("IntersectionObserver" in window) {
-    const observer = new IntersectionObserver(entries => {
-      visible = entries.some(e => e.isIntersecting && e.intersectionRatio >= .2);
-      schedule();
-    }, {threshold: [.2]});
-    observer.observe(root);
-  }
-  function select(next) {
-    if (next === current) return;
-    const id = ++transitionId;
-    fade?.cancel();
-    ghost?.remove();
-    ghost = null;
-    // Freeze the previous decoded screenshot in place while the next loads.
-    if (current !== -1 && !reduced.matches) {
-      const old = panels[current];
-      const previous = old.querySelector("img");
-      if (previous.complete && previous.naturalWidth && previous.currentSrc) {
-        ghost = old.cloneNode(true);
-        ghost.removeAttribute("id");
-        ghost.removeAttribute("role");
-        ghost.removeAttribute("aria-labelledby");
-        ghost.className = "showcase-ghost";
-        ghost.querySelector(".showcase-caption")?.remove();
-        ghost.setAttribute("aria-hidden", "true");
-        ghost.inert = true;
-        ghost.querySelectorAll("source").forEach(source => source.remove());
-        const image = ghost.querySelector("img");
-        image.removeAttribute("srcset");
-        image.removeAttribute("sizes");
-        image.removeAttribute("fetchpriority");
-        image.src = previous.currentSrc;
-        root.querySelector(".showcase-panels").append(ghost);
-      }
-    }
-    current = next;
-    root.dataset.slide = String(next);
-    tabs.forEach((tab, index) => {
-      tab.setAttribute("aria-selected", String(index === next));
-      tab.tabIndex = index === next ? 0 : -1;
-      panels[index].hidden = index !== next;
-    });
-    const image = panels[next].querySelector("img");
-    image.loading = "eager";
-    if (ghost) {
-      const overlay = ghost;
-      const ready = image.decode ? image.decode().catch(() => {}) : Promise.resolve();
-      Promise.race([ready, new Promise(resolve => setTimeout(resolve, 1200))]).then(() => {
-        if (id !== transitionId || !overlay.isConnected) return;
-        fade = overlay.animate([{opacity: 1}, {opacity: 0}], {
-          duration: 480, easing: "ease-in-out", fill: "forwards"
-        });
-        fade.finished.catch(() => {}).then(() => {
-          overlay.remove();
-          if (ghost === overlay) ghost = null;
-        });
-      });
-    }
-  }
-  reduced.addEventListener("change", () => { ++transitionId; fade?.cancel(); ghost?.remove(); ghost = null; });
   list.hidden = false;
   select(0);
-  schedule();
 })();
 
 // ── GitHub stars and downloads: a same-origin file refreshed by a scheduled workflow
@@ -337,44 +237,11 @@ for (const info of document.querySelectorAll(".preview-info")) {
       if (downloads && valid(data.downloads)) {
         downloads.textContent = count(data.downloads, "download", "downloads");
         downloads.title = `${new Intl.NumberFormat("en").format(data.downloads)} installer downloads from GitHub releases, all versions`;
-        for (const el of document.querySelectorAll("[data-count-sep], [data-count-icon], [data-count-downloads]")) el.removeAttribute("hidden");
+        downloads.hidden = false;
       }
     })
     .catch(() => {});
 })();
-
-// ── Hero screenshot grows into its full width over the first screenful of scrolling.
-(() => {
-  const showcase = document.querySelector("[data-showcase]");
-  if (!showcase || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  let queued = false;
-  const update = () => {
-    queued = false;
-    const progress = Math.min(1, Math.max(0, scrollY / (innerHeight * 0.55)));
-    showcase.style.setProperty("--expand", progress.toFixed(3));
-  };
-  const queue = () => {
-    if (!queued) {
-      queued = true;
-      requestAnimationFrame(update);
-    }
-  };
-  addEventListener("scroll", queue, { passive: true });
-  addEventListener("resize", queue, { passive: true });
-  update();
-})();
-
-
-// Independent FAQ stacks: expanding one answer must not stretch its neighbour.
-for (const list of document.querySelectorAll(".faq-list")) {
-  const items = [...list.children].filter(el => el.matches("details"));
-  if (items.length < 4) continue;
-  const split = Math.ceil(items.length / 2);
-  const columns = [document.createElement("div"), document.createElement("div")];
-  columns.forEach(column => { column.className = "faq-column"; list.append(column); });
-  items.forEach((item, index) => columns[index < split ? 0 : 1].append(item));
-  list.classList.add("has-columns");
-}
 
 // Some engines leave keyboard-focused links outside the viewport when moving
 // between long sections. Correct only an actually offscreen focus, after

@@ -80,7 +80,10 @@ try {
       ? { executablePath: process.env.FILEWIRL_CHROMIUM }
       : {}),
   });
-  for (const theme of ["light", "dark"])
+  // FILEWIRL_SITE_CHECK=behaviour skips these page sweeps while working on a control.
+  const inBothThemes = (sweep) =>
+    process.env.FILEWIRL_SITE_CHECK === "behaviour" ? undefined : Promise.all(["light", "dark"].map(sweep));
+  await inBothThemes(async (theme) => {
     for (const [width, height] of [
       [1680, 1000],
       [1280, 900],
@@ -137,9 +140,10 @@ try {
       await context.close();
       checks.push(`${theme}: both pages at ${width}px`);
     }
+  });
   // Documentation and comparison pages on a small phone, a tablet and a laptop.
   const contentSlugs = JSON.parse(await readFile(resolve(web, "pages.json"), "utf8")).pages.map((g) => g.slug);
-  for (const theme of ["light", "dark"])
+  await inBothThemes(async (theme) => {
     for (const [width, height] of [[320, 700], [820, 1180], [1024, 768]]) {
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce" });
       const page = await context.newPage();
@@ -163,11 +167,12 @@ try {
       await context.close();
       checks.push(`${theme}: ${contentSlugs.length} content pages at ${width}px accessible without overflow`);
     }
+  });
   // Every task page, in both appearances on a phone and a desktop: no console
   // errors or failed requests, no horizontal overflow, no axe violations, one
   // h1, structured data that parses, and a working question disclosure.
   const guideSlugs = JSON.parse(await readFile(resolve(web, "guides.json"), "utf8")).guides.map((g) => g.slug);
-  for (const theme of ["light", "dark"])
+  await inBothThemes(async (theme) => {
     for (const [width, height] of [[375, 812], [1280, 900]]) {
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce" });
       const page = await context.newPage();
@@ -195,6 +200,7 @@ try {
       await context.close();
       checks.push(`${theme}: ${guideSlugs.length} task pages at ${width}px, no console errors, no overflow, accessible, structured data`);
     }
+  });
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1100 },
     colorScheme: "light",
@@ -217,7 +223,6 @@ try {
   assert(await page.evaluate(() => [...document.fonts].some(f => f.family.includes("Mona Sans") && !f.family.includes("Fallback") && f.status === "loaded")), "Original webfont must load on first navigation");
   assert(await page.locator("#hero-title").evaluate(h => h.getBoundingClientRect().height <= parseFloat(getComputedStyle(h).lineHeight) * 2.15), "Desktop hero title must fit two lines");
   assert(await page.locator("#hero-title").evaluate(h => getComputedStyle(h).opacity === "1"), "Hero must be readable during animation");
-  assert(await page.locator(".footer-signature span").evaluate(el => !getComputedStyle(el).backgroundImage.includes("url(") && getComputedStyle(el).opacity === "1"), "Footer lettering must not use an image texture");
   assert(await page.locator("#workflow-title").count() === 1, "Wirl and Studio workflow explanation is present");
   const resourceBytes = await page.evaluate(() =>
     performance
@@ -351,18 +356,18 @@ try {
   // Only working tools are listed, and there is no availability filter.
   assert.equal(await page.locator("#availability-filter").count(), 0);
   await page.locator("#tool-search").fill("zzzz-no-such-tool");
-  assert.equal(await page.locator(".tool-card").count(), 0);
+  assert.equal(await page.locator(".tool-card:visible").count(), 0);
   assert(await page.locator("#empty-search").isVisible());
   assert.notEqual(await page.locator(".directory-bar").evaluate((el) => getComputedStyle(el).position), "sticky", "The search bar is not pinned");
   await page.locator("#clear-filters").click();
   await page.locator('.format-choice[data-category="audio"]').click();
-  assert.equal(await page.locator(".tool-group").count(), 1);
-  assert.equal(await page.locator(".tool-group h2").textContent(), "Audio");
+  assert.equal(await page.locator(".tool-group:visible").count(), 1);
+  assert.equal(await page.locator(".tool-group:visible h2").textContent(), "Audio");
   await page.goto(`${base}/features?category=pdfs`);
   await ready(page);
-  assert.equal(await page.locator(".tool-group h2").textContent(), "PDFs");
+  assert.equal(await page.locator(".tool-group:visible h2").textContent(), "PDFs");
   await page.locator('.format-choice[data-category="video"]').click();
-  assert.equal(await page.locator(".tool-group h2").textContent(), "Video");
+  assert.equal(await page.locator(".tool-group:visible h2").textContent(), "Video");
   await page.locator("#directory-heading").focus();
   await page.keyboard.press("/");
   assert(
@@ -370,25 +375,25 @@ try {
       .locator("#tool-search")
       .evaluate((el) => el === document.activeElement),
   );
-  // Every catalogue row is a card with its own operation tile. The default
-  // view lists only tools that work today.
+  // Every tool in the catalogue is listed with its own icon, its name and
+  // one line about it, and leads to a page about it.
   await page.locator('.format-choice[data-category="all"]').click();
-  const cards = await page.locator(".tool-card").count();
+  const cards = await page.locator(".tool-card:visible").count();
   const catalogue = JSON.parse(await readFile(resolve(import.meta.dirname, "../features.json"), "utf8"));
   assert.equal(cards, catalogue.categories.reduce((n, c) => n + c.tools.filter((t) => t.status === "source").length, 0));
-  // Cards are uniform: an icon, a name and one short line; the card's title
-  // is the app's own description of the tool.
   const card = page.locator('.tool-card[data-tool="convert"]');
-  assert.equal(await card.getAttribute("title"), catalogue.studio_tools.find((t) => t.id === "convert").description);
+  assert.equal(await card.locator("p").textContent(), catalogue.categories.flatMap((c) => c.tools).find((t) => t.id === "convert").short);
   assert.equal(await card.locator("a.tool-card-link").getAttribute("href"), "/convert-images");
-  assert.equal(await page.locator(".tool-card-link").count(), catalogue.categories.flatMap(c => c.tools).filter(t => t.guide).length);
+  assert.equal(await page.locator(".tool-card-link").count(), cards, "Every tool links to its page");
+  const toolPages = await page.locator(".tool-card-link").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+  for (const href of new Set(toolPages)) assert.equal((await page.request.get(base + href)).status(), 200, `${href} opens`);
   assert(await page.locator(".tool-card-link").evaluateAll(links => links.every(link => {
     const icon = link.querySelector(".tool-operation-icon").getBoundingClientRect();
     const heading = link.querySelector("h3").getBoundingClientRect();
     return heading.left - icon.right >= 8;
   })), "Linked card headings need space after their icons");
   assert(await page.locator(".tool-group-heading").first().evaluate(e => getComputedStyle(e).borderBottomWidth === "0px"), "Category heading should have no divider");
-  assert(await card.evaluate(e => parseFloat(getComputedStyle(e).minHeight) <= 106), "Tool cards should stay compact");
+  assert(await page.locator(".tool-card").evaluateAll(els => els.every(e => e.offsetHeight <= 106)), "Tool rows should stay compact");
   const cardsFit = await page.locator(".tool-card").evaluateAll((els) => els.filter((e) => e.offsetParent).every((e) => e.scrollHeight <= e.clientHeight + 2 && e.scrollWidth <= e.clientWidth + 2));
   assert(cardsFit, "Compact tool cards must not clip their content");
   assert.equal(await page.locator(".tool-card .tool-operation-icon svg").count(), cards);
@@ -396,9 +401,10 @@ try {
     const a = e.getBoundingClientRect(), b = e.querySelector("svg").getBoundingClientRect();
     return Math.abs(a.width - a.height) < 1 && Math.abs(b.width - b.height) < 1 && Math.abs(a.width - b.width) < 1;
   })), "Operation artwork must fit square icon slots");
+  await page.mouse.move(0, 0);
+  const plain = await card.locator("a").evaluate(e => getComputedStyle(e).backgroundColor);
   await card.hover();
-  await page.waitForTimeout(350);
-  assert(await card.evaluate(e => getComputedStyle(e).transform !== "none"), "Card hover lift must be present");
+  assert.notEqual(await card.locator("a").evaluate(e => getComputedStyle(e).backgroundColor), plain, "A tool row shows that it is under the pointer");
   checks.push(
     "Tool search, availability intersection, empty/reset, linked categories and icon cards",
   );
@@ -613,18 +619,9 @@ try {
   await page.locator("#panel-home").waitFor({ state: "hidden" });
   await tab.press("ArrowRight");
   assert.equal(await page.getByRole("tab", { name: "Home" }).getAttribute("aria-selected"), "true");
-  const pause = page.locator("[data-slide-pause]");
-  if (await pause.isVisible()) {
-    await pause.click();
-    assert.equal(await pause.getAttribute("aria-label"), "Resume screenshot rotation");
-    const selected = await page.locator("[data-showcase]").getAttribute("data-slide");
-    await page.waitForTimeout(6000);
-    assert.equal(await page.locator("[data-showcase]").getAttribute("data-slide"), selected);
-    await pause.click();
-    assert.equal(await pause.getAttribute("aria-label"), "Pause screenshot rotation");
-  }
-  await page.locator(".showcase-ghost").waitFor({ state: "detached" });
-  assert.equal(await page.locator(".showcase-panel:not([hidden]) .screen").evaluate(el => getComputedStyle(el).animationName), "none");
+  // The pictures change only when someone chooses a tab.
+  await page.waitForTimeout(6000);
+  assert.equal(await page.getByRole("tab", { name: "Home" }).getAttribute("aria-selected"), "true", "Screenshots never rotate by themselves");
   const faqStack = page.locator(".faq-list.has-columns").first();
   if (await faqStack.count()) {
     const first = faqStack.locator(".faq-column").first().locator("details").first();
@@ -634,7 +631,7 @@ try {
     const after = await second.evaluate(el => el.getBoundingClientRect().top + scrollY);
     if (await faqStack.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length === 2)) assert(Math.abs(before - after) < 2, "opening one FAQ must not move the other column");
   }
-  checks.push("Studio screenshot tabs and pause control work by mouse and keyboard");
+  checks.push("Studio screenshot tabs work by mouse and keyboard and never move by themselves");
   await context.close();
   // Installer selection is exercised with download responses, without publishing fixtures.
   for (const [platformId, platformName, extension] of [
@@ -750,8 +747,7 @@ try {
     await ghPage.locator("[data-star-label]").filter({ hasText: /star/ }).waitFor();
     const downloadsText = await ghPage.locator("[data-count-downloads]").filter({ hasText: /download/ }).textContent();
     assert.match(downloadsText, /^\d[\d.,]*[KM]? downloads?$/, "Download counter reads like 32 downloads or 1.2K downloads");
-    assert.equal(await ghPage.locator("[data-count-icon]").isVisible(), true);
-    // Both counters share one pill, one line height and one text style.
+    // Both counters share one line and one text style.
     const sameLine = await ghPage.evaluate(() => {
       const a = document.querySelector("[data-star-label]").getBoundingClientRect();
       const b = document.querySelector("[data-count-downloads]").getBoundingClientRect();

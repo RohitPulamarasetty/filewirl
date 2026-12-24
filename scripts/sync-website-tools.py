@@ -22,27 +22,22 @@ registry=[t for t in registry if t['id'] not in hidden]
 if published>=(0,8,0): FORMAT_LABELS['heic']='HEIC'
 path=root/'website/features.json'
 data=json.loads(path.read_text())
-# Operation icons come from Studio's OperationIcon component, so the app and
-# website always show the same colour tile and glyph for an operation.
+# Tool icons come from Studio's OperationIcon component, so the app and the
+# website always show the same drawing. The colour is the family's, from palette.css.
 icons_source=(root/'apps/studio/src/OperationIcon.svelte').read_text()
-hues=dict(re.findall(r'^\s+"?([a-z-]+)"?: "(#[0-9a-f]{6})",$',icons_source,flags=re.M))
+family_block=icons_source[icons_source.index('const families'):icons_source.index('};',icons_source.index('const families'))]
+families={kind:family for family,kinds in re.findall(r'^\s+([a-z]+): "([a-z -]+)",$',family_block,flags=re.M) for kind in kinds.split()}
 glyph_block=icons_source[icons_source.index('<g fill="none"'):]
 glyph_block=glyph_block[glyph_block.index('>')+1:glyph_block.index('</g>')]
 parts=re.split(r'\{(?:#if|:else if) kind === "([a-z-]+)"\}|\{:else\}|\{/if\}',glyph_block)
 glyphs={parts[i]:re.sub(r'\s+',' ',parts[i+1]).strip() for i in range(1,len(parts)-1,2) if parts[i]}
-def svg_for(kind,uid=None):
-    uid=uid or kind
-    hue=hues.get(kind,hues['convert'])
-    body=glyphs.get(kind,glyphs['convert']).replace('var(--op)',hue)
-    fill=hue
-    defs=f'<linearGradient id="op-sheen-{uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient>'
-    if kind=='palette':
-        defs+=f'<linearGradient id="op-spectrum-{uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6a531"/><stop offset=".5" stop-color="#e5487a"/><stop offset="1" stop-color="#6a5cf2"/></linearGradient>'
-        fill=f'url(#op-spectrum-{uid})'
-    return (f'<svg class="op-icon" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs>{defs}</defs>'
-            f'<rect width="24" height="24" rx="6.5" fill="{fill}"/><rect width="24" height="24" rx="6.5" fill="url(#op-sheen-{uid})"/>'
-            f'<rect x=".5" y=".5" width="23" height="23" rx="6" fill="none" stroke="#fff" stroke-opacity=".16"/>'
-            f'<g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{body}</g></svg>')
+FAMILY={'pdf':'pdf','images':'images','documents':'documents','presentations':'presentations','spreadsheets':'spreadsheets','data':'data','archives':'archives','audio':'audio','video':'video','utilities':'utilities'}
+# Studio lists every PDF tool under PDF, whichever workspace runs it (shelves.ts).
+def shelf(tool): return 'pdf' if tool['id'].startswith('pdf-') or tool['id']=='ocr' else tool['category']
+def svg_for(kind,category=None):
+    family=FAMILY.get(category) or families.get(kind,'images')
+    return (f'<svg class="op-icon cat-{family}" width="24" height="24" viewBox="3 3 18 18" aria-hidden="true" focusable="false">'
+            f'<g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">{glyphs.get(kind,glyphs["convert"])}</g></svg>')
 OUTPUTS={'video-mute':'A silent copy of the video','checksum':'A match or mismatch result','batch-rename':'Renamed copies, or renamed files',
     'file-split':'Numbered parts','file-join':'The rejoined file','resize':'New image copies','crop':'New image copies','rotate':'New image copies',
     'adjust':'New image copies','enhance':'New image copies','watermark':'New image copies','canvas':'New image copies','redact':'New image copies',
@@ -58,7 +53,7 @@ def output_for(tool):
         if tool['id']=='pdf-images': return 'PNG or JPEG images (a folder for several pages)'
         return 'A folder of new PDFs' if tool['id']=='pdf-split' else 'A new PDF'
     return {'convert':f"PNG, JPEG, WebP, AVIF, JPEG XL, {FORMAT_LABELS['heic']}, TIFF, BMP, ICO, GIF", 'compress':'JPEG, WebP or PNG (mode dependent)', 'icons':'ICO', 'images-pdf':'PDF', 'combine':'PNG, JPEG or WebP', 'split':'A folder of PNG, JPEG or WebP tiles', 'animation':'PNG frames'}.get(tool['id'],'New image copies or an on-screen report')
-data['studio_tools']=[dict(t,icon_svg=svg_for(t['icon'],t['id']),output=output_for(t)) for t in registry]
+data['studio_tools']=[dict(t,icon_svg=svg_for(t['icon'],shelf(t)),output=output_for(t)) for t in registry]
 # The public directory is the app's own tool registry: the same tools, names and
 # descriptions, so the site can never count or name a tool that Studio does not
 # have. Registry categories are grouped for display; only the notes below are
@@ -89,7 +84,6 @@ if published>=(0,8,0):
 placed={c for row in CATEGORIES for c in row[5]}
 unknown={t['category'] for t in everything}-placed
 if unknown: raise SystemExit(f"No website category for {sorted(unknown)}")
-FILL={'pdf':'pdf-merge','sheet':'sheet','data':'data'}
 TOOL_GUIDES = {
     'convert':'convert-images', 'compress':'compress-images', 'resize':'resize-images',
     'crop':'crop-images', 'watermark':'watermark-photos', 'metadata':'remove-photo-metadata',
@@ -111,15 +105,14 @@ if set(TOOL_GUIDES.values())-guide_slugs:
     raise SystemExit('Tool guide links reference an unpublished guide')
 categories=[]
 for cid,name,fmt,kind,summary,members in CATEGORIES:
-    hue=hues.get(kind,hues['convert'])
     tools=[{'id':t['id'],'name':t['title'],'description':t['description'],'status':'upcoming' if t['id'] in hidden else 'source',
-            'icon':t['icon'],'icon_svg':svg_for(t['icon'],'row-'+t['id']),'short':NOTES.get(t['id'],t['description']),
+            'icon':t['icon'],'icon_svg':svg_for(t['icon'],shelf(t)),'short':NOTES.get(t['id'],t['description']),
             'inputs':t.get('input_formats') or [],'output':output_for(t)}
-           for t in everything if t['category'] in members]
+           for t in everything if shelf(t) in members]
     for tool in tools:
         if tool['id'] in TOOL_GUIDES:
             tool['guide']=TOOL_GUIDES[tool['id']]
-    categories.append({'id':cid,'name':name,'format':fmt,'summary':summary,'tools':tools,'icon':kind,'hue':hue,'icon_svg':svg_for(kind,'category-'+cid)})
+    categories.append({'id':cid,'name':name,'format':fmt,'summary':summary,'tools':tools,'icon':kind,'icon_svg':svg_for(kind)})
 data['categories']=categories
 coming=[v for v in upcoming if published<version_of(v)]
 if coming: data['statuses']['upcoming']='Coming in '+min(coming,key=version_of)
@@ -130,29 +123,23 @@ def ready(c):
     return sum(1 for t in c['tools'] if t['status']=='source')
 def slug(name):
     return re.sub(r'[^a-z0-9]+','-',name.lower()).strip('-')
+def page_of(tool):
+    return '/'+tool['guide'] if tool.get('guide') else '/tools/'+slug(tool['name'])
 def card(tool,category):
-    # Uniform cards: icon, name, one short line and a footer with the category
-    # and, only when not yet available, a status. The full description stays in
-    # features.json and the title tip.
-    badge=f'<span class="tool-badge status-{tool["status"]}">{e(data["statuses"][tool["status"]])}</span>' if tool['status']!='source' else ''
-    content=(f'<span class="tool-operation-icon" aria-hidden="true">{tool["icon_svg"]}</span>'
-             f'<h3>{e(tool["name"])}</h3><p>{e(tool["short"])}</p>')
-    if tool.get('guide'):
-        content=f'<a class="tool-card-link" href="/{e(tool["guide"])}">{content}</a>'
-    else:
-        content=f'<a class="tool-card-link" href="/tools/{slug(tool["name"])}" aria-label="About {e(tool["name"])}">{content}</a>'
-    cls='tool-card has-guide' if tool.get('guide') else 'tool-card'
-    return (f'<li class="{cls}" data-tool="{tool["id"]}" data-status="{tool["status"]}" title="{e(tool["description"])}">'
-            +content
-            +(f'<span class="tool-meta">{badge}</span>' if badge else '')+'</li>')
+    badge=f'<span class="tool-badge">{e(data["statuses"][tool["status"]])}</span>' if tool['status']!='source' else ''
+    words=' '.join([tool['name'],tool['short'],tool['description'],category['name']]).lower()
+    return (f'<li class="tool-card" data-tool="{tool["id"]}" data-status="{tool["status"]}" data-words="{e(words)}"><a class="tool-card-link" href="{e(page_of(tool))}">'
+            f'<span class="tool-operation-icon" aria-hidden="true">{tool["icon_svg"]}</span>'
+            f'<h3>{e(tool["name"])}{badge}</h3><p>{e(tool["short"])}</p></a></li>')
 groups=[]
 for c in data['categories']:
-    groups.append(f'<section class="tool-group" aria-labelledby="category-{c["id"]}" style="--group:{c["hue"]}"><div class="tool-group-heading"><span class="group-icon" aria-hidden="true">{c["icon_svg"]}</span><h2 id="category-{c["id"]}">{e(c["name"])}</h2><span class="group-tool-count">{ready(c)} {"tool" if ready(c)==1 else "tools"}</span></div><ul class="tool-cards">'+''.join(card(t,c) for t in c['tools'])+'</ul></section>')
-def chip(cid,name,hue,count):
-    return (f'<button type="button" class="format-choice" data-category="{cid}" aria-pressed="{"true" if cid=="all" else "false"}" style="--hue:{hue}">'
-            f'<span class="chip-dot" aria-hidden="true"></span>{e(name)}<small>{count}</small></button>')
+    groups.append(f'<section class="tool-group" data-category="{c["id"]}" aria-labelledby="category-{c["id"]}"><div class="tool-group-heading"><h2 id="category-{c["id"]}">{e(c["name"])}</h2>'
+                  f'<p>{e(c["summary"])}</p></div><ul class="tool-cards">'+''.join(card(t,c) for t in c['tools'])+'</ul></section>')
+def chip(cid,name,count):
+    return (f'<button type="button" class="format-choice" data-category="{cid}" aria-pressed="{"true" if cid=="all" else "false"}">'
+            f'{e(name)}<small>{count}</small></button>')
 total=sum(ready(c) for c in data['categories'])
-chips=chip('all','All tools','#7381ff',total)+''.join(chip(c['id'],c['name'],c['hue'],ready(c)) for c in data['categories'])
+chips=chip('all','All tools',total)+''.join(chip(c['id'],c['name'],ready(c)) for c in data['categories'])
 def fill(text,marker,body):
     return re.sub(rf'(<!-- {marker}:start -->)[\s\S]*?(<!-- {marker}:end -->)',lambda m:m[1]+body+m[2],text,count=1)
 p=root/'website/features.html'
@@ -163,10 +150,9 @@ s=re.sub(r'(<p class="availability-note" data-availability>)[\s\S]*?</p>',lambda
 p.write_text(s)
 # The home page's file types and figures follow the registry too.
 def category_card(c):
-    examples=''.join(f'<li>{e(t["name"])}</li>' for t in [t for t in c['tools'] if t['status']=='source'][:2])
-    return (f'<a class="category-card" href="/features?category={c["id"]}"><div class="category-card-top"><span class="catalogue-icon" aria-hidden="true">{c["icon_svg"]}</span>'
-            f'<span class="category-count">{ready(c)} {"tool" if ready(c)==1 else "tools"}</span></div><h3>{e(c["name"])}</h3><p>{e(c["summary"])}</p>'
-            f'<ul aria-label="Example tools">{examples}</ul></a>')
+    names=[t['name'] for t in c['tools'] if t['status']=='source']
+    return (f'<li><a class="category-card" href="/features?category={c["id"]}">{c["icon_svg"]}<h3>{e(c["name"])}</h3>'
+            f'<span class="category-count">{ready(c)} {"tool" if ready(c)==1 else "tools"}</span><p>{e(", ".join(names[:4]))}{" and more" if len(names)>4 else ""}</p></a></li>')
 p=root/'website/index.html'
 s=p.read_text()
 s=fill(s,'categories',''.join(category_card(c) for c in data['categories']))
