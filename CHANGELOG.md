@@ -15,6 +15,7 @@ The published release is 0.9.0.
 
 ### Fixed
 - Page thumbnails in the PDF tools covered each other and their labels at the Large size, and at Medium on big screens.
+- Stopping Read text in scans now works at once, also while macOS or Windows is still loading its text recogniser.
 - The Search button in the sidebar was squashed in a short window with enlarged text.
 
 ## [0.9.0] - 2026-12-24

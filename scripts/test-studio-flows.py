@@ -719,7 +719,7 @@ def _(desk):
 
 
 # These leave the app: a browser, the system's file window or another program.
-LEAVES = re.compile(r"Choose|GitHub|coffee|Sponsor|Website|Source code|Report a problem|Release notes|Pulamarasetty|Wirl settings|Check for updates|Copy|Notifications", re.I)
+LEAVES = re.compile(r"Choose|Open result|Show in folder|GitHub|coffee|Sponsor|Website|Source code|Report a problem|Release notes|Pulamarasetty|Wirl settings|Check for updates|Copy|Notifications", re.I)
 
 
 def every_button(desk, start, place):
