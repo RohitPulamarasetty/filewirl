@@ -2,7 +2,7 @@
   "schema": 1,
   "what": "Screenshots of the real Filewirl Studio interface (apps/studio, built from source), rendered in a browser. The native side is simulated with sample files, so file names, sizes and results are illustrative, not output of the installed app.",
   "studioVersion": "1.0.0",
-  "sourceCommit": "5448dd7",
+  "sourceCommit": "d51e4c5",
   "captured": "2026-12-24",
   "viewport": {
     "width": 1540,

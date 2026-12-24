@@ -47,6 +47,19 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
+// check-seo.mjs allows 175 kB a picture, so a detailed one is compressed a little more.
+const encode = `
+import os, sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB")
+size = int(sys.argv[3])
+if size != im.width:
+    im = im.resize((size, round(im.height * size / im.width)), Image.LANCZOS)
+for quality in range(86, 40, -4):
+    im.save(sys.argv[2], "WEBP", quality=quality, method=6)
+    if os.path.getsize(sys.argv[2]) <= 172_000:
+        break
+`;
 const preview = "data:image/png;base64," + (await readFile(resolve(root, "website/samples/sample.png"))).toString("base64");
 const finder = (page) => page.getByRole("combobox", { name: "Find the right tool" });
 const shots = [
@@ -81,7 +94,7 @@ const width = 1540, height = 836, scale = 2;
 const version = JSON.parse(await readFile(resolve(studio, "package.json"), "utf8")).version;
 const pictures = [["earth.png", 1200, 1200], ["earth-wallpaper.png", 2560, 1440], ["earth-print.png", 3000, 3000]];
 const toWebp = (png, out, size) =>
-  execFileSync("python3", ["-I", "-c", "import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); s=int(sys.argv[3]); im=im if s==im.width else im.resize((s, round(im.height*s/im.width)), Image.LANCZOS); im.save(sys.argv[2], 'WEBP', quality=86, method=6)", png, out, String(size)]);
+  execFileSync("python3", ["-I", "-c", encode, png, out, String(size)]);
 await mkdir(shotsDir, { recursive: true });
 const browser = await webkit.launch();
 const written = [];
