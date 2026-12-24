@@ -7,8 +7,9 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 The published release is 0.9.0.
 
 ### Changed
-- Home, Settings and About use the whole window. On wide screens Home has three columns, and settings stand side by side.
-- Home suggests tools for documents, video, audio, scans and signatures as well as pictures and PDFs, and shows how to keep favourites there.
+- Home has a new layout. Search and the drop area stand side by side, followed by your most used tools, your last tasks and a few tools to try that change every week.
+- **Most used** on Home follows how often you open each tool, and tools you stop using move down. The counts stay on this computer, and Settings can clear them.
+- Settings and About have a new layout that uses the whole window. On wide screens settings stand side by side.
 - The update box in About is centred.
 - Undo, redo, turn and reset buttons use the app's own icons, so they look the same on every system.
 
