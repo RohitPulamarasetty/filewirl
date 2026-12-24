@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "what": "Screenshots of the real Filewirl Studio window, captured on macOS from a release build of 0.8.0 before its publication, at 100% interface scaling, with generated sample images. The window title bar is cropped and the rounded bottom corners are filled in.",
-  "studioVersion": "0.8.0",
-  "sourceCommit": "88ea0dd",
-  "captured": "2026-12-23",
+  "what": "Screenshots of the real Filewirl Studio window, captured on macOS from a test build of the released 0.9.0 source, at 100% interface scaling, with generated sample images and sample tool counts. The window title bar is cropped, the rounded bottom corners are filled in, and the test build's version suffix is left out.",
+  "studioVersion": "0.9.0",
+  "sourceCommit": "10bbba7",
+  "captured": "2026-12-24",
   "viewport": {
     "width": 1540,
     "height": 836,
