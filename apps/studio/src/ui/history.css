@@ -23,8 +23,8 @@
 .history-day { margin: var(--s-6) 0 0; padding-bottom: var(--s-2); border-bottom: 1px solid var(--hairline); font-size: var(--t-md); font-weight: 650; }
 .history-list { padding: 0; list-style: none; }
 .history-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-2); border-bottom: 1px solid var(--hairline); }
-.history-entry:hover { background: var(--hover); }
-.history-entry.selected { background: var(--fw-selection); }
+.history-entry:hover { background: var(--hover); box-shadow: -8px 0 0 var(--hover), 8px 0 0 var(--hover); }
+.history-entry.selected { background: var(--fw-selection); box-shadow: -8px 0 0 var(--fw-selection), 8px 0 0 var(--fw-selection); }
 .history-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s-3); min-width: 0; padding: 11px 0; border: 0; background: none; color: inherit; text-align: left; }
 .history-main { display: grid; min-width: 0; }
 .history-main strong { font-size: var(--t-md); font-weight: 600; }

@@ -316,7 +316,7 @@
   .stage:fullscreen .over { display: none; }
   .stage:fullscreen video { max-height: 100vh; height: 100%; }
   .dock:not(:has(*)) { display: none; }
-  .dock { display: grid; gap: 10px; padding: 12px; border-radius: var(--r-lg, 14px); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); flex: none; }
+  .dock { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; border-radius: var(--r-lg, 14px); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); flex: none; }
   .dock.bare { display: none; }
   .dock .transport { border: 0; background: transparent; padding: 0; }
   .dock .wave-card { border: 0; }
@@ -359,5 +359,11 @@
   .trim-actions button { min-height: 32px; padding: 0 12px; border: 1px solid var(--card-border, var(--hairline)); border-radius: var(--r-md, 10px); background: var(--fw-panel); color: var(--fw-ink); font: inherit; font-size: var(--t-sm, 13px); font-weight: 600; cursor: pointer; transition: background var(--t-quick, 120ms); }
   .trim-actions button:hover:not(:disabled) { background: var(--hover); }
   @media (prefers-reduced-motion: reduce) { .playhead, .big-play { transition: none; } }
-  @media (max-width: 520px) { .vol { display: none; } }
+  /* In the settings panel the seek bar gets a line of its own, above the buttons. */
+  @container (max-width: 420px) {
+    .vol { display: none; }
+    .transport { flex-wrap: wrap; }
+    .seek { order: -1; flex: 1 0 calc(100% - 12px); margin: 6px; }
+    .mute { margin-left: auto; }
+  }
 </style>

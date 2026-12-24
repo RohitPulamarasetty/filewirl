@@ -29,7 +29,7 @@
 .home-tools { display: grid; padding-top: 6px !important; }
 .single .home-tools { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 var(--s-6); }
 .home-tools button { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 44px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--fw-ink); text-align: left; transition: background-color var(--dur-hover) var(--ease); }
-.home-tools button:hover:not(:disabled) { background: var(--hover); }
+.home-tools button:hover:not(:disabled) { background: var(--hover); box-shadow: -8px 0 0 var(--hover), 8px 0 0 var(--hover); }
 .home-tools strong { overflow: hidden; font-size: var(--t-md); font-weight: 560; text-overflow: ellipsis; white-space: nowrap; }
 .home-tools .starred { flex: none; margin-left: auto; color: var(--fw-warning); }
 
