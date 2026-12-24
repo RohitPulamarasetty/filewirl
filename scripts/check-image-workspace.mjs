@@ -444,7 +444,7 @@ try {
       await page.waitForLoadState("networkidle");
       await selectWorkspace("Home");
       await page.getByRole("heading", { name: "Popular tools", exact: true }).waitFor();
-      assert.ok((await page.locator(".hm-quick li, .hm-tile").count()) >= 6);
+      assert.ok((await page.locator(".hm-bento li").count()) >= 6);
       await selectWorkspace("All tools");
       await page.getByRole("heading", { name: "All tools", exact: true }).waitFor();
       assert.equal(await page.getByRole("region", { name: "Available tools" }).locator(".catalog-open").count(), registry.length);

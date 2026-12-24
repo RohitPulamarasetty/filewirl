@@ -108,7 +108,7 @@ jobs:
         run: |
           n=$("$PY" -c "import json;d=json.load(open('apps/studio/src/toolRegistry.json'));print(len(d if isinstance(d,list) else d.get('tools',d)))")
           echo "tools in registry: $n"
-          test "$n" -ge 72
+          test "$n" -ge 89
       - name: Every tool, sweep
         run: '"$PY" scripts/sweep-all-tools.py --engine "$ENGINE"'
       - name: Every setting, default against a different value

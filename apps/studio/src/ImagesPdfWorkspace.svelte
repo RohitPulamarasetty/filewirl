@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MarkIcon from "./MarkIcon.svelte";
   import { intoView } from "./intoView";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import { imageInputs } from "./files";
@@ -94,7 +95,7 @@
             <span>Turn an image</span>
             {#each ordered as file (file.id)}
               <button type="button" disabled={busy} title={`Rotate ${file.name} clockwise`} aria-label={`Rotate ${file.name}`} onclick={()=>rotations={...rotations,[file.id]:((rotations[file.id]??0)+90)%360}}>
-                <ImageThumbnail id={file.id} available={file.info.editable}/><b>↻ {rotations[file.id]??0}°</b>
+                <ImageThumbnail id={file.id} available={file.info.editable}/><b><MarkIcon kind="turn-right" size={12} /> {rotations[file.id]??0}°</b>
               </button>
             {/each}
             {#if removed.length}<button type="button" class="pdf-restore" onclick={()=>removed=[]} disabled={busy}>Restore {removed.length} removed</button>{/if}

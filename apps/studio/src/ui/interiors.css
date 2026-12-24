@@ -59,6 +59,10 @@
 .studio .tw-panel-body > fieldset > * + * { margin-top: var(--s-3); }
 .studio .tw-panel-body > fieldset > hr { margin-top: var(--s-3); border: 0; border-top: 1px solid var(--hairline); }
 
+/* A page's cell follows the thumbnail size, which grows with the window and the size buttons. */
+.studio .pdf-pages { grid-template-columns: repeat(auto-fill, minmax(calc(var(--box) + 8px), 1fr)); }
+.studio .pdf-pages .pdf-sheet { height: calc((var(--box) - 16px) * 1.2 + 4px); }
+
 /* PDF page cards: actions float over the page on hover, focus or selection */
 .studio .pdf-page-card { position: relative; border-radius: var(--r-lg); transition: background var(--dur-hover), box-shadow var(--dur-hover), transform var(--dur-hover) var(--ease); }
 .studio .pdf-page-card:hover { background: var(--hover); }
@@ -67,7 +71,7 @@
 .studio .pdf-page-card:is(:hover, :focus-within, .picked) .pdf-page-actions { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 /* A touch screen has no pointer to reveal them with. */
 @media (hover: none) { .studio .pdf-page-card .pdf-page-actions { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; } }
-.studio .pdf-page-card .pdf-page-actions button { min-height: 0; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fw-ink); font-size: 14px; line-height: 1; }
+.studio .pdf-page-card .pdf-page-actions button { display: grid; place-items: center; min-height: 0; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fw-ink); font-size: 14px; line-height: 1; }
 .studio .pdf-page-card .pdf-page-actions button:hover:not(:disabled) { background: var(--press); }
 .studio .pdf-page-card .pdf-page-actions button:last-child:not(:first-child):hover:not(:disabled) { background: color-mix(in srgb, var(--fw-danger, #d64545) 16%, transparent); color: var(--fw-danger, #d64545); }
 .studio .pdf-page-card.lifted { opacity: .55; transform: scale(.98); }

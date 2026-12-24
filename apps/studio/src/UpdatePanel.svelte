@@ -76,7 +76,7 @@
   {/if}
   {#if latest}<button class="secondary" onclick={openRelease}>Release notes</button>{/if}
   {#if !updates.downloading && !updates.staged}
-    <button class="secondary check" disabled={updates.checking} onclick={checkForUpdates}>
+    <button class="secondary update-check" disabled={updates.checking} onclick={checkForUpdates}>
       {updates.checking ? "Checking…" : "Check for updates"}
     </button>
   {/if}
@@ -108,7 +108,7 @@
 
 <style>
   /* The label changes while checking; the button keeps its width. */
-  :global(.studio) button.check { min-width: 148px; }
+  :global(.studio) button.update-check { min-width: 148px; }
   .update-status { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
   :global(.about) .update-status { margin: 0; }
   .update-progress { display: block; width: 100%; max-width: 320px; margin-top: 8px; accent-color: var(--fw-accent); }

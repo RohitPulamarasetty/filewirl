@@ -1,24 +1,22 @@
 /* Settings: tabbed pane with an icon nav; one topic at a time */
-.settings-layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: var(--s-8); max-width: 1180px; margin-inline: auto; padding: var(--s-8) var(--s-8) var(--s-10); align-items: start; }
-.settings-nav { position: sticky; top: var(--s-6); display: flex; flex-direction: column; flex-wrap: nowrap; gap: 2px; }
-.settings-nav h1 { margin: 0; font-size: var(--t-2xl); font-weight: 680; letter-spacing: -0.03em; }
-.settings-sub { margin: 2px 0 var(--s-4); color: var(--fw-muted); font-size: var(--t-sm); }
+.settings-layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: clamp(32px, 2.6vw, 56px); max-width: none; padding: var(--s-8) var(--page-x) var(--s-10); align-items: start; }
+.settings-nav { position: sticky; top: var(--s-6); padding: var(--s-5) var(--s-3) var(--s-3); border-radius: 24px; background: var(--fw-panel); box-shadow: var(--elev-1); display: flex; flex-direction: column; flex-wrap: nowrap; gap: 2px; }
+.settings-nav h1 { margin: 0 var(--s-3); font-size: var(--t-2xl); font-weight: 680; letter-spacing: -0.03em; }
+.settings-sub { margin: 2px var(--s-3) var(--s-4); color: var(--fw-muted); font-size: var(--t-sm); }
 .settings-tab { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--fw-muted); font: inherit; font-size: var(--t-md); font-weight: 540; text-align: left; transition: background var(--dur-hover), color var(--dur-hover); }
 .settings-tab:hover { background: var(--hover); color: var(--fw-ink); }
 .settings-tab[aria-current="page"] { background: color-mix(in srgb, var(--fw-accent) 12%, transparent); color: var(--fw-accent); font-weight: 620; }
 .settings-tab svg { flex: none; }
 
-.settings-layout .preferences { max-width: 820px; padding: 0; display: block; }
-.pref-group { display: block; padding: 0; margin: 0; background: none; border: 0; box-shadow: none; animation: pref-in var(--dur-tray) var(--ease); }
+.settings-layout .preferences { max-width: none; padding: 0; display: block; }
+.pref-group { display: grid; gap: var(--s-3); padding: 0; margin: 0; background: none; border: 0; box-shadow: none; animation: pref-in var(--dur-tray) var(--ease); }
 .pref-group[hidden] { display: none; }
 @keyframes pref-in { from { opacity: 0; transform: translateY(6px); } }
-.pref-group > h2 { margin: 0 0 var(--s-4); font-size: var(--t-xl); font-weight: 660; letter-spacing: -0.025em; padding: 0; border: 0; }
-.pref-group > .pref-row, .pref-group > .pref-shortcuts { background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); border-radius: 0; margin: 0; border-top: 0; }
-.pref-group > .pref-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); padding: var(--s-4) var(--s-5); min-height: 68px; }
-.pref-group > h2 + .pref-row { border-radius: var(--r-xl) var(--r-xl) 0 0; }
-.pref-group > .pref-row:last-child, .pref-group > .pref-row:has(+ :not(.pref-row)) { border-radius: 0 0 var(--r-xl) var(--r-xl); }
-.pref-group > h2 + .pref-row:last-child { border-radius: var(--r-xl); }
-.pref-group > .pref-row + .pref-row { box-shadow: inset 0 0 0 1px var(--hairline); margin-top: -1px; }
+.pref-head { position: relative; overflow: hidden; padding: var(--s-6); border-radius: 24px; background: radial-gradient(70% 170% at 0% 0%, color-mix(in srgb, var(--hero-indigo) 30%, transparent), transparent 70%), radial-gradient(60% 170% at 100% 0%, color-mix(in srgb, var(--hero-blue) 30%, transparent), transparent 72%), var(--fw-panel); box-shadow: var(--elev-1); }
+.studio .pref-head h2[id^="pref-"] { margin: 0; font-size: var(--t-2xl); font-weight: 680; letter-spacing: -0.03em; padding: 0; border: 0; }
+.pref-head p { margin: var(--s-2) 0 0 48px; font-size: var(--t-md); color: var(--fw-muted); }
+.pref-group > .pref-row, .pref-group > .pref-shortcuts { margin: 0; border: 0; border-radius: var(--r-xl); background: var(--fw-panel); box-shadow: var(--elev-1); }
+.pref-group > .pref-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); padding: var(--s-5) var(--s-6); min-height: 76px; }
 /* Wide controls move below the description instead of squeezing it. */
 .pref-group > .pref-row { flex-wrap: wrap; row-gap: var(--s-3); }
 .pref-group > .pref-row > div:first-child { flex: 1 1 260px; min-width: 0; }
@@ -49,10 +47,27 @@
 .theme-card:has(input:checked) .theme-prev { box-shadow: 0 0 0 2px var(--fw-accent); }
 .theme-card:has(input:focus-visible) .theme-prev { outline: 2px solid var(--focus); outline-offset: 3px; }
 
+/* Choices with an explanation: one below the other, or side by side where they fit. */
+.studio .preferences fieldset label:has(> input[type="radio"]) { margin: 0; }
+.studio .perf-mode > :not(label) { grid-column: 1 / -1; }
+@media (min-width: 1300px) { .studio .perf-mode { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* A wide window has room for two settings side by side, so no control drifts
+   away from the words that explain it. */
+@media (min-width: 1500px) {
+  .settings-layout { grid-template-columns: 280px minmax(0, 1fr); }
+  .studio .pref-group:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pref-group > :not(.pref-row) { grid-column: 1 / -1; }
+  /* The header is the first child, so a last row in an even place stands alone. */
+  .pref-group:not(#pref-general-panel) > .pref-row:last-child:nth-child(even) { grid-column: 1 / -1; }
+  .studio .settings-layout .pref-glance { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .studio .pref-shortcuts { grid-template-columns: 1fr auto 1fr auto; column-gap: var(--s-8); }
+}
 @media (max-width: 900px) {
   .settings-layout { grid-template-columns: minmax(0, 1fr); padding: var(--s-4); gap: var(--s-4); }
-  .settings-nav { position: static; flex-direction: row; overflow-x: auto; gap: 4px; padding-bottom: 4px; }
+  .settings-nav { padding: var(--s-2); position: static; flex-direction: row; overflow-x: auto; gap: 4px; padding-bottom: 4px; }
   .settings-sub { display: none; }
+  .pref-head { padding: var(--s-4); }
   .settings-nav h1 { flex: none; font-size: var(--t-xl); align-self: center; margin-right: var(--s-3); }
   .settings-tab { width: auto; white-space: nowrap; padding: 8px 12px; flex: none; }
   .pref-group > .pref-row { flex-direction: column; align-items: flex-start; gap: var(--s-3); }

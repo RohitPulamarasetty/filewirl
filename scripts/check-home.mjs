@@ -252,6 +252,76 @@ try {
       assert.deepEqual(errors, []);
       await context.close();
     }
+  // Home, Settings and About use the whole window, with even side space, on a
+  // first launch too; and what stands in About's update box is centred.
+  await Promise.all([1160, 1440, 1720, 2050, 2560].map(async (width) => {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+    await context.addInitScript(() => {
+      localStorage.setItem("filewirl-welcomed-v1", "yes");
+      const answers = { selection: { files: [], smoke: false, checksum: false, host_settings: true }, app_version: "0.0.1", check_for_updates: { current: "0.0.1", newer: false, latest: null } };
+      window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } }, transformCallback: () => 1, unregisterCallback: () => {}, invoke: async (command) => answers[command] ?? null };
+    });
+    const page = await context.newPage();
+    await page.goto(base);
+    const fills = async (inner, outer) => {
+      const [a, b] = await Promise.all([page.locator(inner).first().boundingBox(), page.locator(outer).first().boundingBox()]);
+      const left = a.x - b.x, right = b.x + b.width - a.x - a.width;
+      assert.ok(left <= 76 && Math.abs(left - right) <= 16, `${inner} leaves ${left} and ${right} px at ${width}`);
+    };
+    await page.locator(".hm-hero").waitFor();
+    await fills(".hm-hero", "main");
+    await fills(".hm-bento", "main");
+    await noOverflow(page, `Home at ${width}`);
+    await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+    await page.locator(".settings-layout").waitFor();
+    const right = await page.evaluate(() => document.querySelector("main").getBoundingClientRect().right - document.querySelector(".pref-group:not([hidden])").getBoundingClientRect().right);
+    assert.ok(right <= 92, `Settings leaves ${right} px at ${width}`);
+    await noOverflow(page, `Settings at ${width}`);
+    await page.getByRole("button", { name: "About Filewirl", exact: true }).first().click();
+    await page.locator(".about-hero").waitFor();
+    await fills(".about-hero", "dialog.about-sheet");
+    const [slot, button] = await Promise.all([page.locator(".about-update-slot").boundingBox(), page.locator(".about-update-slot").getByRole("button", { name: "Check for updates" }).boundingBox()]);
+    assert.ok(Math.abs(slot.x + slot.width / 2 - button.x - button.width / 2) <= 1, `Check for updates is off centre at ${width}`);
+    await context.close();
+  }));
+  // Most used follows how often tools are opened, lets old habits fade, and can be reset.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    await context.addInitScript(() => {
+      window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } }, transformCallback: () => 1, unregisterCallback: () => {}, invoke: async (command) => ({ selection: { files: [], smoke: false, checksum: false, host_settings: true }, app_version: "0.0.1", check_for_updates: { current: "0.0.1", newer: false, latest: null } })[command] ?? null };
+      localStorage.setItem("filewirl-welcomed-v1", "yes");
+      if (localStorage.getItem("seeded")) return;
+      localStorage.setItem("seeded", "yes");
+      const day = 86_400_000, now = Date.now();
+      localStorage.setItem("filewirl-tool-uses", JSON.stringify({ ocr: { count: 12, score: 12, at: now - 200 * day }, "pdf-sign": { count: 2, score: 2, at: now }, "not-a-tool": { count: 99, score: 99, at: now }, resize: "damaged" }));
+    });
+    const page = await context.newPage();
+    await page.goto(base);
+    const region = page.getByRole("region", { name: "Most used", exact: true });
+    const names = () => region.locator(".hm-bento strong").allTextContents();
+    await region.waitFor();
+    // Twelve uses 200 days ago weigh less than two today; unknown and damaged entries are dropped.
+    assert.deepEqual((await names()).slice(0, 2), ["Sign and add to PDF", "Read text in scans"]);
+    await region.getByText("Opened 2 times").waitFor();
+    for (let i = 0; i < 3; i++) {
+      await region.getByRole("button", { name: /^Merge PDFs/ }).click();
+      await page.getByRole("heading", { name: "Merge PDFs", exact: true, level: 1 }).waitFor();
+      await page.keyboard.press("Control+1");
+      await region.waitFor();
+    }
+    assert.equal((await names())[0], "Merge PDFs");
+    await page.reload();
+    await region.waitFor();
+    assert.equal((await names())[0], "Merge PDFs");
+    assert.equal(new Set(await names()).size, 9, "a tool is shown twice");
+    await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+    await page.locator(".pref-row").filter({ hasText: "Favourite and most used tools" }).getByRole("button", { name: "Reset" }).click();
+    await page.getByRole("button", { name: "Forget", exact: true }).click();
+    await page.keyboard.press("Control+1");
+    await page.getByRole("region", { name: "Popular tools", exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-tool-uses")), null);
+    await context.close();
+  }
   console.log("Home, search palette and mixed-selection contracts passed.");
 } finally {
   await browser?.close();

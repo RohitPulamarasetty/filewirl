@@ -63,6 +63,8 @@ const pages = [
   ["utilities", "file utilities"],
   ["history", "history"],
   ["settings", "settings"],
+  ...["Appearance", "Files and output", "Performance", "Wirl and startup", "Privacy and history", "Updates", "Keyboard shortcuts", "Advanced"].map((tab) => [`settings-${tab.split(" ")[0].toLowerCase()}`, "settings", tab]),
+  ["about", null, "About Filewirl"],
   ["convert", "convert images"],
   ["compress", "compress images"],
   ["resize", "resize images"],
@@ -104,7 +106,7 @@ try {
         // Two images selected, as after Choose files.
         await page.getByRole("button", { name: "Choose files", exact: true }).click();
         await page.waitForTimeout(150);
-        for (const [name, query] of pages.filter(([n]) => !only || n === "home" || only.includes(n))) {
+        for (const [name, query, open] of pages.filter(([n]) => !only || n === "home" || only.includes(n))) {
           current = name;
           if (query) {
             // On Home, ⌘K focuses Home's own search; elsewhere it opens the palette.
@@ -118,6 +120,18 @@ try {
             if (!onHome) await palette.waitFor({ state: "hidden" });
           } else {
             await page.keyboard.press("Control+1");
+          }
+          // A section of Settings, or About, which opens over the page.
+          if (open) {
+            const button = page.getByRole("button", { name: open, exact: true }).first();
+            // A small window has no sidebar: About is reached through Settings.
+            if (name === "about" && !(await button.isVisible())) {
+              await page.keyboard.press("Control+k");
+              await page.getByRole("combobox").first().fill("settings");
+              await page.keyboard.press("Enter");
+              await page.getByRole("button", { name: "Advanced", exact: true }).first().click();
+            }
+            await button.click();
           }
           // The selection summary expanded, as after clicking "2 images selected".
           if (name === "selection") await page.getByRole("button", { name: /images? selected/ }).click();
@@ -138,6 +152,21 @@ try {
             const issues = [];
             const doc = document.documentElement;
             if (doc.scrollWidth > innerWidth + 1) issues.push(`page scrolls sideways by ${doc.scrollWidth - innerWidth}px`);
+            // What a list item shows stays inside it, or it covers its neighbours.
+            for (const item of document.querySelectorAll("li")) {
+              const box = item.getBoundingClientRect();
+              if (!box.width || getComputedStyle(item).overflow !== "visible") continue;
+              for (const el of item.querySelectorAll("*")) {
+                const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+                if (!r.width || s.position === "absolute" || s.visibility === "hidden" || el.closest(".sr-only, svg svg, [hidden]")) continue;
+                let clipped = false;
+                for (let p = el.parentElement; p !== item; p = p.parentElement) clipped ||= getComputedStyle(p).overflow !== "visible";
+                if (!clipped && (r.right > box.right + 3 || r.left < box.left - 3 || r.bottom > box.bottom + 3 || r.top < box.top - 3)) {
+                  issues.push(`list item contents spill out: ${el.tagName.toLowerCase()}.${el.classList[0] ?? ""} “${item.innerText.trim().slice(0, 24).replace(/\s+/g, " ")}”`);
+                  break;
+                }
+              }
+            }
             const visible = (el) => {
               const r = el.getBoundingClientRect();
               const s = getComputedStyle(el);
@@ -166,6 +195,7 @@ try {
             return [...new Set(issues)];
           });
           for (const issue of found) problems.push(`${label}: ${issue}`);
+          if (name === "about") await page.getByRole("button", { name: "Close About" }).click();
         }
         for (const e of errors) problems.push(`${sizeName}-${theme}-${scale}x: page error on ${e}`);
         await context.close();

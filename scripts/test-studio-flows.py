@@ -718,6 +718,81 @@ def _(desk):
     return "found Convert documents for “pdf to word”"
 
 
+# These leave the app: a browser, the system's file window or another program.
+LEAVES = re.compile(r"Choose|Open result|Show in folder|GitHub|coffee|Sponsor|Website|Source code|Report a problem|Release notes|Pulamarasetty|Wirl settings|Check for updates|Copy|Notifications", re.I)
+
+
+def every_button(desk, start, place):
+    """Presses each button of a page once, from a fresh start, and wants to see a change each time."""
+    s = desk.s
+    start()
+    names = list(dict.fromkeys((c["name"], c["kind"]) for c in s.controls(place) if c["kind"] in ("button", "summary", "toggle") and not c["off"]))
+    assert names, "no buttons found"
+    pressed = reached = 0
+    look = "(() => { const dialogs = [...document.querySelectorAll('dialog[open], [role=dialog], .toaster > *')].map((e) => e.innerText); return JSON.stringify([document.querySelector('main').innerText, dialogs, document.documentElement.outerHTML.slice(0, 400), document.querySelector('.hm-search input')?.value, [...document.querySelectorAll('details')].map((e) => e.open), [...document.querySelectorAll('[aria-current], [aria-pressed=true]')].map((e) => e.innerText)]) })()"
+    for name, kind in names:
+        start()
+        c = s.until(lambda: s.find(name, place, kinds=[kind], exact=True), f"{name!r} is gone", 5)
+        assert (got := s.d("reach", c["i"])) is True, f"{name!r} is covered: {got}"
+        if LEAVES.search(name):
+            reached += 1
+            continue
+        before = s.js(look)
+        s.press(name, place, kinds=[kind], exact=True)
+        s.until(lambda: s.js(look) != before, f"{name!r} did nothing", 4)
+        assert not (wrong := s.errors()), f"{name!r}: {wrong[:2]}"
+        pressed += 1
+    return f"{pressed} pressed, {reached} that leave the app are in reach"
+
+
+@flow("Home: every button does something")
+def _(desk):
+    def home():
+        # Opening tools changes what Home shows, so each button starts from the same page.
+        desk.s.js("Object.keys(localStorage).filter((k) => /^filewirl-(tool-uses|recent-tools|favourite-tools)$/.test(k)).forEach((k) => localStorage.removeItem(k)); true")
+        desk.s.fresh()
+        desk.s.press("Home", "sidebar", exact=True)
+        desk.s.until(lambda: desk.s.js("!!document.querySelector('.hm-bento')"), "Home did not open")
+    return every_button(desk, home, "main")
+
+
+@flow("Settings: every section opens and every button in it does something")
+def _(desk):
+    s = desk.s
+    notes = []
+    s.fresh()
+    s.press("Settings", "sidebar", exact=True)
+    s.until(lambda: s.js("!!document.querySelector('.settings-tab')"), "Settings did not open")
+    sections = s.js("[...document.querySelectorAll('.settings-tab')].map((e) => e.innerText.trim())")
+    assert len(sections) == 9, sections
+    for section in sections:
+        def there():
+            s.fresh()
+            s.press("Settings", "sidebar", exact=True)
+            s.until(lambda: s.js("!!document.querySelector('.settings-tab')"), "Settings did not open")
+            s.press(section, "main", exact=True, kinds=["button"])
+            s.until(lambda: section in (s.d("text", ".pref-group:not([hidden]) h2") or []), f"{section} did not open", 4)
+            s.js("document.querySelector('.settings-nav').inert = true")
+        there()
+        if any(c["kind"] in ("button", "summary", "toggle") and not c["off"] for c in s.controls("main")):
+            notes.append(f"{section}: {every_button(desk, there, 'main')}")
+    return "; ".join(notes)
+
+
+@flow("About: every button does something and the update button is centred")
+def _(desk):
+    s = desk.s
+
+    def about():
+        s.fresh()
+        s.press("About Filewirl", "sidebar", exact=True)
+        s.until(lambda: s.js("!!document.querySelector('dialog.about-sheet[open] .about-hero')"), "About did not open")
+    about()
+    off = s.js("(() => { const a = document.querySelector('.about-update-slot').getBoundingClientRect(), b = document.querySelector('.about-update-slot .update-check').parentElement; const r = [...b.children].map((e) => e.getBoundingClientRect()); return Math.abs(a.x + a.width / 2 - (Math.min(...r.map((e) => e.left)) + Math.max(...r.map((e) => e.right))) / 2) })()")
+    assert off <= 1.5, f"the update buttons are {off} px off centre"
+    return every_button(desk, about, "dialog")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", required=True, type=Path)

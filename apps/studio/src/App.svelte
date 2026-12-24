@@ -58,7 +58,7 @@
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
   import ToolSearch, { type Destination } from "./ToolSearch.svelte";
   import CommandPalette from "./CommandPalette.svelte";
-  import { resetToolPrefs, toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
+  import { mostUsed, resetToolPrefs, toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
   import { onMount, tick, untrack } from "svelte";
   import { version as appVersion } from "../package.json";
   import { updates, loadUpdates, dismissRelease, remindLater, openPage, pendingRelease, megabytes } from "./updates.svelte";
@@ -1602,7 +1602,7 @@
   }
   const homeFormats = ["JPG", "PNG", "WebP", ...(isMac ? ["HEIC"] : []), "AVIF", "PDF", "DOCX", "XLSX", "CSV", "JSON", "ZIP", "MP3", "MP4"];
   const popularTools = POPULAR.map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t);
-  const usedTools = $derived(toolPrefs.recent.filter((id) => !toolPrefs.favourites.includes(id)).map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t));
+  const usedTools = $derived(mostUsed().map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t));
   const favouriteTools = $derived(toolPrefs.favourites.map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t));
   /** File-first: the most useful next steps for what was chosen, when compatible. */
   const suggestedTools = $derived.by(() => {
@@ -1953,6 +1953,7 @@
   }
   function repeatFromHistory(entry: HistoryEntry) {
     if (busy || utilityBusy || choosing) return;
+    noteUse(entry.operation);
     if (entry.operation === "all") {
       remember();
       navigateTool(0, false);
@@ -2774,7 +2775,7 @@
         {dropCount}
         formats={homeFormats}
         {tryRequests}
-        tools={popularTools.filter((t) => !favouriteTools.some((f) => f.id === t.id))}
+        tools={popularTools}
         used={usedTools}
         favourites={favouriteTools}
         families={homeFamilies}
@@ -2833,11 +2834,11 @@
           {/each}
         </nav>
         <section class="preferences" aria-label="Studio settings">
-          <section class="pref-group" id="pref-general-panel" hidden={settingsSection!=="general"} aria-labelledby="pref-general"><h2 id="pref-general">General</h2>
+          <section class="pref-group" id="pref-general-panel" hidden={settingsSection!=="general"} aria-labelledby="pref-general"><header class="pref-head"><h2 id="pref-general">General</h2><p>Search, the tools Home remembers and how things are set now.</p></header>
             <div class="pref-row"><div><strong>Find any tool</strong><p>Search understands everyday requests, such as “make this photo smaller” or “word to pdf”.</p></div>
               <button class="secondary" onclick={()=>{searchOpen=true;}}><kbd>{modKey}</kbd> <kbd>K</kbd> Search</button></div>
-            <div class="pref-row"><div><strong>Favourite and recent tools</strong><p>{toolPrefs.favourites.length} favourite{toolPrefs.favourites.length===1?"":"s"} and {toolPrefs.recent.length} recently used, shown on Home.</p></div>
-              <button class="secondary" disabled={!toolPrefs.favourites.length&&!toolPrefs.recent.length} onclick={async()=>{if(await ask({title:"Forget favourites and recent tools?",body:"Your files and History are not affected.",action:"Forget",danger:true}))resetToolPrefs();}}>Reset</button></div>
+            <div class="pref-row"><div><strong>Favourite and most used tools</strong><p>{toolPrefs.favourites.length} favourite{toolPrefs.favourites.length===1?"":"s"} and {toolPrefs.recent.length} recent tool{toolPrefs.recent.length===1?"":"s"} remembered on this computer. Home puts the ones you use most first.</p></div>
+              <button class="secondary" disabled={!toolPrefs.favourites.length&&!toolPrefs.recent.length} onclick={async()=>{if(await ask({title:"Forget favourites and most used tools?",body:"Your files and History are not affected.",action:"Forget",danger:true}))resetToolPrefs();}}>Reset</button></div>
             <h3 class="pref-sub">At a glance</h3>
             <div class="pref-glance">
               {#each [
@@ -2855,7 +2856,7 @@
             <div class="pref-row"><div><strong>Support note</strong><p>A small note at the bottom of Home, at most once every three days and never while files are being worked on. Your choice is kept on this computer.</p></div>
               <label class="pref-switch"><input type="checkbox" checked={supportNote} onchange={(event)=>{allowSupportNote(event.currentTarget.checked);supportNote=supportNoteAllowed();event.currentTarget.checked=supportNote;}}/> Show</label></div>
           </section>
-          <section class="pref-group" id="pref-appearance-panel" hidden={settingsSection!=="appearance"} aria-labelledby="pref-appearance"><h2 id="pref-appearance">Appearance</h2>
+          <section class="pref-group" id="pref-appearance-panel" hidden={settingsSection!=="appearance"} aria-labelledby="pref-appearance"><header class="pref-head"><h2 id="pref-appearance">Appearance</h2><p>Colours, text size and the sidebar.</p></header>
             <div class="pref-row"><div><strong id="pref-theme">Theme</strong><p>{appearance === "system" ? "Following your computer’s appearance." : `Always ${appearance}.`}</p></div>
               <div class="theme-cards" role="radiogroup" aria-labelledby="pref-theme">
                 {#each [["system","System"],["light","Light"],["dark","Dark"]] as [value,label]}
@@ -2875,7 +2876,7 @@
                 <label><input type="radio" name="sidebar-preference" checked={sidebarCollapsed} onchange={()=>{if(!sidebarCollapsed)toggleSidebar();}}/>Icons</label>
               </div></div>
           </section>
-          <section class="pref-group" id="pref-output-panel" hidden={settingsSection!=="output"} aria-labelledby="pref-output"><h2 id="pref-output">Files and output</h2>
+          <section class="pref-group" id="pref-output-panel" hidden={settingsSection!=="output"} aria-labelledby="pref-output"><header class="pref-head"><h2 id="pref-output">Files and output</h2><p>Where results go and what happens to your originals.</p></header>
             <div class="pref-row"><div><strong>Where new files go</strong><p>{outputDefault.folder ? `Studio tools start with the folder “${outputDefault.folder.name}”. Wirl’s quick actions still save beside the originals.` : "Beside the originals, unless you choose a folder here or in a tool."} A name that’s taken gets a number; existing files are never replaced.</p>{#if outputDefault.missing}<p class="pref-note">The saved folder “{outputDefault.missing}” is not there, so files go beside the originals.</p>{/if}</div>
               <div class="pref-actions">
                 <button class="secondary" disabled={busy||utilityBusy} onclick={()=>changeOutputDefault(chooseOutputDefault)}>Choose folder…</button>
@@ -2883,15 +2884,15 @@
               </div></div>
             <div class="pref-row"><div><strong>Originals</strong><p>Every tool writes new files and checks them before saving. Only Rename files can change an original’s name, and only after you confirm.</p></div></div>
           </section>
-          <section class="pref-group" id="pref-performance-panel" hidden={settingsSection!=="performance"} aria-labelledby="pref-performance"><h2 id="pref-performance">Performance</h2>
+          <section class="pref-group" id="pref-performance-panel" hidden={settingsSection!=="performance"} aria-labelledby="pref-performance"><header class="pref-head"><h2 id="pref-performance">Performance</h2><p>How much of this computer Filewirl may use.</p></header>
             <PerformancePanel />
           </section>
-          <section class="pref-group" id="pref-wirl-panel" hidden={settingsSection!=="wirl"} aria-labelledby="pref-wirl"><h2 id="pref-wirl">Wirl and startup</h2>
+          <section class="pref-group" id="pref-wirl-panel" hidden={settingsSection!=="wirl"} aria-labelledby="pref-wirl"><header class="pref-head"><h2 id="pref-wirl">Wirl and startup</h2><p>Quick actions outside the main window.</p></header>
             <div class="pref-row"><div><strong>Wirl</strong><p>{onMac ? "Quick actions from the menu bar and Finder: when Wirl appears, its quality preset, and whether Filewirl starts when you log in." : "Quick actions for selected files, opened from your file manager’s menu."}</p></div>
               {#if hostSettings}<button class="secondary" onclick={async()=>{try{await invoke("open_wirl_settings");}catch(e){error=message(e);}}}>Open Wirl settings</button>{:else if onMac}<p class="pref-note">Available in the Filewirl app, or from the Wirl menu-bar icon.</p>{/if}</div>
             <DesktopSettings />
           </section>
-          <section class="pref-group" id="pref-privacy-panel" hidden={settingsSection!=="privacy"} aria-labelledby="pref-privacy"><h2 id="pref-privacy">Privacy and history</h2>
+          <section class="pref-group" id="pref-privacy-panel" hidden={settingsSection!=="privacy"} aria-labelledby="pref-privacy"><header class="pref-head"><h2 id="pref-privacy">Privacy and history</h2><p>What is kept, and where.</p></header>
             <div class="pref-row"><div><strong>Offline by design</strong><p>Files are processed on this computer. Nothing is uploaded and there is no usage tracking.</p></div></div>
             <div class="pref-row"><div><strong>History</strong><p>{settingsHistory ? (settingsHistory.enabled ? `On, kept for ${settingsHistory.retention_days ? `${settingsHistory.retention_days} days` : "until cleared"} · ${settingsHistory.entries.length} ${settingsHistory.entries.length === 1 ? "entry" : "entries"}` : "Off. Nothing new is recorded.") : "A private list of what you made, on this computer."}</p></div>
               <div class="pref-actions">
@@ -2900,13 +2901,13 @@
               </div></div>
             {#if historySettingsError}<p class="pref-note" role="alert">{historySettingsError}</p>{/if}
           </section>
-          <section class="pref-group" id="pref-updates-panel" hidden={settingsSection!=="updates"} aria-labelledby="pref-updates"><h2 id="pref-updates">Updates</h2>
+          <section class="pref-group" id="pref-updates-panel" hidden={settingsSection!=="updates"} aria-labelledby="pref-updates"><header class="pref-head"><h2 id="pref-updates">Updates</h2><p>Check for new versions, and choose how they arrive.</p></header>
             <UpdatePanel variant="settings" />
           </section>
-          <section class="pref-group" id="pref-shortcuts-panel" hidden={settingsSection!=="shortcuts"} aria-labelledby="pref-shortcuts"><h2 id="pref-shortcuts">Keyboard shortcuts</h2>
+          <section class="pref-group" id="pref-shortcuts-panel" hidden={settingsSection!=="shortcuts"} aria-labelledby="pref-shortcuts"><header class="pref-head"><h2 id="pref-shortcuts">Keyboard shortcuts</h2><p>Everything here can be done from the keyboard.</p></header>
             <dl class="pref-shortcuts"><dt>Find a tool</dt><dd><kbd>{modKey}</kbd><kbd>K</kbd></dd><dt>Home · Images · PDF · File utilities · History</dt><dd><kbd>{modKey}</kbd><kbd>1–5</kbd></dd><dt>Show or hide the sidebar</dt><dd><kbd>{modKey}</kbd><kbd>\</kbd></dd><dt>Back · Forward</dt><dd><kbd>{modKey}</kbd><kbd>[</kbd> · <kbd>{modKey}</kbd><kbd>]</kbd></dd><dt>Interface size</dt><dd><kbd>{modKey}</kbd><kbd>+</kbd> · <kbd>{modKey}</kbd><kbd>−</kbd> · <kbd>{modKey}</kbd><kbd>0</kbd></dd></dl>
           </section>
-          <section class="pref-group" id="pref-advanced-panel" hidden={settingsSection!=="advanced"} aria-labelledby="pref-advanced"><h2 id="pref-advanced">Advanced</h2>
+          <section class="pref-group" id="pref-advanced-panel" hidden={settingsSection!=="advanced"} aria-labelledby="pref-advanced"><header class="pref-head"><h2 id="pref-advanced">Advanced</h2><p>Encoders, diagnostics and starting over.</p></header>
             <div class="pref-row"><div><strong>Audio and video encoders</strong><p>{writable || "WAV and FLAC are always built in. Other formats depend on this installation."}</p></div></div>
             {#if codecs.length}
               <div class="pref-row"><div><strong>Phone video: H.264, HEVC and AAC</strong>
@@ -3731,13 +3732,16 @@
     <div class="about-body">
       <section class="about-hero" aria-label="This version">
         <div class="about-aurora" aria-hidden="true"><i></i><i></i></div>
-        <img src={logo} width="88" height="88" alt="Filewirl" />
-        <div class="about-hero-text">
-          <p class="about-name">Filewirl <span>Studio</span></p>
-          <p class="about-tagline">All your file tools. One app.</p>
-          <p class="about-chips"><span class="about-chip">Version <span class="mono">{updates.version || appVersion}</span></span><span class="about-chip ok"><i aria-hidden="true"></i>Works offline</span><span class="about-chip">Apache-2.0</span></p>
-        </div>
+        <img src={logo} width="104" height="104" alt="Filewirl" />
+        <p class="about-name">Filewirl <span>Studio</span></p>
+        <p class="about-tagline">All your file tools. One app.</p>
+        <p class="about-chips"><span class="about-chip">Version <span class="mono">{updates.version || appVersion}</span></span><span class="about-chip ok"><i aria-hidden="true"></i>Works offline</span><span class="about-chip">Apache-2.0</span></p>
         <div class="about-update-slot"><UpdatePanel variant="about" /></div>
+        <dl class="about-numbers">
+          {#each [[toolRegistry.length, "tools"], [homeFamilies.length, "kinds of file work"], [3, "systems: macOS, Windows, Linux"], [0, "files uploaded"]] as [number, what] (what)}
+            <div><dt>{what}</dt><dd>{number}</dd></div>
+          {/each}
+        </dl>
       </section>
       <ul class="about-points" aria-label="How Filewirl treats your files">
         <li><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a7 7 0 0 1 14 0M8 15.500a4 4 0 0 1 8 0M12 19h.01M3 3l18 18"/></svg><div><strong>Works offline</strong><span>Files never leave this computer. Nothing is uploaded.</span></div></li>
@@ -3752,7 +3756,7 @@
             <button class="secondary" aria-pressed={!!licenses && licenseTitle !== "Third-party notices"} onclick={() => showLicenses(false)}>Software license</button>
             <button class="secondary" aria-pressed={!!licenses && licenseTitle === "Third-party notices"} onclick={() => showLicenses(true)}>Third-party notices</button>
           </div>
-<div class="about-credit">
+          <div class="about-credit">
           <h4>Created by</h4>
           <p class="about-creator"><a
             href="https://filewirl.app/about#creator"

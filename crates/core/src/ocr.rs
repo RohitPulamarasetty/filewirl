@@ -5,6 +5,7 @@
 //! `languages` is empty, and the tool says so instead of running.
 use crate::{Cancellation, Error};
 use image::RgbImage;
+use std::{sync::mpsc, time::Duration};
 
 /// One line of recognised text and where it is: fractions of the picture as
 /// `[x, y, width, height]` from its top left corner.
@@ -47,8 +48,7 @@ pub(crate) fn read(
     language: Option<&str>,
     cancel: &Cancellation,
 ) -> Result<Vec<Line>, Error> {
-    cancel.check()?;
-    let known = ocr_languages();
+    let known = stoppable(cancel, ocr_languages)?;
     if known.is_empty() {
         return Err(missing());
     }
@@ -72,6 +72,33 @@ pub(crate) fn read(
     });
     cancel.check()?;
     Ok(lines)
+}
+
+/// Runs a system call that can't be interrupted, and stops waiting for it on
+/// cancel. The first one after an update can take many seconds while the system
+/// loads its recogniser. A call left behind ends with the worker process.
+fn stoppable<T: Send + 'static>(
+    cancel: &Cancellation,
+    call: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, Error> {
+    cancel.check()?;
+    let (done, answer) = mpsc::channel();
+    std::thread::Builder::new()
+        .name("system-text".into())
+        .spawn(move || {
+            let _ = done.send(call());
+        })?;
+    loop {
+        match answer.recv_timeout(Duration::from_millis(50)) {
+            Ok(value) => return Ok(value),
+            Err(mpsc::RecvTimeoutError::Timeout) => cancel.check()?,
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(Error::InvalidInput(
+                    "The system's text recogniser stopped unexpectedly.".into(),
+                ));
+            }
+        }
+    }
 }
 
 /// Chinese and Japanese are written without spaces; some recognisers put one
@@ -191,8 +218,13 @@ mod system {
         image: &RgbImage,
         language: Option<&str>,
         _: &[String],
-        _: &Cancellation,
+        cancel: &Cancellation,
     ) -> Result<Vec<Line>, Error> {
+        let (image, language) = (image.clone(), language.map(str::to_owned));
+        super::stoppable(cancel, move || recognise(&image, language.as_deref()))?
+    }
+
+    fn recognise(image: &RgbImage, language: Option<&str>) -> Result<Vec<Line>, Error> {
         let failed = || Error::InvalidInput("macOS couldn't read the text in this picture.".into());
         // An uncompressed copy is the quickest for ImageIO to open.
         let mut bytes = Vec::new();
@@ -293,11 +325,13 @@ mod system {
         image: &RgbImage,
         language: Option<&str>,
         known: &[String],
-        _: &Cancellation,
+        cancel: &Cancellation,
     ) -> Result<Vec<Line>, Error> {
-        recognise(image, language, known).map_err(|_| {
-            Error::InvalidInput("Windows couldn't read the text in this picture.".into())
-        })
+        let (image, language, known) = (image.clone(), language.map(str::to_owned), known.to_vec());
+        super::stoppable(cancel, move || {
+            recognise(&image, language.as_deref(), &known)
+        })?
+        .map_err(|_| Error::InvalidInput("Windows couldn't read the text in this picture.".into()))
     }
 
     fn recognise(
@@ -557,6 +591,26 @@ mod system {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stuck_system_call_does_not_hold_up_cancel() {
+        let cancel = std::sync::Arc::new(Cancellation::default());
+        let (release, held) = mpsc::channel::<()>();
+        let presses_stop = std::sync::Arc::clone(&cancel);
+        let stop = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            presses_stop.cancel();
+        });
+        let begun = std::time::Instant::now();
+        let result = stoppable(&cancel, move || {
+            let _ = held.recv_timeout(Duration::from_secs(20));
+        });
+        assert!(matches!(result, Err(Error::Cancelled)));
+        assert!(begun.elapsed() < Duration::from_secs(5));
+        drop(release);
+        stop.join().unwrap();
+        assert_eq!(stoppable(&Cancellation::default(), || 7).unwrap(), 7);
+    }
 
     #[test]
     fn spaces_are_kept_between_words_and_dropped_between_characters() {
