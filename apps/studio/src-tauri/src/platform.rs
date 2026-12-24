@@ -24,9 +24,20 @@ fn for_explorer(path: &Path) -> std::path::PathBuf {
     text.strip_prefix(r"\\?\").unwrap_or(text).into()
 }
 
+/// A folder macOS may treat as one item, such as an app: opening it would run
+/// it, so it is shown in Finder instead.
+#[cfg(any(target_os = "macos", test))]
+fn is_bundle(path: &Path) -> bool {
+    path.is_dir() && path.extension().is_some()
+}
+
 pub fn open(path: &Path) -> Result<(), String> {
     if !path.exists() {
         return Err("This file was moved or deleted.".into());
+    }
+    #[cfg(target_os = "macos")]
+    if is_bundle(path) {
+        return reveal(path);
     }
     #[cfg(target_os = "macos")]
     {
@@ -73,6 +84,21 @@ pub fn reveal(path: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unpacked_app_is_shown_not_started() {
+        let temp = tempfile::tempdir().unwrap();
+        let made = |name: &str| {
+            let path = temp.path().join(name);
+            std::fs::create_dir(&path).unwrap();
+            path
+        };
+        assert!(is_bundle(&made("Photos.app")));
+        assert!(!is_bundle(&made("Photos")));
+        let file = temp.path().join("notes.txt");
+        std::fs::write(&file, b"x").unwrap();
+        assert!(!is_bundle(&file));
+    }
 
     #[test]
     fn explorer_gets_ordinary_paths() {

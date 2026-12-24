@@ -4,7 +4,8 @@
 //! anything enforces.
 use std::path::Path;
 
-/// Copy `source`'s mark to `target`, and to everything inside a folder.
+/// Copy `source`'s mark to `target`, and to everything inside a folder. On
+/// macOS the folder itself is marked too: an unpacked `.app` is a folder.
 /// Best effort: a filesystem that cannot hold the mark is left unmarked.
 pub(crate) fn carry(source: &Path, target: &Path) {
     let Some(mark) = read(source) else { return };
@@ -16,6 +17,9 @@ fn apply(mark: &[u8], target: &Path) {
         return;
     };
     if kind.is_dir() {
+        if cfg!(target_os = "macos") {
+            write(target, mark);
+        }
         for entry in std::fs::read_dir(target).into_iter().flatten().flatten() {
             apply(mark, &entry.path());
         }
@@ -34,7 +38,7 @@ fn c_path(path: &Path) -> Option<std::ffi::CString> {
 }
 
 #[cfg(target_os = "macos")]
-fn read(path: &Path) -> Option<Vec<u8>> {
+pub(super) fn read(path: &Path) -> Option<Vec<u8>> {
     let path = c_path(path)?;
     let mut value = vec![0u8; 4096];
     // SAFETY: both strings are NUL terminated and `value` has the stated size.
@@ -53,7 +57,7 @@ fn read(path: &Path) -> Option<Vec<u8>> {
 }
 
 #[cfg(target_os = "macos")]
-fn write(path: &Path, value: &[u8]) {
+pub(super) fn write(path: &Path, value: &[u8]) {
     let Some(path) = c_path(path) else { return };
     // SAFETY: both strings are NUL terminated and `value` has the stated size.
     unsafe {
@@ -76,7 +80,7 @@ fn stream(path: &Path) -> std::path::PathBuf {
 }
 
 #[cfg(windows)]
-fn read(path: &Path) -> Option<Vec<u8>> {
+pub(super) fn read(path: &Path) -> Option<Vec<u8>> {
     use std::io::Read;
     let mut value = Vec::new();
     std::fs::File::open(stream(path))
@@ -88,17 +92,17 @@ fn read(path: &Path) -> Option<Vec<u8>> {
 }
 
 #[cfg(windows)]
-fn write(path: &Path, value: &[u8]) {
+pub(super) fn write(path: &Path, value: &[u8]) {
     let _ = std::fs::write(stream(path), value);
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-fn read(_: &Path) -> Option<Vec<u8>> {
+pub(super) fn read(_: &Path) -> Option<Vec<u8>> {
     None
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-fn write(_: &Path, _: &[u8]) {}
+pub(super) fn write(_: &Path, _: &[u8]) {}
 
 #[cfg(all(test, any(target_os = "macos", windows)))]
 mod tests {
@@ -123,5 +127,9 @@ mod tests {
         write(&source, mark);
         carry(&source, &tree);
         assert_eq!(read(&file).as_deref(), Some(mark));
+        if cfg!(target_os = "macos") {
+            assert_eq!(read(&tree).as_deref(), Some(mark), "the folder itself");
+            assert_eq!(read(&tree.join("inner")).as_deref(), Some(mark));
+        }
     }
 }

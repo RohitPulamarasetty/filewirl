@@ -71,10 +71,12 @@ pub(crate) fn parse_pages(spec: Option<&str>, total: u32) -> Result<Vec<u32>, Er
                 (n, n)
             }
         };
-        if from == 0 || from > to {
+        // "5-" in a shorter PDF ends before it starts, but is a real range.
+        let open = part.ends_with('-') && from > total;
+        if from == 0 || (from > to && !open) {
             return Err(bad(part));
         }
-        if to > total {
+        if from > total || to > total {
             return Err(outside(part));
         }
         for n in from..=to {
@@ -511,6 +513,10 @@ mod tests {
         assert_eq!(
             parse_pages(Some("2-3"), 1).unwrap_err().to_string(),
             "This PDF has 1 page, so “2-3” is outside it."
+        );
+        assert_eq!(
+            parse_pages(Some("5-"), 3).unwrap_err().to_string(),
+            "This PDF has 3 pages, so “5-” is outside it."
         );
     }
 

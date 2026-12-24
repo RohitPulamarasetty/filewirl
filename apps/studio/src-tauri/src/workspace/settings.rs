@@ -127,11 +127,18 @@ pub(super) fn default_folder_clear(preference: State<'_, OutputPreference>) -> R
 }
 
 /// Prefixes Filewirl gives what it puts in the system temporary folder.
-const TEMPORARY: [&str; 4] = [
+const TEMPORARY: [&str; 11] = [
     "filewirl-edit-preview-",
     "filewirl-audio-",
     "filewirl-subs-",
     "filewirl-cancel-",
+    "filewirl-video-",
+    "filewirl-sound-",
+    "filewirl-open-",
+    "filewirl-check-",
+    "filewirl-still-",
+    "filewirl-speed-",
+    "filewirl-mix-",
 ];
 /// Younger entries may belong to a job another Filewirl process is running.
 const IN_USE: Duration = Duration::from_secs(60 * 60);
@@ -236,6 +243,34 @@ mod tests {
         assert!(OutputPreference::load(file.clone()).folder().is_none());
         std::fs::write(&file, b"not json").unwrap();
         assert!(OutputPreference::load(file).folder().is_none());
+    }
+
+    /// A name the engine or Studio starts using has to be cleaned up as well.
+    #[test]
+    fn every_temporary_name_is_cleaned_up() {
+        fn walk(folder: &std::path::Path, found: &mut Vec<String>) {
+            for entry in std::fs::read_dir(folder).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, found);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    let names = text.split(".prefix(\"filewirl-").skip(1);
+                    found.extend(
+                        names
+                            .filter_map(|rest| rest.split('"').next())
+                            .map(|name| format!("filewirl-{name}")),
+                    );
+                }
+            }
+        }
+        let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut found = Vec::new();
+        walk(&here.join("src"), &mut found);
+        walk(&here.join("../../../crates/core/src"), &mut found);
+        assert!(found.len() > 8, "{found:?}");
+        found.retain(|name| !TEMPORARY.contains(&name.as_str()));
+        assert_eq!(found, Vec::<String>::new());
     }
 
     #[test]
