@@ -101,7 +101,7 @@ try {
     const { page, context, errors } = await open(browser, { welcomed: false, width });
     const welcome = page.getByRole("dialog", { name: "Welcome to Filewirl" });
     await welcome.waitFor();
-    for (const text of [/What it does/, /Private by design/, /Where results go/, /Opening files/]) await welcome.getByText(text).waitFor();
+    for (const text of [/Start anywhere/, /Your originals stay/, /Nothing is uploaded/, /only goes online to check for updates/]) await welcome.getByText(text).waitFor();
     await noOverflow(page, `Welcome ${width}`);
     await axe(page, `Welcome ${width}`);
     if (width === 1280) {
