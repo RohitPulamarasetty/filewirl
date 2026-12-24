@@ -130,6 +130,13 @@ try {
       await v.page.setViewportSize({ width, height });
       const box = await first(v.page).boundingBox();
       assert(box.x >= 0 && box.y > height / 3 && box.x + box.width <= width && box.y + box.height <= height, `the question fits ${width}x${height} (${JSON.stringify(box)})`);
+      await v.page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+      const end = await v.page.waitForFunction(() => {
+        const card = document.querySelector(".analytics-first").getBoundingClientRect().top;
+        const last = Math.max(...[...document.querySelectorAll(".site-footer a, .site-footer button")].map((e) => e.getBoundingClientRect().bottom));
+        return last <= card;
+      }, null, { timeout: 3000 }).catch(() => null);
+      assert(end, `the whole footer can be reached at ${width}x${height}`);
     }
     assert.deepEqual(v.errors, []);
     assert.equal(await choice(v.page).getAttribute("aria-expanded"), "false");
@@ -163,6 +170,7 @@ try {
     const v = await visit(on.base);
     await first(v.page).getByRole("button", { name }).click();
     assert.equal(await panel(v.page).count(), 0);
+    assert.equal(await v.page.evaluate(() => document.body.style.paddingBottom), "", "the reserved room goes with the card");
     assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), saved);
     if (saved === "granted") await v.page.waitForFunction(() => window.__standIn === true);
     assert.equal(v.google.some((u) => u.includes("/gtag/js")), saved === "granted", `${name}: tag loaded only after yes`);

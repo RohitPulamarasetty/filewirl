@@ -174,8 +174,18 @@
   };
   let panel;
   let reopen;
+  // While the first-visit card is up the page ends that much lower, so the
+  // footer can be scrolled clear of it and a focused link is never behind it.
+  const room = new ResizeObserver(() => makeRoom());
+  function makeRoom() {
+    const height = panel?.isConnected && panel.classList.contains("analytics-first") ? `${Math.ceil(panel.offsetHeight) + 32}px` : "";
+    document.body.style.paddingBottom = height;
+    document.documentElement.style.scrollPaddingBottom = height;
+  }
   function closeChoice(restoreFocus = false) {
     panel?.remove();
+    room.disconnect();
+    makeRoom();
     reopen?.setAttribute("aria-expanded", "false");
     reopen?.removeAttribute("aria-controls");
     if (restoreFocus) reopen?.focus();
@@ -183,7 +193,7 @@
   // From the footer the panel opens beside its button and takes the focus. On a
   // first visit it is a card at the bottom of the page that leaves focus alone.
   const ask = (first = false) => {
-    panel?.remove();
+    closeChoice();
     panel = document.createElement("section");
     panel.id = "analytics-preferences";
     panel.className = first ? "analytics-preferences analytics-first" : "analytics-preferences";
@@ -213,6 +223,7 @@
     });
     if (first) {
       document.body.append(panel);
+      room.observe(panel);
       return;
     }
     reopen.parentElement.append(panel);
