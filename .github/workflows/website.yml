@@ -76,8 +76,9 @@ jobs:
         env:
           WIDTHS: ${{ matrix.width }}
           ROUTES: /,/about,/features,/docs,/compare,/changelog,/download,/faq,/merge-pdf,/filewirl-vs-ilovepdf,/privacy
+          BEFORE: ${{ github.event.pull_request.base.sha }}
         run: |
-          git worktree add --detach "$RUNNER_TEMP/before-source" 9a356c52d10ec0f0e5c3bea1ed8ce13e2cbb232d
+          git worktree add --detach "$RUNNER_TEMP/before-source" "$BEFORE"
           node website/scripts/review-screenshots.mjs "$RUNNER_TEMP/before-source" "$RUNNER_TEMP/before-full"
           node website/scripts/review-screenshots.mjs "$PWD" "$RUNNER_TEMP/after-full"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
