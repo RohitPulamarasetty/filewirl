@@ -2843,8 +2843,10 @@ h2 .scribble::after {
 .footer-bottom { margin-top: 0; border-top: 0; }
 @media (min-width: 1050px) { .tool-cards { grid-template-columns: repeat(4,minmax(0,1fr)); } }
 @media (min-width: 1600px) { .tool-cards { grid-template-columns: repeat(5,minmax(0,1fr)); } }
+.format-browser { flex-wrap: wrap; overflow: visible; }
+.guide-index { display: block; columns: 4 220px; column-gap: 16px; }
+.guide-index > div { break-inside: avoid; margin-bottom: 16px; }
 @media (max-width: 1049px) {
-  .format-browser { flex-wrap: wrap; overflow: visible; }
   .footer-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
   .footer-brand { grid-column: 1 / -1; }
 }
@@ -3153,7 +3155,7 @@ h2 .scribble::after {
 .local-compare { background: radial-gradient(ellipse at 12% 25%,var(--wash-blue),transparent 58%), radial-gradient(ellipse at 92% 80%,var(--wash-violet),transparent 55%),var(--band-a); }
 .local-compare-layout { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.25fr); gap:clamp(24px,5vw,78px); align-items:center; }
 .local-compare .section-head { margin:0; }
-.local-compare .section-head .button { margin-top:20px; max-width:100%; white-space:normal; text-align:center; }
+.local-compare .section-head .button { margin-top:20px; justify-self:start; width:fit-content; max-width:100%; white-space:normal; text-align:center; }
 .local-matrix { min-width:0; border:1px solid var(--editorial-border); border-radius:22px; overflow:hidden; box-shadow:var(--surface-shadow); background:var(--editorial-paper); }
 .local-table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:left; font-size:clamp(.84rem,1.1vw,.99rem); line-height:1.4; }
 .local-table th, .local-table td { padding:clamp(10px,1.4vw,19px); border-bottom:1px solid var(--editorial-border); overflow-wrap:anywhere; vertical-align:middle; }

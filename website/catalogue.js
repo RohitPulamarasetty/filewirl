@@ -1,56 +1,18 @@
 (() => {
   const directory = document.querySelector("#tool-directory");
-  const index = document.querySelector("[data-category-index]");
   const create = (tag, className, text) => {
     const el = document.createElement(tag);
     if (className) el.className = className;
     if (text !== undefined) el.textContent = text;
     return el;
   };
-  // On the home page the catalogue loads as its section comes near, so the
-  // first view stays light; the features page needs it at once.
-  const near = new Promise((resolve) => {
-    if (directory || !index || !("IntersectionObserver" in window)) return resolve();
-    const watch = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          watch.disconnect();
-          resolve();
-        }
-      },
-      { rootMargin: "200px 0px" },
-    );
-    watch.observe(index);
-  });
-  near
-    .then(() => fetch("features.json"))
+  fetch("features.json")
     .then((r) => {
       if (!r.ok) throw Error();
       return r.json();
     })
     .then((data) => {
       const total = data.categories.reduce((n, c) => n + c.tools.filter((t) => t.status === "source").length, 0);
-      if (index)
-        for (const category of data.categories) {
-          const link = create("a", "category-card");
-          link.href = `/features?category=${category.id}`;
-          const top = create("div", "category-card-top");
-          const file = create("span", "catalogue-icon");
-          file.setAttribute("aria-hidden", "true");
-          file.innerHTML = category.icon_svg ?? "";
-          const ready = category.tools.filter((t) => t.status === "source");
-          top.append(file, create("span", "category-count", `${ready.length} ${ready.length === 1 ? "tool" : "tools"}`));
-          const examples = create("ul");
-          examples.setAttribute("aria-label", "Example tools");
-          for (const tool of ready.slice(0, 2)) examples.append(create("li", "", tool.name));
-          link.append(
-            top,
-            create("h3", "", category.name),
-            create("p", "", category.summary),
-            examples,
-          );
-          index.append(link);
-        }
       for (const stat of document.querySelectorAll("[data-stat]"))
         stat.textContent =
           stat.dataset.stat === "tools"

@@ -161,9 +161,15 @@ s=fill(s,'directory',''.join(groups))
 s=fill(s,'chips',chips)
 s=re.sub(r'(<p class="availability-note" data-availability>)[\s\S]*?</p>',lambda m:m[1]+html.escape(data['availability'])+'</p>',s,count=1)
 p.write_text(s)
-# Home-page figures follow the registry too.
+# The home page's file types and figures follow the registry too.
+def category_card(c):
+    examples=''.join(f'<li>{e(t["name"])}</li>' for t in [t for t in c['tools'] if t['status']=='source'][:2])
+    return (f'<a class="category-card" href="/features?category={c["id"]}"><div class="category-card-top"><span class="catalogue-icon" aria-hidden="true">{c["icon_svg"]}</span>'
+            f'<span class="category-count">{ready(c)} {"tool" if ready(c)==1 else "tools"}</span></div><h3>{e(c["name"])}</h3><p>{e(c["summary"])}</p>'
+            f'<ul aria-label="Example tools">{examples}</ul></a>')
 p=root/'website/index.html'
 s=p.read_text()
+s=fill(s,'categories',''.join(category_card(c) for c in data['categories']))
 s=re.sub(r'(data-stat="tools">)\d+',lambda m:m[1]+str(total),s)
 s=re.sub(r'(data-stat="categories">)\d+',lambda m:m[1]+str(len(data['categories'])),s)
 p.write_text(s)
