@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Mutation-fuzz Filewirl's file tools with damaged and hostile input.
 
-    fuzz-inputs.py --engine PATH [--rounds 30] [--seed 1] [--only NAME] [--keep DIR]
+    fuzz-inputs.py --engine PATH [--rounds 30] [--seed 1] [--jobs 2] [--only NAME] [--keep DIR]
 
 For each seed file (a valid file of one format, made here with Pillow, pypdf,
-zipfile, tarfile, wave and plain text) it writes `--rounds` mutated copies:
+zipfile, tarfile, wave and plain text, or taken from the test fixtures) it writes `--rounds` mutated copies:
 bit flips, byte runs overwritten, truncation, a chunk duplicated, a header
 overwritten with 0x00 or 0xFF, and extreme-length fields. Each copy is run
 through the tool(s) that read that format, as the CLI does for Studio.
@@ -20,6 +20,7 @@ is not a defect. This does not prove absence of bugs; it is evidence for the
 crash, hang and clean-up claims only, for the seeds listed below.
 """
 import argparse
+import concurrent.futures
 import hashlib
 import io
 import json
@@ -98,6 +99,67 @@ DOCX = zipped({
     "word/document.xml": '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Hello fuzz</w:t></w:r></w:p></w:body></w:document>',
 })
 
+REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+PKG = "http://schemas.openxmlformats.org/package/2006"
+
+
+def office(main_type, main, parts):
+    """A small Office package: `parts` maps a path to its XML."""
+    head = '<?xml version="1.0"?>'
+    return zipped({
+        "[Content_Types].xml": f'{head}<Types xmlns="{PKG}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/{main}" ContentType="application/vnd.openxmlformats-officedocument.{main_type}.main+xml"/></Types>',
+        "_rels/.rels": f'{head}<Relationships xmlns="{PKG}/relationships"><Relationship Id="r1" Type="{REL}/officeDocument" Target="{main}"/></Relationships>',
+        **{name: head + xml for name, xml in parts.items()},
+    })
+
+
+XLSX = office("spreadsheetml.sheet", "xl/workbook.xml", {
+    "xl/workbook.xml": f'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="{REL}"><sheets><sheet name="One" sheetId="1" r:id="r1"/></sheets></workbook>',
+    "xl/_rels/workbook.xml.rels": f'<Relationships xmlns="{PKG}/relationships"><Relationship Id="r1" Type="{REL}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    "xl/worksheets/sheet1.xml": '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Name</t></is></c><c r="B1"><v>2</v></c></row><row r="2"><c r="A2"><v>45000.5</v></c><c r="C2" t="b"><v>1</v></c></row></sheetData></worksheet>',
+})
+PPTX = office("presentationml.presentation", "ppt/presentation.xml", {
+    "ppt/presentation.xml": f'<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="{REL}"><p:sldIdLst><p:sldId id="256" r:id="r1"/></p:sldIdLst></p:presentation>',
+    "ppt/_rels/presentation.xml.rels": f'<Relationships xmlns="{PKG}/relationships"><Relationship Id="r1" Type="{REL}/slide" Target="slides/slide1.xml"/></Relationships>',
+    "ppt/slides/slide1.xml": '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Hello slide</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>',
+})
+EPUB = zipped({
+    "mimetype": "application/epub+zip",
+    "META-INF/container.xml": '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
+    "book.opf": '<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Book</dc:title></metadata><manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>',
+    "c1.xhtml": '<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>One</h1><p>Text <i>here</i></p></body></html>',
+})
+
+
+def text_pdf():
+    """Pages with drawn text, a form field, a note and an outline, uncompressed so mutations reach them."""
+    stream = b"BT /F1 24 Tf 40 200 Td (Hello fuzz) Tj 0 -30 Td [(Se) -120 (cond)] TJ ET 0.5 g 20 20 100 50 re f"
+    objects = [
+        b"<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[6 0 R]/DA(/F1 12 Tf 0 g)/DR<</Font<</F1 5 0 R>>>>>>/Outlines 8 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>/Annots[6 0 R 7 0 R]>>",
+        b"<</Length %d>>stream\n" % len(stream) + stream + b"\nendstream",
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
+        b"<</Type/Annot/Subtype/Widget/FT/Tx/T(name)/V(value)/Rect[40 100 200 120]/P 3 0 R>>",
+        b"<</Type/Annot/Subtype/Text/Contents(note)/Rect[10 10 30 30]/P 3 0 R>>",
+        b"<</Type/Outlines/First 9 0 R/Last 9 0 R/Count 1>>",
+        b"<</Title(Start)/Parent 8 0 R/Dest[3 0 R/Fit]>>",
+    ]
+    out, offsets = b"%PDF-1.7\n", []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj" % number + body + b"endobj\n"
+    table = b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    return out + b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1) + table + b"trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % (len(objects) + 1, len(out))
+
+
+FIXTURES = Path(__file__).resolve().parent.parent / "crates/core/tests/fixtures"
+
+
+def fixture(path):
+    return (FIXTURES / path).read_bytes()
+
+
 # (seed name, bytes, [(tool, --to or None, options)])
 SEEDS = [
     ("png.png", png(), [("convert", "jpg"), ("cli:inspect", None), ("cli:metadata", None), ("cli:palette", None)]),
@@ -120,7 +182,25 @@ SEEDS = [
     ("page.html", b"<html><body><h1>Hi</h1><p>x<b>y</b></p></body></html>", [("tool:document-convert", "md")]),
     ("sound.wav", wav(), [("tool:audio-convert", "flac")]),
     ("text.txt", "caf\u00e9 text\r\nline2\n".encode("latin-1"), [("tool:text-encoding", None)]),
-    ("qr.png", png((120, 120)), [("tool:qr-read", "txt")]),
+    ("qr.png", png((120, 120)), [("tool:qr-read", "txt"), ("tool:barcode-read", "txt")]),
+    ("text.pdf", text_pdf(), [("tool:pdf-text", "md"), ("tool:pdf-sheets", None), ("tool:pdf-repair", None), ("tool:document-convert", "docx")]),
+    ("picture.svg", b'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"><defs><linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient></defs><path d="M2 2 L30 4 C9 9 8 8 20 28 Z" fill="url(#g)"/><text x="4" y="20">hi</text></svg>', [("convert", "png")]),
+    ("picture.avif", fixture("tiled.avif"), [("convert", "png"), ("cli:inspect", None), ("cli:metadata", None)]),
+    ("place.avif", fixture("modern/gps.avif"), [("convert", "jpg"), ("cli:metadata", None)]),
+    ("place.heic", fixture("modern/gps.heic"), [("convert", "png"), ("cli:inspect", None), ("cli:metadata", None)]),
+    ("alpha.heic", fixture("modern/alpha.heic"), [("convert", "png")]),
+    ("alpha.jp2", fixture("modern/alpha.jp2"), [("convert", "png")]),
+    ("tiny.jxl", fixture("modern/tiny.jxl"), [("convert", "png")]),
+    ("book.xlsx", XLSX, [("tool:sheet-convert", "csv"), ("tool:sheet-edit", "json")]),
+    ("deck.pptx", PPTX, [("tool:slides-convert", "txt"), ("tool:office-media", None)]),
+    ("book.epub", EPUB, [("tool:ebook-convert", "md")]),
+    ("letter.rtf", b"{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\b Bold\\b0 text\\par{\\*\\hidden x}\\u233?\\'e9\\trowd\\cellx900 a\\cell\\row{\\pict\\pngblip 89504e47}}", [("tool:document-convert", "md"), ("tool:document-convert", "odt")]),
+    ("words.srt", b"1\n00:00:01,000 --> 00:00:02,500\nHello\n\n2\n00:00:03,000 --> 00:00:04,000\n<i>Two</i>\nlines\n", [("tool:subtitle-convert", "vtt"), ("tool:subtitle-convert", "ass")]),
+    ("words.ass", b"[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Default,{\\b1}Hi\\Nyou\n", [("tool:subtitle-convert", "srt")]),
+    ("clip.mp4", fixture("codecs/h264-aac.mp4"), [("tool:video-mute", None), ("tool:media-strip", None)]),
+    ("sound.ogg", fixture("vorbis/vorbis-stereo.ogg"), [("tool:audio-convert", "wav"), ("tool:audio-tags", None)]),
+    ("sound.mkv", fixture("vorbis/vorbis-stereo.mkv"), [("tool:video-audio", "wav")]),
+    ("a.7z", None, [("tool:archive-extract", None), ("tool:archive-test", "txt")]),
 ]
 
 
@@ -182,6 +262,7 @@ def main():
     ap.add_argument("--rounds", type=int, default=30)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--timeout", type=float, default=30)
+    ap.add_argument("--jobs", type=int, default=2, help="how many damaged files to try at once")
     ap.add_argument("--only")
     ap.add_argument("--keep", help="copy every defect's input into this folder")
     args = ap.parse_args()
@@ -189,57 +270,73 @@ def main():
     runs = refused = ok = 0
     defects = []
     started = time.time()
+
+    def attempt(tmp, name, n, mutated, tools):
+        """One damaged file through each of its tools: [(tool, to, why, refused)]."""
+        case = tmp / f"{name}-{n}"
+        (case / "in").mkdir(parents=True)
+        (case / "out").mkdir()
+        source = case / "in" / name
+        source.write_bytes(mutated)
+        before = digest(source)
+        results = []
+        for tool, to in tools:
+            for stale in (case / "out").iterdir():
+                raise SystemExit(f"output folder not empty before run: {stale}")
+            why, failed = None, False
+            try:
+                done = subprocess.run(command(args.engine, tool, to, source, case / "out"), capture_output=True, timeout=args.timeout, env={**os.environ, "RUST_BACKTRACE": "0"})
+            except subprocess.TimeoutExpired:
+                why = f"hang (>{args.timeout}s)"
+            else:
+                err = done.stderr.decode("utf-8", "replace")
+                out = done.stdout.decode("utf-8", "replace")
+                if done.returncode < 0:
+                    why = f"killed by signal {-done.returncode}"
+                elif done.returncode == 101 or "panicked at" in err or "panicked at" in out:
+                    why = "panic: " + " ".join((err + out).split("panicked at", 1)[-1].split())[:160]
+                failed = '"event":"failed"' in out or done.returncode != 0
+                informational = tool.startswith("cli:")
+                left = [p.name for p in (case / "out").rglob("*")]
+                if why is None and failed and left:
+                    why = f"failed but left output {left[:3]}"
+                if why is None and not informational and not failed and not left and '"event":"completed"' not in out:
+                    why = "no result and no failure event"
+            if why is None and digest(source) != before:
+                why = "input file was modified"
+            results.append((tool, to, why, failed))
+            for p in sorted((case / "out").rglob("*"), reverse=True):
+                p.unlink() if p.is_file() or p.is_symlink() else p.rmdir()
+        source.unlink()
+        return results
+
     with tempfile.TemporaryDirectory(prefix="fuzz-") as tmp:
         tmp = Path(tmp)
+        (tmp / "plain.txt").write_text("hello " * 90)
+        subprocess.run([args.engine, "tool", "archive-create", "--to", "7z", "--output-dir", str(tmp), str(tmp / "plain.txt")], check=True, capture_output=True)
+        made = next(tmp.glob("*.7z")).read_bytes()
+        cases = []
         for name, seed, tools in SEEDS:
             if args.only and args.only not in name:
                 continue
-            for n in range(args.rounds):
-                case = tmp / f"{name}-{n}"
-                (case / "in").mkdir(parents=True)
-                (case / "out").mkdir()
-                source = case / "in" / name
-                mutated = seed if n == 0 else mutate(seed, rng)
-                source.write_bytes(mutated)
-                before = digest(source)
-                for tool, to in tools:
-                    for stale in (case / "out").iterdir():
-                        raise SystemExit(f"output folder not empty before run: {stale}")
-                    cmd = command(args.engine, tool, to, source, case / "out")
+            seed = seed or made
+            cases += [(name, n, seed if n == 0 else mutate(seed, rng), tools) for n in range(args.rounds)]
+        # The mutations are drawn first and in order, so a seed gives the same files however many run at once.
+        with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+            for (name, n, mutated, _), results in zip(cases, pool.map(lambda c: attempt(tmp, *c), cases)):
+                for tool, to, why, failed in results:
                     runs += 1
-                    why = None
-                    try:
-                        done = subprocess.run(cmd, capture_output=True, timeout=args.timeout, env={**os.environ, "RUST_BACKTRACE": "0"})
-                    except subprocess.TimeoutExpired:
-                        why = f"hang (>{args.timeout}s)"
-                        done = None
-                    if done is not None:
-                        err = done.stderr.decode("utf-8", "replace")
-                        out = done.stdout.decode("utf-8", "replace")
-                        if done.returncode < 0:
-                            why = f"killed by signal {-done.returncode}"
-                        elif done.returncode == 101 or "panicked at" in err or "panicked at" in out:
-                            why = "panic"
-                        failed = '"event":"failed"' in out or done.returncode != 0
-                        informational = tool.startswith("cli:")
-                        left = [p.name for p in (case / "out").rglob("*")]
-                        if why is None and failed and left:
-                            why = f"failed but left output {left[:3]}"
-                        if why is None and not informational and not failed and not left and '"event":"completed"' not in out:
-                            why = "no result and no failure event"
-                        if why is None:
-                            refused += failed
-                            ok += not failed
-                    if why is None and digest(source) != before:
-                        why = "input file was modified"
-                    if why:
-                        defects.append((name, n, tool, to, why))
-                        if args.keep:
-                            keep = Path(args.keep)
-                            keep.mkdir(parents=True, exist_ok=True)
-                            (keep / f"{name}.{n}.{tool.replace(':', '_')}.bin").write_bytes(mutated)
-                    for p in sorted((case / "out").rglob("*"), reverse=True):
-                        p.unlink() if p.is_file() or p.is_symlink() else p.rmdir()
+                    if why is None:
+                        refused += failed
+                        ok += not failed
+                        if n == 0 and failed:
+                            print(f"note: {name} is refused by {tool} on this computer even undamaged")
+                        continue
+                    defects.append((name, n, tool, to, why))
+                    if args.keep:
+                        keep = Path(args.keep)
+                        keep.mkdir(parents=True, exist_ok=True)
+                        (keep / f"{name}.{n}.{tool.replace(':', '_')}.bin").write_bytes(mutated)
     print(f"{runs} runs in {time.time() - started:.0f}s: {ok} converted, {refused} refused cleanly, {len(defects)} defects (seed {args.seed}, {args.rounds} rounds per seed)")
     for d in defects[:50]:
         print("DEFECT", *d)
