@@ -1155,6 +1155,7 @@
         {
           "heading": "Version 0.9.0, 24 December 2026",
           "list": [
+            "New Home, Settings and About. Home starts with search and a drop area, then the tools you use most.",
             "Read text in scans: searchable PDFs, text or Word documents from scans and pictures, offline.",
             "Pages per sheet: 2 to 16 PDF pages on each sheet, or a booklet to fold.",
             "Photos with their own colour profile convert to AVIF, HEIC, GIF, BMP, JXL and ICO.",
@@ -1165,6 +1166,9 @@
               "Release 0.9.0 on GitHub",
               "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.9.0"
             ]
+          ],
+          "paragraphs": [
+            "The build with the new Home replaced the first one on the day it came out. If you already had 0.9.0, download it again: the app can't offer an update with the same version number."
           ]
         },
         {

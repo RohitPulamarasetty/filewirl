@@ -23,7 +23,7 @@
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/assets/shots/studio-home-dark-1600.webp">
-  <img src="website/assets/shots/studio-home-light-1600.webp" alt="Filewirl Studio Home with tool search and file categories" width="92%">
+  <img src="website/assets/shots/studio-home-light-1600.webp" alt="Filewirl Studio Home with tool search, a drop area and the most used tools" width="92%">
 </picture>
 </p>
 
