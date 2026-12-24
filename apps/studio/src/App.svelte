@@ -66,7 +66,7 @@
   import SupportButtons from "./SupportButtons.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import Toaster from "./Toaster.svelte";
-  import { notify } from "./toast.svelte";
+  import { notify, dismissKey, showWork } from "./toast.svelte";
   import { allowSupportNote, supportNoteAllowed } from "./support";
   import { ask } from "./dialog.svelte";
   import { chooseOutputDefault, clearOutputDefault, loadOutputDefault, outputDefault } from "./outputDefault.svelte";
@@ -222,12 +222,14 @@
     ico: "Icons up to 256 px.",
     gif: "Up to 256 colours. Colours may change.",
   };
-  const exportBlocked = $derived(
-    ((format === "bmp" || format === "ico" || format === "gif" || format === "avif" || format === "jxl" || format === "heic") &&
-      colourPolicy === "preserve" &&
-      files.some((f) => f.info.icc)) ||
-      (colourPolicy === "srgb" &&
-        files.some((f) => f.info.icc && !f.info.editable)),
+  /** The chosen format has no place for a photo's colour profile, so its colours are converted instead. */
+  const profileLost = $derived(
+    ["bmp", "ico", "gif", "avif", "jxl", "heic"].includes(format) && colourPolicy === "preserve" && files.some((f) => f.info.icc),
+  );
+  const colourOut = $derived(profileLost ? "srgb" : colourPolicy);
+  const exportBlocked = $derived(colourOut === "srgb" && files.some((f) => f.info.icc && !f.info.editable));
+  const profileProblem = $derived(
+    exportBlocked ? `${files.find((f) => f.info.icc && !f.info.editable)?.name} has a colour profile that can’t be converted to sRGB. Choose ${profileLost ? "JPEG, PNG, WebP or TIFF" : "Keep original"} instead.` : "",
   );
   let width = $state(1200);
   const commonSizes = [1920, 1280, 800];
@@ -702,6 +704,17 @@
   }
   let exportAdvanced = $state(false), resizeAdvanced = $state(false);
   $effect(() => { if (exportBlocked || !dpiValid) exportAdvanced = true; });
+  // A canvas opened before its picture starts at the picture's own size, as it does when opened after.
+  let canvasFitted = false;
+  $effect(() => {
+    if (!selected) { canvasFitted = false; return; }
+    if (canvasFitted) return;
+    canvasFitted = true;
+    if (imageToolId === "canvas" && untrack(() => canvasWidth === 1200 && canvasHeight === 1200)) {
+      canvasWidth = selected.info.width;
+      canvasHeight = selected.info.height;
+    }
+  });
   $effect(() => { if (!allowUpscale && resize && resizeMode === "percent" && percent > 100) resizeAdvanced = true; });
   /** How a tool opens: other tools' edits are switched off. */
   function applyToolDefaults(id: string) {
@@ -733,10 +746,13 @@
     void [home, allTools, settings, activity, utilities, filesIndex];
     void tick().then(() => document.querySelector('.tool-navigation [aria-current="page"]')?.scrollIntoView({ block: "nearest" }));
   });
+  /** Counts resets, so a control with a state of its own, such as an open Custom, starts over too. */
+  let imageResets = $state(0);
   function resetImageSettings() {
     if (busy || !initialSettings) return;
     const folder = outputFolder, mode = outputMode;
     restoreSettings(initialSettings);
+    imageResets++;
     outputFolder = folder;
     outputMode = mode;
     if (outputDefault.folder) { outputFolder = outputDefault.folder; outputMode = "folder"; }
@@ -967,7 +983,7 @@
   );
   const colourBlocked = $derived(files.some((f) => !f.info.editable));
   const imageOptions = $derived({
-    colour_policy: colourPolicy,
+    colour_policy: colourOut,
     metadata: metadataPolicy,
     name_template: namingEnabled ? nameTemplate : null,
     name_index: namingEnabled ? nameIndex : 1,
@@ -1162,6 +1178,52 @@
           minQuality >= 1 &&
           minQuality <= maximumQuality)),
   );
+  /** What to change when the settings can't be used, naming the field and the picture. */
+  const settingsHelp = $derived.by(() => {
+    if (settingsValid) return outputMode === "folder" && !outputFolder ? "Choose an output folder." : "";
+    if (textWatermarkEnabled && !watermarkText.trim()) return "Enter the watermark text.";
+    if (redacting && redactCount === 0) return "Mark at least one area to blur or cover.";
+    if (metadataBlocked) return `${formatLabels[format]} cannot retain EXIF.`;
+    const size = (f: FileItem) => `${f.name} is ${f.info.width} × ${f.info.height}`;
+    if (!cropValid) {
+      const numbers = [cropX, cropY, cropWidth, cropHeight];
+      if (!numbers.every(Number.isInteger) || cropX < 0 || cropY < 0 || cropWidth < 1 || cropHeight < 1) return "Write the crop in whole pixels, at least 1 wide and 1 high.";
+      const small = files.find((f) => cropX + cropWidth > f.info.width || cropY + cropHeight > f.info.height);
+      if (small) return `The crop reaches past the edge: ${size(small)}.`;
+      return "The crop doesn’t match the chosen shape. Pick the shape again, or choose Freeform.";
+    }
+    if (!iconSizesValid) return "Write icon sizes from 1 to 256 with commas between, such as 16, 32, 48.";
+    if (!gifAlphaValid) return "Choose an alpha cutoff from 1 to 255.";
+    if (!webpQualityValid) return "Choose a quality from 1 to 100.";
+    if (!dpiValid) return "Choose a print resolution from 1 to 10,000.";
+    if (!imageMarkValid) return watermarkImage ? "Check the picture’s width, opacity and margin." : "Choose the watermark picture.";
+    if (!watermarkValid) return "Check the watermark: up to 8 lines and 512 characters, 8 to 512 px.";
+    if (!namingValid) return "Check the filename template and sequence number.";
+    if (canvasEnabled) {
+      const whole = [canvasWidth, canvasHeight].every((n) => Number.isInteger(n) && n > 0 && n <= 16384);
+      if (!whole) return "Write the canvas in whole pixels, 1 to 16,384 on each side.";
+      if (canvasWidth * canvasHeight > 40000000) return "That canvas is over 40 megapixels. Choose a smaller one.";
+    }
+    if (borderEnabled && !(Number.isInteger(borderWidth) && borderWidth > 0 && borderWidth <= 8192)) return "Choose a border from 1 to 8,192 px.";
+    if (!/^#[0-9a-f]{6}$/i.test(background)) return "Write the background colour as six digits, such as #ffffff.";
+    if (resize) {
+      if (resizeMode === "percent") {
+        if (!Number.isInteger(percent) || percent < 1 || percent > 65535) return "Choose a scale from 1 to 65,535%.";
+        if (percent > 100 && !allowUpscale) return "Turn on Allow enlargement to go above 100%.";
+      } else {
+        const good = (n: number) => Number.isInteger(n) && n > 0 && n <= 16384;
+        if (!good(width)) return "Choose a width from 1 to 16,384 px.";
+        if (resizeMode !== "width" && !good(height)) return "Choose a height from 1 to 16,384 px.";
+        const small = resizeMode === "exact" && !allowUpscale && files.find((f) => width > (cropping ? cropWidth : f.info.width) || height > (cropping ? cropHeight : f.info.height));
+        if (small) return `${size(small)}. Turn on Allow enlargement, or choose a smaller size.`;
+      }
+    }
+    if (targetEnabled && targetSupported) {
+      if (!(Number.isFinite(targetKB) && targetBytes >= 1 && targetBytes <= 134217728)) return "Choose a maximum size up to 134 MB.";
+      if (!(Number.isInteger(minQuality) && minQuality >= 1 && minQuality <= maximumQuality)) return `Choose a minimum quality from 1 to ${maximumQuality}.`;
+    }
+    return "Check the settings above and their displayed limits.";
+  });
   const optionsValid = $derived(
     settingsValid && (outputMode === "originals" || !!outputFolder),
   );
@@ -1453,7 +1515,7 @@
       openedFolders = handed.folders ?? [];
       if (handed.problems?.length) {
         skippedNote = [handed.problems.join(" "), skippedNote].filter(Boolean).join(" ");
-        if (announce) notify("warning", handed.inputs.length ? "Some of the folder was left out" : "The folder wasn’t opened", handed.problems.join(" "), "folder");
+        if (announce) notify("warning", handed.inputs.length ? "Some of the folder was left out" : "The folder wasn’t opened", handed.problems.join(" "), "folder", { stay: true });
       }
       handedInputs = handed.inputs;
       if (handed.files) acceptImages(handed.files);
@@ -1865,7 +1927,7 @@
           settings: historySettings(),
         });
       status = receipt.cancelled
-        ? `Stopped. ${results.length} completed file${results.length === 1 ? "" : "s"} kept.`
+        ? results.length ? `Stopped. ${results.length} finished file${results.length === 1 ? "" : "s"} kept.` : "Stopped. Nothing was saved."
         : `${results.length} new file${results.length === 1 ? " is" : "s are"} ready${failures.length ? `; ${failures.length} could not be processed` : ""}.`;
       after = !!results.length;
     } catch (e) {
@@ -2165,8 +2227,13 @@
     needsTool = r.catalog;
     restoreSettings(r.options);
   }
+  /** Settings and History can be read while files are worked on, and only the way back to that work is open. */
+  const visiting = $derived((busy || utilityBusy) && !choosing && (settings || activity));
+  function backToWork() {
+    while (visiting && history.length) travel();
+  }
   function travel(forward = false) {
-    if (busy || utilityBusy || choosing) return;
+    if (choosing || ((busy || utilityBusy) && (forward || !visiting))) return;
     const list = forward ? future : history;
     if (!list.length) return;
     const target = list[list.length - 1];
@@ -2189,7 +2256,7 @@
   let toolSearch = $state("");
   let navigationButton: HTMLButtonElement;
   function navigateTool(index: number, record=true) {
-    if (busy || utilityBusy || choosing) return;
+    if (choosing || ((busy || utilityBusy) && record && ![1, 5].includes(index))) return;
     if(record)remember();
     if(index===0 && record)needsTool=true;
     if(index===0 && !record && matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;
@@ -2586,6 +2653,24 @@
   });
   /* The image workspace shows once images are chosen and a tool is picked. */
   const imageWorkspace = $derived(!needsTool && !activity && files.length > 0);
+  $effect(() => {
+    showWork.run = () => (visiting ? backToWork() : undefined);
+  });
+  // The image tools' own bar leaves with their page, so a run seen from Settings or History is told here.
+  let imagesAway = false;
+  $effect(() => {
+    const away = settings || activity, what = files.length === 1 ? "1 file" : `${files.length} files`;
+    if (busy && away) {
+      imagesAway = true;
+      notify("processing", `Working on ${what}`, undefined, "tool-run", { actions: [{ label: "Show", run: backToWork }] });
+    } else if (imagesAway) {
+      imagesAway = false;
+      if (!away || /\b(stopped|cancell?ed)\b/i.test(status)) dismissKey("tool-run");
+      else if (failures.length && results.length) notify("partial", "Finished with some problems", status, "tool-run");
+      else if (error || failures.length) notify("error", "That didn’t finish", error || status, "tool-run");
+      else notify("success", `Finished ${what}`, undefined, "tool-run");
+    }
+  });
   let trayOpen = $state(false);
   let thumbs = $state<Record<string, string>>({});
   const thumbRequested = new Set<string>();
@@ -2658,7 +2743,7 @@
       {crumbs}
       collapsed={sidebarCollapsed}
       {modKey}
-      canBack={!!history.length && !busy && !utilityBusy && !choosing}
+      canBack={!!history.length && !choosing && ((!busy && !utilityBusy) || visiting)}
       canForward={!!future.length && !busy && !utilityBusy && !choosing}
       onToggle={toggleSidebar}
       onBack={() => travel()}
@@ -3241,11 +3326,8 @@
               <h3 class="set-title">Format</h3>
               <FormatPicker bind:value={format} formats={conversionOutputChoices} describe={false} />
               <p class="help">{formatHelp[format]}</p>
-              {#if exportBlocked}<p class="error">
-                  {colourPolicy === "preserve"
-                    ? `${formatLabels[format]} cannot retain ICC data. Choose Convert to sRGB or another output format.`
-                    : "This profile cannot be converted safely yet."}
-                </p>{/if}
+              {#if exportBlocked}<p class="error">{profileProblem}</p>
+              {:else if profileLost}<p class="help">{formatLabels[format]} can’t hold a photo’s colour profile, so colours are converted to sRGB. They look the same on most screens.</p>{/if}
               {#if format === "gif"}
                 <div class="input-row"><span aria-hidden="true">GIF transparency</span><ChoiceSelect label="GIF transparency" bind:value={gifAlpha} options={[{ value: "threshold", label: "Hard edges" }, { value: "matte", label: "Matte background" }, { value: "preserve", label: "Keep binary transparency" }]} /></div>
                 {#if gifAlpha === "threshold"}
@@ -3264,19 +3346,19 @@
               {#if format === "webp"}
                 <h3 class="set-title">Compression</h3>
                 <Segmented label="Compression" hideLabel bind:value={webpCompression} onchange={() => (webpChosen = true)} options={[{ value: "lossless", label: "Lossless" }, { value: "lossy", label: "Smaller file" }]} />
-                {#if webpCompression === "lossy"}<PresetChoice label="Quality" bind:value={webpQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />
+                {#if webpCompression === "lossy"}{#key imageResets}<PresetChoice label="Quality" bind:value={webpQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />{/key}
                   <p class="help">Colours change slightly to save space. Use Preview to compare sizes.</p>
                 {:else}<p class="help">Keeps every pixel exactly. Files are larger.</p>{/if}
               {/if}
-              {#if format === "avif"}<h3 class="set-title">Compression</h3><PresetChoice label="Quality" bind:value={avifQuality} presets={qualityPresets(55, 70, 85)} min={1} max={100} />{/if}
-              {#if format === "heic"}<h3 class="set-title">Compression</h3><PresetChoice label="Quality" bind:value={heicQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />{/if}
-              {#if format === "jpeg"}<h3 class="set-title">Compression</h3><PresetChoice label="Quality" bind:value={quality} presets={qualityPresets(70, 85, 93)} min={1} max={100} />{/if}
+              {#if format === "avif"}<h3 class="set-title">Compression</h3>{#key imageResets}<PresetChoice label="Quality" bind:value={avifQuality} presets={qualityPresets(55, 70, 85)} min={1} max={100} />{/key}{/if}
+              {#if format === "heic"}<h3 class="set-title">Compression</h3>{#key imageResets}<PresetChoice label="Quality" bind:value={heicQuality} presets={qualityPresets(65, 80, 92)} min={1} max={100} />{/key}{/if}
+              {#if format === "jpeg"}<h3 class="set-title">Compression</h3>{#key imageResets}<PresetChoice label="Quality" bind:value={quality} presets={qualityPresets(70, 85, 93)} min={1} max={100} />{/key}{/if}
               {#if targetSupported}
                 <Toggle label="Set a size limit" bind:checked={targetEnabled} />
                 {#if targetEnabled}
                   <Segmented label="Common limits" bind:value={targetKB} options={[{ value: 100, label: "100 KB" }, { value: 200, label: "200 KB" }, { value: 500, label: "500 KB" }, { value: 1000, label: "1 MB" }]} />
                   {#if format === "avif"}<p class="help">AVIF is slow to encode, and a size limit takes several tries.</p>{/if}
-                  <SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={0.001} max={134217.728} help="1 KB is 1,000 bytes." />
+                  {#key imageResets}<SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={0.001} max={134217.728} help="1 KB is 1,000 bytes." />{/key}
                   <Toggle label="Allow smaller dimensions" bind:checked={allowDownscale} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
                   <p class="help">
                     The chosen quality is the maximum; the search keeps the best
@@ -3597,14 +3679,10 @@
               <div class="policy" hidden={imageToolId==="palette"}>
                 <div class="policy-row"><span>Metadata</span><strong>{metadataKept ? `Kept: ${metadataLabels}` : "Removed for privacy"}</strong></div>
                 <details class="policy-details"><summary>Details</summary>
-                  <p>{metadataKept ? `Keeping ${metadataLabels}; other metadata is removed.` : "Camera, location and editing details are removed."} {colourPolicy === "srgb" ? "Colours are converted to sRGB." : "Supported colour profiles are kept."} {format === "jpeg" ? "JPEG saves a re-encoded copy." : "Rotation is applied to the pixels."}</p>
+                  <p>{metadataKept ? `Keeping ${metadataLabels}; other metadata is removed.` : "Camera, location and editing details are removed."} {colourOut === "srgb" ? "Colours are converted to sRGB." : "Supported colour profiles are kept."} {format === "jpeg" ? "JPEG saves a re-encoded copy." : "Rotation is applied to the pixels."}</p>
                 </details>
               </div>
             </fieldset>
-            {#if flattenBlocked}<p class="error">
-                Profiled transparency cannot be flattened safely yet. Choose PNG
-                or WebP.
-              </p>{/if}
             </SettingsPanel>
           {/snippet}
           {#snippet wsFooter()}
@@ -3612,7 +3690,7 @@
               count={files.length}
               outputSummary={imageToolId === "palette" ? "Colour palette · Preview only" : `${formatLabels[format]} · ${outputMode === 'folder' ? 'Chosen folder' : 'Original folder'}`}
               {status}
-              problem={imageToolId === "palette" ? error : !optionsValid ? (textWatermarkEnabled && !watermarkText.trim() ? "Enter the watermark text." : redacting && redactCount === 0 ? "Mark at least one area to blur or cover." : metadataBlocked ? `${formatLabels[format]} cannot retain EXIF.` : !namingValid ? "Check the filename template and sequence number." : outputMode === "folder" && !outputFolder ? "Choose an output folder." : "Check the settings above and their displayed limits.") : ""}
+              problem={imageToolId === "palette" ? error : exportBlocked ? profileProblem : flattenBlocked ? "A see-through picture with this colour profile can’t be saved as JPEG. Choose PNG or WebP." : !optionsValid ? settingsHelp : ""}
               problemRole={imageToolId === "palette" ? "alert" : "status"}
               primaryLabel={imageToolId === 'palette' ? 'Extract colours' : imageToolId === 'all' ? `Create ${files.length === 1 ? 'new copy' : `${files.length} new copies`}` : imageToolId === 'compress' ? 'Compress images' : imageToolId === 'convert' ? 'Convert images' : `Export ${files.length === 1 ? 'image' : `${files.length} images`}`}
               primaryDisabled={imageToolId === "palette" ? choosing || !selected?.info.editable : choosing || flattenBlocked || exportBlocked || !optionsValid}

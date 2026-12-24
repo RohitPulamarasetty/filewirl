@@ -106,10 +106,18 @@ export function runPreviewOperation<T>(
           reject("Preview cancelled.");
           return;
         }
-        try {
-          resolve(await operation());
-        } catch (error) {
-          reject(error);
+        // A preview from before the window reloaded may still be finishing.
+        for (let tries = 0; ; tries++) {
+          try {
+            resolve(await operation());
+            return;
+          } catch (error) {
+            if (signal.aborted || tries >= 20 || !String(error).includes("Another preview is loading")) {
+              reject(error);
+              return;
+            }
+            await new Promise((next) => setTimeout(next, 150));
+          }
         }
       },
     });

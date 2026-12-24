@@ -1,38 +1,39 @@
-# Testing Filewirl 0.6.0
+# Testing Filewirl
 
-Thank you for helping. You do not need technical knowledge. It takes about
-15 minutes. Filewirl works offline and sends nothing anywhere, so the only way
-we learn how it went is the short form at the end.
-
-## Install
-
-1. Open <https://filewirl.app/download>. It suggests the right file for your computer.
-2. Download and open it. Steps for each system, and why the system may ask for approval the first time, are in [installation](installation.md).
-3. These previews are not yet signed with a paid certificate, so those warnings are expected. They are why this is a preview.
+You don't need to be technical, and it takes about 15 minutes. Filewirl collects nothing, so we only learn how it went if you tell us.
 
 ## Try this
 
-1. Open Filewirl. Does the welcome screen make sense?
-2. Drag two or three photos in. Convert them to another format and compress them. Check the result looks right and your originals are untouched.
-3. Try a PDF: merge two, or split one. Try a sound file and a short WebM video.
-4. Try a file with an accent or space in its name.
-5. Open **Settings** and switch between light and dark.
-6. Try **Wirl**: Mac, drag files while holding Shift (if you turned it on); Windows, right-click a file and choose Filewirl; Linux, use the file manager menu or the launcher's Quick actions. Pick **More tools** and check Studio opens with your files already loaded.
-7. Close and reopen the app. Are your settings kept?
-8. Uninstall it and check it goes away cleanly.
+1. Install it from [filewirl.app/download](https://filewirl.app/download). [Installation](installation.md) explains why your system asks for confirmation.
+2. Drop in a few photos. Convert them, then compress them. Are your originals untouched?
+3. Merge two PDFs, or split one.
+4. Try a sound file and a video from your phone.
+5. Use a file with an accent or a space in its name.
+6. Switch between light and dark in Settings.
+7. Try Wirl. On Windows, right-click a file and choose Quick actions with Filewirl. On Linux, use the file manager menu. On a Mac, use the menu bar icon. Pick More tools and check that Studio opens with your files.
+8. Close and reopen the app. Did it keep your settings?
+9. Uninstall it. Did it go away cleanly?
 
 ## Tell us
 
-Use [Tester feedback](https://github.com/RohitPulamarasetty/filewirl/issues/new?template=tester_feedback.yml) (a GitHub account is needed), or message Rohit directly. For a crash or wrong result use [Bug report](https://github.com/RohitPulamarasetty/filewirl/issues/new?template=bug_report.yml). Your version is under **About Filewirl**.
+Use the [feedback form](https://github.com/RohitPulamarasetty/filewirl/issues/new?template=tester_feedback.yml), or a [bug report](https://github.com/RohitPulamarasetty/filewirl/issues/new?template=bug_report.yml) if something broke. Your version is under About Filewirl. Please don't attach private files; a screenshot with the private parts hidden is enough.
 
-Please do not share private files. A screenshot with the private parts hidden is plenty.
+## What is tested already
 
-## What has and has not been checked
+| | How |
+| --- | --- |
+| Every tool and its settings | The engine runs on macOS, Windows and Linux in CI, and other libraries read the results |
+| Damaged and very large files | Fuzzing and limit tests in CI |
+| Installing, updating and removing | Windows, DEB, RPM and AppImage packages on CI machines |
+| Studio's interface | Chromium, Firefox and WebKit at several window sizes, with accessibility checks |
+| Studio's real window | Every tool on macOS with Apple silicon, by a script that presses the buttons |
 
-| | Checked by automated tests | Needs a person |
-| --- | --- | --- |
-| Installing, processing, uninstalling | macOS, Windows, Linux (scripted, on clean machines in CI) | Your real computer, your files |
-| Windows and Linux windows | Screenshots from CI show Studio and Wirl open | Everything you do inside them, drag and drop, file-manager menus |
-| Wirl | Action rules, hand-off and keyboard use in a browser harness | The real wheel on Windows and Linux; Finder dragging on Mac |
-| Notifications | Preferences saved | Seeing them appear on each system |
-| In-app updates | Upgrade between packaged builds in CI | A real update from this release to the next |
+## What needs people
+
+- Everything in the window on a real Windows or Linux desktop, especially file manager menus, drag and drop and the tray
+- An Intel Mac
+- Wirl's drag gesture on macOS
+- System notifications
+- Screen readers
+- Several monitors with different scaling
+- Wayland

@@ -121,7 +121,8 @@ for cid,name,fmt,kind,summary,members in CATEGORIES:
             tool['guide']=TOOL_GUIDES[tool['id']]
     categories.append({'id':cid,'name':name,'format':fmt,'summary':summary,'tools':tools,'icon':kind,'hue':hue,'icon_svg':svg_for(kind,'category-'+cid)})
 data['categories']=categories
-data['statuses']['upcoming']='Coming in 0.8.0'
+coming=[v for v in upcoming if published<version_of(v)]
+if coming: data['statuses']['upcoming']='Coming in '+min(coming,key=version_of)
 by_title={t['title'].lower():t for t in data['studio_tools']}
 path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
 e=html.escape

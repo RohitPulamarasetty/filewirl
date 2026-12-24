@@ -143,8 +143,11 @@ try {
     await shot("report");
 
     await open("file-split", "Split a file");
-    await page.getByText(/^This file already fits in one part/).waitFor();
-    await page.getByRole("radio", { name: "10 MB" }).or(page.getByRole("button", { name: "10 MB" })).first().click();
+    // It starts with a size that splits this file; sizes that can't are off and say why.
+    const tooBig = page.getByRole("radio", { name: "650 MB" });
+    assert(await tooBig.isDisabled());
+    assert.equal(await tooBig.locator("xpath=..").getAttribute("title"), "Larger than this file");
+    await page.getByRole("radio", { name: "10 MB" }).check();
     await page.getByText(/^5 parts: 4 of 10/).waitFor();
     await shot("split");
 

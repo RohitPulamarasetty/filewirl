@@ -2,7 +2,7 @@
 """Change the website and documents from "not released" to released wording.
 
 scripts/release_text/vX_Y_Z.py holds the changes that become true when X.Y.Z is
-published: exact text replacements, new task pages and their keyword rows.
+published: exact text replacements and new task pages.
 make-downloads-json.py applies them during the release sync, so nothing about a
 version appears before it is published.
 
@@ -69,14 +69,19 @@ def apply(root, previous, version, released, write=True):
                 added = "".join(",\n    " + json.dumps(g, ensure_ascii=False) for g in guides)
                 files[name] = body[: -len(end)] + added + end + "\n"
                 json.loads(files[name])
-        rows = text.get("KEYWORDS", [])
-        if rows:
-            name = "docs/upgrade/keyword-map.md"
-            added = "".join(
-                f"| {query} | {intent} | /{slug} | {role} | {need} | {priority} | not measured |\n"
-                for query, intent, slug, role, need, priority in rows
-            )
-            files[name] = read(name).rstrip("\n") + "\n" + added
+        # A new guide is found from the guides people already read.
+        for new, places in text.get("RELATED", {}).items():
+            for place in places:
+                body = read("website/guides.json")
+                at = body.find(f'"slug": "{place}"')
+                start = body.find('"related": [', at)
+                stop = body.find("]", start)
+                if min(at, start, stop) < 0 or '"slug": "' in body[at + 8 : start]:
+                    missing.append(f"{path.name}: no guide named {place} to link {new} from")
+                    continue
+                files["website/guides.json"] = body[:stop] + f', "{new}"' + body[stop:]
+        if text.get("RELATED"):
+            json.loads(files["website/guides.json"])
     if missing:
         sys.exit("\n".join(missing))
     if write:

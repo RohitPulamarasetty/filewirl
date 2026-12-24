@@ -731,7 +731,7 @@ fn engine() -> ExitCode {
         }
         Command::Capabilities => {
             emit(
-                &json!({"protocol":1,"tools":filewirl_core::tool_capabilities(),"system_media":filewirl_core::files::system_media_available(),"svg_input":{"input_only":true,"rasterization":"natural_dimensions_96_dpi_before_pixel_edits","max_input_bytes":filewirl_core::MAX_SVG_INPUT_BYTES,"max_pixels":filewirl_core::MAX_SVG_PIXELS,"max_xml_nodes":filewirl_core::MAX_SVG_NODES,"max_depth":filewirl_core::MAX_SVG_DEPTH,"max_expanded_nodes":filewirl_core::MAX_SVG_EXPANDED_NODES,"font":"Filewirl Sans","external_resources":false,"embedded_images":false,"animation":false},"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.extract_frames","output_format":"png","timing_manifest":true,"max_output_bytes":filewirl_core::MAX_FRAME_EXPORT_BYTES,"exclusive_folder_commit":true,"platforms":["macos","windows","linux"]},{"id":"gif.inspect","max_frames":200,"max_canvas_pixels":12000000,"max_composited_pixels":100000000,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::inputs(),"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::inputs(),"writes_files":false,"field_limit":256}]}),
+                &json!({"protocol":1,"tools":filewirl_core::tool_capabilities(),"system_media":filewirl_core::files::system_media_available(),"ocr_languages":filewirl_core::ocr_languages(),"svg_input":{"input_only":true,"rasterization":"natural_dimensions_96_dpi_before_pixel_edits","max_input_bytes":filewirl_core::MAX_SVG_INPUT_BYTES,"max_pixels":filewirl_core::MAX_SVG_PIXELS,"max_xml_nodes":filewirl_core::MAX_SVG_NODES,"max_depth":filewirl_core::MAX_SVG_DEPTH,"max_expanded_nodes":filewirl_core::MAX_SVG_EXPANDED_NODES,"font":"Filewirl Sans","external_resources":false,"embedded_images":false,"animation":false},"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.extract_frames","output_format":"png","timing_manifest":true,"max_output_bytes":filewirl_core::MAX_FRAME_EXPORT_BYTES,"exclusive_folder_commit":true,"platforms":["macos","windows","linux"]},{"id":"gif.inspect","max_frames":200,"max_canvas_pixels":12000000,"max_composited_pixels":100000000,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::inputs(),"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::inputs(),"writes_files":false,"field_limit":256}]}),
             );
             ExitCode::SUCCESS
         }
@@ -1079,7 +1079,7 @@ fn engine() -> ExitCode {
                                 }
                                 if !as_json && let Some(line) = &slot.line {
                                     if slot.ok {
-                                        println!("{line}")
+                                        let _ = writeln!(std::io::stdout(), "{line}");
                                     } else {
                                         eprintln!("{line}")
                                     }
@@ -1215,6 +1215,7 @@ fn run_tool(
     cancel: &Cancellation,
 ) -> ExitCode {
     if list {
+        let mut out = std::io::stdout().lock();
         // Image and PDF tools have their own commands.
         for t in filewirl_core::tool_capabilities().into_iter().filter(|t| {
             !matches!(t.category, "images" | "pdf") && t.id != "checksum" || t.id == "pdf-repair"
@@ -1224,24 +1225,10 @@ fn run_tool(
             } else {
                 format!(" (--to {})", t.output_formats.join(", "))
             };
-            println!("{:<18} {}{to}", t.id, t.description);
-        }
-        // Command line only until Studio has screens for them.
-        for (id, description) in [
-            (
-                "media-strip",
-                "Remove metadata from audio and video without re-encoding.",
-            ),
-            (
-                "video-add-audio",
-                "Replace or mix a video's sound; give the video, then the audio.",
-            ),
-            (
-                "pdf-target-size",
-                "Compress a PDF to fit a size (--options target_bytes).",
-            ),
-        ] {
-            println!("{id:<18} {description}");
+            // The reader may stop early, as `head` does.
+            if writeln!(out, "{:<18} {}{to}", t.id, t.description).is_err() {
+                break;
+            }
         }
         return ExitCode::SUCCESS;
     }

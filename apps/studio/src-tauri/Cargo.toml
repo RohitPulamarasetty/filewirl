@@ -1,6 +1,6 @@
 [package]
 name = "filewirl-studio"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.95"
 license = "Apache-2.0"
@@ -10,6 +10,8 @@ repository = "https://github.com/RohitPulamarasetty/filewirl"
 [features]
 # CI only: a local update feed and throwaway key. See build.rs and docs/updates.md.
 update-testing = []
+# Tests only: lets a script work the real window. See src/driver.rs and build.rs.
+ui-driver = []
 [build-dependencies]
 tauri-build = "=2.8.0"
 [dependencies]

@@ -1470,3 +1470,38 @@ fn pdf_edit_commands_and_worker_requests_run() {
         "{text}"
     );
 }
+
+#[test]
+fn the_tool_list_names_each_tool_once() {
+    let out = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .args(["tool", "--list"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    let mut ids: Vec<_> = text
+        .lines()
+        .filter_map(|l| l.split_whitespace().next())
+        .collect();
+    let total = ids.len();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), total);
+    for id in ["media-strip", "video-add-audio", "pdf-target-size"] {
+        assert!(ids.contains(&id), "{id} is missing");
+    }
+}
+
+#[test]
+fn a_reader_that_stops_early_is_not_an_error() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .args(["tool", "--list"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{:?}", out.status);
+    assert!(out.stderr.is_empty());
+}

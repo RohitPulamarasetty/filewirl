@@ -9,7 +9,10 @@
   // bar or header, in the browser or in the desktop window.
   let top = $state(64);
   let hovered = $state(false);
-  const timers = new Map<number, ReturnType<typeof setTimeout>>();
+  let stack = $state<HTMLElement>();
+  // Each timer belongs to one message. A "Working" that reuses the slot of an earlier "Done"
+  // must not be closed by the timer that message left behind.
+  const timers = new Map<number, { toast: Toast; timer: ReturnType<typeof setTimeout> }>();
 
   function measure() {
     const bar = document.querySelector<HTMLElement>("main .topbar");
@@ -30,14 +33,19 @@
 
   // Self-closing toasts wait while the pointer or focus is on the stack, so nobody loses one mid-read.
   $effect(() => {
-    const live = new Set(toasts.items.map((t) => t.id));
-    for (const [id, timer] of timers) if (!live.has(id) || hovered) { clearTimeout(timer); timers.delete(id); }
+    const live = new Map(toasts.items.map((t) => [t.id, t]));
+    for (const [id, { toast, timer }] of timers) if (live.get(id) !== toast || hovered) { clearTimeout(timer); timers.delete(id); }
     if (hovered) return;
     for (const t of toasts.items) {
       const ms = lifetime(t);
-      if (ms && !timers.has(t.id)) timers.set(t.id, setTimeout(() => { timers.delete(t.id); dismiss(t.id); }, ms));
+      if (ms && !timers.has(t.id)) timers.set(t.id, { toast: t, timer: setTimeout(() => { timers.delete(t.id); dismiss(t.id); }, ms) });
     }
   });
+
+  /** A card removed under the pointer or focus sends no "leave", which would pause the rest for good. */
+  function gone() {
+    if (hovered && !stack?.matches(":hover, :focus-within")) hovered = false;
+  }
 
   function onkeydown(event: KeyboardEvent, t: Toast) {
     if (event.key === "Escape") { event.stopPropagation(); dismiss(t.id); }
@@ -54,6 +62,7 @@
 </script>
 
 <div
+  bind:this={stack}
   class="toaster"
   style:--top="{top}px"
   role="region"
@@ -64,7 +73,7 @@
   onfocusout={() => (hovered = false)}
 >
   {#each toasts.items as t (t.id)}
-    <div class="toast {t.kind}" role={live(t)} tabindex="-1" onkeydown={(e) => onkeydown(e, t)} in:fly={{ x: 28, duration: ms(260), opacity: 0 }} out:fade={{ duration: ms(150) }} animate:flip={{ duration: ms(240) }}>
+    <div class="toast {t.kind}" role={live(t)} tabindex="-1" onkeydown={(e) => onkeydown(e, t)} in:fly={{ x: 28, duration: ms(260), opacity: 0 }} out:fade={{ duration: ms(150) }} onoutroend={() => requestAnimationFrame(gone)} animate:flip={{ duration: ms(240) }}>
       <span class="toast-icon" aria-hidden="true">
         {#if t.kind === "processing"}<i class="toast-spin"></i>
         {:else}<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={icons[t.kind]} /></svg>{/if}

@@ -40,7 +40,7 @@ try {
         if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
         if (command === "choose_documents") {
           const format = window.__format;
-          const file = (id, name) => ({ id, name: `${name}.${format}`, report: { family: ["mp4", "mkv"].includes(format) ? "video" : ["wav", "mp3"].includes(format) ? "audio" : format === "zip" ? "archive" : format === "gif" ? "image" : "data", format, bytes: 100, details: [], items: [] } });
+          const file = (id, name) => ({ id, name: `${name}.${format}`, report: { family: ["mp4", "mkv"].includes(format) ? "video" : ["wav", "mp3"].includes(format) ? "audio" : format === "zip" ? "archive" : format === "gif" ? "image" : "data", format, bytes: window.__bytes ?? 100, details: [], items: [] } });
           return { files: [file("a", "one"), file("b", "two")].slice(0, window.__count ?? 2), rejected: [] };
         }
         if (command === "file_selection" || command === "pdf_selection" || command === "utility_selection") return [];
@@ -48,6 +48,7 @@ try {
         if (command === "preview_table") await new Promise((done) => setTimeout(done, window.__previewDelay ?? 0));
         if (command === "preview_table") return { sheets: ["one"], sheet: "one", rows: [["a"]], total_rows: 1, total_columns: 1, delimiter: ",", notices: [] };
         if (command === "history_list") return { enabled: false, retention_days: 30, available: true, entries: [] };
+        if (command === "audio_outputs") await new Promise((done) => setTimeout(done, window.__slowEngine ?? 0));
         if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a"];
         // Fewer than the registry lists, as an engine without some encoders would.
         if (command === "video_outputs") return ["webm", "mkv", "mp4", "gif"];
@@ -194,8 +195,13 @@ try {
   assert.equal(sent.quality, "balanced");
   assert.equal("video_bitrate" in sent, false);
   await chooseOption(settings.getByRole("radiogroup", { name: "Quality" }), "custom");
+  // Custom starts from a usable number; without one there is nothing to save with.
+  const videoRate = settings.getByLabel("Bitrate (kbps)");
+  assert.match(await videoRate.inputValue(), /^[1-9]\d+$/, "a custom bitrate starts filled in");
+  assert.equal(await page.locator(".tool-action-bar button.primary").isDisabled(), false);
+  await videoRate.fill("");
   assert.equal(await page.locator(".tool-action-bar button.primary").isDisabled(), true, "a custom bitrate is required");
-  await settings.getByLabel("Bitrate (kbps)").fill("4000");
+  await videoRate.fill("4000");
   sent = await run();
   assert.deepEqual([sent.quality, sent.video_bitrate], ["high", 4000]);
 
@@ -258,8 +264,19 @@ try {
   await settings.getByLabel("Length of each part").fill("1:30");
   assert.equal((await run()).segment, 90);
 
-  await open("Join videos", "mp4", "join videos");
-  assert.equal("segment" in (await run()), false);
+  // MP4 is saved by the Mac's converter here. The engine refuses a quality with it, so none is
+  // offered or sent; formats the engine writes itself keep the choice.
+  const qualities = settings.getByRole("radiogroup", { name: "Quality" });
+  for (const [title, search] of [["Split video", "split video into parts"], ["Join videos", "join videos"]]) {
+    await open(title, "mp4", search);
+    sent = await run();
+    assert.equal(sent.to, "mp4");
+    assert.equal("quality" in sent, false, `${title} sends a quality the Mac's converter refuses`);
+    assert.equal(await qualities.count(), 0, `${title} offers a quality that cannot be used`);
+    await chooseOption(settings.getByLabel("Save as"), "mkv");
+    assert.equal((await run()).quality, "balanced", title);
+  }
+  assert.equal("segment" in sent, false);
 
   await open("Convert audio", "wav");
   await advanced();
@@ -329,6 +346,7 @@ try {
   // Shared controls. A part size has a unit, common sizes and a limit.
   await page.evaluate(() => (window.__count = 2));
   await page.evaluate(() => (window.__count = 1));
+  await page.evaluate(() => (window.__bytes = 3000 * 1048576));
   await open("Split a file", "csv", "split a file into parts");
   assert.equal((await run()).part_bytes, 100 * 1048576);
   await chooseOption(settings.getByRole("radiogroup", { name: "Common part sizes" }), "25");
@@ -341,6 +359,14 @@ try {
   await size.fill("0");
   assert.equal(await size.getAttribute("aria-invalid"), "true");
   assert(await page.locator(".tool-action-bar button.primary").isDisabled());
+  await size.fill("4");
+  await page.getByText(/is smaller than one part/).first().waitFor();
+  assert(await page.locator(".tool-action-bar button.primary").isDisabled(), "one part is no split");
+  // A small file starts with a part size that splits it.
+  await page.evaluate(() => (window.__bytes = 6 * 1048576));
+  await open("Split a file", "csv", "split a file into parts");
+  assert.equal((await run()).part_bytes, 3 * 1048576);
+  await page.evaluate(() => delete window.__bytes);
 
   // A stepper moves by buttons and keys, explains a bad value and resets.
   await open("Split CSV", "csv");
@@ -363,6 +389,7 @@ try {
   assert.equal((await run()).trim, false);
   await page.evaluate(() => (window.__count = 2));
   await open("Join videos", "mp4", "join videos");
+  await chooseOption(settings.getByLabel("Save as"), "mkv");
   const quality = settings.getByRole("radiogroup", { name: "Quality" });
   await quality.getByRole("radio", { name: "Balanced" }).focus();
   await page.keyboard.press("ArrowRight");
@@ -379,6 +406,18 @@ try {
       .map((el) => el.outerHTML.slice(0, 80));
   });
   assert.deepEqual(spill, []);
+
+  // A search opens the tool before the engine has said what it can write. Its answer decides:
+  // "wav to mp3" saves MP3, and a tool opened by name gets its usual format, not the first guess.
+  await context.addInitScript(() => (window.__slowEngine = 500));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const [query, format] of [["wav to mp3", "mp3"], ["Convert audio", "m4a"]]) {
+    await page.reload();
+    await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+    await open("Convert audio", "wav", query);
+    await page.waitForTimeout(700);
+    assert.equal((await run()).to, format, `“${query}” with a slow engine`);
+  }
 
   assert.deepEqual(errors, []);
   console.log("File tool settings contracts passed.");

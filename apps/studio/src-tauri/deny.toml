@@ -17,7 +17,7 @@ version = 2
 yanked = "deny"
 unmaintained = "workspace"
 # cargo-deny reports no advisories here beyond yanked crates; cargo audit reports
-# the informational ones reviewed in docs/security-audit.md (.cargo/audit.toml).
+# the informational ones reviewed in docs/security.md (.cargo/audit.toml).
 ignore = []
 
 [licenses]

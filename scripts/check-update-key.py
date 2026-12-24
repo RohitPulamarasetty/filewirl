@@ -2,7 +2,7 @@
 """Fail unless the committed update public key is a real minisign public key.
 
 Release builds must not go out with the placeholder note that ships until the
-owner generates a key pair (see docs/updates.md).
+maintainer generates a key pair (see docs/updates.md).
 """
 import base64
 import sys

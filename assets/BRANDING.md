@@ -1,7 +1,7 @@
-# Filewirl branding
+# Branding
 
-The official supplied logo belongs to the Filewirl brand and is excluded from the software license. No additional logo license or trademark clearance is asserted. Faithful logo derivatives may be used in this repository and official product distribution. External use requires permission from the creator until a broader policy is published. Do not imply endorsement or replace the official mark.
+The Filewirl logo is not part of the Apache-2.0 licence. It may be used, along with sizes and formats made from it, in this repository and in the official app.
 
-Original: `brand/filewirl-logo-source.png`. Preserve its geometry and alpha channel.
+For any other use, please ask first in an [issue](https://github.com/RohitPulamarasetty/filewirl/issues/new/choose). Don't alter the logo or use it in a way that suggests Filewirl endorses something.
 
-Rebuild official derivatives with `scripts/build-brand.py` on macOS (Pillow and fonttools with WOFF support). The source PNG remains byte-for-byte unchanged.
+The original is `brand/filewirl-logo-source.png` and stays unchanged. `scripts/build-brand.py` makes the other sizes from it on macOS, with Pillow and fonttools.

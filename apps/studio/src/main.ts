@@ -3,7 +3,7 @@ import App from './App.svelte';
 import './style.css';
 import './design.css';
 import './controls/controls.css';
-import './premium.css';
+import './shell.css';
 import './workspace.css';
 import './motion.css';
 import './ui/fonts.css';

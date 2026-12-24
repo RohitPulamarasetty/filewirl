@@ -93,7 +93,9 @@
     active = current >= 0 ? current : options.findIndex((option) => !option.disabled);
     open = true;
     await tick();
-    if (searchable) search?.focus();
+    // WebKit on a Mac gives a clicked button no focus, and the open list would
+    // then ignore the arrow keys, Return and Escape.
+    (searchable ? search : trigger)?.focus({ preventScroll: true });
     scrollActive();
   }
   function close() {

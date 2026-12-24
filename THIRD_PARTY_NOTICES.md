@@ -80,9 +80,8 @@ built without GPL or non-free parts, network support, and without any H.264,
 HEVC or AAC decoder or any H.264 or AAC encoder of its own. On Windows it
 contains FFmpeg's `h264_mf` and `aac_mf` wrappers, which call Windows' own
 Media Foundation encoders. AAC sound is decoded by symphonia 0.6.1's AAC-LC
-decoder (MPL-2.0, ported from NihAV with its author's permission); the licence
-covers the code, not third-party patents, and no determination about AAC
-patents has been made (see `docs/media-redistribution-review.md`).
+decoder (MPL-2.0, ported from NihAV with its author's permission); that licence
+covers the code, not third-party patents (see [media formats](docs/media-formats.md)).
 The program is an ordinary file next to the application and can be replaced by
 your own build of the same sources. The exact versions, checksums and build
 recipe are in `scripts/build-media-engine.sh`; licence texts and the exact
@@ -91,5 +90,5 @@ configure line ship in the `licenses` folder beside the engine. See
 release that contains the engine.
 
 A machine-readable bill of materials is in
-[assets/licenses/sbom.cdx.json](assets/licenses/sbom.cdx.json). The rules and
-the open legal questions are in [docs/licensing.md](docs/licensing.md).
+[assets/licenses/sbom.cdx.json](assets/licenses/sbom.cdx.json). The rules
+are in [docs/licensing.md](docs/licensing.md).

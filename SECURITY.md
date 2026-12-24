@@ -1,15 +1,19 @@
 # Security policy
 
-Filewirl processes files offline and treats every input as untrusted. Reports about unsafe handling are welcome: path traversal or overwriting outside the chosen output, archive or decompression bombs, crashes or hangs on damaged files, data leaving the machine, or weakened password handling.
-
-## Supported versions
-
-Only the latest release and `main` receive fixes.
+Only the latest release and `main` get fixes.
 
 ## Reporting a vulnerability
 
-Please do not describe a vulnerability in a public issue. Use GitHub's private reporting: open the repository's **Security** tab and choose **Report a vulnerability**. Only the maintainer can see the report. If that is unavailable to you, open an issue titled “Security contact request” with no technical details, and a maintainer will arrange a private channel.
+Please don't open a public issue. Go to the repository's **Security** tab and choose **Report a vulnerability**. Only the maintainer can see it.
 
-Include the version or commit, your operating system, the steps to reproduce and, if possible, a minimal sample file. Do not attach files that contain real personal data.
+If that doesn't work for you, open an issue titled "Security contact request" without any details, and we'll find a private way to talk.
 
-You can expect an acknowledgement within a week. Fixes ship in the next release, with credit if you want it.
+It helps to include the version or commit, your operating system, the steps, and a small sample file without personal data in it.
+
+You should hear back within a week. Fixes go into the next release, with credit if you want it.
+
+## What counts
+
+Anything that lets a file or a server do more than it should. For example: writing outside the chosen folder, overwriting files, running code, crashing or hanging on a damaged file, filling memory or disk, getting around the update signature, leaking passwords, or sending data anywhere.
+
+[Security notes](docs/security.md) describe how Filewirl handles untrusted files and updates.

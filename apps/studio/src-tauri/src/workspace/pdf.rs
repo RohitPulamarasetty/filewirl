@@ -527,9 +527,7 @@ pub(super) fn subscribe_pdf_drop(state: State<'_, Workspace>, updates: Channel<P
 pub(super) fn enable_pdf_drop(window: tauri::Window, state: State<'_, Workspace>, enabled: bool) {
     state.pdf_drop_enabled.store(enabled, Ordering::Release);
     // PDFs dropped on Home arrive here once the PDF workspace is ready for them.
-    let pending = enabled
-        .then(|| state.pending_pdf_paths.lock().unwrap().take())
-        .flatten();
+    let pending = take_waiting(enabled, &state.pdf_drop_updates, &state.pending_pdf_paths);
     if let Some(paths) = pending {
         pdf_drop(
             &window,

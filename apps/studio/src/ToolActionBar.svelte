@@ -53,8 +53,10 @@
 
   // After a run ends cleanly the button shows a short confirmation before it returns to its label.
   import { untrack } from "svelte";
-  import { notify, dismissKey } from "./toast.svelte";
+  import { notify, dismissKey, showWork } from "./toast.svelte";
   let finished = $state(false);
+  /** Something still to fill in, such as the password a finished run has just cleared, is no failure. */
+  const failed = $derived(failure || (primaryDisabled ? "" : problem));
   const stopped = $derived([problem, failure, status].some((text) => /\b(stopped|stopping|cancell?ed)\b/i.test(text)));
   let wasBusy = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -62,7 +64,7 @@
     if (busy) { wasBusy = true; finished = false; clearTimeout(timer); }
     else if (wasBusy) {
       wasBusy = false;
-      if (!untrack(() => problem || failure || stopped)) { finished = true; timer = setTimeout(() => (finished = false), 1800); }
+      if (!untrack(() => failed || stopped)) { finished = true; timer = setTimeout(() => (finished = false), 1800); }
     }
     return () => clearTimeout(timer);
   });
@@ -70,20 +72,37 @@
   // screen this bar and the result already say both, so only a failure gets a toast there.
   const runKey = "tool-run";
   let toasted = false;
+  // Tools opened earlier stay mounted and share one busy flag. A run belongs to the bar that
+  // was on screen when it began, or whose own notice started it again; the others stay silent.
+  let running = false;
+  let mine = false;
+  let again = false;
+  const retry = () => { again = true; onprimary(); };
   let bar = $state<HTMLElement>();
-  const onScreen = () => !!bar?.getClientRects().length;
+  // Watched, not asked once: someone can leave or come back while the work says nothing new.
+  let inView = $state(true);
+  $effect(() => {
+    if (!bar) return;
+    const look = new ResizeObserver(() => (inView = !!bar?.getClientRects().length));
+    look.observe(bar);
+    return () => look.disconnect();
+  });
+  const onScreen = () => inView && !!bar?.getClientRects().length;
   $effect(() => {
     const what = `${headline}${parts[0] ? ` → ${parts[0]}` : ""}`;
+    if (busy && !running) { running = true; mine = again || onScreen(); again = false; }
+    if (!busy) running = false;
     if (busy) {
+      if (!mine) return;
       toasted = true;
       if (onScreen()) dismissKey(runKey);
-      else notify("processing", "Working on " + what, undefined, runKey, progressMax > 0 ? { progress: { value: progress, max: progressMax } } : {});
+      else notify("processing", "Working on " + what, undefined, runKey, { actions: [{ label: "Show", run: () => showWork.run?.() }], ...(progressMax > 0 ? { progress: { value: progress, max: progressMax } } : {}) });
     } else if (toasted) {
       toasted = false;
       if (stopped) dismissKey(runKey); // a choice, not a failure: the dock says it
       else if (failure && !problem && onScreen()) dismissKey(runKey); // the tool's own message is in view
-      else if (problem || failure) notify("error", "That didn’t finish", problem || failure, runKey, primaryDisabled ? {} : { actions: [{ label: "Try again", run: onprimary }] });
-      else if (partialNote) notify("partial", "Finished with some problems", partialNote, runKey, primaryDisabled ? {} : { actions: [{ label: "Run again", run: onprimary }] });
+      else if (failed) notify("error", "That didn’t finish", failed, runKey, primaryDisabled ? {} : { actions: [{ label: "Try again", run: retry }] });
+      else if (partialNote) notify("partial", "Finished with some problems", partialNote, runKey, primaryDisabled ? {} : { actions: [{ label: "Run again", run: retry }] });
       else if (onScreen()) dismissKey(runKey);
       else notify("success", "Finished " + what, undefined, runKey);
     }

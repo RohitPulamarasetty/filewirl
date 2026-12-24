@@ -19,7 +19,7 @@
 //! - Windows: Windows' own HEIF codec, present once Microsoft's "HEIF Image
 //!   Extensions" and "HEVC Video Extensions" are; otherwise a `libheif.dll` placed beside the program, loaded only from that
 //!   folder and System32. Filewirl does not ship it (HEVC patent licensing is
-//!   the user's or the packager's decision); see docs/media-redistribution-review.md.
+//!   the user's or the packager's decision); see docs/media-formats.md.
 use crate::Error;
 use image::DynamicImage;
 

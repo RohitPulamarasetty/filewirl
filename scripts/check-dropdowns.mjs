@@ -162,9 +162,37 @@ try {
       if (box.y < -0.5 || box.y + box.height > 850.5) problems.push(`control at ${y} px: list runs outside the window ${JSON.stringify(box)}`);
       await page.keyboard.press("Escape");
     }
+    // Opened with the mouse, the keyboard still works: WebKit on a Mac gives a clicked button no focus.
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Find the right tool" }).last().fill(registry.find((t) => t.id === "barcode-create").title);
+    await page.keyboard.press("Enter");
+    const lists = page.locator(".choice-select:not(.quiet) button[role=combobox]:visible");
+    await lists.first().waitFor();
+    let tried = 0;
+    for (let i = 0; i < await lists.count(); i++) {
+      const trigger = lists.nth(i);
+      const name = await trigger.getAttribute("aria-label");
+      const before = await trigger.getAttribute("data-value");
+      await page.mouse.click(5, 845);
+      await trigger.click();
+      const popup = page.locator(".choice-popup");
+      await popup.waitFor();
+      const more = await popup.locator("[role=option]:not([aria-disabled=true])").count() > 1;
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(60);
+      if (await popup.count()) problems.push(`“${name}” opened with the mouse: Return does not choose`);
+      if (more && await trigger.getAttribute("data-value") === before) problems.push(`“${name}” opened with the mouse: the arrow keys do nothing`);
+      if (await popup.count()) await page.mouse.click(5, 845);
+      await trigger.click();
+      await page.keyboard.press("Escape");
+      if (await popup.count()) problems.push(`“${name}” opened with the mouse: Escape does not close it`);
+      tried++;
+    }
+    assert(tried, "no list was tried with the mouse");
     await context.close();
   }
-  
+
   console.log(problems.length ? problems.join("\n") : "Dropdowns: position, stacking, keyboard and focus hold at three widths in both themes.");
   if (problems.length) process.exitCode = 1;
 }

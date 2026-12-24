@@ -1,0 +1,367 @@
+"""Change every setting of every Studio tool in the real window and compare the
+files it saves, read back with other libraries.
+
+    python scripts/test-studio-real.py --app Test.app [--tools a,b] [--part 1/3] --report out.json
+
+A setting passes when the control shows the change, Studio saves a file that
+differs from the default one in a way the independent reader can see, and Reset
+puts every control back. Whatever does not is listed for a person to judge.
+"""
+import argparse
+import json
+import re
+import shutil
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from studio_driver import Studio
+from studio_fixtures import Fixtures
+from studio_measure import differences, measure
+
+ROOT = Path(__file__).resolve().parent.parent
+TOOLS = json.loads((ROOT / "apps/studio/src/toolRegistry.json").read_text())
+SKIP = re.compile(r"^(Reset|Save these settings as a look|Delete the look|Hide settings|Close settings|What else|Which videos|Details|Advanced|Export options)")
+# What a person might type, by the field's label.
+TYPED = [("File name", "chosen name"), ("Start", "0:01"), ("End", "0:02"), ("Pages", "2-3"), ("Length of each part", "2"), ("HEX", "#3366cc"), ("Bitrate", "900"), ("Password", "s3cret-test"), ("Confirm", "s3cret-test"), ("password", "s3cret-test"),
+         ("Year", "2024"), ("Track", "3"), ("Words to find", "page"), ("Date", "23 December 2026"), ("Year", "2024"), ("Find", "a"), ("page numbers", "2"), ("Range", "1-2"), ("Search", "Item")]
+# Steps that give a tool what it cannot start without.
+NEEDS = {
+    "pdf-extract": lambda s: s.press("Page 2: source", "main"),
+    "pdf-rotate": lambda s: s.press("Rotate page 1 right", "main"),
+    "pdf-redact": lambda s: s.press("Add an area to this page"),
+    "pdf-protect": lambda s: (s.fill("Password", "test-pass", exact=True), s.fill("Confirm", "test-pass")),
+    "pdf-header-footer": lambda s: s.fill("Header centre", "Quarterly {page}"),
+    "pdf-fill": lambda s: s.fill("Full name", "Alex Morgan", exact=True),
+    "pdf-crop": lambda s: s.fill("Top", "10", exact=True),
+    "watermark": lambda s: s.fill("Watermark text", "Sample words"),
+    "redact": lambda s: s.press("Add area"),
+    "audio-tags": lambda s: s.fill("Title", "New title", exact=True),
+    "qr-create": lambda s: s.fill("Text or link", "https://example.org/a"),
+    "barcode-create": lambda s: s.fill("Text or number", "ABC-123"),
+    "pdf-unlock": lambda s: (s.fill("Password", "open-me", "main"), s.press(re.compile("^(Unlock|Open)$"), "main")) if not s.js("!!document.querySelector('.tool-action-bar')") else None,
+    "file-split": lambda s: (s.press("KB", "settings", exact=True) if s.find("KB", "settings", exact=True) else None, s.fill("Part size", "0.1", exact=True)),
+}
+# Tools that start without help but whose default does not suit a small test file.
+EVERY_TIME = {"file-split"}
+
+
+class Person(Studio):
+    def fill(self, name, value, *areas, **how):
+        c = self.until(lambda: self.find(name, *(areas or ("settings", "preview", "main", "dialog")), kinds=["text", "textarea", "number", "password", "search", "color", "range"], **how), f"no field {name!r}", 4)
+        done = self.d("set", c["i"], str(value))
+        assert done is True, f"{name}: {done}"
+        return c
+
+
+def key(c):
+    return (c["kind"], c["group"], c["name"], c["nth"])
+
+
+class Tool:
+    def __init__(self, studio, fixtures, tool):
+        self.s, self.fx, self.id, self.title = studio, fixtures, tool["id"], tool["title"]
+        self.out = fixtures.folder / "chosen folder"
+        self.out.mkdir(exist_ok=True)
+        self.record = {"tool": self.id, "title": self.title, "tested": [], "problems": []}
+
+    def settings(self):
+        seen, found = {}, []
+        for c in self.s.controls("settings"):
+            base = (c["kind"], c["group"], c["name"])
+            c["nth"] = seen[base] = seen.get(base, -1) + 1
+            found.append(c)
+        return found
+
+    def get(self, k):
+        return next((c for c in self.settings() if key(c) == k), None)
+
+    def expand(self):
+        for _ in range(3):
+            shut = [c for c in self.s.controls("settings") if c["kind"] == "summary" and c["state"] is False]
+            if not shut:
+                break
+            self.s.d("click", shut[0]["i"])
+            time.sleep(0.03)
+
+    def prepare(self):
+        if self.id in NEEDS and (self.id in EVERY_TIME or self.s.d("run")["off"] is not False):
+            NEEDS[self.id](self.s)
+            time.sleep(0.05)
+
+    def open(self):
+        self.s.fresh()
+        self.s.open(self.title)
+        files = self.fx.for_tool(self.id)
+        if files:
+            self.s.pick(files)
+            self.s.press(re.compile(r"^(Choose|Add|Open)\b", re.I), "main", "files", "preview", kinds=["button"])
+            self.s.until(lambda: self.s.js("!!document.querySelector('.tw-tray, .pdf-locked')"), "the files did not load", 15)
+        time.sleep(0.6)
+        self.expand()
+        self.prepare()
+        self.base_states = {key(c): c["state"] for c in self.settings()}
+
+    def files(self):
+        mine = set(self.fx.cache) | {"made", self.out.name}
+        return [p for p in self.fx.folder.iterdir() if p.name not in mine] + list(self.out.iterdir())
+
+    def clean(self):
+        for p in self.files():
+            shutil.rmtree(p) if p.is_dir() else p.unlink()
+
+    def run(self, seconds=90):
+        """Presses the main button; returns what was saved, or the reason it would not."""
+        self.clean()
+        look = self.s.until(lambda: (r := self.s.d("run")) and (r["off"] is False or r["problem"] or r["bar"]) and r, "no action bar", 5)
+        if look["off"]:
+            time.sleep(0.4)
+            look = self.s.d("run")
+            if look["off"]:
+                return {"refused": look["bar"] or look["problem"]}
+        if "folder" in look["primary"]:
+            self.s.pick([self.out])
+        assert self.s.d("go") is True, "the main button did not press"
+        time.sleep(0.03)
+        # Permanent changes ask first: read the question and agree.
+        agree = [c for c in self.s.controls("dialog") if c["kind"] == "button" and not re.match("Cancel|Close|Keep", c["name"])]
+        if agree:
+            self.s.d("click", agree[-1]["i"])
+        end = time.monotonic() + seconds
+        quiet = 0
+        while time.monotonic() < end:
+            time.sleep(0.04)
+            look = self.s.d("run")
+            if not look or look["busy"]:
+                quiet = 0
+                continue
+            made = self.files()
+            quiet = quiet + 1
+            if (made and quiet >= 3) or (look["problem"] and quiet >= 3) or quiet > 40:
+                break
+        else:
+            raise AssertionError("the run did not finish")
+        # The result takes the settings' place until the person asks for them back.
+        again = self.s.find("Change settings and run again")
+        if again:
+            self.s.d("click", again["i"])
+            self.s.until(lambda: not self.s.find("Change settings and run again"), "the settings did not come back", 3)
+            self.expand()
+            self.prepare()
+        if not made:
+            toasts = self.s.d("toasts")
+            for close in [c for c in self.s.controls("toast") if c["name"].startswith("Dismiss")][::-1]:
+                self.s.d("click", close["i"])
+            return {"problem": " / ".join(dict.fromkeys([*look["notes"], look["problem"], *(x["text"] for x in toasts)]))[:300] or look["bar"] or "nothing saved"}
+        return {"in": "chosen" if made[0].parent == self.out else "beside", "files": {p.name: measure(p) for p in sorted(made)}}
+
+    def same(self, a, b):
+        """Differences that the setting made: names are compared by order, not text."""
+        if "files" not in a or "files" not in b:
+            return [] if a == b else [f"{a.get('refused') or a.get('problem') or 'saved'} → {b.get('refused') or b.get('problem') or 'saved'}"]
+        names = [] if sorted(a["files"]) == sorted(b["files"]) else [f"names {sorted(b['files'])[:3]}"]
+        place = [] if a["in"] == b["in"] else [f"saved {b['in']}"]
+        return place + names + differences(list(a["files"].values()), list(b["files"].values()))
+
+    def reset(self):
+        button = self.s.find("Reset", "settings", exact=True)
+        if button and not button["off"]:
+            self.s.d("click", button["i"])
+        steady = 0
+        for _ in range(25):
+            time.sleep(0.04)
+            self.expand()
+            now = {key(c): c["state"] for c in self.settings()}
+            steady = steady + 1 if all(now.get(k) == v for k, v in self.base_states.items()) else 0
+            if steady == 2:
+                return []
+            self.prepare()
+        return [f"{k[1] or ''}/{k[2]}: {v!r} not {self.base_states[k]!r}" for k, v in now.items() if k in self.base_states and v != self.base_states[k]] + [f"{k[2]} missing" for k in self.base_states if k not in now]
+
+    def options(self, c):
+        """The changes a person can make with this control."""
+        kind, state = c["kind"], c["state"]
+        if c["off"] or SKIP.match(c["name"]):
+            return []
+        if kind in ("switch", "checkbox"):
+            return [("click", None)]
+        if kind in ("radio", "toggle", "tab"):
+            return [] if str(state).lower() == "true" else [("click", None)]
+        if kind in ("range", "number"):
+            low, high = float(c["min"] or 0), float(c["max"] or max(float(state or 0) * 2, 10))
+            step = float(c["step"]) if c["step"] and c["step"] != "any" else 1
+            now = float(state or 0)
+            middle = low + round((high - low) * 0.3 / step) * step
+            if abs(middle - now) < step:
+                middle = low + round((high - low) * 0.6 / step) * step
+            values = [middle] if high - low > 1e4 else [low, middle, high] if kind == "range" else [middle]
+            if high > 5000 and now:
+                values = [max(low, round(now * 0.6)), round(now * 1.4)]
+            return [("set", f"{v:g}") for v in dict.fromkeys(values) if v != now]
+        if kind == "combobox":
+            self.shut()
+            self.expand()
+            self.s.d("click", self.s.until(lambda: self.get(key(c)), f"{c['name']} is no longer there", 2)["i"])
+            time.sleep(0.05)
+            found = [o for o in self.s.controls() if o["kind"] == "option"]
+            self.shut()
+            return [("choose", o["name"]) for o in found if not o["off"] and o["state"] != "true"]
+        if kind == "select":
+            return [("set", o["value"]) for o in self.s.d("options", c["i"]) if o["value"] != state and not o["off"]]
+        if kind == "color":
+            return [("set", "#3366cc")]
+        if kind in ("text", "textarea", "password", "search"):
+            value = next((v for n, v in TYPED if n in c["name"]), "Sample words")
+            return [("set", value)] if value != state else []
+        if kind == "button":
+            return [("press", None)]
+        return []
+
+    def shut(self):
+        """Closes an open list, so its choices are never taken for the next one's."""
+        for _ in range(20):
+            if not any(o["kind"] == "option" for o in self.s.controls()):
+                return
+            self.s.d("key", "Escape")
+            time.sleep(0.03)
+        raise AssertionError("Escape does not close the open list")
+
+    def change(self, k, how, value):
+        c = self.s.until(lambda: self.get(k), f"{k[2]} is no longer there", 1)
+        assert not c["off"], f"{k[2]} is disabled: {c['why']}"
+        # Scrolled into view first, as a person would: scrolling closes an open list.
+        if self.s.d("moved", c["i"]):
+            time.sleep(0.08)
+            c = self.get(k)
+        if how == "choose":
+            assert self.s.d("click", c["i"]) is True
+            option = self.s.until(lambda: next((o for o in self.s.controls() if o["kind"] == "option" and o["name"] == value), None), f"no choice {value}", 2)
+            done = self.s.d("click", option["i"])
+        elif how == "set":
+            done = self.s.d("set", c["i"], value)
+        else:
+            if re.search("folder", k[2], re.I):
+                self.s.pick([self.out])
+            done = self.s.d("click", c["i"])
+        assert done is True, done
+        time.sleep(0.05)
+        if re.search("folder", k[2], re.I) and self.s.find(re.compile("^Choose (a )?folder"), "settings"):
+            self.s.press(re.compile("^Choose (a )?folder"), "settings")
+            time.sleep(0.15)
+        after = self.get(k)
+        time.sleep(0.12)
+        later = self.get(k)
+        assert not after or not later or later["state"] == after["state"], f"the change was undone by itself: {after['state']!r} became {later['state']!r}"
+        return c["state"], after["state"] if after else "(gone)"
+
+    def vary(self, controls, before, lead=None, depth=1):
+        known = {key(c) for c in controls} | set(self.base_states)
+        for c in controls:
+            k = key(c)
+            if lead and k == lead[0]:
+                continue
+            try:
+                choices = self.options(c)
+            except AssertionError as e:
+                self.record["tested"].append({"control": c["name"], "kind": c["kind"], "to": "", "flag": str(e)[:200]})
+                self.open()
+                continue
+            for how, value in choices:
+                entry = {"control": " / ".join(x for x in (c["group"], c["name"]) if x), "kind": c["kind"], "to": value or how, **({"after": lead[3]} if lead else {})}
+                self.record["tested"].append(entry)
+                try:
+                    if lead:
+                        self.change(*lead[:3])
+                        self.expand()
+                    was, now = self.change(k, how, value)
+                    if how != "press" and was == now:
+                        entry["flag"] = f"the control still shows {now!r}"
+                    self.expand()
+                    result = self.run()
+                    entry["effect"] = self.same(before, result)[:4]
+                    if "files" not in result:
+                        entry["flag"] = result.get("refused") and f"refused: {result['refused']}" or f"failed: {result['problem']}"
+                    elif not entry["effect"]:
+                        entry["flag"] = "same file"
+                    fresh = [x for x in self.settings() if key(x) not in known] if depth else []
+                    wrong = self.reset()
+                    if wrong:
+                        entry["reset"] = wrong[:4]
+                        self.open()
+                    if fresh and "files" in result:
+                        self.vary(fresh, result, (k, how, value, f"{entry['control']} = {entry['to']}"), 0)
+                except AssertionError as e:
+                    entry["flag"] = str(e)[:200]
+                    self.open()
+
+    def save_elsewhere(self):
+        """Saving to a chosen folder, which stays chosen until changed back."""
+        c = self.s.find(re.compile("^(A folder you choose|Selected folder)$"), "settings", kinds=["radio"])
+        if not c:
+            return
+        entry = {"control": f"{c['group']} / {c['name']}", "kind": "radio", "to": "click"}
+        self.record["tested"].append(entry)
+        try:
+            self.s.pick([self.out])
+            self.s.d("click", c["i"])
+            time.sleep(0.15)
+            choose = self.s.find(re.compile("^(Choose|Change).*folder", re.I), "settings")
+            if choose and (self.s.d("run")["off"] or choose["name"].startswith("Choose")):
+                self.s.pick([self.out])
+                self.s.d("click", choose["i"])
+                time.sleep(0.2)
+            result = self.run()
+            entry["effect"] = [f"saved {result.get('in', result)}"]
+            if result.get("in") != "chosen":
+                entry["flag"] = "not saved in the chosen folder"
+            self.s.press(re.compile("^(Beside the original|Beside originals)$"), "settings", kinds=["radio"])
+            time.sleep(0.05)
+            back = self.run()
+            if back.get("in") != "beside":
+                entry["flag"] = f"did not go back to saving beside the original: {back.get('in', back)}"
+        except AssertionError as e:
+            entry["flag"] = str(e)[:200]
+
+    def test(self):
+        began = time.monotonic()
+        try:
+            self.open()
+            first = self.run()
+            assert "files" in first, first
+            again = self.run()
+            noise = self.same(first, again)
+            if noise:
+                self.record["varies"] = noise[:3]
+            self.vary([c for c in self.settings() if c["group"] not in ("Save to", "Save new files")], again)
+            self.save_elsewhere()
+        except AssertionError as e:
+            self.record["problems"].append(str(e)[:300])
+        self.clean()
+        self.record["problems"] += [f"page error: {e}" for e in self.s.errors()] + [f"{n} was changed" for n in self.fx.unchanged()]
+        self.record["seconds"] = round(time.monotonic() - began)
+        return self.record
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--app", required=True)
+    parser.add_argument("--tools")
+    parser.add_argument("--port", type=int, default=4590)
+    parser.add_argument("--work", required=True)
+    parser.add_argument("--report", required=True)
+    args = parser.parse_args()
+    app = Path(args.app)
+    fixtures = Fixtures(Path(args.work) / "files", app / "Contents/MacOS/filewirl-engine")
+    chosen = args.tools.split(",") if args.tools else [t["id"] for t in TOOLS]
+    records = []
+    with Person(app, args.port, Path(args.work) / "home") as studio:
+        for tool in sorted((t for t in TOOLS if t["id"] in chosen), key=lambda t: chosen.index(t["id"])):
+            records.append(Tool(studio, fixtures, tool).test())
+            Path(args.report).write_text(json.dumps(records, indent=1, default=str))
+            flagged = [e for e in records[-1]["tested"] if e.get("flag") or e.get("reset")]
+            print(tool["id"], len(records[-1]["tested"]), "changes,", len(flagged), "to look at,", records[-1]["seconds"], "s", records[-1]["problems"] or "", flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -107,10 +107,7 @@ def size_table(root, data):
         for a in artifacts
     )
     block = (
-        f"<!-- sizes:start -->\n### Download sizes (v{version})\n\n"
-        "The download page shows decimal megabytes (1 MB = 1,000,000 bytes), the unit macOS Finder and the GitHub "
-        "asset list use, and the exact byte count appears when you hover or focus the size. Sizes are the byte counts "
-        f"of the published assets (`gh release view v{version} --json assets`):\n\n"
+        f"<!-- sizes:start -->\n## Download sizes ({version})\n\n"
         "| File | Bytes | MB (1,000,000 B) | MiB (1,048,576 B) |\n| --- | --- | --- | --- |\n"
         f"{rows}\n<!-- /sizes -->"
     )

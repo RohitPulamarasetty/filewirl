@@ -778,6 +778,59 @@
     "animation": "any"
   },
   {
+    "id": "pdf-sheets",
+    "title": "Pages per sheet",
+    "description": "Put 2 to 16 PDF pages on each sheet to save paper, or lay them out as a booklet.",
+    "group": "Documents",
+    "category": "documents",
+    "categories": [
+      "documents",
+      "pdf"
+    ],
+    "icon": "combine",
+    "keywords": "pdf pages per sheet n-up nup 2-up 4-up multiple pages print booklet fold imposition handout save paper",
+    "input_formats": [
+      "pdf"
+    ],
+    "output_formats": [],
+    "animation": "any"
+  },
+  {
+    "id": "ocr",
+    "title": "Read text in scans",
+    "description": "Turn scans, photos and screenshots into a searchable PDF, text or a Word document.",
+    "group": "Documents",
+    "category": "documents",
+    "categories": [
+      "documents",
+      "pdf",
+      "images"
+    ],
+    "icon": "text",
+    "keywords": "ocr text recognition recognise recognize scan scanned photo picture image screenshot searchable pdf copy words",
+    "input_formats": [
+      "pdf",
+      "png",
+      "jpeg",
+      "jpg",
+      "webp",
+      "heic",
+      "heif",
+      "avif",
+      "tiff",
+      "bmp",
+      "gif"
+    ],
+    "output_formats": [
+      "pdf",
+      "txt",
+      "docx",
+      "md",
+      "json"
+    ],
+    "animation": "any"
+  },
+  {
     "id": "pdf-crop",
     "title": "Crop PDF",
     "description": "Trim margins from every page or a chosen range.",

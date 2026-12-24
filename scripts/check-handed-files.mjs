@@ -1,5 +1,7 @@
 // A file handed to a tool (file manager, drop on Home) must stay, even when it
-// arrives before the screen's first look at the current list is answered.
+// arrives before the screen's first look at the current list is answered, and
+// when commands reach the app in another order: WebView2 sends each one as a
+// request of its own, and one it asked about before can overtake a new one.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
@@ -44,12 +46,15 @@ try {
             return [];
           }
           if (command === "utility_selection") return [];
-          if (command === "subscribe_file_drop") channels.files = args.updates;
-          if (command === "subscribe_pdf_drop") channels.pdf = args.updates;
+          if (command === "subscribe_file_drop" || command === "subscribe_pdf_drop") {
+            await new Promise((r) => setTimeout(r, 150));
+            channels[command === "subscribe_pdf_drop" ? "pdf" : "files"] = args.updates;
+          }
           const wanted = isPdf ? "enable_pdf_drop" : "enable_file_drop";
           if (command === wanted && args.enabled && !sent) {
             sent = true;
-            setTimeout(() => channels[isPdf ? "pdf" : "files"].onmessage(isPdf
+            // Without a listener the files have nowhere to go.
+            if (channels[isPdf ? "pdf" : "files"]) setTimeout(() => channels[isPdf ? "pdf" : "files"].onmessage(isPdf
               ? { state: "accepted", choice: { documents: [pdf], rejected: [] } }
               : { state: "accepted", choice: { files: [data], rejected: [] } }), 20);
           }

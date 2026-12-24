@@ -363,7 +363,10 @@
     untrack(() => resetDocument(current));
   });
   /** Every setting back to how a tool opens; files, page edits and the output folder stay. */
+  /** Counts resets, so a control with a state of its own, such as an open Custom, starts over too. */
+  let resets = $state(0);
   function resetSettings() {
+    resets++;
     splitMode = "every";
     splitSize = 2;
     splitMb = 10;
@@ -473,7 +476,8 @@
     untrack(closePreview);
   });
 
-  let drops = $state.raw<Channel<DropUpdate> | null>(null);
+  let drops: Channel<DropUpdate> | undefined;
+  let listening = $state(false);
   onMount(() => {
     // A handed or dropped PDF can arrive first; this older list must not wipe it.
     void invoke<PdfDocument[]>("pdf_selection").then((list) => { if (!documents.length) sync(list); }).catch(() => {});
@@ -494,7 +498,8 @@
         status = "";
       }
     };
-    void invoke("subscribe_pdf_drop", { updates: drops }).catch(() => {});
+    // Commands can overtake each other, and PDFs sent before this one arrives have no listener.
+    void invoke("subscribe_pdf_drop", { updates: drops }).then(() => (listening = true)).catch(() => {});
     const updateWidth = () => (viewportWidth = window.innerWidth);
     window.addEventListener("resize", updateWidth);
     window.addEventListener("keydown", shortcut);
@@ -507,7 +512,7 @@
   });
   $effect(() => {
     const enabled = (shown_ || browsing) && !busy && !choosing;
-    if (!drops) return;
+    if (!listening) return;
     void invoke("enable_pdf_drop", { enabled }).catch(() => {});
     if (!enabled) dropHover = 0;
   });
@@ -1573,7 +1578,7 @@
         {/if}
         {#if mode === "pdf-images"}
           <Segmented label="Image format" bind:value={imageFormat} options={[{ value: "png", label: "PNG" }, { value: "jpeg", label: "JPEG" }]} help={imageFormat === "png" ? "Lossless: sharpest text and line art." : "Smaller files: best for scans and photos."} />
-          <PresetChoice label="Resolution" bind:value={dpi} presets={resolutions} min={36} max={600} unit="ppi" />
+          {#key resets}<PresetChoice label="Resolution" bind:value={dpi} presets={resolutions} min={36} max={600} unit="ppi" />{/key}
           <Segmented label="Pages to save" bind:value={imagePages} options={[{ value: "all", label: "All pages" }, { value: "ranges", label: "Choose pages" }]} />
           {#if imagePages === "ranges"}
             <TextField label="Pages" bind:value={rangeText} placeholder="1-3, 8" invalid={typeof ranges === "string"} describedby="files-problem" />

@@ -768,6 +768,27 @@ pub const AVIF_QUALITY: u8 = 70;
 pub const HEIC_QUALITY: u8 = 80;
 
 /// [`encode`], giving up as soon as the job is cancelled.
+/// A sheet or tile made by Combine and Split. WebP follows the quality like
+/// JPEG does, and keeps every pixel at 100.
+pub(crate) fn encode_at_quality(
+    image: &mut DynamicImage,
+    format: Format,
+    quality: u8,
+    cancel: &Cancellation,
+) -> Result<Vec<u8>, Error> {
+    if format == Format::Webp && quality < 100 {
+        return crate::webp_lossy::encode(image, quality, None, None, cancel);
+    }
+    encode_interruptible(
+        image,
+        format,
+        quality,
+        None,
+        None,
+        PngCompression::Balanced,
+        cancel,
+    )
+}
 pub(crate) fn encode_interruptible(
     image: &mut DynamicImage,
     to: Format,

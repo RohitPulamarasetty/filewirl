@@ -2,7 +2,7 @@ name: Desktop packages
 # Builds internal Windows and Linux installers from the shared Studio app and
 # adds them to a draft release when started by hand. Nothing here is published: the packages
 # are unsigned development builds. They get an install-and-launch smoke test,
-# which is not full acceptance testing. See docs/cross-platform.md.
+# not testing by hand. See docs/platforms.md.
 on:
   workflow_dispatch:
     inputs:
@@ -98,7 +98,7 @@ jobs:
           cargo test --locked -p filewirl-core --lib media
       - name: Install the Tauri packager
         run: npm install --prefix "$RUNNER_TEMP/tauri-cli" @tauri-apps/cli@2.13.1 --ignore-scripts --no-audit --no-fund
-      # With the owner's certificate (docs/signing.md) installers are signed for
+      # With a certificate (docs/releasing.md) installers are signed for
       # real. On pull requests a throwaway certificate that nothing trusts proves
       # that every program gets signed; those installers are never uploaded.
       - name: Choose the Windows signing certificate
@@ -144,9 +144,9 @@ jobs:
           ls -l out
           test -n "$(ls out)"
           (cd out && sha256sum * > SHA256SUMS.txt)
-      # Off until SignPath Foundation accepts the project and the owner adds these
-      # settings (docs/signing.md). It signs the installer; every request waits
-      # for the owner's approval on SignPath. Only runs started by hand ask.
+      # Off until SignPath Foundation accepts the project and its settings
+      # exist (docs/releasing.md). It signs the installer; every request waits
+      # for approval on SignPath. Only runs started by hand ask.
       - name: Upload the unsigned installer for SignPath
         id: unsigned
         if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch' && vars.SIGNPATH_ORGANIZATION_ID != ''

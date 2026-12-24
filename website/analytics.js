@@ -7,7 +7,7 @@
 // open tab. Cookies Google may have set on other domains are not ours to read.
 // Consent Mode v2: the tag is only loaded after Accept (basic mode), and all
 // four signals are set first; the three advertising ones are always denied.
-// Visitors manage consent in the page footer. See docs/upgrade/analytics-verification.md.
+// Visitors manage consent in the page footer. See README.md.
 // Events (one per action, never two for one click):
 //   page_view (with content_group and URL pathname)
 //   download_click {placement}      a link to the Download page

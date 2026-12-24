@@ -1,5 +1,5 @@
 # cargo audit configuration. Every ignore is a reviewed finding recorded in
-# docs/security-audit.md. CI runs `cargo audit --deny warnings`, so any new
+# docs/security.md. CI runs `cargo audit --deny warnings`, so any new
 # advisory, yanked crate or unmaintained notice still fails the build.
 [advisories]
 ignore = [

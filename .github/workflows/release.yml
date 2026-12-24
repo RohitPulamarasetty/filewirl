@@ -1,9 +1,8 @@
 name: Release (draft)
 # Builds the macOS app and its disk image, signs an update archive when the
-# owner has configured the update key, and uploads everything to a
-# DRAFT, PRE-RELEASE GitHub release. It never publishes: the owner reviews the
-# draft and presses Publish. Run it manually; there is deliberately no tag or
-# push trigger. See docs/updates.md for the secrets this needs.
+# update key is configured, and uploads everything to a draft GitHub release.
+# It never publishes; a maintainer reviews the draft first. It is run by hand
+# and has no tag or push trigger. See docs/releasing.md for the secrets this needs.
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +11,7 @@ on:
         required: true
         type: string
       media_engine:
-        description: Bundle the open-formats media engine. Tick only once its redistribution review is done.
+        description: Bundle the open-formats media engine.
         type: boolean
         default: false
       unnotarized:
@@ -86,9 +85,9 @@ jobs:
           codesign --force --sign - "$APP"
           codesign --verify --deep --strict "$APP"
 
-      # Developer ID signing and notarization need the owner's Apple secrets
-      # (docs/signing.md). A test build (0.8.0-rc.1) may go without them and says
-      # so; a final version needs the owner to tick "unnotarized", and a
+      # Developer ID signing and notarization need the Apple secrets
+      # (docs/releasing.md). A test build (0.8.0-rc.1) may go without them and says
+      # so; a final version needs "unnotarized" ticked, and a
       # half-configured set is always refused.
       - name: Are the Apple credentials configured?
         id: apple

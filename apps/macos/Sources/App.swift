@@ -665,7 +665,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.informativeText = message
     alert.addButton(withTitle: "OK")
     NSApp.activate(ignoringOtherApps: true)
-    alert.runModal()
+    alert.runInView()
   }
   private func compressionSettings() -> ImageCompressionSettings? {
     let alert = NSAlert()
@@ -690,7 +690,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     view.addSubview(smaller); alert.accessoryView = view
     alert.addButton(withTitle: "Create new copies"); alert.addButton(withTitle: "Cancel")
     NSApp.activate(ignoringOtherApps: true)
-    guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+    guard alert.runInView() == .alertFirstButtonReturn else { return nil }
     guard let value = compressionOptions(mode: format.indexOfSelectedItem, kilobytes: fields[0].stringValue,
       maximum: fields[1].stringValue, minimum: fields[2].stringValue, downscale: smaller.state == .on)
     else { showError("Use a size from 0.001 to 134217.728 KB (1 KB = 1,000 bytes) and qualities from 1 to 100, with minimum no higher than maximum."); return nil }
@@ -730,7 +730,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.addButton(withTitle: "Create resized copies")
     alert.addButton(withTitle: "Cancel")
     NSApp.activate(ignoringOtherApps: true)
-    guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+    guard alert.runInView() == .alertFirstButtonReturn else { return nil }
     guard
       let options = resizeOptions(
         mode: settings.method.indexOfSelectedItem,
@@ -767,7 +767,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.addButton(withTitle: "Create cropped copies")
     alert.addButton(withTitle: "Cancel")
     NSApp.activate(ignoringOtherApps: true)
-    guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+    guard alert.runInView() == .alertFirstButtonReturn else { return nil }
     guard let crop = cropRegion(fields.map(\.stringValue), width: width, height: height) else {
       showError("Enter whole pixels and keep the crop inside every selected image.")
       return nil
@@ -824,7 +824,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.addButton(withTitle: "Wirl Setup…")
     alert.addButton(withTitle: "Reset to Defaults")
     NSApp.activate(ignoringOtherApps: true)
-    let response = alert.runModal()
+    let response = alert.runInView()
     if response.rawValue == NSApplication.ModalResponse.alertThirdButtonReturn.rawValue + 1 {
       WirlPreferences.reset()
       NSApp.appearance = nil
@@ -876,7 +876,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.addButton(withTitle: "Licenses")
     alert.addButton(withTitle: "GitHub")
     NSApp.activate(ignoringOtherApps: true)
-    switch alert.runModal() {
+    switch alert.runInView() {
     case .alertSecondButtonReturn:
       if let file = Bundle.main.url(forResource: "RUST-NOTICES", withExtension: "txt") {
         NSWorkspace.shared.open(file)
@@ -921,7 +921,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     alert.informativeText =
       lines.joined(separator: "\n\n") + (files.count > 12 ? "\n\nAnd \(files.count - 12) more." : "")
     NSApp.activate(ignoringOtherApps: true)
-    alert.runModal()
+    alert.runInView()
   }
   /// Hands files to Studio as an open-documents event, the same path as
   /// Finder's Open With; Studio opens the matching catalogue or chosen tool.

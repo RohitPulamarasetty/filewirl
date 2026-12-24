@@ -47,6 +47,7 @@
     "allow-audio-outputs",
     "allow-video-outputs",
     "allow-system-video-outputs",
+    "allow-ocr-languages",
     "allow-video-codecs",
     "allow-check-for-updates",
     "allow-open-filewirl-page",

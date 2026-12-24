@@ -11,7 +11,7 @@ Every command prints JSON and exits 1 when a budget is exceeded, so CI or a
 person can run it unchanged. Numbers are for the machine they ran on; compare
 runs on the same machine, and record the machine alongside any claim.
 
-Notes on honesty:
+How to read the numbers:
   * macOS: `time -l` peak RSS includes the allocator's cache. Peak is measured
     with MallocLargeCache=0, which reflects what processing needs.
   * macOS: WebKit helper processes are XPC services (parent pid 1), so a

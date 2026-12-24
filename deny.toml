@@ -9,7 +9,7 @@ all-features = false
 version = 2
 yanked = "deny"
 unmaintained = "workspace"
-# Reviewed findings are recorded in docs/security-audit.md. cargo-deny reports
+# Reviewed findings are recorded in docs/security.md. cargo-deny reports
 # only the direct unmaintained crate; cargo audit reports the rest, and its
 # ignore list is in .cargo/audit.toml.
 ignore = [

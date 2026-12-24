@@ -7,7 +7,7 @@
  * The approach is deliberately deterministic: normalise → rewrite known
  * phrases → recognise intents with their parameters → score every tool by
  * weighted word matches → prune weak results. Requests for work Filewirl does
- * not do yet get an honest notice instead of a misleading list.
+ * not do yet get a notice instead of a misleading list.
  */
 export type SearchTool = {
   id: string;
@@ -175,10 +175,10 @@ function fileRoute(from: string | undefined, to: string | undefined, text: strin
 }
 /** Requests for capabilities that are planned, with the closest tool today. */
 const PLANNED_TASKS: { test: RegExp; notice: string; fallback?: string[]; unless?: RegExp }[] = [
-  { test: /\b(ocr|extract (the )?(text|words)|read (the )?(text|words)|(text|words) from|copy text|searchable|recogni[sz]e text)\b/, notice: "Reading text from images and scans (OCR) is planned." , unless: /^(?=.*\b(pdfs?|word|docx?|documents?|slides?|decks?|presentations?|powerpoint|pptx|e-?books?|epub)\b)(?!.*\b(scan\w*|searchable|ocr|images?|photos?|screenshots?|pictures?)\b)/ },
   { test: /\b(upscale|upscaling|super resolution|increase\b.*\bresolution|(higher|more|better) resolution|unblur|deblur|restore)\b/, notice: "AI upscaling and restoration are planned. Enhance images can sharpen, and Resize can enlarge, today.", fallback: ["resize", "enhance"] },
   { test: /transparent|remove (the )?(white )?background|background remov|cut ?out (the )?(person|subject|background)|erase background|no background/, notice: "Background removal is planned. Canvas and borders can add a transparent canvas today.", fallback: ["canvas"], unless: /canvas|border/ },
   { test: /\b(burn(ed|t)?[- ]?in|burn(ing)?\b.*\b(subtitles?|captions?)|hard(coded?)?[- ]?(subs?|subtitles?|captions?))\b/, notice: "Drawing subtitles into the picture isn't available. Add subtitles to video puts them in as a track players can switch on.", fallback: ["subtitle-add"] },
+  { test: /\b(aloud|out loud|text to speech|narrat\w*)\b/, notice: "Reading files aloud isn’t available." },
   { test: /\bmemes?\b/, notice: "Meme captions are planned. Watermark images can add text today.", fallback: ["watermark"] },
   { test: /\bpdfs?\b.*\b(to|into|as)\s+(excel|xlsx|powerpoint|pptx)\b/, notice: "Converting PDFs to spreadsheets and slides is planned. Convert documents can save a PDF's text as Word, Markdown or text." },
   { test: /\b(edit|change (the )?(text|words|wording))\b.*\bpdfs?\b|\bpdfs?\b.*\bedit\b/, notice: "Editing PDF content is planned. Filewirl can sign, fill, annotate, redact and arrange PDFs today; it does not rewrite their text.", fallback: ["pdf-watermark", "pdf-number"], unless: /\b(fill|sign\w*|highlight\w*|annotat\w*|header|footer|resize|watermark|stamp|page numbers?|number (the )?pages|title|author|subject|keywords?|metadata|properties)\b/ },
@@ -219,7 +219,9 @@ const SYNONYMS: Record<string, string[]> = {
   "audio-tags": ["id3", "song title", "artist name", "album name", "music info", "rename artist"],
   "archive-test": ["check zip", "corrupt zip", "damaged archive", "verify archive", "test archive"],
   "video-mute": ["mute video", "remove sound", "remove audio from video", "silent video", "strip audio", "no sound"],
+  "pdf-sheets": ["pages per sheet", "multiple pages per sheet", "2 up", "4 up", "n up", "booklet", "make a booklet", "print two pages on one", "imposition", "handout"],
   "pdf-crop": ["crop pdf", "trim pdf", "pdf margins", "remove margins", "cut pdf edges", "pdf whitespace"],
+  "ocr": ["ocr", "text recognition", "text from image", "text from photo", "text from screenshot", "image to text", "scan to text", "scanned pdf", "searchable pdf", "copy text from picture"],
   "pdf-text": ["pdf text", "text from pdf", "pdf to text", "pdf to txt", "text out of pdf", "words in pdf"],
   "pdf-number": ["page numbers", "number pages", "numbering", "paginate", "page count", "footer", "bates"],
   "pdf-watermark": ["watermark", "stamp", "draft", "confidential", "overlay text", "mark pages"],
@@ -554,6 +556,8 @@ function understand(text: string) {
     found.push({ id: "pdf-crop", boost: 10 });
   if (pdf && /\b(text|words|txt)\b/.test(text) && /\b(extract|copy|get|save|pull|export|to txt|to text|into text|as text|plain)\b|\bto (txt|text)\b/.test(text) && !/\b(scan\w*|searchable|ocr|word document|docx|powerpoint)\b/.test(text))
     found.push({ id: "pdf-text", boost: 10 });
+  if (/\b(ocr|searchable|recogni[sz]e (the )?(text|words)|(copy|extract|read|get|save|pull|grab) (the |all )?(text|words)|(text|words) (from|in|out of)|(photo|picture|image|scan|screenshot|jpe?g|png|heic) to (text|txt|word|docx))\b/.test(text) && (/\b(ocr|searchable|recogni[sz]e|scan\w*|photos?|pictures?|images?|screenshots?|jpe?gs?|pngs?|heics?|receipts?|handwrit\w*)\b/.test(text)) && !/\b(qr|bar ?codes?|exif|metadata|office|slides?|pptx|powerpoint|word document|epub|censor|blur|hide|cover|redact|translate|add|put|write)\b/.test(text))
+    found.push({ id: "ocr", boost: 14 });
   if (documents && /\b(page ?numbers?|number (the |my |all )?pages|paginat\w*|bates)\b/.test(text) && !/\b(remove|delete|drop)\b/.test(text))
     found.push({ id: "pdf-number", boost: 10 });
   if (documents && /\b(e ?sign|sign|signature|initials)\b/.test(text)) found.push({ id: "pdf-sign", boost: 11 });
@@ -733,6 +737,8 @@ export function searchTools<T extends SearchTool>(query: string, tools: T[], rec
     const family = FAMILY_OF(entry.tool);
     // These are PDF tools; “text”, “trim” or “edges” alone mean other tools.
     if (["pdf-text", "pdf-crop", "pdf-redact", "pdf-resize", "pdf-image-watermark", "pdf-target-size"].includes(entry.tool.id) && !/\bpdfs?\b/.test(text)) score -= 3;
+    // “Book a flight” is not a booklet.
+    if (entry.tool.id === "pdf-sheets" && !/\b(pdfs?|pages?|sheets?|booklets?|handouts?|imposition|\d+[ -]?up|n-?up)\b/.test(text)) score -= 6;
     // Newer PDF tools share ordinary words (“size”, “image”) with image tools.
     if (["pdf-redact", "pdf-resize", "pdf-image-watermark", "pdf-target-size"].includes(entry.tool.id) && !/\bpdfs?\b/.test(text)) score -= 4;
     if (!otherFiles && OTHER_FAMILIES.has(family)) score -= pictures ? 2.5 : 1.2;

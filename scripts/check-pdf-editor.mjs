@@ -179,10 +179,19 @@ try {
     await shot("saved");
 
     // Zoom and the rail ------------------------------------------------------------
-    const wide = async () => {
-      await page.waitForTimeout(60);
-      return (await paper.boundingBox()).width;
-    };
+    // Where scrollbars take up space, leaving a zoomed page gives that space back
+    // a frame or two later, so read the width once it has stopped changing.
+    const wide = () => paper.evaluate((e) => new Promise((done) => {
+      let last = -1, same = 0;
+      const look = () => {
+        const { width } = e.getBoundingClientRect();
+        same = width === last ? same + 1 : 0;
+        last = width;
+        if (same === 5) done(width);
+        else requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    }));
     const fitted = await wide();
     await page.getByRole("button", { name: "Fit width" }).click();
     assert.ok((await wide()) > fitted);

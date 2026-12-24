@@ -27,6 +27,7 @@ from PIL import Image  # noqa: E402
 from pypdf import PdfReader  # noqa: E402
 import av  # noqa: E402
 import openpyxl  # noqa: E402
+from words_picture import can_read, words_picture  # noqa: E402
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--engine", required=True)
@@ -282,6 +283,21 @@ def _():
 
 simple("pdf-target-size", lambda: expect(tool("pdf-target-size", [two], options={"target_bytes": 500000})[0].stat().st_size <= 500000))
 simple("pdf-text", lambda: expect("Alpha" in text(tool("pdf-text", [two], "txt")[0])))
+@check("ocr")
+def _():
+    scan = words_picture(work / "letter.png")
+    if not can_read(ENGINE):
+        done = subprocess.run([ENGINE, "tool", "ocr", str(scan), "--to", "txt"], capture_output=True, text=True, timeout=60)
+        return expect(done.returncode and "nstall" in done.stderr, done.stderr)
+    expect("Invoice number 2041" in text(tool("ocr", [scan], "txt")[0]))
+    expect("Invoice number 2041" in PdfReader(tool("ocr", [scan], "pdf")[0]).pages[0].extract_text())
+
+@check("pdf-sheets")
+def _():
+    sheets = [page.extract_text() for page in PdfReader(tool("pdf-sheets", [two])[0]).pages]
+    expect(len(sheets) == 2 and "Alpha" in sheets[0] and "Beta" in sheets[0] and "Gamma" in sheets[1])
+
+
 simple("pdf-crop", lambda: expect(float(PdfReader(tool("pdf-crop", [two], options={"margins": [10, 10, 10, 10]})[0]).pages[0].cropbox.width) < 300))
 
 # Documents, sheets, data

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noSaving } from "../savings";
   import { invoke } from "@tauri-apps/api/core";
   import SupportNote from "../SupportNote.svelte";
   /*
@@ -81,7 +82,7 @@
   };
   const size = (bytes: number) => (bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : bytes < 1e9 ? `${(bytes / 1e6).toFixed(1)} MB` : `${(bytes / 1e9).toFixed(2)} GB`);
   /** Said only when the task really made its files smaller. */
-  const saved = (run: HistoryEntry) => (!run.failed && !run.cancelled && run.output_bytes > 0 && run.output_bytes < run.input_bytes * 0.95 ? `${size(run.input_bytes - run.output_bytes)} smaller` : "");
+  const saved = (run: HistoryEntry) => (!noSaving.has(run.operation) && !run.failed && !run.cancelled && run.output_bytes > 0 && run.output_bytes < run.input_bytes * 0.95 ? `${size(run.input_bytes - run.output_bytes)} smaller` : "");
   const trouble = (run: HistoryEntry) => (run.cancelled ? "Stopped" : run.failed ? `${run.failed} not saved` : "");
   /** A saved file that is still where it was put. */
   const openable = (run: HistoryEntry) => run.outputs.findIndex((o) => o.available);

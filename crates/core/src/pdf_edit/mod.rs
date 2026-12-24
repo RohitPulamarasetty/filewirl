@@ -7,8 +7,8 @@
 //!
 //! Placed pictures and typed names are visual marks only. Nothing here creates
 //! or checks a cryptographic signature.
-mod forms;
-mod page;
+pub(crate) mod forms;
+pub(crate) mod page;
 mod place;
 mod redact;
 mod resize;
@@ -209,7 +209,7 @@ pub struct PdfEditCompleted {
     pub warnings: Vec<String>,
 }
 
-const SIGNED_WARNING: &str = "This PDF has a digital signature. The saved copy changes the document, so that signature will no longer verify.";
+pub(crate) const SIGNED_WARNING: &str = "This PDF has a digital signature. The saved copy changes the document, so that signature will no longer verify.";
 
 struct Loaded {
     path: PathBuf,
@@ -247,7 +247,7 @@ fn load(
 }
 
 /// Whether any object is a signature dictionary.
-fn signed(doc: &Document) -> bool {
+pub(crate) fn signed(doc: &Document) -> bool {
     let is_signature = |d: &lopdf::Dictionary| d.has(b"ByteRange") && d.has(b"Contents");
     doc.objects.values().any(|object| {
         object.as_dict().is_ok_and(|d| {

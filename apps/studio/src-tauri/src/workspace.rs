@@ -18,6 +18,7 @@ use std::{
     time::Duration,
 };
 use tauri::{Manager, State, ipc::Channel};
+#[cfg(not(feature = "ui-driver"))]
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
@@ -196,6 +197,9 @@ struct Inner {
     documents: Vec<files::OpenFile>,
     outputs: HashMap<String, PathBuf>,
     active: Option<Arc<ActiveJob>>,
+    /// A look at files that writes nothing, such as the new names of a rename.
+    /// It holds nothing up: work the person starts goes ahead beside it.
+    looking: Option<Arc<ActiveJob>>,
 }
 const MAX_REMEMBERED_OUTPUTS: usize = 20_000;
 impl Inner {
@@ -241,6 +245,11 @@ impl Inner {
             .iter()
             .find(|file| file.id == id)
             .map(|file| file.path.clone())
+            // Pictures chosen in the file tools, such as a photo of a page to read.
+            .or_else(|| {
+                let document = self.documents.iter().find(|file| file.id == id)?;
+                Some(document.path.clone())
+            })
             .or_else(|| self.outputs.get(id).cloned())
             .ok_or_else(|| "This image token expired.".to_owned())
     }
@@ -517,6 +526,9 @@ fn subscribe_image_drop(state: State<'_, Workspace>, updates: Channel<ImageDropU
         cancel.cancel();
     }
     state.drop_enabled.store(false, Ordering::Release);
+    // A page reloaded with a tool open may have left that tool's drop target on.
+    state.pdf_drop_enabled.store(false, Ordering::Release);
+    state.file_drop_enabled.store(false, Ordering::Release);
     *state.drop_updates.lock().unwrap() = Some(updates);
 }
 #[tauri::command]
@@ -604,6 +616,25 @@ fn finish_image_drop(
             }
         }
         Err(message) => ImageDropUpdate::Failed { message },
+    }
+}
+/// Files waiting for a workspace, once it accepts them. Without a listener they
+/// keep waiting: sent now, they would be lost.
+fn take_waiting<T>(
+    enabled: bool,
+    listener: &Mutex<Option<T>>,
+    waiting: &Mutex<Option<Vec<PathBuf>>>,
+) -> Option<Vec<PathBuf>> {
+    (enabled && listener.lock().unwrap().is_some())
+        .then(|| waiting.lock().unwrap().take())
+        .flatten()
+}
+/// Each open workspace takes the drops meant for it; Home and image tools the rest.
+pub fn dropped(window: &tauri::Window, event: &tauri::DragDropEvent) {
+    if window.label() != "studio"
+        || (!pdf::pdf_drop(window, event) && !files::file_drop(window, event))
+    {
+        image_drop(window, event);
     }
 }
 fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
@@ -804,6 +835,11 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
 }
 // Parent OS dialogs to the live Studio window so focus, modality and accessible
 // window ownership stay consistent, including when Studio was opened in background.
+#[cfg(feature = "ui-driver")]
+fn studio_picker(_: &tauri::AppHandle) -> crate::driver::Picker {
+    crate::driver::Picker
+}
+#[cfg(not(feature = "ui-driver"))]
 fn studio_picker(app: &tauri::AppHandle) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
     let dialog = app.dialog().file();
     if let Some(window) = app.get_webview_window("studio") {
@@ -2709,6 +2745,11 @@ fn audio_outputs() -> Vec<&'static str> {
 fn video_outputs() -> Vec<&'static str> {
     filewirl_core::files::video_outputs_with(runner::media_engine().as_deref())
 }
+/// The languages this computer's own text recogniser reads, if it has one.
+#[tauri::command(async)]
+fn ocr_languages() -> Vec<String> {
+    filewirl_core::ocr_languages()
+}
 /// HEVC and ProRes, where an encoder on this computer can save them.
 #[tauri::command(async)]
 fn video_codecs() -> Vec<&'static str> {
@@ -3109,6 +3150,15 @@ pub fn start() {
                 }
                 _ => crate::notify::Notifications::default(),
             });
+            if let (false, Ok(folder)) = (smoke, app.path().app_data_dir()) {
+                let place = crate::place::Place::new(folder.join("window.json"));
+                if let Some(window) = app.get_webview_window("studio") {
+                    place.restore(&window);
+                }
+                app.manage(place);
+            }
+            #[cfg(feature = "ui-driver")]
+            crate::driver::start(app.handle().clone());
             if !smoke {
                 crate::tray::setup(app.handle());
             }
@@ -3170,6 +3220,7 @@ pub fn start() {
             audio_outputs,
             video_outputs,
             system_video_outputs,
+            ocr_languages,
             video_codecs,
             media_codecs,
             check_for_updates,
@@ -3254,11 +3305,19 @@ pub fn start() {
                 }
                 return;
             }
-            if let tauri::WindowEvent::DragDrop(event) = event
-                && (window.label() != "studio"
-                    || (!pdf::pdf_drop(window, event) && !files::file_drop(window, event)))
+            if let tauri::WindowEvent::DragDrop(event) = event {
+                dropped(window, event);
+            }
+            if window.label() == "studio"
+                && let Some(place) = window.try_state::<crate::place::Place>()
             {
-                image_drop(window, event);
+                match event {
+                    tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) => {
+                        place.note(window)
+                    }
+                    tauri::WindowEvent::CloseRequested { .. } => place.save(),
+                    _ => {}
+                }
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<Workspace>();
@@ -3345,6 +3404,9 @@ pub fn start() {
                 wirl::show_studio(app);
             }
             if let tauri::RunEvent::Exit = event {
+                if let Some(place) = app.try_state::<crate::place::Place>() {
+                    place.save();
+                }
                 updater::apply_on_exit(app);
                 return;
             }
@@ -3932,6 +3994,16 @@ mod tests {
     fn native_command_line_rejects_unpaired_utf16() {
         use std::os::windows::ffi::OsStringExt;
         assert!(unicode_arguments([std::ffi::OsString::from_wide(&[0xd800])]).is_err());
+    }
+    #[test]
+    fn handed_files_wait_until_a_workspace_is_listening() {
+        let paths = vec![PathBuf::from("a.pdf")];
+        let (listener, waiting) = (Mutex::new(None), Mutex::new(Some(paths.clone())));
+        assert_eq!(take_waiting(true, &listener, &waiting), None);
+        *listener.lock().unwrap() = Some(());
+        assert_eq!(take_waiting(false, &listener, &waiting), None);
+        assert_eq!(take_waiting(true, &listener, &waiting), Some(paths));
+        assert_eq!(take_waiting(true, &listener, &waiting), None);
     }
     #[test]
     fn drop_bootstrap_is_live_and_does_not_run_before_selection_arrives() {

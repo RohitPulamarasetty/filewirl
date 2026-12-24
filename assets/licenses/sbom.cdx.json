@@ -6,7 +6,7 @@
   "component": {
    "type": "application",
    "name": "Filewirl",
-   "version": "0.8.0",
+   "version": "0.9.0",
    "licenses": [
     {
      "expression": "Apache-2.0"

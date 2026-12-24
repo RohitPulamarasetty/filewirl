@@ -2,9 +2,7 @@
 //! labelled contact sheet. Inputs are read one at a time through the shared
 //! oriented sRGB path and composed onto a single bounded canvas; originals are
 //! never modified and the result is published with the usual no-clobber commit.
-use crate::{
-    Cancellation, Error, Format, MAX_DIMENSION, MAX_PIXELS, PngCompression, codec, output,
-};
+use crate::{Cancellation, Error, Format, MAX_DIMENSION, MAX_PIXELS, codec, output};
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, VariableFont, point};
 use image::{DynamicImage, GenericImageView, Rgba, RgbaImage};
 use serde::{Deserialize, Serialize};
@@ -550,15 +548,7 @@ pub fn combine_images(
     } else {
         DynamicImage::ImageRgba8(canvas)
     };
-    let bytes = codec::encode_interruptible(
-        &mut image,
-        options.format,
-        options.quality,
-        None,
-        None,
-        PngCompression::Balanced,
-        cancel,
-    )?;
+    let bytes = codec::encode_at_quality(&mut image, options.format, options.quality, cancel)?;
     let first = request.inputs[0].canonicalize()?;
     let directory = match &request.output_dir {
         Some(dir) => dir.canonicalize()?,

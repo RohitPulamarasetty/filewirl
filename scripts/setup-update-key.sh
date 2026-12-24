@@ -1,5 +1,5 @@
 #!/bin/bash
-# For the repository owner, run by hand: creates the update signing key pair.
+# For maintainers: creates the update signing key pair.
 # The secret key stays outside the checkout; only the public key is written
 # into the repository. minisign asks for the password itself.
 # Usage: scripts/setup-update-key.sh [SECRET_KEY_PATH]

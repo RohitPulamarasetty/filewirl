@@ -6,6 +6,7 @@
   import { imageInputs } from "./files";
   import { isMac } from "./interfaceScale";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import PanelHead from "./PanelHead.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import type { ManagerItem } from "./FileManager.svelte";
@@ -65,6 +66,13 @@
     const value = { mode, columns, rows, tileWidth, tileHeight, format, quality, background };
     try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* Remembering settings is optional. */ }
   });
+
+  /** Reset keeps the chosen files and the output folder. */
+  function resetSettings() {
+    ({ mode, columns, rows, tileWidth, tileHeight, format, quality, background } = { ...defaults });
+    name = "";
+    status = "Settings reset.";
+  }
 
   // Which image ---------------------------------------------------------------
   let chosen = $state("");
@@ -215,7 +223,7 @@
     </section>
 
     <section class="combine-settings pdf-settings" tabindex="0" aria-label="Split settings">
-      <header class="panel-head"><h2 class="panel-title">Settings</h2></header>
+      <PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
       <fieldset disabled={busy}>
         <legend class="sr-only">Split settings</legend>
         <Segmented label="Split by" bind:value={mode} options={[{ value: "grid", label: "Grid" }, { value: "size", label: "Tile size" }]} />
@@ -237,7 +245,7 @@
         {/if}
 
         <Segmented label="Save as" bind:value={format} options={[{ value: "png", label: "PNG" }, { value: "jpeg", label: "JPEG" }, { value: "webp", label: "WebP" }]} />
-        {#if format !== "png"}<SliderField label="Quality" min={1} max={100} bind:value={quality} defaultValue={90} unit="%" />{/if}
+        {#if format !== "png"}<SliderField label="Quality" min={1} max={100} bind:value={quality} defaultValue={90} unit="%" />{#if format === "webp"}<p class="help">100% keeps every pixel.</p>{/if}{/if}
         {#if format === "jpeg"}
           <ColorField label="Colour behind transparent areas" bind:value={background} defaultValue="#ffffff" />
         {/if}
@@ -248,7 +256,6 @@
           <p class="help">Tiles are named like {stem}-r01-c01, so they sort in reading order.</p>
           <div class="input-row"><span aria-hidden="true">Save to</span><ChoiceSelect label="Save to" value={saveTo} options={[{ value: "originals", label: "Beside the image" }, { value: "folder", label: directory ? directory.name : "Choose a folder…" }]} onchange={(v) => { if (v === "folder" && !directory) void folder(); else saveTo = v; }} /></div>
           {#if saveTo === "folder" && directory}<button class="text-button" onclick={folder}>Change folder</button>{/if}
-          <button class="text-button" onclick={() => { ({ mode, columns, rows, tileWidth, tileHeight, format, quality, background } = { ...defaults }); status = "Settings reset."; }}>Reset settings</button>
         </details>
       </fieldset>
 
