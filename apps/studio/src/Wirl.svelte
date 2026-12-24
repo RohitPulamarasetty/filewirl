@@ -80,7 +80,7 @@
   // divides the whole ring between them, so two actions get half a ring each.
   // `slot` stays the position the worker knows the action by. Angles are
   // degrees from twelve o'clock.
-  const C = 210, OUTER = 192, INNER = 90, LABEL = 143;
+  const C = 210, OUTER = 197, INNER = 90, LABEL = 145;
   const polar = (r: number, deg: number) => {
     const a = (deg * Math.PI) / 180;
     return [C + r * Math.sin(a), C - r * Math.cos(a)];
@@ -101,11 +101,6 @@
   // A lone action fills the whole ring, so its label sits at the top of the
   // band, outside the hub. (At the centre it was hidden behind the hub.)
   const anchor = (j: number, n: number) => polar(LABEL, n === 1 ? 0 : (j * 360) / n);
-  const ticks = Array.from({ length: 72 }, (_, n) => {
-    const major = n % 6 === 0;
-    const [x0, y0] = polar(major ? 199 : 201, n * 5), [x1, y1] = polar(206, n * 5);
-    return { x0, y0, x1, y1, major };
-  });
   function activate(event: KeyboardEvent, i: number) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -207,8 +202,6 @@
   <div class="disc" class:wide={view === "running" || view === "done"}>
     <svg class="ring" viewBox="0 0 420 420" aria-hidden={view === "running" || view === "done" ? "true" : undefined}>
       <circle class="panel" cx="210" cy="210" r="205" />
-      <circle class="rim" cx="210" cy="210" r="197" />
-      {#each ticks as t}<line class:major={t.major} class="tk" x1={t.x0} y1={t.y0} x2={t.x1} y2={t.y1} />{/each}
       {#if view === "loading" || view === "ready"}
         <g role="menu" aria-label="Quick actions" aria-busy={view === "loading"}>
           {#each items as { slot, slotIndex: i }, j (i)}
@@ -218,9 +211,8 @@
               role="menuitem"
               class="seg"
               class:empty={!slot.operation}
-              style={`--i:${i}`}
-              tabindex={focused === i ? 0 : -1}
-                            aria-label={slot.title}
+                            tabindex={focused === i ? 0 : -1}
+              aria-label={slot.title}
               aria-describedby={focused === i ? "wirl-detail" : undefined}
               onclick={() => choose(i)}
               onkeydown={(e) => activate(e, i)}
@@ -275,24 +267,21 @@
 
 <style>
   :global(html), :global(body) { margin: 0; overflow: hidden; background: transparent !important; }
-  :global(html) { --panel: #f3f5fa; --hubbg: #ffffff; --seg: #e9ecf5; --ink: #1c2434; --muted: #56627a; --accent: #4a5ae8; --on: #ffffff; --line: #c9d0e0; --ok: #1f8a5b; --tickc: #9aa5bd; }
-  :global(html[data-theme="dark"]) { --panel: #131419; --hubbg: #15161b; --seg: #1b1d23; --ink: #d6dae4; --muted: #9ea7ba; --accent: #a8b4fb; --on: #11142a; --line: #34363f; --ok: #5fd3a0; --tickc: #565a66; }
+  /* The same values as Studio's design tokens (ui/tokens.css). */
+  :global(html) { --panel: #ffffff; --seg: #f1f3f8; --ink: #10173a; --muted: #505b78; --accent: #3f53dc; --focus: #3f53dc; --on: #ffffff; --line: #c6cddc; --ok: #0a7547; }
+  :global(html[data-theme="dark"]) { --panel: #131824; --seg: #222a3b; --ink: #eef1f8; --muted: #a9b2c8; --accent: #4c62ea; --focus: #a3b3ff; --on: #ffffff; --line: #3b4560; --ok: #5bd6a0; }
   /* One unit is 1/420 of the window, whatever the monitor allows it to be. */
-  main { --u: calc(100vmin / 420); width: 100vmin; height: 100vmin; color: var(--ink); font: 13px/1.35 system-ui, "Segoe UI", "Noto Sans", sans-serif; user-select: none; }
+  main { --u: calc(100vmin / 420); width: 100vmin; height: 100vmin; color: var(--ink); font: 14px/1.35 system-ui, "Segoe UI", "Noto Sans", sans-serif; user-select: none; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .disc { position: relative; width: 100%; height: 100%; animation: appear 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
-  @keyframes appear { from { opacity: 0; transform: scale(0.92); } }
+  .disc { position: relative; width: 100%; height: 100%; animation: appear 0.16s cubic-bezier(0.2, 0.8, 0.3, 1); }
+  @keyframes appear { from { opacity: 0; transform: scale(0.96); } }
   .ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  .panel { fill: var(--panel); filter: drop-shadow(0 6px 18px rgb(0 0 0 / 0.28)); }
-  .rim { fill: none; stroke: var(--line); stroke-width: 1.2; }
-  .tk { stroke: var(--tickc); stroke-width: 0.8; opacity: 0.55; }
-  .tk.major { stroke-width: 1.2; opacity: 0.9; }
-  .seg { outline: none; cursor: pointer; transform-origin: 210px 210px; animation: seg-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; animation-delay: calc(var(--i) * 30ms); }
-  @keyframes seg-in { from { opacity: 0; transform: scale(0.82); } }
+  .panel { fill: var(--panel); stroke: var(--line); stroke-width: 1; filter: drop-shadow(0 6px 18px rgb(0 0 0 / 0.28)); }
+  .seg { outline: none; cursor: pointer; }
   .shape { fill-rule: evenodd; fill: var(--seg); stroke: var(--panel); stroke-width: 7; stroke-linejoin: round; transition: fill 0.14s; }
   .glyph { stroke: var(--ink); transition: stroke 0.14s; }
-  .label { fill: var(--ink); font-size: 13.5px; font-weight: 500; transition: fill 0.14s; }
-  .key { fill: var(--muted); font: 10.5px ui-monospace, "Cascadia Mono", monospace; transition: fill 0.14s; }
+  .label { fill: var(--ink); font-size: 14px; font-weight: 550; transition: fill 0.14s; }
+  .key { fill: var(--muted); font-size: 12px; transition: fill 0.14s; }
   .seg:not(.empty):hover .shape, .seg:not(.empty):focus-visible .shape { fill: var(--accent); }
   .seg:not(.empty):hover .label, .seg:not(.empty):focus-visible .label, .seg:not(.empty):hover .key, .seg:not(.empty):focus-visible .key { fill: var(--on); }
   .seg:not(.empty):hover .glyph, .seg:not(.empty):focus-visible .glyph { stroke: var(--on); }
@@ -300,32 +289,32 @@
   .seg.empty { cursor: default; }
   .seg.empty .shape { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; opacity: 0.6; }
   button { font: inherit; color: inherit; cursor: pointer; }
-  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+  button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   .hub {
-    position: absolute; inset: calc(124 * var(--u)); border-radius: 50%; background: var(--hubbg); box-shadow: inset 0 0 0 1px var(--line), 0 0 0 calc(5 * var(--u)) var(--panel);
+    position: absolute; inset: calc(124 * var(--u)); border-radius: 50%; background: var(--panel);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: calc(14 * var(--u)); text-align: center; overflow: hidden;
     transition: inset 0.2s ease;
   }
   .disc.wide .hub { inset: calc(60 * var(--u)); padding: calc(30 * var(--u)); gap: 6px; }
   .hub :global(*) { animation: fade 0.18s ease-out both; }
   @keyframes fade { from { opacity: 0; } }
-  .mark { width: calc(40 * var(--u)); height: calc(40 * var(--u)); object-fit: contain; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.3)); }
+  .mark { width: calc(40 * var(--u)); height: calc(40 * var(--u)); object-fit: contain; }
   p { margin: 0; max-width: 100%; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-  .name { font-weight: 650; font-size: 12.5px; display: block; white-space: nowrap; text-overflow: ellipsis; }
-  .detail, .problem { color: var(--muted); font-size: 11.5px; line-height: 1.3; -webkit-line-clamp: 2; line-clamp: 2; }
+  .name { font-weight: 650; font-size: 13px; display: block; white-space: nowrap; text-overflow: ellipsis; }
+  .detail, .problem { color: var(--muted); font-size: 12px; line-height: 1.3; -webkit-line-clamp: 2; line-clamp: 2; }
   .problem { color: var(--ink); }
-  .small { padding: 5px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--seg); }
-  .small:hover { border-color: var(--accent); }
-  .quiet { border: 0; background: none; color: var(--muted); padding: 1px 8px; border-radius: 6px; font-size: 11.5px; }
+  .small { min-height: 34px; padding: 0 16px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); font-weight: 560; }
+  .small:hover { background: var(--seg); }
+  .quiet { border: 0; background: none; color: var(--muted); min-height: 24px; padding: 0 8px; border-radius: 5px; font-size: 12px; }
   .quiet:hover { color: var(--ink); }
-  kbd { font: 10.5px ui-monospace, "Cascadia Mono", monospace; color: var(--muted); }
+  kbd { font: inherit; color: var(--muted); opacity: 0.85; }
   .spin { width: 24px; height: 24px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); animation: turn 0.8s linear infinite !important; }
   @keyframes turn { to { rotate: 360deg; } }
   .hub :global(.tick) { width: 28px; height: 28px; color: var(--ok); }
   .hub :global(.tick path) { stroke-dasharray: 24; animation: draw 0.4s 0.05s ease-out both; }
   @keyframes draw { from { stroke-dashoffset: 24; } }
   @media (prefers-reduced-motion: reduce) {
-    .disc, .seg, .hub :global(*), .hub :global(.tick path) { animation: none !important; }
+    .disc, .hub :global(*), .hub :global(.tick path) { animation: none !important; }
     .shape, .glyph, .label, .key, .hub { transition: none; }
     .spin { animation-duration: 2.4s !important; }
   }
