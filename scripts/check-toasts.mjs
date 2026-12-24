@@ -23,7 +23,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
-const engines = process.env.FILEWIRL_TEST_BROWSER ? [process.env.FILEWIRL_TEST_BROWSER] : ["chromium", "firefox", "webkit"];
+const engines = process.env.FILEWIRL_TEST_BROWSER ? process.env.FILEWIRL_TEST_BROWSER.split(",") : ["chromium", "firefox", "webkit"];
 const launchers = { chromium, firefox, webkit };
 const sizes = [[1160, 780], [760, 800], [360, 640]];
 let checked = 0;
@@ -98,7 +98,7 @@ for (const engine of engines) {
     }
     // Work left running is followed by one notice, which leads back to the result once it is done,
     // even when Settings was opened and closed again in between.
-    for (const from of ["Settings", "All tools"]) {
+    for (const from of ["Settings", "All tools", "another tool"]) {
       const context = await browser.newContext({ viewport: { width: 1160, height: 780 }, reducedMotion: "reduce" });
       await context.addInitScript(toolDoubles);
       const page = await context.newPage();
@@ -127,6 +127,17 @@ for (const engine of engines) {
       await page.evaluate(() => window.__finish());
       const done = page.getByRole("status").filter({ hasText: "Finished" });
       await done.waitFor();
+      if (from === "another tool") {
+        // The result left with its tool, so History is where it can still be found.
+        await page.keyboard.press("Control+k");
+        await page.getByRole("combobox", { name: "Find the right tool" }).last().fill("Rename files");
+        await page.keyboard.press("Enter");
+        await page.getByRole("heading", { level: 1, name: "Rename files" }).waitFor();
+        await done.getByRole("button", { name: "Show result", exact: true }).click();
+        await page.getByRole("heading", { level: 1, name: "History" }).waitFor();
+        await context.close();
+        continue;
+      }
       if (from !== "Settings") await nav.getByRole("button", { name: from, exact: true }).click();
       assert.equal(await page.locator(".toast").count(), 1, `${engine}: the run left more than one notice`);
       await done.getByRole("button", { name: "Show result", exact: true }).click();

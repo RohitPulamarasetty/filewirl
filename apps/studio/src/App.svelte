@@ -2215,12 +2215,21 @@
   }
   /** Where the last work was started, so its notice can lead back to the result from anywhere. */
   let workRoute: Route | undefined;
+  /** Another tool was opened in the same workspace since, which clears the result there. */
+  let workReplaced = false;
   $effect(() => {
-    if (busy || utilityBusy) untrack(() => { if (!visiting) workRoute = route(); });
+    if (busy || utilityBusy) untrack(() => { if (!visiting) { workRoute = route(); workReplaced = false; } });
+  });
+  $effect(() => {
+    const tools = { pdf: pdfMode, files: filesTool, images: imageToolId };
+    if (!workRoute || busy || utilityBusy) return;
+    const place = workRoute.index === 6 ? "pdf" : familyForIndex(workRoute.index) ? "files" : "images";
+    if (tools[place] !== workRoute.tool) workReplaced = true;
   });
   function showResult() {
     if (busy || utilityBusy) return backToWork();
     if (!workRoute) return;
+    if (workReplaced) return navigateTool(1);
     remember();
     restore(workRoute);
   }

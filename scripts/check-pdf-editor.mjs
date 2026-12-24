@@ -201,6 +201,12 @@ try {
     near(await wide(), fitted, 1);
     await page.locator('.page-rail [data-page="3"]').click();
     assert.equal(await page.locator('.page-rail [aria-current="page"]').getAttribute("data-page"), "3");
+    // The page list shows small sheets that fit it, whatever size they were drawn at.
+    const sheets = await page.evaluate(() => {
+      const rail = document.querySelector(".page-rail").getBoundingClientRect();
+      return [...document.querySelectorAll(".rail-paper")].map((p) => { const b = p.getBoundingClientRect(); return b.width > 40 && b.left >= rail.left && b.right <= rail.right && getComputedStyle(p).boxShadow !== "none"; });
+    });
+    assert(sheets.length > 1 && sheets.every(Boolean), "a page in the list has no sheet or runs outside the list");
     assert.equal(await page.locator(".stage-box").count(), 0);
 
     // Redact -----------------------------------------------------------------------

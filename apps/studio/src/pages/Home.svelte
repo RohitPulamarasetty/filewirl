@@ -97,7 +97,7 @@
     }
   }
   /** Starred tools stay first, then what this person opens most, then common starting points. */
-  const shown = $derived([...new Set([...favourites, ...used, ...tools])].slice(0, 8) as Tool[]);
+  const shown = $derived([...new Set([...favourites, ...used, ...tools])].slice(0, Math.max(8, favourites.length)) as Tool[]);
   const own = $derived(favourites.length + used.length > 0);
 </script>
 
