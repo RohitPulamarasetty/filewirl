@@ -476,7 +476,8 @@
     untrack(closePreview);
   });
 
-  let drops = $state.raw<Channel<DropUpdate> | null>(null);
+  let drops: Channel<DropUpdate> | undefined;
+  let listening = $state(false);
   onMount(() => {
     // A handed or dropped PDF can arrive first; this older list must not wipe it.
     void invoke<PdfDocument[]>("pdf_selection").then((list) => { if (!documents.length) sync(list); }).catch(() => {});
@@ -497,7 +498,8 @@
         status = "";
       }
     };
-    void invoke("subscribe_pdf_drop", { updates: drops }).catch(() => {});
+    // Commands can overtake each other, and PDFs sent before this one arrives have no listener.
+    void invoke("subscribe_pdf_drop", { updates: drops }).then(() => (listening = true)).catch(() => {});
     const updateWidth = () => (viewportWidth = window.innerWidth);
     window.addEventListener("resize", updateWidth);
     window.addEventListener("keydown", shortcut);
@@ -510,7 +512,7 @@
   });
   $effect(() => {
     const enabled = (shown_ || browsing) && !busy && !choosing;
-    if (!drops) return;
+    if (!listening) return;
     void invoke("enable_pdf_drop", { enabled }).catch(() => {});
     if (!enabled) dropHover = 0;
   });

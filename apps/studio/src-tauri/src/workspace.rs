@@ -526,6 +526,9 @@ fn subscribe_image_drop(state: State<'_, Workspace>, updates: Channel<ImageDropU
         cancel.cancel();
     }
     state.drop_enabled.store(false, Ordering::Release);
+    // A page reloaded with a tool open may have left that tool's drop target on.
+    state.pdf_drop_enabled.store(false, Ordering::Release);
+    state.file_drop_enabled.store(false, Ordering::Release);
     *state.drop_updates.lock().unwrap() = Some(updates);
 }
 #[tauri::command]
@@ -614,6 +617,17 @@ fn finish_image_drop(
         }
         Err(message) => ImageDropUpdate::Failed { message },
     }
+}
+/// Files waiting for a workspace, once it accepts them. Without a listener they
+/// keep waiting: sent now, they would be lost.
+fn take_waiting<T>(
+    enabled: bool,
+    listener: &Mutex<Option<T>>,
+    waiting: &Mutex<Option<Vec<PathBuf>>>,
+) -> Option<Vec<PathBuf>> {
+    (enabled && listener.lock().unwrap().is_some())
+        .then(|| waiting.lock().unwrap().take())
+        .flatten()
 }
 /// Each open workspace takes the drops meant for it; Home and image tools the rest.
 pub fn dropped(window: &tauri::Window, event: &tauri::DragDropEvent) {
@@ -3980,6 +3994,16 @@ mod tests {
     fn native_command_line_rejects_unpaired_utf16() {
         use std::os::windows::ffi::OsStringExt;
         assert!(unicode_arguments([std::ffi::OsString::from_wide(&[0xd800])]).is_err());
+    }
+    #[test]
+    fn handed_files_wait_until_a_workspace_is_listening() {
+        let paths = vec![PathBuf::from("a.pdf")];
+        let (listener, waiting) = (Mutex::new(None), Mutex::new(Some(paths.clone())));
+        assert_eq!(take_waiting(true, &listener, &waiting), None);
+        *listener.lock().unwrap() = Some(());
+        assert_eq!(take_waiting(false, &listener, &waiting), None);
+        assert_eq!(take_waiting(true, &listener, &waiting), Some(paths));
+        assert_eq!(take_waiting(true, &listener, &waiting), None);
     }
     #[test]
     fn drop_bootstrap_is_live_and_does_not_run_before_selection_arrives() {

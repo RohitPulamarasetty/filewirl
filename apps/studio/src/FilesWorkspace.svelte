@@ -116,6 +116,7 @@
   let savedCard = $state<HTMLElement | null>(null);
   let filesExpanded = $state(false);
   let drops: Channel<DropUpdate> | undefined;
+  let listening = $state(false);
 
   // Settings ------------------------------------------------------------------------
   let to = $state("");
@@ -1399,12 +1400,13 @@
         status = "";
       }
     };
-    void invoke("subscribe_file_drop", { updates: drops }).catch(() => {});
+    // Commands can overtake each other, and files sent before this one arrives have no listener.
+    void invoke("subscribe_file_drop", { updates: drops }).then(() => (listening = true)).catch(() => {});
     return () => void invoke("enable_file_drop", { enabled: false }).catch(() => {});
   });
   $effect(() => {
     const enabled = active && !busy && !choosing;
-    if (!drops) return;
+    if (!listening) return;
     void invoke("enable_file_drop", { enabled }).catch(() => {});
     if (!enabled) dropHover = 0;
   });

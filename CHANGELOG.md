@@ -27,6 +27,7 @@ The published release is 0.8.0. Builds of this source are 0.9.0 release candidat
 - A preview that was still loading could stop a save, or show up as its error.
 - Choosing a custom video bitrate started with an empty field that kept Save disabled.
 - Lists opened with the mouse on a Mac didn't respond to the keyboard.
+- On Windows, files opened in a tool from the file manager or Wirl could go missing, leaving the tool empty.
 - A closed "Working on" notice came back with the next progress message.
 - A tool used earlier could show "Finished" for work done in another tool.
 - Notifications ran out while the window was in the background.

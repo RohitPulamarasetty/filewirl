@@ -2303,8 +2303,6 @@
       );
     } catch {}
   }
-  // A page reloaded with a tool open may have left that tool's drop target on.
-  for (const target of ["enable_pdf_drop", "enable_file_drop"]) void invoke(target, { enabled: false }).catch(() => {});
   onMount(() => {
     void loadUpdates();
     void loadPerformance();

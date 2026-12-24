@@ -866,9 +866,7 @@ pub(super) fn subscribe_file_drop(state: State<'_, Workspace>, updates: Channel<
 pub(super) fn enable_file_drop(window: tauri::Window, state: State<'_, Workspace>, enabled: bool) {
     state.file_drop_enabled.store(enabled, Ordering::Release);
     // Files dropped on Home arrive here once the Files workspace is ready.
-    let pending = enabled
-        .then(|| state.pending_file_paths.lock().unwrap().take())
-        .flatten();
+    let pending = take_waiting(enabled, &state.file_drop_updates, &state.pending_file_paths);
     if let Some(paths) = pending {
         file_drop(
             &window,
