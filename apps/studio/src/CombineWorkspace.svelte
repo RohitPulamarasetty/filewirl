@@ -150,7 +150,9 @@
   let viewport = $state<HTMLDivElement>();
   let viewWidth = $state(600), viewHeight = $state(420);
   let zoomMode = $state<"fit" | number>("fit");
-  const fitZoom = $derived(sheet ? Math.min(1, (viewWidth - 48) / sheet.width, (viewHeight - 48) / sheet.height) : 1);
+  /** Room above and below the sheet for the zoom bar; a short view can't spare it. */
+  const clearance = $derived(viewHeight > 260 ? 112 : 48);
+  const fitZoom = $derived(sheet ? Math.max(0.02, Math.min(1, (viewWidth - 48) / sheet.width, (viewHeight - clearance) / sheet.height)) : 1);
   const zoom = $derived(zoomMode === "fit" ? fitZoom : zoomMode);
   const zoomPercent = $derived(Math.round(zoom * 100));
   function setZoom(value: number, anchor?: { x: number; y: number }) {
@@ -311,15 +313,8 @@
     <section class="combine-preview" aria-label="Combined image preview">
       <div class="combine-toolbar">
         <span class="combine-dimensions">{#if sheet}{sheet.width.toLocaleString()} × {sheet.height.toLocaleString()} px{:else}Preview{/if}</span>
-        <div class="combine-zoom" role="group" aria-label="Preview zoom">
-          <button aria-label="Zoom out" title="Zoom out" disabled={!sheet} onclick={() => setZoom(zoom / 1.25)}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
-          <input type="range" min="2" max="800" step="1" value={zoomPercent} disabled={!sheet} aria-label="Zoom" aria-valuetext={`${zoomPercent}%`} oninput={(e) => setZoom(Number(e.currentTarget.value) / 100)} />
-          <button aria-label="Zoom in" title="Zoom in" disabled={!sheet} onclick={() => setZoom(zoom * 1.25)}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
-          <output>{zoomPercent}%</output>
-          <button class="combine-zoom-text" aria-pressed={zoomMode === "fit"} disabled={!sheet} onclick={() => (zoomMode = "fit")}>Fit</button>
-          <button class="combine-zoom-text" aria-pressed={zoomMode === 1} disabled={!sheet} onclick={() => setZoom(1)}>100%</button>
-        </div>
       </div>
+      <div class="combine-view">
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div class="combine-viewport" class:checker={clear} bind:this={viewport} tabindex="0" role="region"
         aria-label="Combined image preview. Plus and minus zoom; 0 fits; 1 shows actual size."
@@ -351,6 +346,15 @@
             {:else}<p>Arranging images…</p>{/if}
           </div>
         {/if}
+      </div>
+        <div class="combine-zoom preview-zoom" role="group" aria-label="Preview zoom">
+          <button aria-label="Zoom out" title="Zoom out" disabled={!sheet} onclick={() => setZoom(zoom / 1.25)}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
+          <input type="range" min="2" max="800" step="1" value={zoomPercent} disabled={!sheet} aria-label="Zoom" aria-valuetext={`${zoomPercent}%`} oninput={(e) => setZoom(Number(e.currentTarget.value) / 100)} />
+          <button aria-label="Zoom in" title="Zoom in" disabled={!sheet} onclick={() => setZoom(zoom * 1.25)}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
+          <output>{zoomPercent}%</output>
+          <button aria-pressed={zoomMode === "fit"} disabled={!sheet} onclick={() => (zoomMode = "fit")}>Fit</button>
+          <button aria-pressed={zoomMode === 1} disabled={!sheet} onclick={() => setZoom(1)} title="Actual size">1:1</button>
+        </div>
       </div>
       <p class="combine-note">
         {#if sheet?.reduced}Images were scaled to {sheet.size} px so the result stays under 150 megapixels.{:else if sheet}{ordered.length} images · {layout === "grid" ? `${sheet.columns} × ${sheet.rows} grid · ` : ""}{sizeMode === "original" ? "original sizes" : `${sizeLabel.toLowerCase()} ${sheet.size} px`}{/if}

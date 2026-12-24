@@ -6,7 +6,7 @@
 .settings-tab:hover { background: var(--hover); color: var(--fw-ink); }
 .settings-tab[aria-current="page"] { background: var(--press); color: var(--fw-ink); font-weight: 620; }
 .preferences { min-width: 0; }
-.pref-group > h2 { margin: 0; padding-bottom: var(--s-3); border-bottom: 1px solid var(--hairline); font-size: var(--t-xl); font-weight: 650; }
+.pref-group > h2 { margin: 0; padding-bottom: var(--s-3); border-bottom: 1px solid var(--hairline); font-size: var(--t-lg); font-weight: 650; }
 .pref-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s-3) var(--s-8); padding: var(--s-4) 0; border-bottom: 1px solid var(--hairline); }
 .pref-row:last-child { border-bottom: 0; }
 .pref-row > :first-child:not(:only-child) { flex: 1 1 280px; min-width: 0; }

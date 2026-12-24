@@ -10,6 +10,9 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
+/* At normal density WebKitGTK rounds every letter's width to a whole pixel,
+   which spreads words apart. This keeps the font's own widths. */
+html.linux, html.linux * { text-rendering: geometricPrecision; }
 h1, h2, h3, .heading h1 { letter-spacing: var(--track-title); line-height: var(--lh-tight); text-wrap: balance; }
 h1 { font-size: var(--t-2xl); font-weight: 640; }
 h2 { font-size: var(--t-lg); font-weight: 620; }
@@ -19,7 +22,7 @@ small { font-size: var(--t-xs); }
 p { text-wrap: pretty; }
 button, input, select, textarea { font: inherit; letter-spacing: inherit; }
 code, kbd, samp, pre, .mono, .hash { font-family: var(--font-mono); font-feature-settings: "calt" 0; letter-spacing: 0; }
-time, [data-num] { font-variant-numeric: tabular-nums; }
+[data-num] { font-variant-numeric: tabular-nums; }
 kbd { font-size: 0.86em; }
 ::selection { background: color-mix(in srgb, var(--fw-accent) 30%, transparent); }
 

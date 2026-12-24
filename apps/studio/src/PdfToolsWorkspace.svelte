@@ -1843,9 +1843,8 @@
   }
   .pdf-board-footer {
     justify-content: space-between;
-    padding: var(--s-2) var(--s-4);
-    border-top: 1px solid var(--hairline);
-    background: var(--surface);
+    margin-top: auto;
+    padding: var(--s-3) 0 0;
     color: var(--muted);
     font-size: var(--t-xs);
   }

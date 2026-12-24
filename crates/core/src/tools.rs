@@ -631,7 +631,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Checksum manifest",
             "Save SHA-256, SHA-512, SHA-1 or MD5 checksums for many files.",
             "Utilities",
-            "checksum",
+            "checklist",
             "checksum manifest sha256sum md5sum sha1 sha512 md5 hash list integrity",
         ),
         (
@@ -639,7 +639,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Verify a checksum list",
             "Check files against a .sha256, .md5 or SHA256SUMS list.",
             "Utilities",
-            "checksum",
+            "checklist",
             "verify checksum list manifest sha256sums md5sums check download integrity corrupted",
         ),
         (
@@ -671,7 +671,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "File information",
             "List types, sizes, dates and checksums; spot wrong extensions.",
             "Utilities",
-            "metadata",
+            "file-info",
             "file information info details type size date created modified extension mismatch report inspect folder total largest biggest files disk usage",
         ),
         (
@@ -695,7 +695,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Read QR codes",
             "Find QR codes in photos and screenshots and save their text.",
             "Utilities",
-            "qr",
+            "qr-scan",
             "qr code qrcode read scan decode photo screenshot barcode",
         ),
         (
@@ -711,7 +711,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
             "Read barcodes",
             "Find barcodes in photos and screenshots and save their numbers or text.",
             "Utilities",
-            "barcode",
+            "barcode-scan",
             "barcode read scan decode photo screenshot ean upc code128 code39 data matrix pdf417",
         ),
         (

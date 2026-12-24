@@ -226,8 +226,8 @@
         <Segmented label="Split by" bind:value={mode} options={[{ value: "grid", label: "Grid" }, { value: "size", label: "Tile size" }]} />
 
         {#if mode === "grid"}
-          <div class="split-presets" role="group" aria-label="Common grids">
-            {#each presets as [c, r, label]}<button class="text-button" aria-pressed={columns === c && rows === r} onclick={() => { columns = c; rows = r; }}>{label}</button>{/each}
+          <div class="quick-values" role="group" aria-label="Common grids">
+            {#each presets as [c, r, label]}<button aria-pressed={columns === c && rows === r} onclick={() => { columns = c; rows = r; }}>{label}</button>{/each}
           </div>
           <div class="field-grid">
             <Stepper compact label="Columns" min={1} max={1000} defaultValue={2} bind:value={columns} />

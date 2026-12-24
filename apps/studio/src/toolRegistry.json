@@ -1835,7 +1835,7 @@
     "categories": [
       "utilities"
     ],
-    "icon": "checksum",
+    "icon": "checklist",
     "keywords": "checksum manifest sha256sum md5sum sha1 sha512 md5 hash list integrity",
     "input_formats": [
       "any_regular_file"
@@ -1857,7 +1857,7 @@
     "categories": [
       "utilities"
     ],
-    "icon": "checksum",
+    "icon": "checklist",
     "keywords": "verify checksum list manifest sha256sums md5sums check download integrity corrupted",
     "input_formats": [
       "sha256",
@@ -1935,7 +1935,7 @@
     "categories": [
       "utilities"
     ],
-    "icon": "metadata",
+    "icon": "file-info",
     "keywords": "file information info details type size date created modified extension mismatch report inspect folder total largest biggest files disk usage",
     "input_formats": [
       "any_regular_file"
@@ -1995,7 +1995,7 @@
     "categories": [
       "utilities"
     ],
-    "icon": "qr",
+    "icon": "qr-scan",
     "keywords": "qr code qrcode read scan decode photo screenshot barcode",
     "input_formats": [
       "png",
@@ -2047,7 +2047,7 @@
     "categories": [
       "utilities"
     ],
-    "icon": "barcode",
+    "icon": "barcode-scan",
     "keywords": "barcode read scan decode photo screenshot ean upc code128 code39 data matrix pdf417",
     "input_formats": [
       "png",

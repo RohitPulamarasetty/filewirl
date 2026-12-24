@@ -63,7 +63,7 @@
 .studio .tw :is(.tw-panel-body, .pdf-settings) .slider-field { margin-block: 0; }
 
 /* A label sits close to the box it names. */
-.studio .tw :is(.tw-panel-body, .pdf-settings) .field.inline > .field-label { margin-block: 0; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .field > .field-label { margin-block: 0; }
 
 /* Results: the file name gets the full row, its actions go underneath. */
 .studio .tw .tw-result { padding-top: var(--s-4); }

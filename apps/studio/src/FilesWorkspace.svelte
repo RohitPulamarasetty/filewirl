@@ -1827,7 +1827,6 @@
           </div>
         {:else if !realStage}
           <div class="ov">
-            <p class="ov-lead">{current.description}</p>
             <ul class="ov-files">
               {#each managerItems.slice(0, 24) as item (item.id)}
                 <li><span class="ov-tile">{#if item.thumb}<img src={item.thumb} alt="" />{:else}{item.kind.slice(0, 4)}{/if}</span><span class="ov-text"><strong title={item.name}>{item.name}</strong><small>{item.warning ?? item.meta}</small></span></li>
@@ -2175,7 +2174,7 @@
           {/if}
           {#if tool === "batch-rename"}
             <TextField label="Pattern" bind:value={pattern} />
-            <div class="tokens" role="group" aria-label="Add to the pattern">
+            <div class="quick-values" role="group" aria-label="Add to the pattern">
               {#each [["{name}", "Name"], ["{n}", "Number"], ["{date}", "Date"], ["{folder}", "Folder"]] as [token, label]}
                 <button type="button" onclick={() => (pattern = pattern && !/[\s_-]$/.test(pattern) ? `${pattern}-${token}` : pattern + token)} disabled={pattern.includes(token)} title={token === "{date}" ? "The day the file was last changed" : token === "{folder}" ? "The folder the file is in" : undefined}>{label}</button>
               {/each}
@@ -2331,10 +2330,6 @@
 <style>
   .stage-switch { flex: none; max-width: 260px; }
   .answer { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; }
-  .tokens { display: flex; flex-wrap: wrap; gap: 6px; }
-  .tokens button { min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: color-mix(in srgb, var(--fw-accent) 12%, transparent); color: var(--fw-ink); font: inherit; font-size: var(--t-xs); font-weight: 600; cursor: pointer; }
-  .tokens button:hover:not(:disabled) { background: color-mix(in srgb, var(--fw-accent) 22%, transparent); }
-  .tokens button:disabled { opacity: .5; cursor: default; }
   .split-plan { display: grid; gap: 12px; }
   .split-plan ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
   .split-plan li { padding: 14px 10px; border-radius: var(--r-sm, 8px); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); font-size: var(--t-xs); font-weight: 600; font-variant-numeric: tabular-nums; }

@@ -234,37 +234,6 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--fw-accent) 55%, transparent), 0 2px 6px rgb(0 0 0 / 0.3);
 }
 
-/* Segmented controls share one look: format pickers, modes, view switches. */
-.watermark-modes {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--fw-ink) 6%, transparent);
-  border: 0;
-}
-:is(.formats, .watermark-modes) button {
-  flex: 1;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  font-weight: 560;
-  min-height: 30px;
-  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), box-shadow var(--dur-2) var(--ease);
-}
-:is(.formats, .watermark-modes) button:hover:not(:disabled) {
-  color: var(--ink);
-}
-:is(.watermark-modes) button[aria-pressed="true"] {
-  background: var(--fw-panel);
-  color: var(--ink);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.14), 0 0 0 1px var(--hairline);
-}
-.dark :is(.watermark-modes) button[aria-pressed="true"] {
-  background: var(--fw-raised);
-}
-
 /* Disclosure panels: advanced settings collapse behind a calm summary. */
 .studio details > summary {
   list-style: none;
@@ -1357,21 +1326,6 @@ h1[tabindex="-1"]:focus,
   background: var(--fw-panel);
   box-shadow: var(--elev-1);
 }
-.combine-zoom button {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-xs);
-  background: transparent;
-  color: var(--muted);
-}
-.combine-zoom button:hover:not(:disabled) {
-  background: var(--press);
-  color: var(--ink);
-}
 .studio .text-button {
   align-self: start;
   margin-top: var(--s-2);
@@ -1405,34 +1359,8 @@ h1[tabindex="-1"]:focus,
   font-weight: 600;
 
 }
-.combine-zoom {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--r-sm);
-  background: var(--fw-panel);
-  box-shadow: var(--elev-1);
-}
-.combine-zoom input[type="range"] { width: 96px; margin-inline: 4px; }
-.combine-zoom output {
-  min-width: 42px;
-  color: var(--muted);
-  font-size: var(--t-2xs);
-  font-weight: 600;
-  text-align: right;
-
-}
-.studio .combine-zoom .combine-zoom-text {
-  width: auto;
-  padding-inline: 8px;
-  font-size: var(--t-2xs);
-  font-weight: 650;
-}
-.combine-zoom .combine-zoom-text[aria-pressed="true"] {
-  background: var(--fw-selection);
-  color: var(--ink);
-}
+.combine-view { position: relative; isolation: isolate; display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.combine-zoom output { min-width: 44px; padding-inline: 4px; color: var(--fw-ink); font-size: var(--t-sm); text-align: right; }
 .combine-viewport {
   position: relative;
   height: max(320px, calc(100vh - 230px));
@@ -1639,8 +1567,6 @@ h1[tabindex="-1"]:focus,
   color: #fff;
   background: rgb(10 12 16 / 0.62);
 }
-.split-presets { display: flex; flex-wrap: wrap; gap: 6px; }
-.split-presets .text-button[aria-pressed="true"] { color: var(--fw-accent); box-shadow: inset 0 0 0 1px var(--fw-accent); }
 
 /* Settings understood from a search, shown on the matching tool. */
 
@@ -2262,15 +2188,6 @@ body.panel-resizing * {
 /* Status lines under a preview share one reserved slot, so the stage never jumps when they appear. */
 .studio .preview-notes > p, .studio .preview-notes > div { margin: 0; }
 /* The view switch keeps its place before a preview exists, so the stage does not drop when one arrives. */
-
-/* ── One tool header for every family ───────────────────────────────────────
-   Same height, type sizes and padding whether the tool is an image, PDF, video or data tool. */
-@media (min-width: 761px) {
-  .studio main .heading { padding: 14px var(--s-8) 12px; gap: 16px; align-items: center; }
-  .studio main .heading h1 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -.6px; }
-  .studio main .heading p:last-child { margin: 3px 0 0; font-size: var(--t-xs); line-height: 1.4; }
-  .studio main .heading > div { gap: 4px 12px; }
-}
 
 /* ── Tablet: the preview keeps the whole width; settings open as a drawer over it ── */
 

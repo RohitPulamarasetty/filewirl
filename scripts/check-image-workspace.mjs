@@ -2315,6 +2315,9 @@ try {
       await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].id==="second");
       await page.getByRole("button",{name:"Rotate smaller.png",exact:true}).click();
       await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].rotate===90);
+      // The page is drawn large enough to judge, not squeezed into a leftover row.
+      const drawn=await page.evaluate(()=>{const p=document.querySelector(".pdf-page").getBoundingClientRect(),a=document.querySelector(".pdf-preview").getBoundingClientRect();return Math.max(p.width/Math.min(a.width,520),p.height/a.height);});
+      assert(drawn>.55,`the PDF page fills only ${Math.round(drawn*100)}% of its preview`);
       const margin=pdfSettings.getByRole("spinbutton",{name:"Margins (mm)",exact:true});
       await margin.fill("");
       assert(await page.getByRole("button",{name:"Create PDF",exact:true}).isDisabled());

@@ -255,13 +255,13 @@
 /* Overview for tools with nothing to draw: what will be processed, in plain terms */
 .ov { display: grid; gap: var(--s-5); align-content: start; padding-top: var(--s-2); }
 .ov-lead { margin: 0; max-width: 56ch; line-height: 1.45; letter-spacing: -.01em; }
-.ov-files { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s-3); }
+.ov-files { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hairline); }
 .ov-files li { display: flex; align-items: center; gap: var(--s-3); }
-.ov-tile { display: grid; place-items: center; flex: none; width: 52px; height: 52px; overflow: hidden; background: var(--accent-wash); color: color-mix(in srgb, var(--fw-accent) 60%, var(--fw-ink)); font-size: var(--t-2xs); font-weight: 750; }
+.ov-tile { display: grid; place-items: center; flex: none; width: 36px; height: 36px; overflow: hidden; background: var(--accent-wash); color: color-mix(in srgb, var(--fw-accent) 60%, var(--fw-ink)); font-size: var(--t-2xs); font-weight: 750; }
 .ov-tile img { width: 100%; height: 100%; object-fit: cover; }
-.ov-text { display: grid; min-width: 0; gap: 2px; }
+.ov-text { display: flex; flex: 1; align-items: baseline; justify-content: space-between; gap: var(--s-4); min-width: 0; }
 .ov-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-md); font-weight: 620; }
-.ov-text small { color: var(--fw-muted); font-size: var(--t-sm); }
+.ov-text small { flex: none; color: var(--fw-muted); font-size: var(--t-sm); }
 .ov-more { margin: 0; color: var(--fw-muted); font-size: var(--t-sm); }
 
 /* A chosen-files summary on a family page wraps instead of pushing past a narrow window */
@@ -440,6 +440,4 @@
 .studio .tw .tw-panel-body details > summary::before { margin-inline: 2px var(--s-1); }
 
 /* Opened files and category pages: notices and groups share the heading's edges. */
-.studio main { --edge: var(--s-8); }
-@media (max-width: 760px) { .studio main { --edge: var(--s-4); } }
-.studio main .set-aside:not(.tw-notices *) { margin-inline: var(--edge); }
+.studio main .set-aside:not(.tw-notices *) { margin-inline: var(--page-x); }

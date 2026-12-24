@@ -14,7 +14,7 @@
     archives: "archive",
     audio: "audio transcribe",
     video: "video trim subtitles",
-    utilities: "utilities checksum qr barcode duplicates rename compare workflow batch folder keyboard menubar drop studio",
+    utilities: "utilities checksum checklist qr qr-scan barcode barcode-scan file-info duplicates rename compare workflow batch folder keyboard menubar drop studio",
   };
   /** The family colour of a glyph, as a token that follows the theme. */
   export const operationHue: Record<string, string> = Object.fromEntries(
@@ -148,6 +148,21 @@
     {:else if kind === "checksum"}
       <path d="M12 4.8 18 7v4.6c0 3.6-2.6 6.3-6 7.4-3.4-1.1-6-3.8-6-7.4V7Z" class="tint" />
       <path d="m9.3 11.9 1.9 1.9 3.6-3.8" stroke-width="1.4" />
+    {:else if kind === "checklist"}
+      <rect x="5" y="4.8" width="14" height="14.4" rx="2" class="tint" />
+      <path d="m7.8 9 1 1 1.7-1.9M7.8 14.6l1 1 1.7-1.9M12.8 9.2h3.6M12.8 14.8h3.6" stroke-width="1.2" />
+    {:else if kind === "file-info"}
+      <path d="M7.5 4.8h6.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H7.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z" class="tint" />
+      <path d="M13.5 4.9v3.9h3.9" stroke-width="0.94" />
+      <path d="M12 12.6v3.6M12 10.4v.1" stroke-width="1.5" />
+    {:else if kind === "qr-scan"}
+      <path d="M4.8 8V6.3a1.5 1.5 0 0 1 1.5-1.5H8M16 4.8h1.7a1.5 1.5 0 0 1 1.5 1.5V8M19.2 16v1.7a1.5 1.5 0 0 1-1.5 1.5H16M8 19.2H6.3a1.5 1.5 0 0 1-1.5-1.5V16" />
+      <path d="M8.2 8.2h3v3h-3zM12.8 8.2h3v3h-3zM8.2 12.8h3v3h-3z" stroke-width="1.1" class="tint" />
+      <path d="M13.2 13.2h.1M15.6 15.6h.1M15.6 13.2h.1M13.2 15.6h.1" stroke-width="1.4" />
+    {:else if kind === "barcode-scan"}
+      <path d="M4.8 8V6.3a1.5 1.5 0 0 1 1.5-1.5H8M16 4.8h1.7a1.5 1.5 0 0 1 1.5 1.5V8M19.2 16v1.7a1.5 1.5 0 0 1-1.5 1.5H16M8 19.2H6.3a1.5 1.5 0 0 1-1.5-1.5V16" />
+      <path d="M8.2 8.4v7.2M12.2 8.4v7.2M15.8 8.4v7.2" stroke-width="1" />
+      <path d="M10.2 8.4v7.2M14 8.4v7.2" stroke-width="1.6" />
     {:else if kind === "image"}
       <rect x="4.8" y="5.6" width="14.4" height="12.8" rx="2.2" class="tint" />
       <path d="m5.4 16.6 4.2-4.4 3 3 2.2-2.2 3.8 3.8" />

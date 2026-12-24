@@ -70,7 +70,7 @@
 .studio .panel-meta { padding: 0; background: none; }
 .tw-out-tile, .ov-tile { border-radius: var(--r-sm); }
 .ov-files li, .tw-outputs li { background: none; box-shadow: none; border-bottom: 1px solid var(--hairline); border-radius: 0; }
-.ov-files li { background: var(--fw-page); padding: var(--s-3) var(--s-4); border-radius: var(--r-md); border: 0; }
+.ov-files li { padding: 10px 0; }
 .studio .tw .edit-col > .check { color: var(--fw-ink); font-size: var(--t-sm); font-weight: 520; }
 .studio .tw .edit-col { min-height: 40px; align-items: center; }
 /* Settings scroll down only: labels wrap, so WebKitGTK's rounding never earns a sideways bar. */
@@ -80,7 +80,7 @@
 .studio .preview-area { position: relative; background: none; }
 .studio .stage-frame { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin-top: var(--s-3); }
 .image-stage { border: 0; border-radius: var(--r-md); background-size: 24px 24px; }
-.preview-zoom, .preview-toolbar, .comparison-controls { position: absolute; z-index: 4; left: 50%; translate: -50% 0; box-sizing: border-box; display: flex; align-items: center; gap: 2px; width: max-content; max-width: calc(100% - 24px); padding: 3px; border-radius: var(--r-md); background: var(--fw-overlay); box-shadow: 0 0 0 1px var(--hairline-strong); }
+.preview-zoom, .stage-frame > .preview-toolbar, .comparison-controls { position: absolute; z-index: 4; left: 50%; translate: -50% 0; box-sizing: border-box; display: flex; align-items: center; gap: 2px; width: max-content; max-width: calc(100% - 24px); padding: 3px; border-radius: var(--r-md); background: var(--fw-overlay); box-shadow: 0 0 0 1px var(--hairline-strong); }
 .preview-toolbar { top: 10px; }
 .preview-toolbar.reserved { display: none; }
 .comparison-controls { top: 54px; }
@@ -92,7 +92,7 @@
 .comparison-controls label { display: flex; align-items: center; gap: var(--s-2); padding-inline: var(--s-2); font-size: var(--t-xs); }
 .studio .preview-zoom input[type="range"] { width: 96px; height: 24px; margin: 0; }
 .zoom-number { display: inline-flex; align-items: center; margin: 0; color: var(--fw-muted); font-size: var(--t-sm); }
-.studio .preview-zoom .zoom-number input { width: 40px; height: 28px; min-height: 0; padding: 0 2px; border: 0; background: none; color: var(--fw-ink); font: inherit; font-variant-numeric: tabular-nums; text-align: right; appearance: textfield; }
+.studio .preview-zoom .zoom-number input { width: 40px; height: 28px; min-height: 0; padding: 0 2px; border: 0; background: none; color: var(--fw-ink); font: inherit; text-align: right; appearance: textfield; }
 .studio .zoom-number input::-webkit-inner-spin-button { display: none; }
 .image-caption { display: flex; flex: none; align-items: baseline; justify-content: space-between; gap: var(--s-4); min-height: 32px; box-sizing: border-box; padding: 8px 2px 4px; font-size: var(--t-xs); }
 .image-caption strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -109,11 +109,22 @@
   .stage-frame > .comparison-controls { order: -1; }
 }
 
+/* Ready-made values beside a setting: sizes, grids, name parts */
+.quick-values { display: flex; flex-wrap: wrap; gap: 6px; }
+.studio .quick-values button { min-height: 32px; padding: 0 11px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); background: none; color: var(--fw-ink); font-size: var(--t-sm); font-weight: 520; }
+.studio .quick-values button:hover:not(:disabled) { background: var(--hover); }
+.studio .quick-values button[aria-pressed="true"] { border-color: var(--fw-accent); background: var(--fw-selection); }
+
 /* Settings column: one label size and one gap everywhere */
 .studio .tw :is(.tw-panel-body, .pdf-settings) :is(.field-label, .set-title, legend, .input-row > span:first-child, .form-label, .combine-field > span:first-child, .edit-disclosure > summary, details > summary) { color: var(--fw-ink); font-size: var(--t-sm); font-weight: 600; }
 .studio .tw :is(.tw-panel-body, .pdf-settings) .edit-group > legend { margin-bottom: 0; }
 .tw-panel-body details > summary { min-height: 44px; }
-.studio .tw .tw-panel-body > fieldset > details + details { margin-top: -18px; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) > fieldset > details:not([open]):has(+ :is(details, .policy)) { margin-bottom: -18px; }
+.studio .tw .tw-panel-body > fieldset > div:not([class]):not([hidden]):has(> details:last-child:not([open])):not(:has(~ div:not([hidden]):not([class]))) { margin-bottom: -18px; }
+.studio .tw .pdf-settings .input-row { margin: 0; padding: 0; border: 0; }
+.studio .tw .tw-form fieldset > .set-title { margin: 0 0 -10px; }
+.studio .tw .combine-field { display: grid; gap: var(--s-2); max-width: none; }
+.studio .tw .combine-presets { margin: 0; }
 .policy { padding-top: var(--s-4); border-top: 1px solid var(--hairline); font-size: var(--t-sm); }
 .policy-row { display: flex; justify-content: space-between; gap: var(--s-3); }
 .policy-row span { color: var(--fw-muted); }

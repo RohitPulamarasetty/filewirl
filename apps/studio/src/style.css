@@ -695,7 +695,7 @@ input[type="checkbox"],input[type="radio"] { accent-color:var(--accent);width:15
 @media(prefers-reduced-motion:no-preference){button{transition:background-color var(--fw-duration) ease,border-color var(--fw-duration) ease}}.category-intro button{width:auto;margin:0}
 @media(max-width:640px){.category-intro{padding-inline:18px;flex-wrap:wrap}}
 .image-workspace .heading{padding:12px 24px 8px;align-items:center}.image-workspace .heading h1{font-size:23px;margin:0;letter-spacing:-.6px}.image-workspace .heading p:last-child{margin:5px 0 0;font-size:var(--t-xs)}.image-workspace .heading .choose{padding:10px 16px}.image-workspace .image-stage{padding:0}
-.watermark-modes{margin-bottom:20px}.watermark-modes button{flex:1;border:0;background:transparent;color:var(--muted);border-radius:7px;padding:10px}.watermark-modes button[aria-pressed="true"]{background:var(--fw-raised);color:var(--ink)}.image-workspace .edit-preview-note{font-size:var(--t-2xs);margin-block:6px}
+.image-workspace .edit-preview-note{font-size:var(--t-2xs);margin-block:6px}
 /* Readable settings: every option at body size, help text one step smaller. */
 :is(.inspector,.pdf-settings) label,:is(.inspector,.pdf-settings) .check{font-size:var(--t-xs);color:var(--ink)}
 :is(.inspector,.pdf-settings) .check{gap:10px;min-height:30px;margin:2px 0;cursor:pointer}
@@ -717,9 +717,6 @@ input[type="checkbox"],input[type="radio"] { accent-color:var(--accent);width:15
 .studio button.primary:hover:not(:disabled) { filter: brightness(1.08); }
 .link-button { border: 0; background: none; padding: 0; color: var(--fw-accent); font: inherit; font-weight: 600; cursor: pointer; }
 
-.size-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 10px; }
-.size-presets button { font: inherit; font-size: 0.85em; padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--ink); background: var(--surface); cursor: pointer; }
-.size-presets button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 
 .handoff-progress {
   margin-inline-start: auto;

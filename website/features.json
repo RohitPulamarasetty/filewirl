@@ -1541,8 +1541,8 @@
           "name": "Checksum manifest",
           "description": "Save SHA-256, SHA-512, SHA-1 or MD5 checksums for many files.",
           "status": "source",
-          "icon": "checksum",
-          "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4.8 18 7v4.6c0 3.6-2.6 6.3-6 7.4-3.4-1.1-6-3.8-6-7.4V7Z\" class=\"tint\" /> <path d=\"m9.3 11.9 1.9 1.9 3.6-3.8\" stroke-width=\"1.4\" /></g></svg>",
+          "icon": "checklist",
+          "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"4.8\" width=\"14\" height=\"14.4\" rx=\"2\" class=\"tint\" /> <path d=\"m7.8 9 1 1 1.7-1.9M7.8 14.6l1 1 1.7-1.9M12.8 9.2h3.6M12.8 14.8h3.6\" stroke-width=\"1.2\" /></g></svg>",
           "short": "Save SHA-256, SHA-512, SHA-1 or MD5 checksums for many files.",
           "inputs": [
             "any_regular_file"
@@ -1554,8 +1554,8 @@
           "name": "Verify a checksum list",
           "description": "Check files against a .sha256, .md5 or SHA256SUMS list.",
           "status": "source",
-          "icon": "checksum",
-          "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4.8 18 7v4.6c0 3.6-2.6 6.3-6 7.4-3.4-1.1-6-3.8-6-7.4V7Z\" class=\"tint\" /> <path d=\"m9.3 11.9 1.9 1.9 3.6-3.8\" stroke-width=\"1.4\" /></g></svg>",
+          "icon": "checklist",
+          "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"4.8\" width=\"14\" height=\"14.4\" rx=\"2\" class=\"tint\" /> <path d=\"m7.8 9 1 1 1.7-1.9M7.8 14.6l1 1 1.7-1.9M12.8 9.2h3.6M12.8 14.8h3.6\" stroke-width=\"1.2\" /></g></svg>",
           "short": "Check files against a .sha256, .md5 or SHA256SUMS list.",
           "inputs": [
             "sha256",
@@ -1612,8 +1612,8 @@
           "name": "File information",
           "description": "List types, sizes, dates and checksums; spot wrong extensions.",
           "status": "source",
-          "icon": "metadata",
-          "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 18.8s-5-4.7-5-8.3a5 5 0 0 1 10 0c0 3.6-5 8.3-5 8.3Z\" class=\"tint\" /> <circle cx=\"12\" cy=\"10.5\" r=\"1.7\" class=\"dot\" /> <path d=\"m5.6 5.6 12.8 12.8\" stroke-width=\"1.56\" /></g></svg>",
+          "icon": "file-info",
+          "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7.5 4.8h6.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H7.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z\" class=\"tint\" /> <path d=\"M13.5 4.9v3.9h3.9\" stroke-width=\"0.94\" /> <path d=\"M12 12.6v3.6M12 10.4v.1\" stroke-width=\"1.5\" /></g></svg>",
           "short": "List types, sizes, dates and checksums; spot wrong extensions.",
           "inputs": [
             "any_regular_file"
@@ -1654,8 +1654,8 @@
           "name": "Read QR codes",
           "description": "Find QR codes in photos and screenshots and save their text.",
           "status": "source",
-          "icon": "qr",
-          "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.25\" /> <rect x=\"13.4\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.25\" /> <rect x=\"5\" y=\"13.4\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.25\" /> <path d=\"M13.6 13.6h2v2h-2zM17 17h2v2h-2zM17 13.6h2M13.6 17.2v1.8\" stroke-width=\"1.09\" class=\"tint\" /></g></svg>",
+          "icon": "qr-scan",
+          "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.8 8V6.3a1.5 1.5 0 0 1 1.5-1.5H8M16 4.8h1.7a1.5 1.5 0 0 1 1.5 1.5V8M19.2 16v1.7a1.5 1.5 0 0 1-1.5 1.5H16M8 19.2H6.3a1.5 1.5 0 0 1-1.5-1.5V16\" /> <path d=\"M8.2 8.2h3v3h-3zM12.8 8.2h3v3h-3zM8.2 12.8h3v3h-3z\" stroke-width=\"1.1\" class=\"tint\" /> <path d=\"M13.2 13.2h.1M15.6 15.6h.1M15.6 13.2h.1M13.2 15.6h.1\" stroke-width=\"1.4\" /></g></svg>",
           "short": "Find QR codes in photos and screenshots and save their text.",
           "inputs": [
             "png",
@@ -1691,8 +1691,8 @@
           "name": "Read barcodes",
           "description": "Find barcodes in photos and screenshots and save their numbers or text.",
           "status": "source",
-          "icon": "barcode",
-          "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.6 6.5v11M10 6.5v11M15.4 6.5v11M18.4 6.5v11\" stroke-width=\"1.01\" /> <path d=\"M7.8 6.5v11M12.8 6.5v11\" stroke-width=\"1.72\" /></g></svg>",
+          "icon": "barcode-scan",
+          "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.8 8V6.3a1.5 1.5 0 0 1 1.5-1.5H8M16 4.8h1.7a1.5 1.5 0 0 1 1.5 1.5V8M19.2 16v1.7a1.5 1.5 0 0 1-1.5 1.5H16M8 19.2H6.3a1.5 1.5 0 0 1-1.5-1.5V16\" /> <path d=\"M8.2 8.4v7.2M12.2 8.4v7.2M15.8 8.4v7.2\" stroke-width=\"1\" /> <path d=\"M10.2 8.4v7.2M14 8.4v7.2\" stroke-width=\"1.6\" /></g></svg>",
           "short": "Find barcodes in photos and screenshots and save their numbers or text.",
           "inputs": [
             "png",
@@ -3709,7 +3709,7 @@
       "categories": [
         "utilities"
       ],
-      "icon": "checksum",
+      "icon": "checklist",
       "keywords": "checksum manifest sha256sum md5sum sha1 sha512 md5 hash list integrity",
       "input_formats": [
         "any_regular_file"
@@ -3721,7 +3721,7 @@
         "md5"
       ],
       "animation": "any",
-      "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4.8 18 7v4.6c0 3.6-2.6 6.3-6 7.4-3.4-1.1-6-3.8-6-7.4V7Z\" class=\"tint\" /> <path d=\"m9.3 11.9 1.9 1.9 3.6-3.8\" stroke-width=\"1.4\" /></g></svg>",
+      "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"4.8\" width=\"14\" height=\"14.4\" rx=\"2\" class=\"tint\" /> <path d=\"m7.8 9 1 1 1.7-1.9M7.8 14.6l1 1 1.7-1.9M12.8 9.2h3.6M12.8 14.8h3.6\" stroke-width=\"1.2\" /></g></svg>",
       "output": "SHA256, SHA512, SHA1, MD5"
     },
     {
@@ -3733,7 +3733,7 @@
       "categories": [
         "utilities"
       ],
-      "icon": "checksum",
+      "icon": "checklist",
       "keywords": "verify checksum list manifest sha256sums md5sums check download integrity corrupted",
       "input_formats": [
         "sha256",
@@ -3746,7 +3746,7 @@
         "txt"
       ],
       "animation": "any",
-      "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4.8 18 7v4.6c0 3.6-2.6 6.3-6 7.4-3.4-1.1-6-3.8-6-7.4V7Z\" class=\"tint\" /> <path d=\"m9.3 11.9 1.9 1.9 3.6-3.8\" stroke-width=\"1.4\" /></g></svg>",
+      "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"4.8\" width=\"14\" height=\"14.4\" rx=\"2\" class=\"tint\" /> <path d=\"m7.8 9 1 1 1.7-1.9M7.8 14.6l1 1 1.7-1.9M12.8 9.2h3.6M12.8 14.8h3.6\" stroke-width=\"1.2\" /></g></svg>",
       "output": "Text"
     },
     {
@@ -3819,7 +3819,7 @@
       "categories": [
         "utilities"
       ],
-      "icon": "metadata",
+      "icon": "file-info",
       "keywords": "file information info details type size date created modified extension mismatch report inspect folder total largest biggest files disk usage",
       "input_formats": [
         "any_regular_file"
@@ -3830,7 +3830,7 @@
         "json"
       ],
       "animation": "any",
-      "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 18.8s-5-4.7-5-8.3a5 5 0 0 1 10 0c0 3.6-5 8.3-5 8.3Z\" class=\"tint\" /> <circle cx=\"12\" cy=\"10.5\" r=\"1.7\" class=\"dot\" /> <path d=\"m5.6 5.6 12.8 12.8\" stroke-width=\"1.56\" /></g></svg>",
+      "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7.5 4.8h6.2l3.8 3.8v10.1a.9.9 0 0 1-.9.9H7.5a.9.9 0 0 1-.9-.9V5.7a.9.9 0 0 1 .9-.9Z\" class=\"tint\" /> <path d=\"M13.5 4.9v3.9h3.9\" stroke-width=\"0.94\" /> <path d=\"M12 12.6v3.6M12 10.4v.1\" stroke-width=\"1.5\" /></g></svg>",
       "output": "CSV, Text, JSON"
     },
     {
@@ -3885,7 +3885,7 @@
       "categories": [
         "utilities"
       ],
-      "icon": "qr",
+      "icon": "qr-scan",
       "keywords": "qr code qrcode read scan decode photo screenshot barcode",
       "input_formats": [
         "png",
@@ -3905,7 +3905,7 @@
         "json"
       ],
       "animation": "any",
-      "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.25\" /> <rect x=\"13.4\" y=\"5\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.25\" /> <rect x=\"5\" y=\"13.4\" width=\"5.6\" height=\"5.6\" rx=\"1\" stroke-width=\"1.25\" /> <path d=\"M13.6 13.6h2v2h-2zM17 17h2v2h-2zM17 13.6h2M13.6 17.2v1.8\" stroke-width=\"1.09\" class=\"tint\" /></g></svg>",
+      "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.8 8V6.3a1.5 1.5 0 0 1 1.5-1.5H8M16 4.8h1.7a1.5 1.5 0 0 1 1.5 1.5V8M19.2 16v1.7a1.5 1.5 0 0 1-1.5 1.5H16M8 19.2H6.3a1.5 1.5 0 0 1-1.5-1.5V16\" /> <path d=\"M8.2 8.2h3v3h-3zM12.8 8.2h3v3h-3zM8.2 12.8h3v3h-3z\" stroke-width=\"1.1\" class=\"tint\" /> <path d=\"M13.2 13.2h.1M15.6 15.6h.1M15.6 13.2h.1M13.2 15.6h.1\" stroke-width=\"1.4\" /></g></svg>",
       "output": "Text, CSV, JSON"
     },
     {
@@ -3941,7 +3941,7 @@
       "categories": [
         "utilities"
       ],
-      "icon": "barcode",
+      "icon": "barcode-scan",
       "keywords": "barcode read scan decode photo screenshot ean upc code128 code39 data matrix pdf417",
       "input_formats": [
         "png",
@@ -3961,7 +3961,7 @@
         "json"
       ],
       "animation": "any",
-      "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.6 6.5v11M10 6.5v11M15.4 6.5v11M18.4 6.5v11\" stroke-width=\"1.01\" /> <path d=\"M7.8 6.5v11M12.8 6.5v11\" stroke-width=\"1.72\" /></g></svg>",
+      "icon_svg": "<svg class=\"op-icon cat-utilities\" width=\"24\" height=\"24\" viewBox=\"3 3 18 18\" aria-hidden=\"true\" focusable=\"false\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.8 8V6.3a1.5 1.5 0 0 1 1.5-1.5H8M16 4.8h1.7a1.5 1.5 0 0 1 1.5 1.5V8M19.2 16v1.7a1.5 1.5 0 0 1-1.5 1.5H16M8 19.2H6.3a1.5 1.5 0 0 1-1.5-1.5V16\" /> <path d=\"M8.2 8.4v7.2M12.2 8.4v7.2M15.8 8.4v7.2\" stroke-width=\"1\" /> <path d=\"M10.2 8.4v7.2M14 8.4v7.2\" stroke-width=\"1.6\" /></g></svg>",
       "output": "Text, CSV, JSON"
     },
     {

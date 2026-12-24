@@ -723,8 +723,8 @@
   onMount(() => { initialSettings = captureSettings(); });
   // Keep the current page's sidebar entry in view on short windows.
   $effect(() => {
-    void [home, allTools, settings, activity, utilities, filesIndex];
-    void tick().then(() => document.querySelector('.tool-navigation [aria-current="page"]')?.scrollIntoView({ block: "nearest" }));
+    void [home, allTools, settings, activity, utilities, filesIndex, pdfTools, interfaceScale];
+    void tick().then(() => document.querySelector('.rail-nav [aria-current="page"]')?.scrollIntoView({ block: "nearest" }));
   });
   /** Counts resets, so a control with a state of its own, such as an open Custom, starts over too. */
   let imageResets = $state(0);
@@ -3440,7 +3440,6 @@
                 {#if !cropValid}<p class="error">
                     Keep the crop inside every selected image.
                   </p>{/if}
-                <hr />
               {/if}
               </div>
               <div hidden={!["all","resize"].includes(imageToolId)}>
@@ -3448,7 +3447,7 @@
               {#if resize}
                 <div class="input-row resize-method"><span aria-hidden="true">Resize method</span><ChoiceSelect label="Resize method" bind:value={resizeMode} options={[{ value: "width", label: "Maximum width" }, { value: "fit", label: "Fit within bounds" }, { value: "exact", label: "Exact dimensions" }, { value: "percent", label: "Percentage" }]} /></div>
                 {#if resizeMode !== "percent"}
-                  <div class="size-presets" role="group" aria-label="Common sizes">
+                  <div class="quick-values" role="group" aria-label="Common sizes">
                     {#each commonSizes as size}
                       <button type="button" aria-pressed={width === size && (resizeMode === "width" || height === size)} onclick={() => { width = size; height = size; }}>{size} px</button>
                     {/each}
@@ -3543,7 +3542,7 @@
               {/if}
               </div>
               <div hidden={!["all","watermark"].includes(imageToolId)}>
-              {#if imageToolId==='watermark'}<div class="watermark-modes" role="group" aria-label="Watermark content"><button aria-pressed={textWatermarkEnabled&&!imageWatermarkEnabled} onclick={()=>{textWatermarkEnabled=true;imageWatermarkEnabled=false;}}>Text</button><button aria-pressed={imageWatermarkEnabled&&!textWatermarkEnabled} onclick={()=>{textWatermarkEnabled=false;imageWatermarkEnabled=true;}}>Image</button><button aria-pressed={imageWatermarkEnabled&&textWatermarkEnabled} onclick={()=>{textWatermarkEnabled=true;imageWatermarkEnabled=true;}}>Both</button></div>{/if}
+              {#if imageToolId === "watermark"}<Segmented label="Watermark content" hideLabel value={textWatermarkEnabled && imageWatermarkEnabled ? "both" : imageWatermarkEnabled ? "image" : "text"} options={[{ value: "text", label: "Text" }, { value: "image", label: "Image" }, { value: "both", label: "Both" }]} onchange={(kind) => { textWatermarkEnabled = kind !== "image"; imageWatermarkEnabled = kind !== "text"; }} />{/if}
               <hr />
               <div hidden={imageToolId==='watermark'}><Toggle label="Text watermark" bind:checked={textWatermarkEnabled} disabledReason={colourBlocked ? "This colour profile cannot be edited yet." : ""} /></div>
               {#if textWatermarkEnabled}
@@ -3605,7 +3604,6 @@
               {/if}
               </div>
               </details>
-              <hr />
               {#if imageToolId !== "metadata"}{@render metadataSection()}{/if}
               <div hidden={!["all","palette"].includes(imageToolId)}>
               <PalettePanel

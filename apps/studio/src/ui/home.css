@@ -6,7 +6,7 @@
 .update-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s-3); margin-bottom: -12px; padding: 6px 6px 6px var(--s-4); border-radius: var(--r-md); background: var(--fw-selection); font-size: var(--t-sm); }
 .update-note p { flex: 1 1 240px; }
 
-.home-start h1 { font-size: 30px; font-weight: 680; }
+.home-start h1 { font-size: var(--t-2xl); font-weight: 670; }
 .home-search { margin-top: 18px; }
 .home-try { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 4px; margin-top: var(--s-2); color: var(--fw-muted); font-size: var(--t-sm); }
 .home-try span { margin-right: 4px; }
@@ -28,7 +28,7 @@
 .home-columns.single { grid-template-columns: minmax(0, 1fr); }
 .home-tools { display: grid; padding-top: 6px !important; }
 .single .home-tools { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 var(--s-6); }
-.home-tools button { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 44px; padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: none; color: var(--fw-ink); text-align: left; transition: background-color var(--dur-hover) var(--ease); }
+.home-tools button { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 44px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--fw-ink); text-align: left; transition: background-color var(--dur-hover) var(--ease); }
 .home-tools button:hover:not(:disabled) { background: var(--hover); }
 .home-tools strong { overflow: hidden; font-size: var(--t-md); font-weight: 560; text-overflow: ellipsis; white-space: nowrap; }
 .home-tools .starred { flex: none; margin-left: auto; color: var(--fw-warning); }
