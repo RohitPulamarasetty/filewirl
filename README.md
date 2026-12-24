@@ -7,7 +7,7 @@
 <p align="center">Offline file tools for macOS, Windows and Linux.</p>
 
 <p align="center">
-  <a href="https://github.com/RohitPulamarasetty/filewirl/releases"><img src="assets/badges/release.svg" height="20" alt="Release 0.8.0"></a>
+  <a href="https://github.com/RohitPulamarasetty/filewirl/releases"><img src="assets/badges/release.svg" height="20" alt="Release 0.9.0"></a>
   <a href="https://github.com/RohitPulamarasetty/filewirl/actions/workflows/core.yml"><img src="https://github.com/RohitPulamarasetty/filewirl/actions/workflows/core.yml/badge.svg?branch=main" height="20" alt="Engine tests"></a>
   <a href="LICENSE"><img src="assets/badges/license.svg" height="20" alt="Apache 2.0"></a>
 </p>
@@ -27,19 +27,19 @@
 </picture>
 </p>
 
-Filewirl is a desktop app with 87 tools for images, PDFs, documents, spreadsheets, archives, audio and video. Everything runs on your own computer. There is no upload, no account and no paid tier.
+Filewirl is a desktop app with 89 tools for images, PDFs, documents, spreadsheets, archives, audio and video. Everything runs on your own computer. There is no upload, no account and no paid tier.
 
 Converting a photo or merging two PDFs shouldn't mean handing a private file to a website, or installing a different program for each job.
 
 ## Install
 
-Filewirl 0.8.0 is available for macOS, Windows and Linux.
+Filewirl 0.9.0 is available for macOS, Windows and Linux.
 
 | System | Needs | File |
 | --- | --- | --- |
-| macOS | macOS 13 or later, Apple silicon or Intel | [Universal DMG](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.8.0/Filewirl-0.8.0-macos-universal.dmg) |
-| Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.8.0/Filewirl.Studio_0.8.0_x64-setup.exe) |
-| Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.8.0/Filewirl.Studio_0.8.0_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.8.0/Filewirl.Studio_0.8.0_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.8.0/Filewirl.Studio-0.8.0-1.x86_64.rpm) |
+| macOS | macOS 13 or later, Apple silicon or Intel | [Universal DMG](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.9.0/Filewirl-0.9.0-macos-universal.dmg) |
+| Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.9.0/Filewirl.Studio_0.9.0_x64-setup.exe) |
+| Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.9.0/Filewirl.Studio_0.9.0_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.9.0/Filewirl.Studio_0.9.0_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.9.0/Filewirl.Studio-0.9.0-1.x86_64.rpm) |
 
 The installers are not notarized by Apple or signed for Windows, so your system asks you to confirm the first launch. [Installation](docs/installation.md) has the steps, and `SHA256SUMS.txt` in each release has the checksums.
 
@@ -52,7 +52,7 @@ macOS:
 
 <!-- install:macos -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "46eaff0d335bffbe9fc0bd9381d5f7d57b15637f85d6244b8c409c351b0d3e01  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "f0ab07de7d00b1c1eb9de744b1cd6abe8c9d88244125fd72dc4053908d19d839  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -60,7 +60,7 @@ Windows (PowerShell):
 
 <!-- install:windows -->
 ```powershell
-$f="$env:TEMP\Filewirl-0.8.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.8.0/Filewirl.Studio_0.8.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "c96905867fc9d64fef2ab24aed3e8a437b81a1cf3725157aec5a32c4818cb551") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
+$f="$env:TEMP\Filewirl-0.9.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.9.0/Filewirl.Studio_0.9.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "00ffbfda22b2fd8737f13672c0613215181f81562d0089701a685bd0394520dc") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
 ```
 <!-- /install -->
 
@@ -68,7 +68,7 @@ Linux (x86-64):
 
 <!-- install:linux -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "46eaff0d335bffbe9fc0bd9381d5f7d57b15637f85d6244b8c409c351b0d3e01  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "f0ab07de7d00b1c1eb9de744b1cd6abe8c9d88244125fd72dc4053908d19d839  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -79,7 +79,7 @@ curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "46eaf
 | | |
 | --- | --- |
 | Images | Convert, compress, resize, crop, watermark, redact, adjust colours, combine and split |
-| PDFs | Merge, split, reorder, compress, sign, fill forms, redact, repair, protect and unlock, page numbers, headers, watermarks |
+| PDFs | Merge, split, reorder, compress, sign, fill forms, redact, repair, protect and unlock, page numbers, headers, watermarks, booklets, text from scans |
 | Documents | Convert and merge Word, OpenDocument, RTF, Markdown, HTML, EPUB and slides |
 | Spreadsheets | Convert Excel, ODS, CSV and TSV; filter, sort, clean and split tables |
 | Audio and video | Convert, trim, join, split, change speed and volume, subtitles, GIFs, tags |

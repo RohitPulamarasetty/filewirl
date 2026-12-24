@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "availability": "Every tool listed here is in Filewirl 0.8.0 for macOS, Windows and Linux. Tools that depend on the system, such as HEIC and MP4, say so.",
+  "availability": "Every tool listed here is in Filewirl 0.9.0 for macOS, Windows and Linux. Tools that depend on the system, such as HEIC and MP4, say so.",
   "statuses": {
-    "source": "In 0.8.0",
+    "source": "In 0.9.0",
     "upcoming": "Coming in 0.9.0"
   },
   "categories": [
@@ -701,7 +701,7 @@
           "id": "pdf-sheets",
           "name": "Pages per sheet",
           "description": "Put 2 to 16 PDF pages on each sheet to save paper, or lay them out as a booklet.",
-          "status": "upcoming",
+          "status": "source",
           "icon": "combine",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-pdf-sheets\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#3d63dd\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-pdf-sheets)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"4.8\" width=\"6.4\" height=\"14.4\" rx=\"1.6\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.6\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"12.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.6\" fill=\"#fff\" fill-opacity=\".45\" stroke=\"none\" /></g></svg>",
           "short": "Put 2 to 16 PDF pages on each sheet to save paper, or lay them out as a booklet.",
@@ -714,7 +714,7 @@
           "id": "ocr",
           "name": "Read text in scans",
           "description": "Turn scans, photos and screenshots into a searchable PDF, text or a Word document.",
-          "status": "upcoming",
+          "status": "source",
           "icon": "text",
           "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-row-ocr\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#475569\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-row-ocr)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 7.2V5.8h12v1.4M12 5.8v12.4M9.6 18.2h4.8\" stroke-width=\"2\" /></g></svg>",
           "short": "Turn scans, photos and screenshots into a searchable PDF, text or a Word document.",
@@ -2583,6 +2583,63 @@
       "animation": "any",
       "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-text\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#475569\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-text)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 7.2V5.8h12v1.4M12 5.8v12.4M9.6 18.2h4.8\" stroke-width=\"2\" /></g></svg>",
       "output": "Text, Markdown, JSON"
+    },
+    {
+      "id": "pdf-sheets",
+      "title": "Pages per sheet",
+      "description": "Put 2 to 16 PDF pages on each sheet to save paper, or lay them out as a booklet.",
+      "group": "Documents",
+      "category": "documents",
+      "categories": [
+        "documents",
+        "pdf"
+      ],
+      "icon": "combine",
+      "keywords": "pdf pages per sheet n-up nup 2-up 4-up multiple pages print booklet fold imposition handout save paper",
+      "input_formats": [
+        "pdf"
+      ],
+      "output_formats": [],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-pdf-sheets\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#3d63dd\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-pdf-sheets)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.8\" y=\"4.8\" width=\"6.4\" height=\"14.4\" rx=\"1.6\" fill=\"#fff\" stroke=\"none\" /> <rect x=\"12.8\" y=\"4.8\" width=\"6.4\" height=\"6.4\" rx=\"1.6\" fill=\"#fff\" fill-opacity=\".72\" stroke=\"none\" /> <rect x=\"12.8\" y=\"12.8\" width=\"6.4\" height=\"6.4\" rx=\"1.6\" fill=\"#fff\" fill-opacity=\".45\" stroke=\"none\" /></g></svg>",
+      "output": "A new PDF"
+    },
+    {
+      "id": "ocr",
+      "title": "Read text in scans",
+      "description": "Turn scans, photos and screenshots into a searchable PDF, text or a Word document.",
+      "group": "Documents",
+      "category": "documents",
+      "categories": [
+        "documents",
+        "pdf",
+        "images"
+      ],
+      "icon": "text",
+      "keywords": "ocr text recognition recognise recognize scan scanned photo picture image screenshot searchable pdf copy words",
+      "input_formats": [
+        "pdf",
+        "png",
+        "jpeg",
+        "jpg",
+        "webp",
+        "heic",
+        "heif",
+        "avif",
+        "tiff",
+        "bmp",
+        "gif"
+      ],
+      "output_formats": [
+        "pdf",
+        "txt",
+        "docx",
+        "md",
+        "json"
+      ],
+      "animation": "any",
+      "icon_svg": "<svg class=\"op-icon\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"op-sheen-ocr\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"#475569\"/><rect width=\"24\" height=\"24\" rx=\"6.5\" fill=\"url(#op-sheen-ocr)\"/><rect x=\".5\" y=\".5\" width=\"23\" height=\"23\" rx=\"6\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".16\"/><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 7.2V5.8h12v1.4M12 5.8v12.4M9.6 18.2h4.8\" stroke-width=\"2\" /></g></svg>",
+      "output": "PDF, Text, DOCX, Markdown, JSON"
     },
     {
       "id": "pdf-crop",

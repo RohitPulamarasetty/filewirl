@@ -4,7 +4,9 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
-The published release is 0.8.0. Builds of this source are 0.9.0 release candidates until it is published.
+The published release is 0.9.0.
+
+## [0.9.0] - 2026-12-24
 
 ### Added
 - **Read text in scans** turns scanned PDFs, photos and screenshots into a searchable PDF, text, Markdown, Word or JSON. It uses the system's recogniser: Vision on macOS, Windows' own, or an installed Tesseract on Linux. Pages that already have text are kept as they are.
@@ -215,7 +217,8 @@ macOS preview for Apple silicon and Intel.
 
 First macOS preview.
 
-[Unreleased]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.4.1...v0.6.0

@@ -1,5 +1,3 @@
-> **Status:** not published.
-
 ## Filewirl 0.9.0
 
 This release adds two PDF tools and fixes a long list of small problems found by testing every tool in the real window.

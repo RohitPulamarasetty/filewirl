@@ -190,7 +190,7 @@ Q: Will all pages survive? Only those that can still be read.
 Save the text in a PDF as plain text, Markdown or JSON, page by page.
 U: Quote from a long report | Feed document text to your own scripts | Search many pages in an editor
 S: Choose a PDF | Pick the format and pages | Save
-L: Scanned pages are pictures and give no text, because there is no OCR | Multi-column layouts may come out in an unexpected order
+L: Scanned pages are pictures and give no text; use Read text in scans for those | Multi-column layouts may come out in an unexpected order
 Q: Why is the output empty? The PDF is probably a scan.
 Q: What is the JSON for? It keeps page boundaries for programs to read.
 

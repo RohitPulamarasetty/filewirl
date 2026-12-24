@@ -2,7 +2,7 @@
 
 > Free, open-source desktop file tools (Apache-2.0) that convert, compress and edit images, PDFs, documents, spreadsheets, audio, video and archives offline. Files are processed on the user's computer and never uploaded; originals are preserved.
 
-Platform status: version 0.8.0 is available for macOS 13 or later (universal DMG, Apple silicon and Intel), 64-bit Windows 11 (installer) and 64-bit x86 Linux (AppImage, DEB and RPM). The macOS app is not notarized and the Windows installer is not signed with a Microsoft-trusted certificate, so the system may ask for confirmation on first launch; https://filewirl.app/docs#first-launch has the steps. Wirl, the quick-action wheel (up to five actions chosen for your files, plus More tools, which opens Studio with the same files), ships on all three systems. There is no 1.0 release yet. The download page and the GitHub releases list show exactly which installers are published, with sizes and SHA-256 checksums. This file is a plain summary for automated readers; it does not influence search ranking or visibility.
+Platform status: version 0.9.0 is available for macOS 13 or later (universal DMG, Apple silicon and Intel), 64-bit Windows 11 (installer) and 64-bit x86 Linux (AppImage, DEB and RPM). The macOS app is not notarized and the Windows installer is not signed with a Microsoft-trusted certificate, so the system may ask for confirmation on first launch; https://filewirl.app/docs#first-launch has the steps. Wirl, the quick-action wheel (up to five actions chosen for your files, plus More tools, which opens Studio with the same files), ships on all three systems. There is no 1.0 release yet. The download page and the GitHub releases list show exactly which installers are published, with sizes and SHA-256 checksums. This file is a plain summary for automated readers; it does not influence search ranking or visibility.
 
 - [Home](https://filewirl.app/): What Filewirl is, the interactive Wirl demo and answered questions (privacy, formats, supported computers, licence, creator).
 - [Features](https://filewirl.app/features): Every working tool, searchable and grouped by file type.
@@ -21,7 +21,7 @@ Platform status: version 0.8.0 is available for macOS 13 or later (universal DMG
 - [Published installer metadata](https://filewirl.app/downloads.json): Verified download names, platforms and release versions.
 - Desktop app privacy differs from website analytics; see [Privacy](https://filewirl.app/privacy). The website does not process uploaded files.
 
-## Capabilities in version 0.8.0
+## Capabilities in version 0.9.0
 
 - Images: conversion, compression, target-size encoding, resizing, cropping, rotation, colour adjustments, text/image watermarking, metadata inspection/removal, permanent blurring, pixelation and redaction, colour extraction, ICO generation, GIF frame extraction, combining images into grids and contact sheets, splitting into tiles, and images to PDF. Still AVIF (including tiled), JPEG XL and JPEG 2000 open; images save as still AVIF or lossless JPEG XL. HEIC/HEIF opens and saves on macOS through the system codec, on Linux with the system's libheif, and on Windows with Microsoft's HEIF and HEVC extensions.
 - PDF: organising pages, merging, splitting, extracting, rotation, compression, password protection and unlocking, properties, saving pages as PNG or JPEG, signing (a picture or typed name, not a certificate), filling forms, redaction, headers and footers, image watermarks, page resizing, size targets and repair.
@@ -34,7 +34,7 @@ Platform status: version 0.8.0 is available for macOS 13 or later (universal DMG
 
 ## Not implemented
 
-RAR archives, legacy .doc and .ppt files, OCR, camera RAW, lossy JPEG XL, certificate signatures, PDF/A and offline AI enhancement. Documents converted to PDF use Filewirl's own clean layout rather than the original page design.
+RAR archives, legacy .doc and .ppt files, camera RAW, lossy JPEG XL, certificate signatures, PDF/A and offline AI enhancement. Documents converted to PDF use Filewirl's own clean layout rather than the original page design.
 
 ## Privacy
 
@@ -98,6 +98,8 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 - [Repair a PDF](https://filewirl.app/repair-pdf): Rebuild a PDF that will not open and save the pages that can still be read, on your own computer. Lost data cannot be recovered.
 - [Barcode generator](https://filewirl.app/barcode-generator): Make EAN, UPC, Code 128, Data Matrix and PDF417 barcodes as PNG or SVG, or read them from pictures, on your own computer.
 - [Subtitle converter](https://filewirl.app/subtitle-tools): Convert SRT, VTT and ASS subtitles, shift their timing, save them out of a video or add them to one. Runs on your computer.
+- [Scan to searchable PDF](https://filewirl.app/scan-to-searchable-pdf): Turn scanned PDFs, photos and screenshots into a searchable PDF, text or a Word document on your own computer. Nothing is uploaded.
+- [PDF pages per sheet](https://filewirl.app/pdf-pages-per-sheet): Put 2, 4, 6, 8, 9 or 16 PDF pages on one sheet, or make a booklet to print and fold, on your own computer. Free and open source.
 <!-- guides:end -->
 
 ## Tools
@@ -139,6 +141,8 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 - [Resize PDF pages](https://filewirl.app/tools/resize-pdf-pages): Change pages to A4, US Letter or another size, scaling the content to suit.
 - [Unlock PDF](https://filewirl.app/tools/unlock-pdf): Save a copy of a protected PDF without its password, when you know the password.
 - [Extract PDF text](https://filewirl.app/tools/extract-pdf-text): Save the text in a PDF as plain text, Markdown or JSON, page by page.
+- [Pages per sheet](https://filewirl.app/tools/pages-per-sheet): Put several PDF pages on each sheet, or arrange them as a booklet to print and fold.
+- [Read text in scans](https://filewirl.app/tools/read-text-in-scans): Turn scans, photos and screenshots into a searchable PDF, plain text or a Word document.
 - [Crop PDF](https://filewirl.app/tools/crop-pdf): Trim the margins from every page or from a range.
 - [Compress PDF to a size](https://filewirl.app/tools/compress-pdf-to-a-size): Make a PDF fit a size limit for email or an upload form, lowering picture quality only as far as needed.
 - [Convert documents](https://filewirl.app/tools/convert-documents): Turn Word, OpenDocument, RTF, Markdown, HTML or plain text files into another document format.

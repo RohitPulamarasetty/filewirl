@@ -65,7 +65,7 @@
         {
           "heading": "What iLovePDF adds",
           "list": [
-            "OCR, repair, PDF/A, signing and translation are offered.",
+            "PDF/A, certificate signing and translation are offered.",
             "PDF to Word, PowerPoint and Excel conversion; Filewirl only carries over a PDF's text.",
             "Works in any browser and on phones, with nothing to install."
           ]
@@ -74,7 +74,7 @@
           "heading": "Good to know",
           "list": [
             "Filewirl is a desktop app; there is no browser or phone version.",
-            "Scanned pages stay pictures: Filewirl does not read text from them (OCR).",
+            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux it needs Tesseract installed.",
             "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
@@ -182,7 +182,7 @@
           "heading": "Good to know",
           "list": [
             "Filewirl is a desktop app; there is no browser or phone version.",
-            "Scanned pages stay pictures: Filewirl does not read text from them (OCR).",
+            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux it needs Tesseract installed.",
             "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
@@ -280,7 +280,7 @@
           "heading": "Good to know",
           "list": [
             "Filewirl is a desktop app; there is no browser or phone version.",
-            "Scanned pages stay pictures: Filewirl does not read text from them (OCR).",
+            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux it needs Tesseract installed.",
             "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
@@ -378,7 +378,7 @@
           "heading": "Good to know",
           "list": [
             "Filewirl is a desktop app; there is no browser or phone version.",
-            "Scanned pages stay pictures: Filewirl does not read text from them (OCR).",
+            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux it needs Tesseract installed.",
             "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
@@ -446,7 +446,7 @@
               ],
               [
                 "OCR",
-                "No",
+                "Yes, with your system's recogniser",
                 "Yes"
               ],
               [
@@ -477,7 +477,7 @@
           "heading": "Good to know",
           "list": [
             "Filewirl is a desktop app; there is no browser or phone version.",
-            "Scanned pages stay pictures: Filewirl does not read text from them (OCR).",
+            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux it needs Tesseract installed.",
             "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
@@ -571,7 +571,7 @@
           "heading": "Good to know",
           "list": [
             "Filewirl is a desktop app; there is no browser or phone version.",
-            "Scanned pages stay pictures: Filewirl does not read text from them (OCR).",
+            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux it needs Tesseract installed.",
             "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
@@ -652,7 +652,7 @@
         {
           "heading": "Choose by task",
           "paragraphs": [
-            "Use HandBrake for detailed video encoding settings, LibreOffice to edit a document in its original layout, or PDF24 Creator for OCR on Windows. Filewirl is useful when your work spans several formats and you want one place for tasks such as compressing images, merging PDFs and extracting archives.",
+            "Use HandBrake for detailed video encoding settings, or LibreOffice to edit a document in its original layout. Filewirl is useful when your work spans several formats and you want one place for tasks such as compressing images, merging PDFs and extracting archives.",
             "Check support for both the input and output format on your operating system before committing to a workflow. For example, Filewirl's [video format guide](/video-converter) distinguishes system codecs from formats that work on every platform. Try a representative copy first and check the result in the app that will open it. For video, check the audio track as well as resolution and playback."
           ]
         },
@@ -887,7 +887,7 @@
         {
           "heading": "What Filewirl covers",
           "paragraphs": [
-            "Filewirl {version} is a desktop app for macOS, Windows and Linux. It does not include OCR, certificate signatures or AI background removal. Some formats use codecs from your operating system; see the [system requirements](/download) and the [tool catalogue](/features)."
+            "Filewirl {version} is a desktop app for macOS, Windows and Linux. It does not include certificate signatures or AI background removal. Some formats use codecs from your operating system; see the [system requirements](/download) and the [tool catalogue](/features)."
           ]
         },
         {
@@ -1120,7 +1120,7 @@
           "faq": [
             [
               "Can it read scanned pages?",
-              "It can organise, compress and convert scans, but it does not turn them into text (OCR)."
+              "Yes. Read text in scans makes a searchable PDF, or saves the words as text or a Word document. It uses the recogniser of your system; on Linux, install Tesseract first."
             ],
             [
               "Can it open RAR, .doc or .ppt files?",
@@ -1152,6 +1152,21 @@
       "lede": "See what changed in each release. The latest version is {version}.",
       "type": "WebPage",
       "sections": [
+        {
+          "heading": "Version 0.9.0, 24 December 2026",
+          "list": [
+            "Read text in scans: searchable PDFs, text or Word documents from scans and pictures, offline.",
+            "Pages per sheet: 2 to 16 PDF pages on each sheet, or a booklet to fold.",
+            "Photos with their own colour profile convert to AVIF, HEIC, GIF, BMP, JXL and ICO.",
+            "Previews never hold up a save, and impossible settings are explained before anything runs."
+          ],
+          "links": [
+            [
+              "Release 0.9.0 on GitHub",
+              "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v0.9.0"
+            ]
+          ]
+        },
         {
           "heading": "Version 0.8.0, 23 December 2026",
           "list": [

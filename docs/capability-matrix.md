@@ -2,7 +2,7 @@
 
 What each group of tools reads and writes, and what it leaves out. Every tool also has a page with its settings at [filewirl.app/features](https://filewirl.app/features), and `filewirl tool --list` prints the ids and formats from the engine.
 
-The published release is 0.8.0. Read text in scans and Pages per sheet arrive with 0.9.0.
+The published release is 0.9.0.
 
 ## Images
 
