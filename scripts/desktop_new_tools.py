@@ -420,15 +420,19 @@ def check_loudness(path):
 
     total, count = 0.0, 0
     with av.open(str(path)) as container:
-        resampler = av.AudioResampler(format="s16", layout="mono")
+        channels = container.streams.audio[0].codec_context.channels
+        resampler = av.AudioResampler(format="s16", layout="mono" if channels == 1 else "stereo")
         for frame in container.decode(audio=0):
             for out in resampler.resample(frame):
-                data = array("h", bytes(out.planes[0])[: out.samples * 2])
+                data = array("h", bytes(out.planes[0])[: out.samples * channels * 2])
                 total += sum(v * v for v in data)
-                count += len(data)
-    # For one 997 Hz channel the RMS level in dBFS is the loudness in LUFS.
+                count += out.samples
+    # Loudness adds the channels' power together (ITU-R BS.1770), so a stereo
+    # file reaches the target with each side 3 dB lower. Windows' AAC encoder
+    # writes stereo. At 997 Hz the sum in dBFS is the loudness in LUFS.
+    assert channels in (1, 2), f"{channels} channels"
     level = 10 * math.log10(total / count / 32768**2)
-    assert abs(level + 16) < 2, f"{level:.1f} dB, not about -16"
+    assert abs(level + 16) < 2, f"{level:.1f} LUFS, not about -16"
 
 
 def check_speed(path):
