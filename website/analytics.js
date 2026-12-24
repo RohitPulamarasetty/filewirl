@@ -170,24 +170,39 @@
     write(v);
     if (v === "granted") load();
     else withdraw();
-    if (panel?.isConnected) closeChoice(true);
+    if (panel?.isConnected) closeChoice(!panel.classList.contains("analytics-first"));
   };
   let panel;
   let reopen;
+  // While the first-visit card is up the page ends that much lower, so the
+  // footer can be scrolled clear of it and a focused link is never behind it.
+  const room = new ResizeObserver(() => makeRoom());
+  function makeRoom() {
+    const height = panel?.isConnected && panel.classList.contains("analytics-first") ? `${Math.ceil(panel.offsetHeight) + 32}px` : "";
+    document.body.style.paddingBottom = height;
+    document.documentElement.style.scrollPaddingBottom = height;
+  }
   function closeChoice(restoreFocus = false) {
     panel?.remove();
+    room.disconnect();
+    makeRoom();
     reopen?.setAttribute("aria-expanded", "false");
     reopen?.removeAttribute("aria-controls");
     if (restoreFocus) reopen?.focus();
   }
-  const ask = () => {
+  // From the footer the panel opens beside its button and takes the focus. On a
+  // first visit it is a card at the bottom of the page that leaves focus alone.
+  const ask = (first = false) => {
+    closeChoice();
     panel = document.createElement("section");
     panel.id = "analytics-preferences";
-    panel.className = "analytics-preferences";
+    panel.className = first ? "analytics-preferences analytics-first" : "analytics-preferences";
     panel.setAttribute("aria-label", "Analytics preferences");
     const p = document.createElement("p");
     const allowed = preference === "granted";
-    p.append(`Website analytics is ${allowed ? "allowed" : "off"}. Google Analytics measures page visits and download clicks if you allow it. `);
+    p.append(first
+      ? "May this website count visits and download clicks with Google Analytics? Nothing is sent unless you accept. "
+      : `Website analytics is ${allowed ? "allowed" : "off"}. Google Analytics measures page visits and download clicks if you allow it. `);
     const more = document.createElement("a");
     more.href = "/privacy";
     more.textContent = "Privacy details";
@@ -203,13 +218,18 @@
     no.textContent = allowed ? "Turn off analytics" : "No thanks";
     no.addEventListener("click", () => choose("denied"));
     panel.append(p, no, yes);
+    panel.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeChoice(!first);
+    });
+    if (first) {
+      document.body.append(panel);
+      room.observe(panel);
+      return;
+    }
     reopen.parentElement.append(panel);
     reopen.setAttribute("aria-expanded", "true");
     reopen.setAttribute("aria-controls", panel.id);
     no.focus();
-    panel.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") closeChoice(true);
-    });
   };
   const footer = document.querySelector(".footer-bottom");
   if (footer) {
@@ -219,7 +239,7 @@
     reopen.textContent = "Analytics choice";
     reopen.setAttribute("aria-expanded", "false");
     reopen.addEventListener("click", () => {
-      if (panel?.isConnected) closeChoice(true);
+      if (panel?.isConnected && !panel.classList.contains("analytics-first")) closeChoice(true);
       else ask();
     });
     if (!refused) {
@@ -252,4 +272,6 @@
   }
   if (refused) return;
   if (preference === "granted") load();
+  // Asked until there is an answer. An arrival that would not be measured isn't asked.
+  else if (preference !== "denied" && safeReferrer && footer) ask(true);
 })();

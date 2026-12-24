@@ -2635,6 +2635,16 @@ h2 .scribble::after {
   border-radius: var(--radius-sm);
   background: var(--band-a);
 }
+/* The first-visit question: a card over the page, so nothing moves when it appears. */
+.analytics-first {
+  position: fixed;
+  z-index: 90;
+  inset: auto max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) auto;
+  width: min(420px, calc(100vw - 32px));
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+@media print { .analytics-first { display: none; } }
 .analytics-preferences p {
   flex: 1 0 100%;
   margin: 0;

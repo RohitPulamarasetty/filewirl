@@ -105,7 +105,7 @@ const pages = [
 const GROUPS = { "/": "home", "/features": "tool", "/download": "download", "/about": "about", "/privacy": "privacy", "/compare": "compare", "/docs": "docs", "/faq": "docs", "/changelog": "release" };
 const social = `${origin}/assets/og-image.jpg`;
 const socialAlt =
-  "Filewirl: all your file tools, 100% offline. Free and open source.";
+  "Filewirl: all your file tools, on your computer. Free and open source, for macOS, Windows and Linux.";
 const creator = {
   name: "Rohit Kumar Pulamarasetty",
   sameAs: [

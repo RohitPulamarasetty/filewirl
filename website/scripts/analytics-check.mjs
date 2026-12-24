@@ -106,7 +106,9 @@ try {
   }
   const panel = (page) => page.locator(".analytics-preferences");
   const choice = (page) => page.getByRole("button", { name: "Analytics choice" });
+  // The first-visit card may be up; the footer button replaces it with its own panel.
   const open = (page) => choice(page).click();
+  const first = (page) => page.locator(".analytics-first");
 
   // 1. Default build: no analytics script, no preferences panel, no Google.
   {
@@ -118,10 +120,25 @@ try {
     await v.context.close();
   }
 
-  // 2. Analytics build, first visit: no popup, Google request or saved choice.
+  // 2. Analytics build, first visit: one question that takes no focus, no Google request or saved choice.
   {
     const v = await visit(on.base);
-    assert.equal(await panel(v.page).count(), 0);
+    assert.equal(await first(v.page).count(), 1, "a first visit is asked once");
+    assert.equal(await v.page.evaluate(() => document.activeElement === document.body), true, "the question leaves the focus alone");
+    for (const name of ["Accept analytics", "No thanks"]) assert(await first(v.page).getByRole("button", { name }).isVisible(), `${name} is offered`);
+    for (const [width, height] of [[320, 568], [390, 844], [1280, 800]]) {
+      await v.page.setViewportSize({ width, height });
+      const box = await first(v.page).boundingBox();
+      assert(box.x >= 0 && box.y > height / 3 && box.x + box.width <= width && box.y + box.height <= height, `the question fits ${width}x${height} (${JSON.stringify(box)})`);
+      await v.page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+      const end = await v.page.waitForFunction(() => {
+        const card = document.querySelector(".analytics-first").getBoundingClientRect().top;
+        const last = Math.max(...[...document.querySelectorAll(".site-footer a, .site-footer button")].map((e) => e.getBoundingClientRect().bottom));
+        return last <= card;
+      }, null, { timeout: 3000 }).catch(() => null);
+      assert(end, `the whole footer can be reached at ${width}x${height}`);
+    }
+    assert.deepEqual(v.errors, []);
     assert.equal(await choice(v.page).getAttribute("aria-expanded"), "false");
     assert.deepEqual(v.google, [], "no Google request before a choice");
     assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), null);
@@ -132,6 +149,7 @@ try {
     // The address fixes the starting system so the result does not depend on the test machine.
     await v.page.goto(on.base + "/download#macos", { waitUntil: "networkidle" });
     assert.deepEqual(v.google, []);
+    assert.equal(await first(v.page).count(), 1, "asked again until there is an answer");
     // 3. Close with Escape, then decline.
     await open(v.page);
     await v.page.keyboard.press("Escape");
@@ -144,6 +162,20 @@ try {
     await v.page.reload({ waitUntil: "networkidle" });
     assert.equal(await panel(v.page).count(), 0, "a declined choice is remembered");
     assert.deepEqual(v.google, [], "declining sends nothing, now or later");
+    await v.context.close();
+  }
+
+  // 3b. Answering the first-visit question itself: both buttons work and it never comes back.
+  for (const [name, saved] of [["Accept analytics", "granted"], ["No thanks", "denied"]]) {
+    const v = await visit(on.base);
+    await first(v.page).getByRole("button", { name }).click();
+    assert.equal(await panel(v.page).count(), 0);
+    assert.equal(await v.page.evaluate(() => document.body.style.paddingBottom), "", "the reserved room goes with the card");
+    assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), saved);
+    if (saved === "granted") await v.page.waitForFunction(() => window.__standIn === true);
+    assert.equal(v.google.some((u) => u.includes("/gtag/js")), saved === "granted", `${name}: tag loaded only after yes`);
+    await v.page.goto(on.base + "/features", { waitUntil: "networkidle" });
+    assert.equal(await panel(v.page).count(), 0, "an answered question stays away");
     await v.context.close();
   }
 
