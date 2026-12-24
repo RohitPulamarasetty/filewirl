@@ -198,37 +198,6 @@
 @keyframes fade-down { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tw-panel-body details > :not(summary) { animation: none; } }
 
-/* ── Notifications ────────────────────────────────────────────────── */
-.toaster { position: fixed; z-index: 80; right: max(20px, env(safe-area-inset-right)); bottom: 24px; top: auto; display: flex; flex-direction: column-reverse; gap: var(--s-3); width: min(396px, calc(100vw - 32px)); max-height: calc(100dvh - 120px); overflow: visible; pointer-events: none; }
-body:has(.tool-action-bar) .toaster { bottom: 100px; }
-.toast { --tone: var(--fw-accent); pointer-events: auto; position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--s-3); padding: var(--s-4) var(--s-3) var(--s-4) var(--s-4); border-radius: var(--r-lg); color: var(--fw-ink); box-shadow: var(--elev-pop); overflow: hidden; }
-.toast::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--tone); }
-.toast.success { --tone: var(--fw-success); }
-.toast.warning, .toast.partial { --tone: var(--fw-warning); }
-.toast.error { --tone: var(--fw-danger); }
-.toast.processing { --tone: var(--fw-accent); }
-.toast-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: color-mix(in srgb, var(--tone) 15%, transparent); color: var(--tone); }
-.toast-icon svg path { stroke-dasharray: 30; stroke-dashoffset: 30; animation: ab-draw 380ms 120ms var(--ease) forwards; }
-.toast-spin { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--tone) 28%, transparent); border-top-color: var(--tone); animation: ab-rot 800ms linear infinite; }
-.toast-text { display: grid; gap: 3px; min-width: 0; font-size: var(--t-sm); line-height: 1.45; padding-top: 1px; }
-.toast-text strong { font-size: var(--t-md); font-weight: 650; letter-spacing: -.005em; }
-.toast-text > span { color: var(--fw-muted); overflow-wrap: anywhere; }
-.toast-progress { display: flex !important; align-items: center; gap: var(--s-3); margin-top: var(--s-2); }
-.toast-progress progress { flex: 1; height: 5px; appearance: none; border: 0; border-radius: 3px; background: var(--hover); overflow: hidden; }
-.toast-progress progress::-webkit-progress-bar { background: var(--hover); }
-.toast-progress progress::-webkit-progress-value { background: var(--tone); border-radius: 3px; transition: width 240ms var(--ease); }
-.toast-progress em { font-style: normal; font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
-.toast-progress.indeterminate { position: relative; height: 5px; border-radius: 3px; background: var(--hover); overflow: hidden; }
-.toast-progress.indeterminate i { position: absolute; inset: 0 auto 0 0; width: 40%; background: linear-gradient(90deg, transparent, var(--tone), transparent); animation: ab-slide 1.3s var(--ease-in-out) infinite; }
-.toast-actions { display: flex !important; gap: var(--s-2); margin-top: var(--s-2); }
-.toast-actions button { height: 30px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-sm); background: color-mix(in srgb, var(--tone) 14%, transparent); font-weight: 620; font-size: var(--t-xs); }
-.toast-actions button:hover { background: color-mix(in srgb, var(--tone) 22%, transparent); }
-.toast-close { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: none; color: var(--fw-muted); }
-.toast-close:hover { background: var(--hover); color: var(--fw-ink); }
-.toast-close:focus-visible, .toast:focus-visible, .toast-actions button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-@media (max-width: 760px) { .toaster { left: 12px; right: 12px; width: auto; } body:has(.tool-action-bar) .toaster { bottom: 150px; } }
-@media (prefers-reduced-motion: reduce) { .toast-icon svg path { animation: none; stroke-dashoffset: 0; } .toast-spin, .toast-progress.indeterminate i { animation-duration: 2.4s; } }
-
 /* PDF page board: the inspector is already docked, so no second Settings button; toolbar is flat */
 .pdf-board-head > button[aria-controls="pdf-settings-panel"] { display: none; }
 .tw-body.custom .pdf-board-toolbar { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0 0 var(--s-3); }

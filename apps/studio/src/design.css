@@ -604,7 +604,6 @@
 }
 .command-palette::backdrop {
   background: rgb(10 12 20 / 0.32);
-  backdrop-filter: blur(2px);
 }
 .studio .command-palette .search-input input {
   border: 0;

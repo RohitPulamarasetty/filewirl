@@ -2236,6 +2236,17 @@
   function backToWork() {
     while (visiting && history.length) travel();
   }
+  /** Where the last work was started, so its notice can lead back to the result from anywhere. */
+  let workRoute: Route | undefined;
+  $effect(() => {
+    if (busy || utilityBusy) untrack(() => { if (!visiting) workRoute = route(); });
+  });
+  function showResult() {
+    if (busy || utilityBusy) return backToWork();
+    if (!workRoute) return;
+    remember();
+    restore(workRoute);
+  }
   function travel(forward = false) {
     if (choosing || ((busy || utilityBusy) && (forward || !visiting))) return;
     const list = forward ? future : history;
@@ -2268,11 +2279,12 @@
     imagePdf = index === 7;
     combineImages = index === 8;
     splitImage = index === 9;
-    if (index === 6 && !pdfTools) pdfMode = "";
+    // Going back names its own tool. Blanking it first would reset that tool's settings and result.
+    if (record && index === 6 && !pdfTools) pdfMode = "";
     pdfTools = index === 6;
     if (pdfTools) waitingPdfs = 0;
     const family = familyForIndex(index);
-    if (family && (!filesView || filesIndex !== index)) filesTool = "";
+    if (record && family && (!filesView || filesIndex !== index)) filesTool = "";
     filesView = !!family;
     if (family) { filesIndex = index; waitingFiles = 0; }
     home = index === 4;
@@ -2658,7 +2670,7 @@
   /* The image workspace shows once images are chosen and a tool is picked. */
   const imageWorkspace = $derived(!needsTool && !activity && files.length > 0);
   $effect(() => {
-    showWork.run = () => (visiting ? backToWork() : undefined);
+    showWork.run = showResult;
   });
   // The image tools' own bar leaves with their page, so a run seen from Settings or History is told here.
   let imagesAway = false;
@@ -2670,9 +2682,9 @@
     } else if (imagesAway) {
       imagesAway = false;
       if (!away || /\b(stopped|cancell?ed)\b/i.test(status)) dismissKey("tool-run");
-      else if (failures.length && results.length) notify("partial", "Finished with some problems", status, "tool-run");
+      else if (failures.length && results.length) notify("partial", "Finished with some problems", status, "tool-run", { actions: [{ label: "Show result", run: showResult }] });
       else if (error || failures.length) notify("error", "That didn’t finish", error || status, "tool-run");
-      else notify("success", `Finished ${what}`, undefined, "tool-run");
+      else notify("success", `Finished ${what}`, undefined, "tool-run", { actions: [{ label: "Show result", run: showResult }] });
     }
   });
   let trayOpen = $state(false);

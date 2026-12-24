@@ -50,11 +50,6 @@
 
 /* Floating surfaces */
 .studio dialog:not(.about-sheet), dialog.confirm, .choice-popup, .toast { background: var(--fw-overlay); }
-.toast { border-radius: var(--r-lg); box-shadow: var(--elev-pop); }
-.toast::before { display: none; }
-.toast-icon { width: 24px; height: 24px; border-radius: 0; background: none; }
-.toast-actions button { background: none; border: 1px solid var(--hairline-strong); color: var(--fw-ink); }
-.toast-actions button:hover { background: var(--hover); }
 
 /* Workspace surfaces */
 .tw-body, .tw-body.custom { background: var(--fw-canvas); }
@@ -142,6 +137,32 @@
 
 .studio .tw .metadata-panel { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; border: 0; }
 .studio .tw .metadata-panel > .help { margin: 0; }
+
+/* Notifications: above the action bar, out of the way of what they talk about */
+.toaster { position: fixed; z-index: 80; right: 20px; bottom: 20px; display: flex; flex-direction: column-reverse; gap: var(--s-2); width: min(380px, calc(100vw - 32px)); max-height: calc(100dvh - 120px); pointer-events: none; }
+body:has(.tool-action-bar) .toaster { bottom: 82px; }
+.toast { --tone: var(--fw-accent); position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 12px 10px 12px 14px; border-radius: var(--r-lg); box-shadow: var(--elev-pop); color: var(--fw-ink); pointer-events: auto; }
+.toast.success { --tone: var(--fw-success); }
+.toast:is(.warning, .partial) { --tone: var(--fw-warning); }
+.toast.error { --tone: var(--fw-danger); }
+.toast-icon { display: grid; place-items: center; width: 20px; height: 24px; color: var(--tone); }
+.toast-spin { width: 14px; height: 14px; border: 2px solid var(--hairline-strong); border-top-color: var(--tone); border-radius: 50%; animation: ab-rot 800ms linear infinite; }
+.toast-text { display: grid; gap: 2px; min-width: 0; padding-top: 1px; font-size: var(--t-sm); line-height: 1.45; }
+.toast-text strong { font-size: var(--t-md); font-weight: 600; overflow-wrap: anywhere; }
+.toast-text > span { color: var(--fw-muted); overflow-wrap: anywhere; }
+.toast-text .toast-progress { display: flex; align-items: center; gap: var(--s-3); margin-top: 6px; }
+.toast-progress progress { flex: 1; height: 4px; appearance: none; border: 0; border-radius: 2px; background: var(--fw-raised); overflow: hidden; }
+.toast-progress progress::-webkit-progress-bar { background: var(--fw-raised); }
+.toast-progress progress::-webkit-progress-value { background: var(--fill); }
+.toast-progress progress::-moz-progress-bar { background: var(--fill); }
+.toast-progress em { font-size: var(--t-xs); font-style: normal; font-variant-numeric: tabular-nums; }
+.toast-text .toast-actions { display: flex; gap: var(--s-2); margin-top: 8px; }
+.toast-actions button { height: 32px; padding: 0 12px; border: 1px solid var(--hairline-strong); border-radius: var(--r-md); background: none; color: var(--fw-ink); font-size: var(--t-sm); font-weight: 560; }
+.toast-actions button:hover, .toast-close:hover { background: var(--hover); }
+.toast-close { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: var(--r-sm); background: none; color: var(--fw-muted); }
+:is(.toast, .toast-close, .toast-actions button):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 760px) { .toaster { left: 12px; right: 12px; width: auto; } body:has(.tool-action-bar) .toaster { bottom: 136px; } }
+@media (prefers-reduced-motion: reduce) { .toast-spin { animation-duration: 2.4s; } }
 
 /* Files held over the window */
 .native-drop { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: color-mix(in srgb, var(--fw-page) 92%, transparent); color: var(--fw-ink); }

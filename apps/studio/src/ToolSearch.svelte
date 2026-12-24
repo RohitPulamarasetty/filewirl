@@ -223,7 +223,7 @@
               <OperationIcon kind={option.tool.icon} family={shelfOf(option.tool)} size={26} />
               <span class="option-text">
                 <strong>{#each highlight(option.tool.title, terms) as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</strong>
-                <small>{option.tool.description}{#if option.compatible === false}<span class="option-note"> · Doesn’t open the selected files</span>{/if}</small>
+                <small>{#if option.compatible === false}Doesn’t open the files you chose{:else}{option.tool.description}{/if}</small>
               </span>
               {#if option.summary}<span class="option-chip">{option.summary}</span>{/if}
               <span class="option-family">{familyLabel(option.tool)}</span>

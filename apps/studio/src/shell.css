@@ -35,7 +35,7 @@
 
 /* ── One action dock ── */
 .studio .tool-action-bar {
-  padding: 12px 20px; gap: 12px 20px; backdrop-filter: blur(10px);
+  padding: 12px 20px; gap: 12px 20px;
 }
 .studio .tool-action-bar .chip { padding: 3px 10px; border-radius: var(--r-pill); background: var(--hover); color: var(--fw-ink); font-size: var(--t-xs); font-weight: 550; white-space: nowrap; }
 .studio .tool-action-bar .action-status.quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

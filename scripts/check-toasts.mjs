@@ -96,6 +96,46 @@ for (const engine of engines) {
       await context.close();
       checked++;
     }
+    // Work left running is followed by one notice, which leads back to the result once it is done,
+    // even when Settings was opened and closed again in between.
+    for (const from of ["Settings", "All tools"]) {
+      const context = await browser.newContext({ viewport: { width: 1160, height: 780 }, reducedMotion: "reduce" });
+      await context.addInitScript(toolDoubles);
+      const page = await context.newPage();
+      await page.goto(base);
+      await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+      await page.evaluate(() => {
+        window.__tool = "archive-create";
+        const invoke = window.__TAURI_INTERNALS__.invoke;
+        window.__TAURI_INTERNALS__.invoke = async (c, a) => {
+          const result = await invoke(c, a);
+          if (c === "run_file_tool" && !a.options.preview) await new Promise((r) => (window.__finish = r));
+          return result;
+        };
+      });
+      await page.keyboard.press("Control+k");
+      await page.getByRole("combobox", { name: "Find the right tool" }).last().fill("Create an archive");
+      await page.keyboard.press("Enter");
+      await page.getByRole("heading", { level: 1, name: "Create an archive" }).waitFor();
+      await page.getByRole("button", { name: "Choose files", exact: true }).first().click();
+      await page.getByRole("radio", { name: "Smallest", exact: true }).check({ force: true });
+      await page.getByRole("button", { name: "Create ZIP", exact: true }).click();
+      await page.waitForFunction(() => window.__finish);
+      const nav = page.getByRole("complementary", { name: "Studio navigation" });
+      await nav.getByRole("button", { name: "Settings", exact: true }).click();
+      await page.getByRole("status").filter({ hasText: "Working on" }).getByRole("button", { name: "Show", exact: true }).waitFor();
+      await page.evaluate(() => window.__finish());
+      const done = page.getByRole("status").filter({ hasText: "Finished" });
+      await done.waitFor();
+      if (from !== "Settings") await nav.getByRole("button", { name: from, exact: true }).click();
+      assert.equal(await page.locator(".toast").count(), 1, `${engine}: the run left more than one notice`);
+      await done.getByRole("button", { name: "Show result", exact: true }).click();
+      await page.getByRole("heading", { level: 1, name: "Create an archive" }).waitFor();
+      // Coming back once reset the tool: its settings returned to the defaults and the result was gone.
+      await page.getByText("meeting-notes-converted.pdf").first().waitFor();
+      assert(await page.getByRole("radio", { name: "Smallest", exact: true }).isChecked(), `${engine}: the settings were reset on the way back`);
+      await context.close();
+    }
   } finally { await browser.close(); }
 }
 server.close();
