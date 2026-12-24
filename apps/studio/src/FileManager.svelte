@@ -233,13 +233,13 @@
   .fm-row.dragging { opacity: .4; transform: scale(.98); }
   .fm-row.over { box-shadow: inset 0 3px 0 var(--fw-accent), inset 0 0 0 1px var(--hairline-strong); }
   .fm-row[draggable="true"] { cursor: grab; }
-  .fm-no { flex: none; width: 22px; color: var(--fw-muted); font-size: var(--t-xs); font-weight: 650; font-variant-numeric: tabular-nums; text-align: center; }
+  .fm-no { flex: none; width: 22px; color: var(--fw-muted); font-size: var(--t-xs); font-weight: 650; text-align: center; }
   .fm-main { flex: 1 1 auto; display: flex; align-items: center; gap: var(--s-3); min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
-  .fm-tile { display: grid; place-items: center; flex: none; width: 44px; height: 44px; overflow: hidden; border-radius: var(--r-sm); background: color-mix(in srgb, var(--fw-accent) 10%, var(--fw-panel)); color: color-mix(in srgb, var(--fw-accent) 55%, var(--fw-ink)); font-size: 10px; box-shadow: inset 0 0 0 1px var(--hairline); }
+  .fm-tile { display: grid; place-items: center; flex: none; width: 44px; height: 44px; overflow: hidden; border-radius: var(--r-sm); background: color-mix(in srgb, var(--fw-accent) 10%, var(--fw-panel)); color: color-mix(in srgb, var(--fw-accent) 55%, var(--fw-ink)); font-size: var(--t-2xs); box-shadow: inset 0 0 0 1px var(--hairline); }
   .fm-tile img { width: 100%; height: 100%; object-fit: cover; }
   .fm-text { display: grid; min-width: 0; gap: 1px; }
   .fm-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); font-weight: 620; }
-  .fm-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fw-muted); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+  .fm-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fw-muted); font-size: var(--t-xs); }
   .fm-row.bad .fm-text small { color: var(--fw-warning); }
   .fm-status { flex: none; padding: 2px 10px; border-radius: var(--r-pill); background: var(--hover); font-size: var(--t-xs); font-weight: 650; }
   .fm-status[data-status="done"] { background: color-mix(in srgb, var(--fw-success) 16%, transparent); color: color-mix(in srgb, var(--fw-success) 55%, var(--fw-ink)); }
@@ -255,7 +255,7 @@
   .grid .fm-row { flex-direction: column; align-items: stretch; gap: 0; padding: 0; min-height: 0; overflow: hidden; }
   .grid .fm-row:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--hairline-strong), 0 10px 22px -14px rgb(0 0 0 / .45); }
   .grid .fm-main { flex-direction: column; align-items: stretch; gap: 0; }
-  .grid .fm-tile { width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 0; font-size: 14px; font-weight: 700; background-color: color-mix(in srgb, var(--fw-accent) 5%, var(--fw-raised)); }
+  .grid .fm-tile { width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 0; font-size: var(--t-sm); font-weight: 700; background-color: color-mix(in srgb, var(--fw-accent) 5%, var(--fw-raised)); }
   /* A file without a picture needs only room for its type, so its name stays in view. */
   .grid .fm-tile:not(:has(img)) { aspect-ratio: auto; height: 100%; min-height: 72px; flex: 1 1 72px; }
   .grid .fm-text { padding: var(--s-2) var(--s-3) var(--s-3); }

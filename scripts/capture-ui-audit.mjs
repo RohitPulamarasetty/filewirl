@@ -63,7 +63,7 @@ const pages = [
   ["utilities", "file utilities"],
   ["history", "history"],
   ["settings", "settings"],
-  ...["Appearance", "Files and output", "Performance", "Wirl and startup", "Privacy and history", "Updates", "Keyboard shortcuts", "Advanced"].map((tab) => [`settings-${tab.split(" ")[0].toLowerCase()}`, "settings", tab]),
+  ...["Appearance", "Performance", "Wirl and startup", "Privacy and history", "Updates", "Keyboard shortcuts", "Advanced"].map((tab) => [`settings-${tab.split(" ")[0].toLowerCase()}`, "settings", tab]),
   ["about", null, "About Filewirl"],
   ["convert", "convert images"],
   ["compress", "compress images"],

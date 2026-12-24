@@ -59,15 +59,15 @@
   .onboarding { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; text-align: left; padding: 28px; }
   .onboarding > img { display: block; margin: 0 0 12px; border-radius: 12px; }
   .onboarding h2 { margin: 0; font-size: 22px; }
-  .lede { margin: 4px 0 16px; color: var(--muted); font-size: 14px; }
-  .points { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 10px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+  .lede { margin: 4px 0 16px; color: var(--muted); font-size: var(--t-sm); }
+  .points { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 10px; font-size: var(--t-xs); line-height: 1.55; color: var(--muted); }
   .points strong { color: var(--ink); }
-  kbd { font: inherit; font-size: 12px; padding: 1px 5px; margin-right: 2px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--hairline); }
-  .option { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; font-size: 13px; cursor: pointer; margin-bottom: 18px; }
+  kbd { font: inherit; font-size: var(--t-xs); padding: 1px 5px; margin-right: 2px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--hairline); }
+  .option { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; font-size: var(--t-xs); cursor: pointer; margin-bottom: 18px; }
   .option input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--fw-accent); }
   .option span { display: grid; gap: 2px; text-align: left; }
-  .option strong { font-size: 13px; color: var(--ink); }
-  .option small { color: var(--muted); font-size: 12px; }
+  .option strong { font-size: var(--t-xs); color: var(--ink); }
+  .option small { color: var(--muted); font-size: var(--t-xs); }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
   .onboarding :global(button:focus-visible), .option input:focus-visible { outline: 2px solid var(--fw-accent); outline-offset: 2px; }
 </style>

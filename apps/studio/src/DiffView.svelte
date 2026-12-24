@@ -93,7 +93,7 @@
   .verdict { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--fw-ink); }
   .verdict strong { font-size: var(--t-md); font-weight: 640; }
   .verdict p { margin: 2px 0 0; color: var(--fw-muted); font-size: var(--t-sm); }
-  .sign { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: color-mix(in srgb, #d9822b 16%, transparent); font-size: 20px; font-weight: 700; }
+  .sign { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: color-mix(in srgb, #d9822b 16%, transparent); font-size: var(--t-xl); font-weight: 700; }
   .same .sign { background: color-mix(in srgb, #2fa86a 18%, transparent); }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .gap { flex: 1; }

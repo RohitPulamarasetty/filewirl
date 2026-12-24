@@ -399,19 +399,17 @@
   }
   .choice-text small {
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--t-xs);
   }
   .choice-group {
     padding: 10px 10px 4px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--t-2xs);
     font-weight: 650;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
   }
   .choice-popup p {
     padding: 10px;
-    font-size: 12px;
+    font-size: var(--t-xs);
     color: var(--muted);
   }
 </style>

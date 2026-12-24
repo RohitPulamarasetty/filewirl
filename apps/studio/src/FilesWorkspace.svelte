@@ -7,7 +7,6 @@
   import ResultView from "./workspace/ResultView.svelte";
   import { intoView } from "./intoView";
   import { flip } from "svelte/animate";
-  import { fly, scale } from "svelte/transition";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import Toggle from "./controls/Toggle.svelte";
@@ -1637,7 +1636,6 @@
   {#if !files.length && !typedCodes}
   <section class="heading">
     <div>
-      <span class="heading-icon"><OperationIcon kind={current.icon} size={36} /></span>
       <h1 tabindex="-1">{current.title}</h1>
       <p>{current.description}</p>
     </div>
@@ -1657,7 +1655,7 @@
   {#if !files.length && typedCodes}
     <ToolWorkspace hasStage={true} hovering={!!dropHover} hoverCount={dropHover}>
       {#snippet wsHeader()}
-        <ToolHeader icon={current.icon} title={current.title} description={current.description} />
+        <ToolHeader title={current.title} description={current.description} />
       {/snippet}
       {#snippet wsStage()}
         <PreviewStage title="Content" meta={tool === "qr-create" ? "Link or text" : "Text or number"}>
@@ -1692,7 +1690,7 @@
       {/snippet}
     </ToolWorkspace>
   {:else if !files.length}
-    <DropStart icon={current.icon} title="Drop files here" label="Choose files" hovering={!!dropHover} note={`Opens ${current.input_formats.includes("any_regular_file") ? "any file" : current.input_formats.map((f) => f.toUpperCase()).join(", ")}`}>
+    <DropStart title="Drop files here" label="Choose files" hovering={!!dropHover} note={`Opens ${current.input_formats.includes("any_regular_file") ? "any file" : current.input_formats.map((f) => f.toUpperCase()).join(", ")}`}>
       {#snippet actions()}
         <button class="choose" onclick={() => choose(false)} disabled={choosing}>{choosing ? "Reading…" : "Choose files"}</button>
         {#if takesFolders}<button class="choose secondary" onclick={() => chooseFolder(false)} disabled={choosing}>Choose a folder</button>{/if}
@@ -1701,7 +1699,7 @@
   {:else}
     <ToolWorkspace hasStage={hasStage} hovering={!!dropHover} hoverCount={dropHover}>
       {#snippet wsHeader()}
-        <ToolHeader icon={current.icon} title={current.title} description={current.description} />
+        <ToolHeader title={current.title} description={current.description} />
       {/snippet}
       {#snippet wsNotices()}
         {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
@@ -2362,25 +2360,9 @@
   .cut-list button { min-width: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--fw-muted); cursor: pointer; }
   .cut-list button:hover { background: var(--hover); color: var(--fw-ink); }
 
-  .set-aside { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0 30px 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--muted); }
-  .pdf-tools.files-tools, .pdf-tools.files-tools.with-preview { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); grid-template-rows: auto minmax(0, 1fr) auto; min-height: max(480px, calc(100dvh - 156px)); align-items: stretch; }
-  .files-list { grid-column: 1 / -1; padding: 12px 16px; max-height: none; overflow: visible; }
-  .files-list.expanded { max-height: min(42vh, 390px); overflow: auto; }
-  .files-dock-head, .files-dock-head > div { display: flex; align-items: center; gap: 10px; }
-  .files-dock-head { justify-content: space-between; min-width: 0; }
-  .files-dock-head strong { font-size: var(--t-sm); }
-  .files-dock-head span { color: var(--muted); font-size: var(--t-sm); }
-  .files-dock-actions { flex: none; }
-  .files-compact { display: flex; gap: 8px; align-items: center; min-width: 0; padding-top: 10px; overflow: hidden; }
-  .file-chip { display: flex; gap: 8px; align-items: center; min-width: 0; max-width: 44%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; font-size: var(--t-sm); }
-  .file-chip b { flex: none; color: var(--accent); font-size: var(--t-xs); }
-  .file-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .files-preview { grid-column: 1; min-width: 0; }
-  .pdf-settings { grid-column: 2; min-width: 0; }
-  .pdf-tools.files-tools:not(.with-preview) .pdf-settings { grid-column: 1 / -1; justify-self: center; width: min(100%, 720px); }
-  .pdf-tools.files-tools.with-preview > :is(.files-preview, .pdf-settings) { max-height: none; overflow: auto; }
+  .set-aside { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0 30px 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: var(--t-xs); color: var(--muted); }
   :global(.files-tools > .tool-action-bar) { grid-column: 1 / -1; }
-  @media (max-width: 760px) { .pdf-tools.files-tools, .pdf-tools.files-tools.with-preview { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto; min-height: 0; } .files-preview, .pdf-settings { grid-column: 1; } .file-chip { max-width: 65%; } .file-chip:nth-child(2) { display: none; } }
+  @media (max-width: 760px) { }
 
   /* Master layout: on a window of ordinary size the workspace fills it. The preview and the settings
      scroll on their own, and the action bar stays at the bottom edge instead of under long content. */
@@ -2389,10 +2371,8 @@
     :global(main > div:has(> div > .files-tools)),
     :global(main > div > div:has(> .files-tools)) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
     :global(main > div > div:has(> .files-tools) > :not(.files-tools)) { flex: none; }
-    .pdf-tools.files-tools, .pdf-tools.files-tools.with-preview { flex: 1; min-height: 0; }
     :global(.files-tools.with-preview > section) { max-height: none; }
     :global(.files-tools > section) { overflow: auto; overscroll-behavior: contain; }
-    .pdf-tools.files-tools { padding-bottom: 0; gap: 16px; }
     .set-aside { margin-inline: 24px; }
     /* The loaded files read as one slim row: label, a few files, then the actions. */
     :global(.files-list:not(.expanded)) { display: flex; align-items: center; gap: 12px; padding: 8px 14px; }

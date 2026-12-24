@@ -118,7 +118,7 @@ for (const name of which) {
     await page.keyboard.press("ArrowRight");
     assert.equal(await width(), Math.min(max, k0 + 10));
     await page.keyboard.press("Home");
-    assert.equal(await width(), 216);
+    assert.equal(await width(), 232);
     assert.deepEqual(errors, []);
     console.log(`panel resize: ${name} ok`);
   } catch (e) {

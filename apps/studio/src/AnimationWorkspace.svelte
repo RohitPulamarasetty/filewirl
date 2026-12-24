@@ -270,14 +270,14 @@
 {#snippet headerActions()}{/snippet}
 
 {#if !selected}
-<section class="heading"><div><span class="heading-icon"><OperationIcon kind="frames" size={36} /></span><h1 tabindex="-1">Extract GIF frames</h1><p>Choose a frame. Keep its composited appearance in a new PNG.</p></div></section>
-{#if !selected}<DropStart icon="frames" title="Choose a GIF" label="Choose a GIF" text="Inspect its frames and timing. New PNGs are saved; the original stays as it is." note="GIF only · up to 200 frames, 12 million canvas pixels and 100 million composited pixels. Unsupported visual extensions and colour profiles are rejected.">
+<section class="heading"><div><h1 tabindex="-1">Extract GIF frames</h1><p>Choose a frame. Keep its composited appearance in a new PNG.</p></div></section>
+{#if !selected}<DropStart title="Choose a GIF" label="Choose a GIF" text="Inspect its frames and timing. New PNGs are saved; the original stays as it is." note="GIF only · up to 200 frames, 12 million canvas pixels and 100 million composited pixels. Unsupported visual extensions and colour profiles are rejected.">
     {#snippet actions()}<button class="choose" onclick={choose} disabled={busy}>Choose GIF</button>{/snippet}
   </DropStart>{/if}
 {@render animationBody()}
 {:else}
   <ToolWorkspace hasStage={true} settingsTitle="Frame">
-    {#snippet wsHeader()}<ToolHeader icon="frames" title="Extract GIF frames" description="Choose a frame. Keep its composited appearance in a new PNG." actions={headerActions} />{/snippet}
+    {#snippet wsHeader()}<ToolHeader title="Extract GIF frames" description="Choose a frame. Keep its composited appearance in a new PNG." actions={headerActions} />{/snippet}
     {#snippet wsTray()}<FileTray items={[{ id: "gif", name: selected!.name, kind: "GIF", meta: `${selected!.info.width} × ${selected!.info.height} · ${selected!.info.frames.length} frames` }]} activeId="gif" total={size(selected!.bytes)} busy={busy} selectable={false} canReplace={false} onmove={() => {}} onremove={() => {}} onadd={choose} onclear={() => {}} />{/snippet}
     {#snippet wsBody()}
       {@render animationStage()}

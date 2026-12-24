@@ -57,7 +57,7 @@
   .tag.alike { background: color-mix(in srgb, #d9822b 18%, transparent); }
   .file { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
   .file + .file { border-top: 1px solid var(--hairline); }
-  .tile { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; overflow: hidden; background: var(--accent-wash); font-size: 11px; font-weight: 700; color: var(--fw-ink); }
+  .tile { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; overflow: hidden; background: var(--accent-wash); font-size: var(--t-2xs); font-weight: 700; color: var(--fw-ink); }
   .tile img { width: 100%; height: 100%; object-fit: cover; }
   .text { flex: 1; min-width: 0; display: grid; }
   .text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-md); font-weight: 600; color: var(--fw-ink); }

@@ -177,7 +177,7 @@ try {
   await page.getByRole("button", { name: /^\+? ?Add files$/ }).click();
   const notice = page.locator(".set-aside");
   await notice.waitFor();
-  const [box, title] = [await notice.boundingBox(), await page.locator("section.heading:visible .heading-icon").boundingBox()];
+  const [box, title] = [await notice.boundingBox(), await page.locator("section.heading:visible h1").boundingBox()];
   assert.ok(Math.abs(box.x - title.x) <= 4, `notice starts at ${box.x}, the page at ${title.x}`);
   await open("Convert video", "mkv");
   const preview = page.getByRole("group", { name: "Preview of one.mkv" });

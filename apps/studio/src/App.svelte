@@ -6,7 +6,9 @@
   import { tools } from "./tools";
   import ToolCatalog from "./ToolCatalog.svelte";
   import FormatPicker, { type FormatChoice } from "./FormatPicker.svelte";
-  import OperationIcon, { operationHue } from "./OperationIcon.svelte";
+  import OperationIcon from "./OperationIcon.svelte";
+  import Orbit from "./Orbit.svelte";
+  import { shelfOf } from "./shelves";
   import toolRegistry from "./toolRegistry.json";
   import ImagesPdfWorkspace from "./ImagesPdfWorkspace.svelte";
   import CombineWorkspace from "./CombineWorkspace.svelte";
@@ -1595,12 +1597,13 @@
     { to: "utilities" as Destination, title: "File utilities", icon: "utilities", sample: "Rename, find duplicates, compare, verify", count: toolsIn("utilities").length },
   ]);
   /** Example requests on Home; each fills the search so the result shows first. */
-  const tryRequests = ["png to jpg", "compress under 200 KB", "merge pdfs", "word to pdf", "unzip a file", "wav to mp3"];
+  const tryRequests = ["png to jpg", "photo under 200 KB", "merge pdfs", "word to pdf"];
   function tryRequest(request: string) {
     homeQuery = request;
     homeSearch?.focus();
   }
-  const homeFormats = ["JPG", "PNG", "WebP", ...(isMac ? ["HEIC"] : []), "AVIF", "PDF", "DOCX", "XLSX", "CSV", "JSON", "ZIP", "MP3", "MP4"];
+  /** The action button names what the tool does. */
+  const imageVerbs: Record<string, string> = { resize: "Resize", crop: "Crop", rotate: "Rotate", enhance: "Enhance", watermark: "Watermark", redact: "Redact" };
   const popularTools = POPULAR.map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t);
   const usedTools = $derived(mostUsed().map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t));
   const favouriteTools = $derived(toolPrefs.favourites.map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t));
@@ -2738,7 +2741,7 @@
     onclose={closeSidebar}
   />
   <CommandPalette bind:open={searchOpen} disabled={busy || utilityBusy || choosing} selected={selectedFormats} onselect={activateImageTool} onnavigate={go} />
-  <PanelHandle label="Navigation width" bind:value={navWidth} min={192} max={280} initial={216} storageKey="filewirl-nav-width"/>
+  <PanelHandle label="Navigation width" bind:value={navWidth} min={208} max={300} initial={232} storageKey="filewirl-nav-width"/>
   <main id="workspace" data-cat={navGroups.flatMap((g) => g.items).find((i) => i.current)?.icon}>
     <TopBar
       {crumbs}
@@ -2773,7 +2776,6 @@
         {selectedFormats}
         {dropState}
         {dropCount}
-        formats={homeFormats}
         {tryRequests}
         tools={popularTools}
         used={usedTools}
@@ -2803,64 +2805,53 @@
       {#each handoffGroups as [category, group] (category)}
         {@const family = tools.find((tool) => tool.index === (category === "images" ? 0 : category === "pdf" ? 6 : familyForCategory(category)?.index))}
         <section class="opened-file-group" aria-label={family?.title ?? category}>
-          <header class="catalog-section family">
+          <header class="catalog-section">
             <OperationIcon kind={family?.icon ?? "document"} size={28} />
             <h2>{family?.title ?? category}</h2>
             <p>{group.length} {group.length === 1 ? "file" : "files"}</p>
-            <button class="catalog-more" onclick={() => go(category)} disabled={busy || utilityBusy || choosing}>View {family?.title ?? category} tools</button>
+            <button class="text-link" onclick={() => go(category)} disabled={busy || utilityBusy || choosing}>View {family?.title ?? category} tools</button>
           </header>
           <ul class="opened-file-list">{#each group.slice(0, 12) as file}<li title={file.name}>{file.name}</li>{/each}{#if group.length > 12}<li class="more">and {(group.length - 12).toLocaleString()} more</li>{/if}</ul>
-          <div class="home-chips">
+          <div class="tool-links">
             {#each handoffSuggestions(category, group) as tool (tool.id)}
-              <button class="recent-chip" disabled={busy || utilityBusy || choosing} onclick={() => { noteUse(tool.id); activateImageTool(tool.id); }}>
-                <OperationIcon kind={tool.icon} size={20} />{tool.title}
+              <button class="tool-link" disabled={busy || utilityBusy || choosing} onclick={() => { noteUse(tool.id); activateImageTool(tool.id); }}>
+                <OperationIcon kind={tool.icon} family={shelfOf(tool)} size={20} />{tool.title}
               </button>
             {/each}
           </div>
         </section>
       {/each}
     {:else if allTools}
-      <section class="heading"><div><h1 tabindex="-1">All tools</h1><p>Every tool Filewirl offers today. Search by task or format, or filter by file type.</p></div></section>
+      <section class="heading"><div><h1 tabindex="-1">All tools</h1></div></section>
       <ToolCatalog layout="all" onselect={activateImageTool} onopen={(family)=>{remember();navigateTool(family==="images"?0:family==="pdf"?6:fileFamilies.find(f=>f.id===family)?.index??2);}} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery} bind:group={catalogGroup} bind:filter={catalogFilter}/>
     {:else if settings}
       <div class="settings-layout">
+        <h1 tabindex="-1">Settings</h1>
         <nav class="settings-nav" aria-label="Settings sections">
-          <h1 tabindex="-1">Settings</h1>
-          <p class="settings-sub">Everything stays on this computer.</p>
-          {#each [["general","General","M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"],["appearance","Appearance","M12 3a9 9 0 1 0 9 9c0-.5-.4-1-1-1a4 4 0 0 1-4-4c0-.6-.5-1-1-1-.7-.2-2-3-3-3z"],["output","Files and output","M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"],["performance","Performance","M4 17a8 8 0 1 1 16 0M12 17l4-5"],["wirl","Wirl and startup","M13 3 5 14h6l-1 7 8-11h-6z"],["privacy","Privacy and history","M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.500 7-10V6zm-3 9 2 2 4-4"],["updates","Updates","M20 12a8 8 0 1 1-2.500-5.800M20 4v5h-5"],["shortcuts","Keyboard shortcuts","M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8"],["advanced","Advanced","M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4"]] as [id,label,icon]}
-            <button class="settings-tab" aria-current={settingsSection===id?"page":undefined} onclick={()=>{settingsSection=id;}}>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon}/></svg>{label}
-            </button>
+          {#each [["general","General"],["appearance","Appearance"],["performance","Performance"],["wirl","Wirl and startup"],["privacy","Privacy and history"],["updates","Updates"],["shortcuts","Keyboard shortcuts"],["advanced","Advanced"]] as [id,label] (id)}
+            <button class="settings-tab" aria-current={settingsSection===id?"page":undefined} onclick={()=>{settingsSection=id;}}>{label}</button>
           {/each}
         </nav>
         <section class="preferences" aria-label="Studio settings">
-          <section class="pref-group" id="pref-general-panel" hidden={settingsSection!=="general"} aria-labelledby="pref-general"><header class="pref-head"><h2 id="pref-general">General</h2><p>Search, the tools Home remembers and how things are set now.</p></header>
-            <div class="pref-row"><div><strong>Find any tool</strong><p>Search understands everyday requests, such as “make this photo smaller” or “word to pdf”.</p></div>
-              <button class="secondary" onclick={()=>{searchOpen=true;}}><kbd>{modKey}</kbd> <kbd>K</kbd> Search</button></div>
+          <section class="pref-group" id="pref-general-panel" hidden={settingsSection!=="general"} aria-labelledby="pref-general"><h2 id="pref-general">General</h2>
+            <div class="pref-row"><div><strong>Where new files go</strong><p>{outputDefault.folder ? `Studio tools start with the folder “${outputDefault.folder.name}”. Wirl’s quick actions still save beside the originals.` : "Beside the originals, unless you choose a folder here or in a tool."} A name that’s taken gets a number; existing files are never replaced.</p>{#if outputDefault.missing}<p class="pref-note">The saved folder “{outputDefault.missing}” is not there, so files go beside the originals.</p>{/if}</div>
+              <div class="pref-actions">
+                <button class="secondary" disabled={busy||utilityBusy} onclick={()=>changeOutputDefault(chooseOutputDefault)}>Choose folder…</button>
+                {#if outputDefault.folder||outputDefault.missing}<button class="secondary" disabled={busy||utilityBusy} onclick={()=>changeOutputDefault(clearOutputDefault)}>Beside originals</button>{/if}
+              </div></div>
+            <div class="pref-row"><div><strong>Originals</strong><p>Every tool writes new files and checks them before saving. Only Rename files can change an original’s name, and only after you confirm.</p></div></div>
             <div class="pref-row"><div><strong>Favourite and most used tools</strong><p>{toolPrefs.favourites.length} favourite{toolPrefs.favourites.length===1?"":"s"} and {toolPrefs.recent.length} recent tool{toolPrefs.recent.length===1?"":"s"} remembered on this computer. Home puts the ones you use most first.</p></div>
               <button class="secondary" disabled={!toolPrefs.favourites.length&&!toolPrefs.recent.length} onclick={async()=>{if(await ask({title:"Forget favourites and most used tools?",body:"Your files and History are not affected.",action:"Forget",danger:true}))resetToolPrefs();}}>Reset</button></div>
-            <h3 class="pref-sub">At a glance</h3>
-            <div class="pref-glance">
-              {#each [
-                ["appearance", "Appearance", `${appearance === "system" ? "System" : appearance === "dark" ? "Dark" : "Light"} · ${Math.round(interfaceScale * 100)}%`],
-                ["output", "New files go", outputDefault.folder ? outputDefault.folder.name : "Beside the originals"],
-                ["privacy", "History", settingsHistory ? (settingsHistory.enabled ? "On, kept on this computer" : "Off") : "Kept on this computer"],
-                ["shortcuts", "Keyboard", `${modKey} K finds any tool`],
-              ] as [id, label, value] (id)}
-                <button type="button" onclick={() => (settingsSection = id)}><span>{label}</span><strong title={value}>{value}</strong></button>
-              {/each}
-            </div>
-            <h3 class="pref-sub">Support Filewirl</h3>
             <div class="pref-row"><div><strong>Help keep Filewirl free</strong><p>Optional, and nothing is locked either way. Both links open in your browser.</p></div>
               <SupportButtons onsupport={openSupport} /></div>
             <div class="pref-row"><div><strong>Support note</strong><p>A small note at the bottom of Home, at most once every three days and never while files are being worked on. Your choice is kept on this computer.</p></div>
               <label class="pref-switch"><input type="checkbox" checked={supportNote} onchange={(event)=>{allowSupportNote(event.currentTarget.checked);supportNote=supportNoteAllowed();event.currentTarget.checked=supportNote;}}/> Show</label></div>
           </section>
-          <section class="pref-group" id="pref-appearance-panel" hidden={settingsSection!=="appearance"} aria-labelledby="pref-appearance"><header class="pref-head"><h2 id="pref-appearance">Appearance</h2><p>Colours, text size and the sidebar.</p></header>
+          <section class="pref-group" id="pref-appearance-panel" hidden={settingsSection!=="appearance"} aria-labelledby="pref-appearance"><h2 id="pref-appearance">Appearance</h2>
             <div class="pref-row"><div><strong id="pref-theme">Theme</strong><p>{appearance === "system" ? "Following your computer’s appearance." : `Always ${appearance}.`}</p></div>
-              <div class="theme-cards" role="radiogroup" aria-labelledby="pref-theme">
-                {#each [["system","System"],["light","Light"],["dark","Dark"]] as [value,label]}
-                  <label class={`theme-card t-${value}`}><input type="radio" name="appearance-preference" {value} checked={appearance===value} onchange={(event) => changeAppearance(value as AppearancePreference, event.currentTarget)}/><span class="theme-prev" aria-hidden="true"><i></i><i></i><i></i></span><span>{label}</span></label>
+              <div class="segmented" role="radiogroup" aria-labelledby="pref-theme">
+                {#each [["system","System"],["light","Light"],["dark","Dark"]] as [value,label] (value)}
+                  <label><input type="radio" name="appearance-preference" {value} checked={appearance===value} onchange={(event) => changeAppearance(value as AppearancePreference, event.currentTarget)}/>{label}</label>
                 {/each}
               </div></div>
             <div class="pref-row"><div><strong>Interface size</strong><p>Text, controls and panels scale together. {modKey} + and {modKey} − also work; {modKey} 0 resets.</p></div>
@@ -2876,23 +2867,15 @@
                 <label><input type="radio" name="sidebar-preference" checked={sidebarCollapsed} onchange={()=>{if(!sidebarCollapsed)toggleSidebar();}}/>Icons</label>
               </div></div>
           </section>
-          <section class="pref-group" id="pref-output-panel" hidden={settingsSection!=="output"} aria-labelledby="pref-output"><header class="pref-head"><h2 id="pref-output">Files and output</h2><p>Where results go and what happens to your originals.</p></header>
-            <div class="pref-row"><div><strong>Where new files go</strong><p>{outputDefault.folder ? `Studio tools start with the folder “${outputDefault.folder.name}”. Wirl’s quick actions still save beside the originals.` : "Beside the originals, unless you choose a folder here or in a tool."} A name that’s taken gets a number; existing files are never replaced.</p>{#if outputDefault.missing}<p class="pref-note">The saved folder “{outputDefault.missing}” is not there, so files go beside the originals.</p>{/if}</div>
-              <div class="pref-actions">
-                <button class="secondary" disabled={busy||utilityBusy} onclick={()=>changeOutputDefault(chooseOutputDefault)}>Choose folder…</button>
-                {#if outputDefault.folder||outputDefault.missing}<button class="secondary" disabled={busy||utilityBusy} onclick={()=>changeOutputDefault(clearOutputDefault)}>Beside originals</button>{/if}
-              </div></div>
-            <div class="pref-row"><div><strong>Originals</strong><p>Every tool writes new files and checks them before saving. Only Rename files can change an original’s name, and only after you confirm.</p></div></div>
-          </section>
-          <section class="pref-group" id="pref-performance-panel" hidden={settingsSection!=="performance"} aria-labelledby="pref-performance"><header class="pref-head"><h2 id="pref-performance">Performance</h2><p>How much of this computer Filewirl may use.</p></header>
+          <section class="pref-group" id="pref-performance-panel" hidden={settingsSection!=="performance"} aria-labelledby="pref-performance"><h2 id="pref-performance">Performance</h2>
             <PerformancePanel />
           </section>
-          <section class="pref-group" id="pref-wirl-panel" hidden={settingsSection!=="wirl"} aria-labelledby="pref-wirl"><header class="pref-head"><h2 id="pref-wirl">Wirl and startup</h2><p>Quick actions outside the main window.</p></header>
+          <section class="pref-group" id="pref-wirl-panel" hidden={settingsSection!=="wirl"} aria-labelledby="pref-wirl"><h2 id="pref-wirl">Wirl and startup</h2>
             <div class="pref-row"><div><strong>Wirl</strong><p>{onMac ? "Quick actions from the menu bar and Finder: when Wirl appears, its quality preset, and whether Filewirl starts when you log in." : "Quick actions for selected files, opened from your file manager’s menu."}</p></div>
               {#if hostSettings}<button class="secondary" onclick={async()=>{try{await invoke("open_wirl_settings");}catch(e){error=message(e);}}}>Open Wirl settings</button>{:else if onMac}<p class="pref-note">Available in the Filewirl app, or from the Wirl menu-bar icon.</p>{/if}</div>
             <DesktopSettings />
           </section>
-          <section class="pref-group" id="pref-privacy-panel" hidden={settingsSection!=="privacy"} aria-labelledby="pref-privacy"><header class="pref-head"><h2 id="pref-privacy">Privacy and history</h2><p>What is kept, and where.</p></header>
+          <section class="pref-group" id="pref-privacy-panel" hidden={settingsSection!=="privacy"} aria-labelledby="pref-privacy"><h2 id="pref-privacy">Privacy and history</h2>
             <div class="pref-row"><div><strong>Offline by design</strong><p>Files are processed on this computer. Nothing is uploaded and there is no usage tracking.</p></div></div>
             <div class="pref-row"><div><strong>History</strong><p>{settingsHistory ? (settingsHistory.enabled ? `On, kept for ${settingsHistory.retention_days ? `${settingsHistory.retention_days} days` : "until cleared"} · ${settingsHistory.entries.length} ${settingsHistory.entries.length === 1 ? "entry" : "entries"}` : "Off. Nothing new is recorded.") : "A private list of what you made, on this computer."}</p></div>
               <div class="pref-actions">
@@ -2901,13 +2884,13 @@
               </div></div>
             {#if historySettingsError}<p class="pref-note" role="alert">{historySettingsError}</p>{/if}
           </section>
-          <section class="pref-group" id="pref-updates-panel" hidden={settingsSection!=="updates"} aria-labelledby="pref-updates"><header class="pref-head"><h2 id="pref-updates">Updates</h2><p>Check for new versions, and choose how they arrive.</p></header>
+          <section class="pref-group" id="pref-updates-panel" hidden={settingsSection!=="updates"} aria-labelledby="pref-updates"><h2 id="pref-updates">Updates</h2>
             <UpdatePanel variant="settings" />
           </section>
-          <section class="pref-group" id="pref-shortcuts-panel" hidden={settingsSection!=="shortcuts"} aria-labelledby="pref-shortcuts"><header class="pref-head"><h2 id="pref-shortcuts">Keyboard shortcuts</h2><p>Everything here can be done from the keyboard.</p></header>
+          <section class="pref-group" id="pref-shortcuts-panel" hidden={settingsSection!=="shortcuts"} aria-labelledby="pref-shortcuts"><h2 id="pref-shortcuts">Keyboard shortcuts</h2>
             <dl class="pref-shortcuts"><dt>Find a tool</dt><dd><kbd>{modKey}</kbd><kbd>K</kbd></dd><dt>Home · Images · PDF · File utilities · History</dt><dd><kbd>{modKey}</kbd><kbd>1–5</kbd></dd><dt>Show or hide the sidebar</dt><dd><kbd>{modKey}</kbd><kbd>\</kbd></dd><dt>Back · Forward</dt><dd><kbd>{modKey}</kbd><kbd>[</kbd> · <kbd>{modKey}</kbd><kbd>]</kbd></dd><dt>Interface size</dt><dd><kbd>{modKey}</kbd><kbd>+</kbd> · <kbd>{modKey}</kbd><kbd>−</kbd> · <kbd>{modKey}</kbd><kbd>0</kbd></dd></dl>
           </section>
-          <section class="pref-group" id="pref-advanced-panel" hidden={settingsSection!=="advanced"} aria-labelledby="pref-advanced"><header class="pref-head"><h2 id="pref-advanced">Advanced</h2><p>Encoders, diagnostics and starting over.</p></header>
+          <section class="pref-group" id="pref-advanced-panel" hidden={settingsSection!=="advanced"} aria-labelledby="pref-advanced"><h2 id="pref-advanced">Advanced</h2>
             <div class="pref-row"><div><strong>Audio and video encoders</strong><p>{writable || "WAV and FLAC are always built in. Other formats depend on this installation."}</p></div></div>
             {#if codecs.length}
               <div class="pref-row"><div><strong>Phone video: H.264, HEVC and AAC</strong>
@@ -2959,7 +2942,7 @@
       {/key}
     </div>{/if}
     {#if filesView || filesOpened}<div hidden={!filesView}>
-      {#if !filesTool}<section class="heading"><div><span class="heading-icon"><OperationIcon kind={filesFamily.icon} size={36} /></span><h1 tabindex="-1">{filesFamily.title}</h1><p>{displayedFiles.length ? "Choose what to do with your selection." : filesFamily.description}</p></div>
+      {#if !filesTool}<section class="heading"><div><h1 tabindex="-1">{filesFamily.title}</h1><p>{displayedFiles.length ? "Choose what to do with your selection." : filesFamily.description}</p></div>
           {#if displayedFiles.length}<div class="selection-bar"><span class="selection-count" title={displayedFiles.map((f) => f.name).join(", ")}>{displayedFiles.length === 1 ? displayedFiles[0].name : `${displayedFiles.length} files`} selected</span><button class="text-link" onclick={() => filesWorkspace?.clearAll()} disabled={utilityBusy}>Clear</button></div>{/if}</section>
         {#if skippedNote}<p class="catalog-notice" role="status">{skippedNote}</p>{/if}
         {#if displayedFiles.length}
@@ -2985,7 +2968,6 @@
       {#if !imageWorkspace}
       <section class="heading" class:tool-identity={!!selectedTool && !needsTool && !activity}>
         <div>
-          {#if selectedTool && !needsTool && !activity}<span class="heading-icon"><OperationIcon kind={selectedTool.icon} size={36} /></span>{/if}
           <h1 tabindex="-1">{activity ? "History" : needsTool?"Images":selectedTool?.title??"Image tools"}</h1>
           <p>
             {activity
@@ -3014,7 +2996,7 @@
         </li>{/each}
       </ul>{/if}
       {#if !imageWorkspace}{@render imgNotices()}{/if}
-      {#if needsTool&&!activity&&suggestedTools.length}<section class="suggested-tools" aria-labelledby="suggested-heading"><h2 id="suggested-heading">Suggested for {files.length === 1 ? "this image" : `these ${files.length} images`}</h2><div class="home-chips">{#each suggestedTools as tool (tool.id)}<button class="recent-chip" disabled={busy||utilityBusy||choosing||checkingTools} onclick={()=>{noteUse(tool.id);activateImageTool(tool.id);}}><OperationIcon kind={tool.icon} size={20} />{tool.title}</button>{/each}</div></section>{/if}
+      {#if needsTool&&!activity&&suggestedTools.length}<section class="suggested-tools" aria-labelledby="suggested-heading"><h2 id="suggested-heading">Suggested for {files.length === 1 ? "this image" : `these ${files.length} images`}</h2><div class="tool-links">{#each suggestedTools as tool (tool.id)}<button class="tool-link" disabled={busy||utilityBusy||choosing||checkingTools} onclick={()=>{noteUse(tool.id);activateImageTool(tool.id);}}><OperationIcon kind={tool.icon} family={shelfOf(tool)} size={20} />{tool.title}</button>{/each}</div></section>{/if}
       {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();needsTool=false;imageToolId="all";if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} category="images" allowed={allowedTools} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
       {:else if activity}
         {#if results.length}<section class="session" aria-label="Completed files">
@@ -3038,13 +3020,13 @@
         </section>{/if}
         <HistoryWorkspace version={historyVersion} onrepeat={repeatFromHistory} disabled={busy || utilityBusy || choosing} />
       {:else if !files.length}
-        <DropStart icon={selectedTool?.icon ?? "convert"} title="Drop images here" label="Choose images" hovering={dropState === "hover"} note={imageInputs(isMac).join(" · ")}>
+        <DropStart title="Drop images here" label="Choose images" hovering={dropState === "hover"} note={imageInputs(isMac).join(" · ")}>
           {#snippet actions()}<button class="choose" onclick={() => choose()} disabled={choosing}>{choosing ? "Reading…" : "Choose images"}</button>{/snippet}
         </DropStart>
       {:else}
         <ToolWorkspace hasStage={true} settingsTitle="Settings">
           {#snippet wsHeader()}
-            <ToolHeader icon={selectedTool?.icon ?? "convert"} title={selectedTool?.title ?? "Image tools"} description={selectedTool?.description ?? ""} />
+            <ToolHeader title={selectedTool?.title ?? "Image tools"} description={selectedTool?.description ?? ""} />
           {/snippet}
           {#snippet wsNotices()}{@render imgNotices()}{/snippet}
           {#snippet wsTray()}
@@ -3693,7 +3675,7 @@
               {status}
               problem={imageToolId === "palette" ? error : exportBlocked ? profileProblem : flattenBlocked ? "A see-through picture with this colour profile can’t be saved as JPEG. Choose PNG or WebP." : !optionsValid ? settingsHelp : ""}
               problemRole={imageToolId === "palette" ? "alert" : "status"}
-              primaryLabel={imageToolId === 'palette' ? 'Extract colours' : imageToolId === 'all' ? `Create ${files.length === 1 ? 'new copy' : `${files.length} new copies`}` : imageToolId === 'compress' ? 'Compress images' : imageToolId === 'convert' ? 'Convert images' : `Export ${files.length === 1 ? 'image' : `${files.length} images`}`}
+              primaryLabel={imageToolId === 'palette' ? 'Extract colours' : imageToolId === 'all' ? `Create ${files.length === 1 ? 'new copy' : `${files.length} new copies`}` : imageToolId === 'compress' ? 'Compress images' : imageToolId === 'convert' ? 'Convert images' : `${imageVerbs[imageToolId] ?? 'Save'} ${files.length === 1 ? 'image' : `${files.length} images`}`}
               primaryDisabled={imageToolId === "palette" ? choosing || !selected?.info.editable : choosing || flattenBlocked || exportBlocked || !optionsValid}
               secondaryLabel={imageToolId === "palette" || (previewsItself && !refreshProblem) ? "" : editStale ? "Update preview" : "Preview"}
               secondaryDisabled={choosing || flattenBlocked || exportBlocked || !settingsValid}
@@ -3730,62 +3712,38 @@
       </button>
     </header>
     <div class="about-body">
-      <section class="about-hero" aria-label="This version">
-        <div class="about-aurora" aria-hidden="true"><i></i><i></i></div>
-        <img src={logo} width="104" height="104" alt="Filewirl" />
-        <p class="about-name">Filewirl <span>Studio</span></p>
-        <p class="about-tagline">All your file tools. One app.</p>
-        <p class="about-chips"><span class="about-chip">Version <span class="mono">{updates.version || appVersion}</span></span><span class="about-chip ok"><i aria-hidden="true"></i>Works offline</span><span class="about-chip">Apache-2.0</span></p>
-        <div class="about-update-slot"><UpdatePanel variant="about" /></div>
-        <dl class="about-numbers">
-          {#each [[toolRegistry.length, "tools"], [homeFamilies.length, "kinds of file work"], [3, "systems: macOS, Windows, Linux"], [0, "files uploaded"]] as [number, what] (what)}
-            <div><dt>{what}</dt><dd>{number}</dd></div>
-          {/each}
-        </dl>
-      </section>
-      <ul class="about-points" aria-label="How Filewirl treats your files">
-        <li><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a7 7 0 0 1 14 0M8 15.500a4 4 0 0 1 8 0M12 19h.01M3 3l18 18"/></svg><div><strong>Works offline</strong><span>Files never leave this computer. Nothing is uploaded.</span></div></li>
-        <li><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="11" height="14" rx="2"/><path d="M5 7v11a3 3 0 0 0 3 3h8"/></svg><div><strong>Originals stay untouched</strong><span>Results are saved as new copies, never over your files.</span></div></li>
-        <li><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.500 3 8 7 10 4-2 7-5.500 7-10V6zM9 12l2 2 4-4"/></svg><div><strong>No account, no tracking</strong><span>No sign-in, no daily limits, no analytics.</span></div></li>
-      </ul>
-      <section class="about-grid">
-        <div class="about-card">
-          <h3>Open source</h3>
-          <p>Filewirl is free software under the Apache-2.0 license. The name and logo are covered by separate branding terms.</p>
+      <div class="about-id">
+        <img src={logo} width="72" height="72" alt="" />
+        <div>
+          <p class="about-name"><strong>Filewirl</strong> Studio</p>
+          <p>Version <span class="num">{updates.version || appVersion}</span></p>
+        </div>
+      </div>
+      <p class="about-text">{toolRegistry.length} tools for converting, editing and organising files. They run on this computer, without an account or an internet connection, and save results as new copies.</p>
+      <div class="about-update-slot"><UpdatePanel variant="about" /></div>
+      <dl class="about-facts">
+        <dt>Made by</dt>
+        <dd><a href="https://filewirl.app/about#creator" onclick={async (event) => { event.preventDefault(); try { await invoke("open_author_page"); } catch (e) { error = message(e); } }}>Rohit Kumar Pulamarasetty</a></dd>
+        <dt>Licence</dt>
+        <dd>
+          <p>Open source under Apache-2.0; the name and logo have their own terms.</p><p class="legal">Copyright © 2026 Rohit Kumar Pulamarasetty</p>
           <div class="about-actions">
             <button class="secondary" aria-pressed={!!licenses && licenseTitle !== "Third-party notices"} onclick={() => showLicenses(false)}>Software license</button>
             <button class="secondary" aria-pressed={!!licenses && licenseTitle === "Third-party notices"} onclick={() => showLicenses(true)}>Third-party notices</button>
           </div>
-          <div class="about-credit">
-          <h4>Created by</h4>
-          <p class="about-creator"><a
-            href="https://filewirl.app/about#creator"
-            onclick={async (event) => {
-              event.preventDefault();
-              try {
-                await invoke("open_author_page");
-              } catch (e) {
-                error = message(e);
-              }
-            }}>Rohit Kumar Pulamarasetty</a></p>
-        </div>
-          <p class="legal">Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
-        </div>
-        <div class="about-card">
-          <h3>Links</h3>
-          <nav class="about-linklist" aria-label="Filewirl links">
-            {#each [["website","Website","Product pages and downloads"],["source","Source code","Read or build Filewirl yourself"],["issues","Report a problem","Open an issue with details"],["releases","Release notes","What changed in each version"]] as [page,label,hint] (page)}
-              <button onclick={async()=>{try{await openPage(page as "website");}catch(e){error=message(e);}}}><span><strong>{label}</strong><small>{hint}</small></span><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+        </dd>
+        <dt>Links</dt>
+        <dd>
+          <nav class="about-links" aria-label="Filewirl links">
+            {#each [["website","Website"],["source","Source code"],["releases","Release notes"],["issues","Report a problem"]] as [page,label] (page)}
+              <button class="text-link" onclick={async()=>{try{await openPage(page as "website");}catch(e){error=message(e);}}}>{label}</button>
             {/each}
           </nav>
-        </div>
-        <div class="about-card about-support">
-          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h11v5.5A4.5 4.5 0 0 1 11.500 19h-2A4.500 4.500 0 0 1 5 14.500zM16 10.500h1.500a2.500 2.500 0 0 1 0 5H16M8 3.500c-.8 1 .8 1.800 0 2.800m4-2.800c-.8 1 .8 1.800 0 2.800"/></svg>
-          <div><h3>Support Filewirl</h3><p>Filewirl is free. If it helps you, you can support its creator. Both links open in your browser.</p></div>
-          <SupportButtons onsupport={openSupport} />
-        </div>
-      </section>
-      {#if licenses}<section class="about-card about-licenses"><h3>{licenseTitle}</h3><textarea class="licenses" aria-label={licenseTitle} readonly value={licenses}></textarea></section>{/if}
+        </dd>
+        <dt>Support</dt>
+        <dd><p>Filewirl is free. If it saves you time, you can help pay for its upkeep.</p><SupportButtons compact onsupport={openSupport} /></dd>
+      </dl>
+      {#if licenses}<section class="about-licenses"><h3>{licenseTitle}</h3><textarea class="licenses" aria-label={licenseTitle} readonly value={licenses}></textarea></section>{/if}
     </div>
   </dialog>
     <ConfirmDialog />
@@ -3798,9 +3756,8 @@
     class:loading={dropState === "loading"}
     aria-label="File drop"
   >
-    <div class="drop-frame"></div>
     <div class="drop-message">
-      <NavIcon kind="document" />
+      <Orbit state={dropState} width={208} />
       <h2>
         {dropState === "loading"
           ? "Opening your files…"
@@ -3808,8 +3765,8 @@
       </h2>
       <p>
         {dropState === "loading"
-          ? "Checking the files. Your previous selection stays safe."
-          : "Images, PDFs and other files open in the tools that fit. Everything stays on your computer."}
+          ? "Your earlier selection stays until these are ready."
+          : "You’ll see the tools that open them."}
       </p>
       {#if dropState === "loading"}<button onclick={cancelDrop}>
           Cancel selection

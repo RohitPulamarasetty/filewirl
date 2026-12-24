@@ -6,15 +6,10 @@
    reshape Settings, Home or the catalogue. */
 main:has(.tw:not([hidden] *)) { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
 main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden]) { display: contents; }
-.tw { position: relative; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; flex: 1; min-height: 0; height: calc(100dvh - 53px); max-height: calc(100dvh - 53px); }
+.tw { position: relative; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; flex: 1; min-height: 0; height: calc(100dvh - 49px); max-height: calc(100dvh - 49px); }
 .tw > * { min-width: 0; }
 
 /* Header */
-.tw-header { display: flex; align-items: center; }
-.tw-header-icon { display: grid; place-items: center; flex: none; }
-.tw-header-text { min-width: 0; margin-right: auto; }
-.tw-header h1 { margin: 0; letter-spacing: var(--track-title); }
-.tw-header p { margin: 1px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tw-header-actions { display: flex; gap: var(--s-2); }
 .tw-notices:empty { display: none; }
 .tw-notices { display: grid; gap: var(--s-2); }
@@ -34,7 +29,7 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
 .tw-tray-toggle { display: flex; align-items: center; min-width: 0; border: 0; background: transparent; color: var(--fw-ink); text-align: left; transition: background var(--dur-hover); }
 .tw-tray-toggle:hover { background: var(--hover); }
 .tw-stack { display: flex; flex: none; }
-.tw-tile { --c: var(--cat-utilities); display: grid; place-items: center; overflow: hidden; font-weight: 700; letter-spacing: 0.02em; z-index: calc(3 - var(--i)); position: relative; font-family: var(--font-mono); }
+.tw-tile { --c: var(--cat-utilities); display: grid; place-items: center; overflow: hidden; font-weight: 700; z-index: calc(3 - var(--i)); position: relative; font-family: var(--font-mono); }
 .tw-tile:not(:first-child) { font-size: 0; }
 .tw-tile img { width: 100%; height: 100%; object-fit: cover; }
 .tw-tile[data-kind="PDF"] { --c: var(--cat-pdf); }
@@ -48,7 +43,7 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
 .tw-tile:is([data-kind="PNG"], [data-kind="JPEG"], [data-kind="JPG"], [data-kind="WEBP"], [data-kind="HEIC"], [data-kind="AVIF"], [data-kind="TIFF"], [data-kind="SVG"], [data-kind="BMP"]) { --c: var(--cat-images); }
 .tw-tray-text { display: grid; min-width: 0; line-height: 1.25; }
 .tw-tray-text strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tw-tray-text small { color: var(--fw-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.tw-tray-text small { color: var(--fw-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tw-chev { flex: none; color: var(--fw-muted); transition: transform var(--dur-tray) var(--ease); }
 .tw-tray.open .tw-chev { transform: rotate(180deg); }
 .tw-pick { display: flex; align-items: center; min-width: 0; flex: 1; overflow: hidden; mask-image: linear-gradient(90deg, #000 85%, transparent); }
@@ -80,7 +75,7 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
 .tw-pane { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; overflow: hidden; }
 .tw-pane-bar { display: flex; align-items: center; gap: var(--s-3); }
 .tw-pane-bar h2 { margin: 0; }
-.tw-pane-meta { min-width: 0; font-size: var(--t-xs); color: var(--fw-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.tw-pane-meta { min-width: 0; font-size: var(--t-xs); color: var(--fw-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tw-pane-tools { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .tw-pane-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .tw-pane-body.flush { padding: 0; }
@@ -105,7 +100,7 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
 .tw-result { display: grid; animation: tw-rise var(--dur-toast) var(--ease); }
 .tw-result-head { display: flex; align-items: center; }
 .tw-result-head h2 { margin: 0; }
-.tw-result-head p { margin: 1px 0 0; color: var(--fw-muted); font-variant-numeric: tabular-nums; }
+.tw-result-head p { margin: 1px 0 0; color: var(--fw-muted); }
 .tw-check { display: grid; place-items: center; border-radius: 50%; flex: none; }
 .tw-outputs { list-style: none; display: grid; overflow: auto; }
 .tw-out-name { flex: 1; min-width: 0; font-size: var(--t-xs); font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; }
@@ -135,7 +130,7 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
   .tw-settings-open { position: absolute; z-index: 4; right: 12px; top: 6px; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--on-fill); font-size: var(--t-xs); font-weight: 620; box-shadow: var(--elev-2); }
   .tw:not(.solo) .tw-settings { position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; width: min(400px, 92vw); transform: translateX(105%); transition: transform var(--dur-tray) var(--ease); opacity: 1; pointer-events: auto; }
   .tw:not(.solo) .tw-settings.open { transform: none; }
-  .tw-drawer-close { display: grid; place-items: center; position: absolute; z-index: 5; right: 20px; top: 18px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--fw-muted); font-size: 20px; }
+  .tw-drawer-close { display: grid; place-items: center; position: absolute; z-index: 5; right: 20px; top: 18px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--fw-muted); font-size: var(--t-xl); }
   .tw-scrim { display: block; position: fixed; z-index: 55; inset: 0; border: 0; background: rgb(8 10 24 / 0.45); animation: scrim-in var(--dur-dialog) var(--ease); }
   .tw.solo .tw-body { justify-items: stretch; }
 }
@@ -159,7 +154,7 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
 .tw-pane-body .table-preview > .editor.editor .body.body { max-height: none; flex: 1 1 0; min-height: 0; font-family: var(--font-mono); }
 
 /* Custom body: the PDF page board, settings and action area adopt the same panes */
-.tw-body.custom { grid-template-columns: minmax(0, 1fr) var(--tw-settings, clamp(300px, 27vw, 380px)); grid-template-rows: minmax(0, 1fr) auto; }
+.tw-body.custom { grid-template-columns: minmax(0, 1fr) var(--tw-settings, clamp(330px, 27vw, 360px)); grid-template-rows: minmax(0, 1fr) auto; }
 .tw-body.custom:has(> .pdf-settings[hidden]) { grid-template-columns: minmax(0, 1fr); }
 .tw-body.custom > :is(.pdf-board, .pdf-editor-board) { grid-column: 1; grid-row: 1; }
 .tw-body.custom > .pdf-settings { grid-column: 2; grid-row: 1; }
@@ -209,7 +204,6 @@ main .pdf-tool-view:has(> .tw) { display: contents; }
 .tw-body.custom > .pdf-preview { min-height: 0; overflow: auto; border-radius: var(--r-lg); background: color-mix(in srgb, var(--fw-sunken) 38%, var(--fw-panel)); box-shadow: var(--elev-1); padding: var(--s-4); display: grid; align-content: start; gap: var(--s-3); }
 .tw-body.custom > .pdf-preview { grid-template-rows: auto minmax(0, 1fr) auto auto; justify-items: stretch; }
 .tw-body.custom > .pdf-preview .pdf-page { height: 100%; width: auto !important; max-width: 100% !important; max-height: 100%; justify-self: center; box-shadow: var(--elev-2); }
-.tw-body.custom > .pdf-preview .preview-toolbar { display: flex; justify-content: space-between; font-size: var(--t-xs); font-weight: 600; letter-spacing: .04em; color: var(--fw-muted); }
 .tw-body.custom > .pdf-preview > .help { text-align: center; margin: 0; }
 
 /* Utilities with a single working surface (frames, checksums) use one full-width pane. */

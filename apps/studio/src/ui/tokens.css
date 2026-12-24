@@ -1,41 +1,42 @@
 /*
- * Filewirl Studio design tokens - the single source of truth.
- * Loaded last. The legacy --fw-* names are kept as aliases so older screens
- * follow the same palette until they are migrated; new code uses the names in
- * the "Canonical" blocks.
+ * Design tokens: the only place sizes, colours and durations are decided.
+ *
+ * Type is set for reading at 100% scaling on an ordinary laptop. Interface text
+ * is 15 px, descriptions 14 px, and nothing a person has to read is under 13 px;
+ * 12 px is left for keyboard hints and counters.
  */
 :root {
   /* Type */
-  --font: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
-  --t-2xs: 11px;
-  --t-xs: 12px;
-  --t-sm: 13px;
-  --t-md: 14px;
-  --t-lg: 16px;
+  --font: "Mona Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --t-2xs: 12px;
+  --t-xs: 13px;
+  --t-sm: 14px;
+  --t-md: 15px;
+  --t-lg: 17px;
   --t-xl: 20px;
-  --t-2xl: 26px;
-  --t-3xl: 32px;
+  --t-2xl: 28px;
+  --t-3xl: 34px;
   --lh-tight: 1.2;
   --lh-body: 1.5;
-  --track-title: -0.022em;
-  --track-body: -0.006em;
+  --track-title: -0.012em;
+  --track-body: 0;
 
   /* Space (4 px scale) */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px;
 
   /* Side space of a full-width page: grows with the window */
-  --page-x: clamp(24px, 2.6vw, 72px);
+  --page-x: clamp(20px, 3.2vw, 56px);
 
   /* Shape */
-  --r-xs: 6px; --r-sm: 8px; --r-md: 10px; --r-lg: 14px; --r-xl: 18px; --r-pill: 999px;
+  --r-xs: 4px; --r-sm: 6px; --r-md: 7px; --r-lg: 10px; --r-xl: 12px; --r-pill: 999px;
   --fw-radius: var(--r-lg);
   --fw-control-radius: var(--r-sm);
 
   /* Motion */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --ease-spring: var(--ease);
   --dur-hover: 120ms;
   --dur-press: 110ms;
   --dur-toggle: 160ms;
@@ -54,127 +55,100 @@
   --m-spring: var(--ease-spring);
 
   /* Category accents - supporting cues, never the action colour */
-  --cat-images: #2b7de0;
-  --cat-pdf: #e0524f;
-  --cat-documents: #3b6fe0;
-  --cat-presentations: #8a5cf0;
-  --cat-spreadsheets: #1f9d57;
-  --cat-data: #9b4de0;
-  --cat-archives: #0f9488;
-  --cat-audio: #12a6a0;
-  --cat-video: #5b62ea;
-  --cat-utilities: #5f6b85;
 
   --ring: 0 0 0 2px var(--fw-page), 0 0 0 4px var(--focus);
   --fw-duration: var(--dur-toggle);
 }
 
 /*
- * Colour. Each theme is its own palette, planned in layers from back to front,
- * so a surface can always be told from the one behind it:
+ * Colour, from back to front:
  *
- *   chrome   sidebar and top bar
+ *   chrome   the sidebar
  *   page     what pages sit on
  *   canvas   the backdrop behind a preview
- *   panel    cards, file lists, settings
- *   raised   something on a card: a hovered row, a track, a code block
+ *   panel    settings, file lists
+ *   raised   a hovered row, a track, a code block
  *   overlay  menus, dialogs, notifications
  *   field    where a person types or picks
+ *
+ * Surfaces are flat. A thin line separates neighbours and only things that
+ * float (menus, dialogs, notifications) cast a shadow.
  *
  * Indigo has two jobs that need different values: --fw-accent is for words and
  * icons, --fill is for solid buttons and switches, always with --on-fill on it.
  */
 :root {
-  --chrome: #0c0f18;
-  --fw-page: #11151f;
-  --fw-canvas: #0b0e16;
-  --fw-panel: #1a1f2d;
-  --fw-raised: #252c3d;
-  --fw-overlay: #202637;
-  --fw-sunken: #121723;
-  --field: #121723;
-  --field-line: #46516d;
+  --chrome: #0d111b;
+  --fw-page: #131824;
+  --fw-canvas: #0a0d15;
+  --fw-panel: #131824;
+  --fw-raised: #222a3b;
+  --fw-overlay: #1d2332;
+  --fw-sunken: #0d111b;
+  --field: #0d111b;
+  --field-line: #68738f;
   --fw-ink: #eef1f8;
-  --fw-muted: #a3adc4;
-  --fw-line: #2c3447;
-  --fw-accent: #94aaff;
-  --fw-accent-strong: #b0c0ff;
+  --fw-muted: #a9b2c8;
+  --fw-line: #2a3246;
+  --fw-accent: #a3b3ff;
+  --fw-accent-strong: #bccaff;
   --fw-on-accent: #0b1230;
-  --fill: #4a62ee;
-  --fill-hover: #5068f2;
-  --fill-top: #5a6ff2;
+  --fill: #4c62ea;
+  --fill-hover: #4053d6;
   --on-fill: #ffffff;
-  --fill-glow: rgb(74 98 238 / 0.5);
-  --fw-selection: #27325a;
-  --fw-header: #0c0f18f2;
+  --fw-selection: #26315a;
   --fw-success: #5bd6a0;
   --fw-danger: #ff9a94;
   --fw-on-danger: #2a0b0b;
   --fw-warning: #f3c76f;
-  --violet: #b3a1ff;
-  --focus: #9db0ff;
-  --hairline: rgb(196 210 255 / 0.1);
-  --hairline-strong: rgb(196 210 255 / 0.18);
-  --hover: rgb(196 210 255 / 0.07);
-  --press: rgb(196 210 255 / 0.12);
-  --canvas-glow: rgb(86 118 255 / 0.13);
-  --canvas-glow-2: rgb(54 160 220 / 0.07);
-  --hero-base: linear-gradient(180deg, #1b2236, #161b2a);
-  --hero-blue: #2f6fe0; --hero-indigo: #4c50d8; --hero-violet: #7a4fd0;
-  --hero-strength: 0.5;
-  --edge-light: inset 0 1px 0 rgb(255 255 255 / 0.05);
-  --elev-1: var(--edge-light), 0 0 0 1px var(--hairline), 0 1px 3px rgb(0 0 0 / 0.35);
-  --elev-2: var(--edge-light), 0 0 0 1px var(--hairline-strong), 0 14px 30px -14px rgb(0 0 0 / 0.75);
-  --elev-pop: var(--edge-light), 0 0 0 1px var(--hairline-strong), 0 30px 70px -20px rgb(0 0 0 / 0.85), 0 4px 14px rgb(0 0 0 / 0.4);
-  --cat-images: #62a8ff; --cat-pdf: #ff857d; --cat-documents: #83a4ff; --cat-presentations: #bb9dff;
-  --cat-spreadsheets: #56cc8f; --cat-data: #cd97ff; --cat-archives: #48cfc1; --cat-audio: #45cfe0;
-  --cat-video: #9c9dff; --cat-utilities: #a4afc9;
+  --violet: #b9a6ff;
+  --focus: #a3b3ff;
+  --hairline: #2a3246;
+  --hairline-strong: #3b4560;
+  --hover: rgb(190 205 255 / 0.08);
+  --press: rgb(190 205 255 / 0.14);
+  --edge-light: 0 0 0 0 transparent;
+  --elev-1: 0 0 0 1px var(--hairline);
+  --elev-2: 0 0 0 1px var(--hairline-strong);
+  --elev-pop: 0 0 0 1px var(--hairline-strong), 0 18px 48px -12px rgb(0 0 0 / 0.7);
+  --cat-images: #6aaeff; --cat-pdf: #ff8a80; --cat-documents: #8facff; --cat-presentations: #c0a4ff;
+  --cat-spreadsheets: #5fce94; --cat-data: #d09dff; --cat-archives: #52cfc2; --cat-audio: #4fcde0;
+  --cat-video: #a5a6ff; --cat-utilities: #aab4cc;
 }
 :root[data-theme="light"] {
-  --chrome: #edf1fa;
-  --fw-page: #f7f9fd;
-  --fw-canvas: #e8edf8;
+  --chrome: #f1f3f8;
+  --fw-page: #ffffff;
+  --fw-canvas: #e9ecf3;
   --fw-panel: #ffffff;
-  --fw-raised: #eff3fb;
+  --fw-raised: #f1f3f8;
   --fw-overlay: #ffffff;
-  --fw-sunken: #e6ebf6;
+  --fw-sunken: #eceff5;
   --field: #ffffff;
-  --field-line: #b3bdd6;
-  --fw-ink: #111733;
-  --fw-muted: #525c78;
-  --fw-line: #dce2ef;
-  --fw-accent: #3d50d6;
-  --fw-accent-strong: #2f40bb;
+  --field-line: #8b95ad;
+  --fw-ink: #10173a;
+  --fw-muted: #505b78;
+  --fw-line: #dde2ec;
+  --fw-accent: #3a4dd0;
+  --fw-accent-strong: #2c3db0;
   --fw-on-accent: #ffffff;
-  --fill: #4356e0;
-  --fill-hover: #3647c8;
-  --fill-top: #5468ee;
+  --fill: #3f53dc;
+  --fill-hover: #3345c4;
   --on-fill: #ffffff;
-  --fill-glow: rgb(67 86 224 / 0.42);
-  --fw-selection: #e3e9ff;
-  --fw-header: #f7f9fdf2;
+  --fw-selection: #e5eaff;
   --fw-success: #0a7547;
   --fw-danger: #bd2430;
   --fw-on-danger: #ffffff;
   --fw-warning: #8a5808;
-  --violet: #6f57dc;
-  --focus: #5468ee;
-  --hairline: rgb(24 38 92 / 0.1);
-  --hairline-strong: rgb(24 38 92 / 0.18);
-  --hover: rgb(38 58 140 / 0.06);
-  --press: rgb(38 58 140 / 0.11);
-  --canvas-glow: rgb(96 128 255 / 0.16);
-  --canvas-glow-2: rgb(168 130 255 / 0.12);
-  --hero-base: linear-gradient(180deg, #ffffff, #f3f6ff);
-  --hero-blue: #8fbcfb; --hero-indigo: #a6affa; --hero-violet: #cbb4fa;
-  --hero-strength: 0.5;
-  --edge-light: 0 0 0 0 transparent;
-  --elev-1: 0 0 0 1px var(--hairline), 0 1px 2px rgb(24 38 92 / 0.06), 0 4px 12px -8px rgb(24 38 92 / 0.12);
-  --elev-2: 0 0 0 1px var(--hairline-strong), 0 2px 4px rgb(24 38 92 / 0.05), 0 16px 32px -18px rgb(24 38 92 / 0.32);
-  --elev-pop: 0 0 0 1px var(--hairline-strong), 0 30px 70px -28px rgb(24 38 92 / 0.45), 0 4px 14px rgb(24 38 92 / 0.08);
-  --cat-images: #1f74d8; --cat-pdf: #d23c38; --cat-documents: #3566d6; --cat-presentations: #7a49e0;
-  --cat-spreadsheets: #138146; --cat-data: #8739cf; --cat-archives: #0a7c72; --cat-audio: #0a7f93;
-  --cat-video: #5053de; --cat-utilities: #55617c;
+  --violet: #6a50d8;
+  --focus: #3f53dc;
+  --hairline: #dde2ec;
+  --hairline-strong: #c6cddc;
+  --hover: rgb(28 44 110 / 0.055);
+  --press: rgb(28 44 110 / 0.1);
+  --elev-pop: 0 0 0 1px var(--hairline-strong), 0 18px 44px -14px rgb(20 30 80 / 0.32);
+  --cat-images: #1a6ccc; --cat-pdf: #cc3733; --cat-documents: #3460cf; --cat-presentations: #7444d8;
+  --cat-spreadsheets: #127a42; --cat-data: #8234c8; --cat-archives: #0a756c; --cat-audio: #0a7689;
+  --cat-video: #4c4fd6; --cat-utilities: #505c78;
 }
 
 /* Reduced motion and Resource saver switch durations off, as before. */

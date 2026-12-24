@@ -9,7 +9,6 @@
   import PanelHead from "./PanelHead.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
-  import type { ManagerItem } from "./FileManager.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -175,18 +174,17 @@
 {#if !file}
 <section class="heading combine-heading">
   <div>
-    <span class="heading-icon"><OperationIcon kind="split" size={36} /></span>
     <h1 tabindex="-1">Split image</h1>
     <p>Cut one image into a grid or fixed-size tiles, saved together in a new folder.</p>
   </div>
   {#if files.length}<div class="selection-bar">{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="secondary" onclick={() => onchoose(false)} disabled={busy}>Choose another image</button></div>{/if}
 </section>
-  <DropStart icon="split" title="Drop an image to split" label="Choose an image" {hovering} note={imageInputs(isMac).join(" · ")}>
+  <DropStart title="Drop an image to split" label="Choose an image" {hovering} note={imageInputs(isMac).join(" · ")}>
     {#snippet actions()}<button class="choose" onclick={() => onchoose(false)}>Choose image</button>{/snippet}
   </DropStart>
 {:else}
   <ToolWorkspace hasStage={true} hovering={hovering} settingsTitle="Split settings">
-    {#snippet wsHeader()}<ToolHeader icon="split" title="Split image" description="Cut one image into a grid or fixed-size tiles, saved together in a new folder." />{/snippet}
+    {#snippet wsHeader()}<ToolHeader title="Split image" description="Cut one image into a grid or fixed-size tiles, saved together in a new folder." />{/snippet}
     {#snippet wsNotices()}{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}{/snippet}
     {#snippet wsTray()}
       <FileTray items={[{ id: file.id, name: file.name, kind: file.info.format.toUpperCase(), meta: `${file.info.width} × ${file.info.height}` }]} activeId={file.id} total="" busy={busy} selectable={false} canReplace={false} onmove={() => {}} onremove={() => onclear?.()} onadd={() => onchoose(false)} onclear={() => onclear?.()} />
@@ -223,7 +221,7 @@
     </section>
 
     <section class="combine-settings pdf-settings" tabindex="0" aria-label="Split settings">
-      <PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
+      <PanelHead title="Settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
       <fieldset disabled={busy}>
         <legend class="sr-only">Split settings</legend>
         <Segmented label="Split by" bind:value={mode} options={[{ value: "grid", label: "Grid" }, { value: "size", label: "Tile size" }]} />

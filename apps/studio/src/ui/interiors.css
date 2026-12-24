@@ -23,7 +23,7 @@
 
 /* Archive explorer */
 .studio .archive-find { width: 100%; box-sizing: border-box; min-height: 38px; padding: 0 14px; border-radius: var(--r-md); }
-.studio .archive-head { display: flex; justify-content: space-between; padding: 8px 14px; border-radius: var(--r-md) var(--r-md) 0 0; background: color-mix(in srgb, var(--fw-accent) 7%, var(--fw-raised)); color: var(--fw-muted); font-size: var(--t-xs); font-weight: 620; letter-spacing: .04em; text-transform: uppercase; }
+.studio .archive-head { display: flex; justify-content: space-between; padding: 8px 14px; border-radius: var(--r-md) var(--r-md) 0 0; background: color-mix(in srgb, var(--fw-accent) 7%, var(--fw-raised)); color: var(--fw-muted); font-size: var(--t-xs); font-weight: 620; }
 .studio .tw-pane-body .archive-tree { max-height: none; flex: 1 1 auto; min-height: 180px; margin: -12px 0 0; padding: 4px; border-radius: 0 0 var(--r-lg) var(--r-lg); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); }
 .studio .archive-tree li { min-height: 36px; border-radius: var(--r-sm); padding-right: 12px; transition: background var(--dur-hover); }
 .studio .archive-tree li:hover { background: var(--hover); }
@@ -70,7 +70,7 @@
 .studio .pdf-page-card .pdf-page-actions { position: absolute; left: 50%; bottom: 40px; transform: translate(-50%, 6px); display: flex; gap: 1px; padding: 3px; border-radius: var(--r-pill); background: var(--fw-panel); box-shadow: var(--elev-2), inset 0 0 0 1px var(--hairline-strong); opacity: 0; pointer-events: none; transition: opacity var(--dur-hover) var(--ease), transform var(--dur-hover) var(--ease); z-index: 3; }
 .studio .pdf-page-card:is(:hover, :focus-within, .picked) .pdf-page-actions { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 /* A touch screen has no pointer to reveal them with. */
-.studio .pdf-page-card .pdf-page-actions button { display: grid; place-items: center; min-height: 0; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fw-ink); font-size: 14px; line-height: 1; }
+.studio .pdf-page-card .pdf-page-actions button { display: grid; place-items: center; min-height: 0; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fw-ink); font-size: var(--t-sm); line-height: 1; }
 .studio .pdf-page-card .pdf-page-actions button:hover:not(:disabled) { background: var(--press); }
 .studio .pdf-page-card .pdf-page-actions button:last-child:not(:first-child):hover:not(:disabled) { background: color-mix(in srgb, var(--fw-danger, #d64545) 16%, transparent); color: var(--fw-danger, #d64545); }
 .studio .pdf-page-card.lifted { opacity: .55; transform: scale(.98); }
@@ -79,7 +79,7 @@
 /* Notices: errors and results read as designed states, not stray text */
 .studio .tw-notices { display: grid; gap: var(--s-2); }
 .studio .tw-notices .error, .studio .tw-notices [role="alert"] { position: relative; display: flex; align-items: center; gap: 12px; margin: 0; padding: 12px 16px 12px 48px; border: 0; border-radius: var(--r-lg); background: color-mix(in srgb, var(--fw-danger, #d64545) 9%, var(--fw-panel)); color: var(--fw-ink); font-size: var(--t-sm); line-height: 1.45; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fw-danger, #d64545) 32%, transparent); }
-.studio .tw-notices .error::before, .studio .tw-notices [role="alert"]::before { content: "!"; position: absolute; left: 14px; top: 50%; translate: 0 -50%; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--fw-danger, #d64545); color: var(--fw-on-danger, #fff); font-size: 13px; font-weight: 750; }
+.studio .tw-notices .error::before, .studio .tw-notices [role="alert"]::before { content: "!"; position: absolute; left: 14px; top: 50%; translate: 0 -50%; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--fw-danger, #d64545); color: var(--fw-on-danger, #fff); font-size: var(--t-xs); font-weight: 750; }
 .studio .tw-notices .error strong { font-weight: 650; }
 .studio .result-note { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--fw-success) 10%, var(--fw-panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fw-success) 34%, transparent); font-size: var(--t-sm); font-weight: 560; color: var(--fw-ink); animation: note-in var(--dur-toast) var(--ease); }
 .studio .result-note > span:first-child { flex: 1; }
@@ -89,8 +89,7 @@
 /* One panel head everywhere: PDF, Combine and the other custom-body tools use PanelHead */
 .tw-body.custom > :is(.pdf-board, .pdf-editor-board, .pdf-settings, .pdf-preview):has(> .panel-head) { padding-top: 0; }
 .tw .panel-head { display: flex; align-items: center; gap: var(--s-2); margin: 0 calc(var(--s-4) * -1) var(--s-3); padding: 0 var(--s-3) 0 var(--s-4); border: 0; border-bottom: 1px solid var(--hairline); background: none; }
-.tw .panel-head .panel-icon { display: none; }
-.tw .panel-head .panel-title, .tw .panel-head h2 { margin: 0; letter-spacing: 0; text-transform: none; color: var(--fw-ink); }
+.tw .panel-head .panel-title, .tw .panel-head h2 { margin: 0; letter-spacing: 0; color: var(--fw-ink); }
 .tw .panel-head .panel-meta { color: var(--fw-muted); font-size: var(--t-xs); font-weight: 450; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tw .panel-head .panel-actions { margin-left: auto; display: flex; align-items: center; gap: var(--s-2); }
 .tw .panel-head .text-link { border: 0; background: none; padding: 4px 6px; color: var(--fw-accent); font-size: var(--t-xs); font-weight: 620; border-radius: var(--r-xs); }
@@ -104,7 +103,7 @@
 
 /* PdfEditor and images-to-PDF use .settings-head: same head as every other panel */
 .tw .settings-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin: 0 calc(var(--s-4) * -1) var(--s-3); padding: 0 var(--s-3) 0 var(--s-4); border: 0; border-bottom: 1px solid var(--hairline); background: none; }
-.tw .settings-head .inspector-title, .tw .settings-head h2 { margin: 0; letter-spacing: 0; text-transform: none; color: var(--fw-ink); }
+.tw .settings-head .inspector-title, .tw .settings-head h2 { margin: 0; letter-spacing: 0; color: var(--fw-ink); }
 .tw .settings-head .text-link { border: 0; background: none; padding: 4px 6px; color: var(--fw-accent); font-size: var(--t-xs); font-weight: 620; border-radius: var(--r-xs); }
 .tw .settings-head .text-link:hover:not(:disabled) { background: var(--hover); }
 

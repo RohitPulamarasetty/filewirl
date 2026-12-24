@@ -337,18 +337,17 @@
 {#if !files.length}
 <section class="heading combine-heading">
   <div>
-    <span class="heading-icon"><OperationIcon kind="combine" size={36} /></span>
     <h1 tabindex="-1">Combine images</h1>
     <p>Join photos side by side, stacked, in a grid or as a labelled contact sheet.</p>
   </div>
   {#if files.length}<div class="selection-bar"><span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="secondary" onclick={() => onchoose(true)} disabled={busy}>+ Add images</button></div>{/if}
 </section>
-  <DropStart icon="combine" title="Drop two or more images" label="Choose images" {hovering} note={imageInputs(isMac).join(" · ")}>
+  <DropStart title="Drop two or more images" label="Choose images" {hovering} note={imageInputs(isMac).join(" · ")}>
     {#snippet actions()}<button class="choose" onclick={() => onchoose(false)}>Choose images</button>{/snippet}
   </DropStart>
 {:else}
   <ToolWorkspace hasStage={true} hovering={hovering} settingsTitle="Combine settings">
-    {#snippet wsHeader()}<ToolHeader icon="combine" title="Combine images" description="Join photos side by side, stacked, in a grid or as a labelled contact sheet." />{/snippet}
+    {#snippet wsHeader()}<ToolHeader title="Combine images" description="Join photos side by side, stacked, in a grid or as a labelled contact sheet." />{/snippet}
     {#snippet wsNotices()}{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}{/snippet}
     {#snippet wsTray()}
       <FileTray items={trayItems} activeId="" bind:expanded={trayOpen} total={`${ordered.length} ${ordered.length === 1 ? "image" : "images"}`} ordered={true} busy={busy} selectable={false} canReplace={false}
@@ -416,7 +415,7 @@
     </section>
 
     <section class="combine-settings pdf-settings" tabindex="0" aria-label="Combine settings">
-      <PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
+      <PanelHead title="Settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
       <fieldset disabled={busy}>
         <legend class="sr-only">Arrangement</legend>
         <div class="combine-presets" role="radiogroup" aria-label="Arrangement">

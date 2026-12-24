@@ -98,7 +98,7 @@
     align-items: center;
     gap: 16px;
     margin: 16px 0;
-    font-size: 12px;
+    font-size: var(--t-xs);
   }
   .anchor-label {
     display: grid;

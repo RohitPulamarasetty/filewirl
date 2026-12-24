@@ -149,7 +149,7 @@ try {
   // The other settings: default folder, temporary files, diagnostics, reset.
   {
     const { page, context, errors } = await open(browser);
-    await page.getByRole("button", { name: "Files and output", exact: true }).first().click();
+    await page.getByRole("button", { name: "General", exact: true }).first().click();
     await page.getByRole("button", { name: "Choose folder…" }).click();
     await page.getByText("Studio tools start with the folder “Results”").waitFor();
     await page.getByRole("button", { name: "Beside originals" }).click();

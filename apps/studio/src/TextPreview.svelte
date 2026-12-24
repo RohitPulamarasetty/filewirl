@@ -147,7 +147,7 @@
 <style>
   .editor { margin: 8px 0; border: 1px solid var(--card-border, var(--line)); border-radius: var(--r-md, 10px); background: var(--fw-panel, var(--surface)); overflow: hidden; }
   .bar { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--card-border, var(--line)); background: var(--hover); font-size: var(--t-xs, 12px); }
-  .kind { padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--fw-accent) 14%, transparent); color: var(--accent-ink, var(--fw-accent)); font-weight: 700; letter-spacing: .05em; font-size: 10px; }
+  .kind { padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--fw-accent) 14%, transparent); color: var(--accent-ink, var(--fw-accent)); font-weight: 700; font-size: var(--t-2xs); }
   .meta { color: var(--fw-muted, var(--muted)); font-variant-numeric: tabular-nums; }
   .verdict { margin-inline-start: auto; padding: 1px 9px; border-radius: 999px; color: var(--fw-muted, var(--muted)); background: var(--hover); font-weight: 600; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .verdict.ok { color: #1f7a4a; background: color-mix(in srgb, #2fa86a 16%, transparent); }

@@ -1,7 +1,12 @@
 /*
- * Typefaces: Geist (sans) and Geist Mono, SIL Open Font License 1.1.
- * Self-hosted variable fonts bundled by Vite, so first launch needs no network
- * and no refresh. The fallback stack is metric-close so text does not jump.
+ * Mona Sans, the typeface of the Filewirl name and website (SIL Open Font
+ * License 1.1). Bundled, so nothing is downloaded. Scripts it does not cover,
+ * such as Cyrillic or Japanese file names, use the system's font.
  */
-@import "@fontsource-variable/geist/wght.css";
-@import "@fontsource-variable/geist-mono/wght.css";
+@font-face {
+  font-family: "Mona Sans";
+  src: url("../../../../website/assets/fonts/mona-sans.woff2") format("woff2");
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: block;
+}

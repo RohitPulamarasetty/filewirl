@@ -51,7 +51,7 @@
   .perf-mode label { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; cursor: pointer; }
   .perf-mode input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--fw-accent); }
   .perf-mode span { display: grid; gap: 2px; text-align: left; }
-  .perf-mode small { font-size: 12px; line-height: 1.45; color: var(--muted); }
+  .perf-mode small { font-size: var(--t-xs); line-height: 1.45; color: var(--muted); }
   .perf-mode input:focus-visible { outline: 2px solid var(--fw-accent); outline-offset: 2px; }
-  .perf-sub { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+  .perf-sub { margin: 4px 0 0; font-size: var(--t-xs); line-height: 1.5; color: var(--muted); }
 </style>

@@ -313,7 +313,7 @@
   .full { flex: 1 1 120px; min-width: 0; min-height: 32px; padding: 7px 10px; box-sizing: border-box; border-radius: var(--r-md, 10px); box-shadow: inset 0 0 0 1px var(--hairline); background: var(--fw-panel); font-size: var(--t-sm, 13px); line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
   .search { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; }
   .search input { width: 170px; min-height: 32px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--card-border, var(--hairline)); border-radius: var(--r-md, 10px); background: var(--fw-panel); color: var(--fw-ink); font: inherit; font-size: var(--t-sm, 13px); }
-  .search button { width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-sm, 8px); background: transparent; color: var(--fw-ink); font-size: 17px; cursor: pointer; }
+  .search button { width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-sm, 8px); background: transparent; color: var(--fw-ink); font-size: var(--t-lg); cursor: pointer; }
   .search button:hover:not(:disabled) { background: var(--hover); }
   .search button:disabled { opacity: .4; cursor: default; }
   .count { padding: 0 4px; font-size: var(--t-xs, 12px); color: var(--fw-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }

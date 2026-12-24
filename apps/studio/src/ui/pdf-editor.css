@@ -4,7 +4,7 @@
 
 .stage-bar { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--s-4); min-height: 48px; padding: 6px var(--s-4); background: var(--fw-panel); border-bottom: 1px solid var(--hairline); }
 .stage-bar .stage-nav { flex-wrap: nowrap; gap: 4px; font-size: var(--t-sm); color: var(--fw-muted); }
-.studio .stage-bar .stage-nav > button { min-width: 32px; height: 32px; min-height: 32px; padding: 0 9px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fw-ink); font: inherit; font-size: 13px; font-weight: 560; cursor: pointer; transition: background var(--dur-hover) var(--ease); }
+.studio .stage-bar .stage-nav > button { min-width: 32px; height: 32px; min-height: 32px; padding: 0 9px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fw-ink); font: inherit; font-size: var(--t-xs); font-weight: 560; cursor: pointer; transition: background var(--dur-hover) var(--ease); }
 .studio .stage-bar .stage-nav > button:hover:not(:disabled) { background: var(--hover); }
 .studio .stage-bar .stage-nav > button[aria-pressed="true"] { background: var(--accent-wash); color: var(--fw-accent); }
 .studio .stage-bar .stage-nav > button:disabled { opacity: .38; }
@@ -13,13 +13,9 @@
 .page-rail { grid-area: rail; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 10px; padding: 14px 12px; background: var(--fw-panel); border-right: 1px solid var(--hairline); }
 .studio .page-rail button { display: grid; justify-items: center; gap: 4px; padding: 6px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--fw-muted); cursor: pointer; content-visibility: auto; contain-intrinsic-size: 92px 128px; }
 .studio .page-rail button:hover { background: var(--hover); }
-.rail-paper { position: relative; display: block; width: 72px; max-height: 110px; background: #fff; box-shadow: 0 0 0 1px var(--hairline-strong); }
-.rail-paper img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.rail-paper i { position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--fill); border: 2px solid var(--fw-panel); }
-.page-rail small { font-size: 11px; font-variant-numeric: tabular-nums; }
+.page-rail small { font-size: var(--t-2xs); font-variant-numeric: tabular-nums; }
 .studio .page-rail button[aria-current] { background: var(--accent-wash); color: var(--fw-accent); }
 .page-rail button[aria-current] small { font-weight: 700; }
-.page-rail button[aria-current] .rail-paper { box-shadow: 0 0 0 2px var(--fw-accent); }
 
 .stage-canvas { grid-area: canvas; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 20px 24px; background: var(--fw-canvas); }
 .stage-canvas > .stage { width: max-content; min-width: 100%; }
@@ -64,11 +60,11 @@
 .studio .mark-tools button { display: grid; justify-items: center; align-content: center; gap: 5px; min-width: 0; height: 58px; padding: 4px 2px; border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--fw-panel); color: var(--fw-ink); cursor: pointer; transition: background var(--dur-hover) var(--ease), border-color var(--dur-hover) var(--ease); }
 .studio .mark-tools button:hover:not(:disabled) { background: var(--hover); border-color: var(--hairline-strong); }
 .studio .mark-tools button[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--fw-accent); color: var(--fw-accent); }
-.mark-tools small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 560; }
+.mark-tools small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-2xs); font-weight: 560; }
 
 .signature-pad { display: grid; gap: 14px; }
 .pad-paper { position: relative; }
-.pad-paper > span { position: absolute; left: 24px; right: 24px; bottom: 22%; padding-bottom: 0; border-bottom: 1px dashed #aab; color: #6b7285; font-size: 12px; text-align: center; pointer-events: none; }
+.pad-paper > span { position: absolute; left: 24px; right: 24px; bottom: 22%; padding-bottom: 0; border-bottom: 1px dashed #aab; color: #6b7285; font-size: var(--t-xs); text-align: center; pointer-events: none; }
 .signature-pad .pad-actions { margin: 0; }
 .pad-faces { display: grid; gap: 6px; }
 .pad-faces label { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 12px; border: 1px solid var(--hairline-strong); border-radius: var(--r-md); background: #fff; cursor: pointer; overflow: hidden; }

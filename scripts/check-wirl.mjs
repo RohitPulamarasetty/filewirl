@@ -285,7 +285,7 @@ try {
     assert.equal(await item.getAttribute("title"), null, "the rail has its own tooltip; a title would show a second one");
     const drop = (update) => page.evaluate((u) => window.__channels.images.onmessage(u), update);
     await drop({ state: "hover", count: 2 });
-    await page.getByRole("region", { name: "File drop" }).getByText(/^Images, PDFs and other files/).waitFor();
+    await page.getByRole("region", { name: "File drop" }).getByText("You’ll see the tools that open them.").waitFor();
     await drop({ state: "pdfs", count: 1, others: 1, skipped: [] });
     await page.getByRole("heading", { name: "PDF tools", exact: true, level: 1 }).waitFor();
     const note = page.getByRole("status").filter({ hasText: "1 other file from the same selection is ready in the file tools." });

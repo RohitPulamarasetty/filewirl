@@ -109,15 +109,15 @@
 <style>
   /* The label changes while checking; the button keeps its width. */
   :global(.studio) button.update-check { min-width: 148px; }
-  .update-status { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
+  .update-status { margin: 4px 0 0; font-size: var(--t-xs); line-height: 1.5; }
   :global(.about) .update-status { margin: 0; }
   .update-progress { display: block; width: 100%; max-width: 320px; margin-top: 8px; accent-color: var(--fw-accent); }
-  .update-sub { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+  .update-sub { margin: 4px 0 0; font-size: var(--t-xs); line-height: 1.5; color: var(--muted); }
   .update-mode { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; min-width: 0; }
   .update-mode legend { padding: 0; margin-bottom: 6px; }
   .update-mode label { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; cursor: pointer; }
   .update-mode input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--fw-accent); }
   .update-mode span { display: grid; gap: 2px; text-align: left; }
-  .update-mode small { font-size: 12px; line-height: 1.45; color: var(--muted); }
+  .update-mode small { font-size: var(--t-xs); line-height: 1.45; color: var(--muted); }
   .update-mode input:focus-visible { outline: 2px solid var(--fw-accent); outline-offset: 2px; }
 </style>

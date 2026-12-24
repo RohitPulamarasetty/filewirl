@@ -103,7 +103,7 @@
     border-radius: 8px;
     min-height: 34px;
     padding: 6px 4px;
-    font-size: 13px;
+    font-size: var(--t-xs);
     background: var(--surface);
     color: var(--ink);
     font: inherit;

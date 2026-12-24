@@ -80,7 +80,7 @@
   }
   summary {
     cursor: pointer;
-    font-size: 12px;
+    font-size: var(--t-xs);
     font-weight: 600;
     margin-bottom: 12px;
   }
@@ -95,7 +95,7 @@
     grid-template-columns: 20px minmax(0, 1fr) 40px;
     align-items: center;
     gap: 8px;
-    font-size: 11px;
+    font-size: var(--t-2xs);
   }
   .swatch {
     width: 20px;

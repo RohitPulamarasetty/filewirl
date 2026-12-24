@@ -78,13 +78,13 @@
 </script>
 
 {#if !files.length}
-  <section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div></section>
-  <DropStart icon="pdf" title="Drop images here" label="Choose images" {hovering} note={`One document from any mix of ${imageInputs(isMac).join(", ")}.`}>
+  <section class="heading"><div><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div></section>
+  <DropStart title="Drop images here" label="Choose images" {hovering} note={`One document from any mix of ${imageInputs(isMac).join(", ")}.`}>
     {#snippet actions()}<button class="choose" onclick={()=>onchoose(false)}>Choose images</button>{/snippet}
   </DropStart>
 {:else}
   <ToolWorkspace hasStage={true} hovering={hovering} settingsTitle="Page layout">
-    {#snippet wsHeader()}<ToolHeader icon="pdf" title="Images to PDF" description="Arrange your images. Choose a page style. Save a new document." />{/snippet}
+    {#snippet wsHeader()}<ToolHeader title="Images to PDF" description="Arrange your images. Choose a page style. Save a new document." />{/snippet}
     {#snippet wsNotices()}{#if busy&&["reading","encoding"].includes(stage)&&total>0}<progress class="pdf-progress" value={completed} max={total} aria-label="Images prepared"></progress>{/if}{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}{/snippet}
     {#snippet wsTray()}
       <FileTray items={trayItems} activeId="" bind:expanded={trayOpen} total={`${ordered.length} ${ordered.length===1?"image":"images"}`} ordered={true} busy={busy} selectable={false} canReplace={false}
