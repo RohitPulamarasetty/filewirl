@@ -2,9 +2,12 @@
 // interface (apps/studio/dist) with sample data in place of the native side.
 //
 //   cd website && npm run shots          # builds Studio first, then captures
-//   node scripts/capture-website-shots.mjs [--build] [--only home,editor]
+//   node scripts/capture-website-shots.mjs [--build] [--only home,editor] [--out DIR]
 //
-// Writes website/assets/shots/studio-<name>-<theme>[-1600].webp and
+// Pictures of a version that is not published yet go in
+// scripts/release_text/vX_Y_Z/website/assets/shots; the release puts them in place.
+//
+// Writes website/assets/shots/studio-<name>-<theme>[-1600|-960].webp and
 // manifest.json. The Studio UI changes often; re-run this after it does and
 // commit the result. The native side is simulated by scripts/studio-doubles.mjs,
 // so these show the real interface, not real file processing.
@@ -12,13 +15,13 @@ import { createServer } from "node:http";
 import { readFile, stat, rm, mkdir, writeFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { execFileSync } from "node:child_process";
-import { chromium } from "../website/node_modules/playwright/index.mjs";
+import { webkit } from "../website/node_modules/playwright/index.mjs";
 import { studioDoubles } from "./studio-doubles.mjs";
 const root = resolve(import.meta.dirname, "..");
 const studio = resolve(root, "apps/studio");
-const web = resolve(studio, "dist");
-const shotsDir = resolve(root, "website/assets/shots");
+const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(studio, "dist"));
 const args = process.argv.slice(2);
+const shotsDir = resolve(root, args.includes("--out") ? args[args.indexOf("--out") + 1] : "website/assets/shots");
 const only = args.includes("--only") ? args[args.indexOf("--only") + 1].split(",") : null;
 // Never replace screenshots of the real app with simulated ones by accident.
 const manifest = JSON.parse(await readFile(resolve(shotsDir, "manifest.json"), "utf8").catch(() => "{}"));
@@ -74,17 +77,19 @@ const shots = [
     },
   },
 ].filter((s) => !only || only.includes(s.name));
-const width = 1280, height = 800, scale = 2;
+const width = 1540, height = 836, scale = 2;
+const version = JSON.parse(await readFile(resolve(studio, "package.json"), "utf8")).version;
+const pictures = [["earth.png", 1200, 1200], ["earth-wallpaper.png", 2560, 1440], ["earth-print.png", 3000, 3000]];
 const toWebp = (png, out, size) =>
   execFileSync("python3", ["-I", "-c", "import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); s=int(sys.argv[3]); im=im if s==im.width else im.resize((s, round(im.height*s/im.width)), Image.LANCZOS); im.save(sys.argv[2], 'WEBP', quality=86, method=6)", png, out, String(size)]);
 await mkdir(shotsDir, { recursive: true });
-const browser = await chromium.launch({ headless: true });
+const browser = await webkit.launch();
 const written = [];
 try {
   for (const theme of ["dark", "light"])
     for (const shot of shots) {
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: theme, reducedMotion: "reduce" });
-      await context.addInitScript(studioDoubles, { preview });
+      await context.addInitScript(studioDoubles, { preview, version, pictures });
       const page = await context.newPage();
       await page.goto(base);
       await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
@@ -92,11 +97,11 @@ try {
       await page.waitForTimeout(700);
       const png = resolve(shotsDir, `.studio-${shot.name}-${theme}.png`);
       await page.screenshot({ path: png });
-      for (const [suffix, size] of [["", width * scale], ["-1600", 1600]]) {
+      for (const [suffix, size] of [["", width * scale], ["-1600", 1600], ["-960", 960]]) {
         const file = `studio-${shot.name}-${theme}${suffix}.webp`;
         toWebp(png, resolve(shotsDir, file), size);
         written.push(file);
-        console.log(`Saved website/assets/shots/${file}`);
+        console.log(`Saved ${file}`);
       }
       await rm(png);
       await context.close();
@@ -113,7 +118,7 @@ if (!only)
       {
         schema: 1,
         what: "Screenshots of the real Filewirl Studio interface (apps/studio, built from source), rendered in a browser. The native side is simulated with sample files, so file names, sizes and results are illustrative, not output of the installed app.",
-        studioVersion: JSON.parse(await readFile(resolve(studio, "package.json"), "utf8")).version,
+        studioVersion: version,
         sourceCommit: sha,
         captured: new Date().toISOString().slice(0, 10),
         viewport: { width, height, deviceScaleFactor: scale },

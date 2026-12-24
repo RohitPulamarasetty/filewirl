@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "what": "Screenshots of the real Filewirl Studio interface (apps/studio, built from source), rendered in a browser. The native side is simulated with sample files, so file names, sizes and results are illustrative, not output of the installed app.",
+  "studioVersion": "1.0.0",
+  "sourceCommit": "5448dd7",
+  "captured": "2026-12-24",
+  "viewport": {
+    "width": 1540,
+    "height": 836,
+    "deviceScaleFactor": 2
+  },
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "regenerate": "cd website && npm run shots",
+  "shots": [
+    {
+      "name": "home",
+      "title": "Home",
+      "files": [
+        "studio-home-dark.webp",
+        "studio-home-dark-1600.webp",
+        "studio-home-dark-960.webp",
+        "studio-home-light.webp",
+        "studio-home-light-1600.webp",
+        "studio-home-light-960.webp"
+      ]
+    },
+    {
+      "name": "editor",
+      "title": "Convert images",
+      "files": [
+        "studio-editor-dark.webp",
+        "studio-editor-dark-1600.webp",
+        "studio-editor-dark-960.webp",
+        "studio-editor-light.webp",
+        "studio-editor-light-1600.webp",
+        "studio-editor-light-960.webp"
+      ]
+    },
+    {
+      "name": "search",
+      "title": "Search",
+      "files": [
+        "studio-search-dark.webp",
+        "studio-search-dark-1600.webp",
+        "studio-search-dark-960.webp",
+        "studio-search-light.webp",
+        "studio-search-light-1600.webp",
+        "studio-search-light-960.webp"
+      ]
+    }
+  ]
+}

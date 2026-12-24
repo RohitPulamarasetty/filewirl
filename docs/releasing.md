@@ -6,7 +6,7 @@ For maintainers. Nothing is published automatically: the workflows build drafts,
 
 1. Set the version with `python3 scripts/version.py set X.Y.Z`. Update `CHANGELOG.md` and write `docs/release-notes-X.Y.Z.md`.
 2. Put wording that only becomes true on release day in `scripts/release_text/vX_Y_Z.py`, and list new tools in `website/upcoming-tools.json`. `python3 scripts/simulate-release.py` rehearses the publication on a copy.
-3. Merge to `main` and wait for the checks.
+3. Merge to `main` and wait for the checks. Once the packages have opened and saved HEIC, add the version and those systems to `website/release-capabilities.json`. The website sync in step 8 stops without that entry.
 4. On that commit, run **Desktop packages** with the `open` profile. It creates the draft `candidate-<sha>` with the Windows and Linux packages.
 5. On the same commit, run **Release (draft)** with the version and `media_engine` ticked. Tick `unnotarized` while there is no Apple certificate. It creates the draft `vX.Y.Z` with the DMG.
 6. Run **Release (add Windows and Linux)** with the version and the candidate tag. It signs the update packages, writes `latest.json` and `SHA256SUMS.txt`, and attests the files.
