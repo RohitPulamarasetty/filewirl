@@ -56,7 +56,7 @@ FILEWIRL_STUDIO_WEB=../filewirl-build/studio/web scripts/build-universal-macos.s
 python3 scripts/package-macos.py ../filewirl-universal/Filewirl.app ../Filewirl.dmg --development
 ```
 
-`FILEWIRL_RELEASE` sets the version the app reports, for example `0.9.0-rc.1`.
+`FILEWIRL_RELEASE` sets the version the app reports, for example `1.0.0-rc.1`.
 
 ## Website
 

@@ -72,6 +72,8 @@ The web view never sees a file path. Choosing or dropping files gives it opaque 
 
 Tools are described in `crates/core` and exported to `apps/studio/src/toolRegistry.json` by `scripts/sync-tool-registry.py`. Search, the catalogue and the file filters all read that file. There are four kinds of workspace (images, PDF, files and the page editor), and a tool plugs its settings into one of them.
 
+Colours are defined once, in `website/palette.css`, and used by both Studio and the website. Type sizes, spacing and corner radii are in `apps/studio/src/ui/tokens.css`. The macOS Wirl repeats the same colours in Swift.
+
 History, settings and the window position are stored in the app's data folder.
 
 ## Wirl

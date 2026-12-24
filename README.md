@@ -4,13 +4,7 @@
 
 <h1 align="center">Filewirl</h1>
 
-<p align="center">Offline file tools for macOS, Windows and Linux.</p>
-
-<p align="center">
-  <a href="https://github.com/RohitPulamarasetty/filewirl/releases"><img src="assets/badges/release.svg" height="20" alt="Release 0.9.0"></a>
-  <a href="https://github.com/RohitPulamarasetty/filewirl/actions/workflows/core.yml"><img src="https://github.com/RohitPulamarasetty/filewirl/actions/workflows/core.yml/badge.svg?branch=main" height="20" alt="Engine tests"></a>
-  <a href="LICENSE"><img src="assets/badges/license.svg" height="20" alt="Apache 2.0"></a>
-</p>
+<p align="center">Free file tools that run on your own computer. For macOS, Windows and Linux.</p>
 
 <p align="center">
   <a href="https://filewirl.app/">Website</a> ·
@@ -27,7 +21,7 @@
 </picture>
 </p>
 
-Filewirl is a desktop app with 89 tools for images, PDFs, documents, spreadsheets, archives, audio and video. Everything runs on your own computer. There is no upload, no account and no paid tier.
+Filewirl is a desktop app with 89 tools for images, PDFs, documents, spreadsheets, archives, audio and video. It works offline: nothing is uploaded, and there is no account or paid tier.
 
 Converting a photo or merging two PDFs shouldn't mean handing a private file to a website, or installing a different program for each job.
 
@@ -86,7 +80,7 @@ curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "9e5c3
 | Archives | Create, browse, extract and test ZIP, 7Z and TAR |
 | Data and files | JSON, YAML, TOML and XML, checksums, duplicates, compare, batch rename, QR codes and barcodes |
 
-Results are always new files. Filewirl does not change your originals or overwrite anything that is already there.
+Results are new files. Filewirl does not change your originals or overwrite anything that is already there. Rename files can rename the originals if you choose that, and asks first.
 
 Some formats depend on your system, mostly HEIC and phone video. [Formats and limits](docs/capability-matrix.md) lists what each tool reads and writes, and [media formats](docs/media-formats.md) explains the video part.
 

@@ -85,7 +85,7 @@ def main():
         run("node", "website/scripts/prepare-site.mjs")
         for check in CHECKS:
             run("node", check)
-        run("git", "add", "website", "README.md", "CHANGELOG.md", "docs", "assets/badges")
+        run("git", "add", "website", "README.md", "CHANGELOG.md", "docs", "assets/screenshots")
         left = [line for line in subprocess.run(["git", "status", "--porcelain"], cwd=copy, check=True, capture_output=True,
                                                 text=True).stdout.splitlines() if line[:2] not in ("A ", "M ", "D ", "R ")]
         if left:

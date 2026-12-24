@@ -60,7 +60,7 @@ jobs:
           BRANCH: ${{ inputs.branch || 'main' }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
-          git add website README.md CHANGELOG.md docs assets/badges
+          git add website README.md CHANGELOG.md docs assets/screenshots
           # Nothing the regeneration touched may be left out of the commit.
           left=$(git status --porcelain | grep -v '^[AMDR]  ' || true)
           [ -z "$left" ] || { echo "::error::Changed files outside the commit: $left"; exit 1; }
