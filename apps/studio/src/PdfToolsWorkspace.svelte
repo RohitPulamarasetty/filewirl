@@ -4,7 +4,7 @@
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import PanelHead from "./PanelHead.svelte";
-  import FileManager, { type ManagerItem } from "./FileManager.svelte";
+  import type { ManagerItem } from "./FileManager.svelte";
   import { intoView } from "./intoView";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
@@ -734,16 +734,6 @@
     const from = list.indexOf(id);
     if (from < 0 || to < 0 || to >= list.length || from === to) return;
     list.splice(to, 0, ...list.splice(from, 1));
-    mergeOrder = list;
-    saved = null;
-    status = `${docName(id)} is now file ${to + 1}.`;
-  }
-  function moveDocument(id: string, offset: number) {
-    const list = [...mergeOrder];
-    const from = list.indexOf(id);
-    const to = from + offset;
-    if (to < 0 || to >= list.length) return;
-    [list[from], list[to]] = [list[to], list[from]];
     mergeOrder = list;
     saved = null;
     status = `${docName(id)} is now file ${to + 1}.`;

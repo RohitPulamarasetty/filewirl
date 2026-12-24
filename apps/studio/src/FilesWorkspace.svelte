@@ -6,7 +6,6 @@
   import SettingsPanel from "./workspace/SettingsPanel.svelte";
   import ResultView from "./workspace/ResultView.svelte";
   import { intoView } from "./intoView";
-  import { flip } from "svelte/animate";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import Toggle from "./controls/Toggle.svelte";
@@ -23,7 +22,6 @@
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { onMount, tick, untrack } from "svelte";
-  import OperationIcon from "./OperationIcon.svelte";
   import MediaPreview from "./MediaPreview.svelte";
   import SheetGrid from "./SheetGrid.svelte";
   import { type TablePreview, type TableView } from "./sheetGrid";
@@ -36,8 +34,7 @@
   import CropFrame, { type Edges } from "./CropFrame.svelte";
   import { MM, toEdges, toMargins, whiteMargins, type PreviewPage } from "./pageCrop";
   import ArchiveTree from "./ArchiveTree.svelte";
-  import PanelHead from "./PanelHead.svelte";
-  import FileManager, { type ManagerItem } from "./FileManager.svelte";
+  import type { ManagerItem } from "./FileManager.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
   import registry from "./toolRegistry.json";
   import { formatBytes } from "./pdfPages";
@@ -1218,17 +1215,9 @@
     await remove(id);
     moveTo(added.id, at);
   }
-  function move(id: string, by: number) {
-    const from = files.findIndex((f) => f.id === id);
-    const to_ = from + by;
-    if (from < 0 || to_ < 0 || to_ >= files.length) return;
-    const next = [...files];
-    next.splice(to_, 0, ...next.splice(from, 1));
-    opened = [...next, ...setAside];
-  }
-  /** Every setting back to how the tool opens; the chosen files stay. */
   /** Counts resets, so a control with a state of its own, such as a unit, starts over too. */
   let resets = $state(0);
+  /** Every setting back to how the tool opens; the chosen files stay. */
   function resetSettings() {
     resets++;
     combine = false;
@@ -1462,6 +1451,7 @@
       error = explain(e);
       status = "Nothing was saved. Your originals are unchanged.";
     } finally {
+      clearTimeout(preparing);
       busy = false;
       stage = "";
     }

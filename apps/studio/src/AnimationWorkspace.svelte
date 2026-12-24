@@ -8,7 +8,6 @@
   import { explain } from "./errors";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
-  import OperationIcon from "./OperationIcon.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
   let {
     busy = $bindable(false),

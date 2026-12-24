@@ -133,6 +133,7 @@ for (const engine of engines) {
       await page.getByRole("heading", { level: 1, name: "Create an archive" }).waitFor();
       // Coming back once reset the tool: its settings returned to the defaults and the result was gone.
       await page.getByText("meeting-notes-converted.pdf").first().waitFor();
+      await page.getByRole("button", { name: "Change settings and run again", exact: true }).click();
       assert(await page.getByRole("radio", { name: "Smallest", exact: true }).isChecked(), `${engine}: the settings were reset on the way back`);
       await context.close();
     }

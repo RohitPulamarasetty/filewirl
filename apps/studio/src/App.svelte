@@ -40,7 +40,6 @@
   } from "./previewClient";
   import CropPreview from "./CropPreview.svelte";
   import RedactPreview, { type Area } from "./RedactPreview.svelte";
-  import NavIcon from "./NavIcon.svelte";
   import Sidebar from "./shell/Sidebar.svelte";
   import Home from "./pages/Home.svelte";
   import { formatBytes } from "./pdfPages";
@@ -49,7 +48,6 @@
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
   import FilesWorkspace, { type FileSaveRecord } from "./FilesWorkspace.svelte";
-  import PanelHead from "./PanelHead.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
@@ -58,7 +56,7 @@
   import ToolActionBar from "./ToolActionBar.svelte";
   import { fileFamilies, familyForCategory, familyForIndex, formatLabel, imageInputs } from "./files";
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
-  import ToolSearch, { type Destination } from "./ToolSearch.svelte";
+  import { type Destination } from "./ToolSearch.svelte";
   import CommandPalette from "./CommandPalette.svelte";
   import { mostUsed, resetToolPrefs, toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
   import { onMount, tick, untrack } from "svelte";
@@ -608,21 +606,6 @@
   let catalogGroup=$state("All"),catalogFilter=$state("All tools"),imageQuery=$state("");
   let markedFiles = $state<string[]>([]);
   let markAnchor = "";
-  let draggedFile = "";
-  function markFile(id: string, checked: boolean, range = false) {
-    const anchor = files.findIndex((file) => file.id === markAnchor);
-    const at = files.findIndex((file) => file.id === id);
-    const ids = range && anchor >= 0
-      ? files.slice(Math.min(at, anchor), Math.max(at, anchor) + 1).map((file) => file.id)
-      : [id];
-    const marks = new Set(markedFiles);
-    for (const target of ids) {
-      if (checked) marks.add(target);
-      else marks.delete(target);
-    }
-    markedFiles = [...marks];
-    if (!range || anchor < 0) markAnchor = id;
-  }
   /** Tells the app about removals and reordering, so adding images keeps them. */
   function keepSelection() {
     void invoke("keep_images", { ids: files.map((f) => f.id) }).catch(() => {});
@@ -669,11 +652,6 @@
     reordered.splice(to, 0, ...reordered.splice(from, 1));
     files = reordered;
     keepSelection();
-  }
-  function moveImage(id: string, offset: number) {
-    const at = files.findIndex((file) => file.id === id);
-    const target = files[at + offset];
-    if (target) reorderFile(id, target.id);
   }
   let allowedTools = $state<string[] | undefined>();
   let checkingTools = $state(false);
@@ -816,7 +794,6 @@
   let filesPreset = $state<{ format?: string; preset?: string; start?: number } | undefined>();
   $effect(() => { if (filesView) filesOpened = true; });
   const filesFamily = $derived(familyForIndex(filesIndex) ?? fileFamilies[0]);
-  const filesToolIds = $derived(toolsIn(filesFamily.category));
   function recordFiles(record: FileSaveRecord) {
     void recordHistory({
       operation: record.tool,
@@ -2268,7 +2245,6 @@
     interfaceScale = clampScale(value);
     interfaceScale = await applyScale(interfaceScale);
   }
-  let toolSearch = $state("");
   let navigationButton: HTMLButtonElement | undefined = $state();
   function navigateTool(index: number, record=true) {
     if (choosing || ((busy || utilityBusy) && record && ![1, 5].includes(index))) return;
@@ -2294,7 +2270,6 @@
     animations = index === 3;
     utilities = index === 19;
     activity = index === 1;
-    toolSearch = "";
     aboutDialog?.close();
     if (matchMedia("(max-width: 850px)").matches) sidebarCollapsed = true;
     void tick().then(() =>
@@ -2303,7 +2278,6 @@
   }
   function closeSidebar() {
     sidebarCollapsed = true;
-    toolSearch = "";
     try {
       localStorage.setItem("filewirl-sidebar", "compact");
     } catch {}
@@ -2311,7 +2285,6 @@
   }
   function toggleSidebar() {
     sidebarCollapsed = !sidebarCollapsed;
-    if (sidebarCollapsed) toolSearch = "";
     try {
       localStorage.setItem(
         "filewirl-sidebar",

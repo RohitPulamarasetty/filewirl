@@ -14,7 +14,3 @@ export const tools = [
   { index: 2, title: "File utilities", icon: "utilities", keywords: "file utilities sha256 checksum hash verify integrity", group: "utilities" },
   { index: 1, title: "History", icon: "history", keywords: "history recent activity results previous session open again repeat", group: "session" },
 ] as const;
-export function findTools(query: string) {
-  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  return tools.filter(tool => words.every(word => tool.keywords.includes(word)));
-}

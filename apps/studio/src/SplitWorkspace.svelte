@@ -13,7 +13,6 @@
   import { explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
-  import OperationIcon from "./OperationIcon.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import Segmented from "./controls/Segmented.svelte";
   import Stepper from "./controls/Stepper.svelte";
