@@ -195,8 +195,13 @@ try {
   assert.equal(sent.quality, "balanced");
   assert.equal("video_bitrate" in sent, false);
   await chooseOption(settings.getByRole("radiogroup", { name: "Quality" }), "custom");
+  // Custom starts from a usable number; without one there is nothing to save with.
+  const videoRate = settings.getByLabel("Bitrate (kbps)");
+  assert.match(await videoRate.inputValue(), /^[1-9]\d+$/, "a custom bitrate starts filled in");
+  assert.equal(await page.locator(".tool-action-bar button.primary").isDisabled(), false);
+  await videoRate.fill("");
   assert.equal(await page.locator(".tool-action-bar button.primary").isDisabled(), true, "a custom bitrate is required");
-  await settings.getByLabel("Bitrate (kbps)").fill("4000");
+  await videoRate.fill("4000");
   sent = await run();
   assert.deepEqual([sent.quality, sent.video_bitrate], ["high", 4000]);
 
