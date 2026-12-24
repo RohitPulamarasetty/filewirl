@@ -1,6 +1,8 @@
 ## Filewirl 0.9.0
 
-This release adds two PDF tools and fixes a long list of small problems found by testing every tool in the real window.
+This release adds two PDF tools, gives Home, Settings and About a new design, and fixes a long list of small problems found by testing every tool in the real window.
+
+**Already have 0.9.0?** This build replaces the first one from 24 December 2026. The version number is the same, so the app can't offer it as an update. Download it again to get the new Home and the latest fixes.
 
 ### New
 
@@ -12,6 +14,8 @@ That makes 89 tools.
 
 ### Better
 
+- Home starts with search and a drop area side by side, then **Most used**: the tools you open most often, worked out on your computer only. Your last tasks and a few tools to try come next.
+- Settings and About have a new layout that uses the whole window.
 - Studio opens where you left it, at the same size.
 - You can open Settings and History while files are being processed. The notice leads back to the tool and tells you when it's done.
 - When a setting can't work, the main button says why before you run anything.
@@ -20,6 +24,8 @@ That makes 89 tools.
 
 ### Fixed
 
+- Page thumbnails in the PDF tools could cover each other and their labels.
+- Stopping Read text in scans works at once, even while the system is still loading its recogniser.
 - Joining videos into MP4 on a Mac without FFmpeg was refused.
 - WebP quality was ignored in Combine images and Split image.
 - A video crop larger than the picture was called a damaged file.

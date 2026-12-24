@@ -6,19 +6,9 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 The published release is 0.9.0.
 
-### Changed
-- Home has a new layout. Search and the drop area stand side by side, followed by your most used tools, your last tasks and a few tools to try that change every week.
-- **Most used** on Home follows how often you open each tool, and tools you stop using move down. The counts stay on this computer, and Settings can clear them.
-- Settings and About have a new layout that uses the whole window. On wide screens settings stand side by side.
-- The update box in About is centred.
-- Undo, redo, turn and reset buttons use the app's own icons, so they look the same on every system.
-
-### Fixed
-- Page thumbnails in the PDF tools covered each other and their labels at the Large size, and at Medium on big screens.
-- Stopping Read text in scans now works at once, also while macOS or Windows is still loading its text recogniser.
-- The Search button in the sidebar was squashed in a short window with enlarged text.
-
 ## [0.9.0] - 2026-12-24
+
+Replaced on the day it came out by a build with the new Home, Settings and About. The version number is the same, so the app can't offer it as an update: if you installed 0.9.0 before this change, download it again.
 
 ### Added
 - **Read text in scans** turns scanned PDFs, photos and screenshots into a searchable PDF, text, Markdown, Word or JSON. It uses the system's recogniser: Vision on macOS, Windows' own, or an installed Tesseract on Linux. Pages that already have text are kept as they are.
@@ -27,6 +17,11 @@ The published release is 0.9.0.
 - The picture you chose is shown in Read text in scans and in the QR and barcode readers, and pictures have thumbnails in the file list of every file tool.
 
 ### Changed
+- Home has a new layout. Search and the drop area stand side by side, followed by your most used tools, your last tasks and a few tools to try that change every week.
+- **Most used** on Home follows how often you open each tool, and tools you stop using move down. The counts stay on this computer, and Settings can clear them.
+- Settings and About have a new layout that uses the whole window. On wide screens settings stand side by side.
+- The update box in About is centred.
+- Undo, redo, turn and reset buttons use the app's own icons, so they look the same on every system.
 - Studio remembers its window size and position.
 - Settings and History can be opened while files are being processed. The notice shows progress and leads back to the tool.
 - When a setting can't work, such as margins larger than the page, the reason is shown next to the main button before you run it.
@@ -35,6 +30,9 @@ The published release is 0.9.0.
 - Tool cards show their whole description. The light theme on Home is softer.
 
 ### Fixed
+- Page thumbnails in the PDF tools covered each other and their labels at the Large size, and at Medium on big screens.
+- Stopping Read text in scans now works at once, also while macOS or Windows is still loading its text recogniser.
+- The Search button in the sidebar was squashed in a short window with enlarged text.
 - Joining videos into MP4 on a Mac without FFmpeg was refused in Studio.
 - WebP quality was ignored in Combine images and Split image.
 - A video crop larger than the picture was reported as a damaged file.
