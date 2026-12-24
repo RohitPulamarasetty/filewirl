@@ -315,6 +315,7 @@
   .over > div { position: relative; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); }
   .stage:fullscreen .over { display: none; }
   .stage:fullscreen video { max-height: 100vh; height: 100%; }
+  .dock:not(:has(*)) { display: none; }
   .dock { display: grid; gap: 10px; padding: 12px; border-radius: var(--r-lg, 14px); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); flex: none; }
   .dock.bare { display: none; }
   .dock .transport { border: 0; background: transparent; padding: 0; }
@@ -325,7 +326,7 @@
   .wave-card.tall { height: 150px; padding: 10px 0; }
   .stage.audio { display: none; }
   .audio-hero { display: flex; align-items: center; gap: 16px; padding: 4px 2px; min-width: 0; }
-  .audio-tile { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; color: #fff; background: linear-gradient(145deg, #5b6cf0, #8b5cf6); box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--fw-accent) 70%, transparent); }
+  .audio-tile { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: var(--r-md); color: var(--cat-audio); background: color-mix(in srgb, var(--cat-audio) 12%, var(--fw-panel)); }
   .audio-meta { display: grid; gap: 2px; min-width: 0; }
   .audio-meta strong { font-size: var(--t-lg, 17px); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .audio-meta small { color: var(--fw-muted); font-size: var(--t-sm, 13px); font-variant-numeric: tabular-nums; }

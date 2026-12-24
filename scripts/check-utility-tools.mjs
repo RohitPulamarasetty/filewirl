@@ -75,10 +75,12 @@ try {
           const done = (name, notices, more = {}) => ({ outputs: [{ id: `r-${args.tool}`, name, bytes: 900, directory: false }], source_bytes: 1000, notices, ...more });
           if (args.tool === "file-compare") return done("prices compared.txt", window.__same ? ["The two files are identical, byte for byte."] : ["The files differ, first at byte 31.", "2 lines added and 1 removed."]);
           if (args.tool === "duplicates") return done("Duplicate files.csv", ["1 group of identical files"], { groups: window.__same ? [] : [{ identical: true, files: [0, 2], folders: ["Reports", "Old reports"] }, { identical: false, files: [1, 2], folders: ["Notes", "Old reports"] }] });
+          if (args.tool === "barcode-read") return done("codes.txt", []);
           if (args.tool === "file-report") return done("File information.csv", []);
         }
         if (command === "run_file_tool") window.__plan = args.options;
         if (command === "preview_text" && args.id === "r-file-compare") return { text: window.__same ? "The two files are identical, byte for byte.\n" : report, truncated: false };
+        if (command === "preview_text" && args.id === "r-barcode-read") return { text: "EAN-13: 4006381333931\n", truncated: false };
         if (command === "preview_text") return { text: '{\n  "region": "North",\n  "revenue": 48210,\n}\n', truncated: false, check: { valid: false, problem: { message: "trailing comma", line: 4, column: 1 } } };
         return real(command, args);
       };
@@ -167,6 +169,14 @@ try {
     assert.equal(plan.ignore_case, true);
     assert.equal(plan.order, "name");
     await shot("rename");
+
+    // A text result starts right under its Result/Original switch and fills the rest.
+    await open("barcode-read", "Read barcodes");
+    await run("Read barcodes");
+    await page.locator(".table-preview.answer .editor").waitFor();
+    const under = await page.evaluate(() => document.querySelector(".table-preview.answer .editor").getBoundingClientRect().top - document.querySelector(".stage-switch").getBoundingClientRect().bottom);
+    assert(under >= 0 && under < 30, `the text result starts ${under} px under its switch`);
+    await shot("text-result");
 
     await open("data-format", "Format or minify data", ".editor");
     await page.getByRole("alert").getByText("Line 4, column 1: trailing comma").waitFor();

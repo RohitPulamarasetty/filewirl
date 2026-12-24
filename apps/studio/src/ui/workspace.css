@@ -148,6 +148,8 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
 
 /* Editor-like text and data previews fill the stage */
 .tw-pane-body:has(.table-preview > .editor) { padding: 0; display: grid; }
+.tw-pane-body:has(> .stage-switch) { grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
+.tw-pane-body:has(.table-preview > .editor) > .stage-switch { margin: 0 var(--s-4) var(--s-3); }
 .tw-pane-body .table-preview:has(> .editor) { display: grid; min-height: 0; height: 100%; }
 .tw-pane-body .table-preview > .editor.editor { display: flex; flex-direction: column; height: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
 .tw-pane-body .table-preview > .editor.editor .body.body { max-height: none; flex: 1 1 0; min-height: 0; font-family: var(--font-mono); }

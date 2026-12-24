@@ -10,9 +10,6 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
-/* At normal density WebKitGTK rounds every letter's width to a whole pixel,
-   which spreads words apart. This keeps the font's own widths. */
-html.linux, html.linux * { text-rendering: geometricPrecision; }
 h1, h2, h3, .heading h1 { letter-spacing: var(--track-title); line-height: var(--lh-tight); text-wrap: balance; }
 h1 { font-size: var(--t-2xl); font-weight: 640; }
 h2 { font-size: var(--t-lg); font-weight: 620; }

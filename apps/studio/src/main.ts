@@ -21,5 +21,4 @@ import './ui/studio.css';
 import './ui/frame.css';
 import './ui/pdf-editor.css';
 import './ui/components.css';
-if (/Linux/.test(navigator.userAgent)) document.documentElement.classList.add('linux');
 mount(App, { target: document.getElementById('app')! });
