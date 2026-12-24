@@ -25,7 +25,7 @@ These commands download the same package and stop if its checksum is wrong. Runn
 
 <!-- install:macos -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "f0ab07de7d00b1c1eb9de744b1cd6abe8c9d88244125fd72dc4053908d19d839  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "9e5c348d20f9994e6e0534e5df7f02cc713f1bf5fffd7840780b499c95240dda  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -33,7 +33,7 @@ curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "f0ab0
 
 <!-- install:windows -->
 ```powershell
-$f="$env:TEMP\Filewirl-0.9.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.9.0/Filewirl.Studio_0.9.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "00ffbfda22b2fd8737f13672c0613215181f81562d0089701a685bd0394520dc") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
+$f="$env:TEMP\Filewirl-0.9.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.9.0/Filewirl.Studio_0.9.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "f04bc76f9178eba38c836f48479deef370c5edf6d806b6b61f62048e76eb71b9") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
 ```
 <!-- /install -->
 
@@ -41,7 +41,7 @@ $f="$env:TEMP\Filewirl-0.9.0-setup.exe"; curl.exe -fsSL -o $f https://github.com
 
 <!-- install:linux -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "f0ab07de7d00b1c1eb9de744b1cd6abe8c9d88244125fd72dc4053908d19d839  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "9e5c348d20f9994e6e0534e5df7f02cc713f1bf5fffd7840780b499c95240dda  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -71,9 +71,9 @@ Settings and history stay in your user data folder. On macOS they are in these p
 
 | File | Bytes | MB (1,000,000 B) | MiB (1,048,576 B) |
 | --- | --- | --- | --- |
-| `Filewirl-0.9.0-macos-universal.dmg` | 68,517,888 | 68.5 | 65.3 |
-| `Filewirl.Studio_0.9.0_x64-setup.exe` | 24,837,526 | 24.8 | 23.7 |
-| `Filewirl.Studio_0.9.0_amd64.AppImage` | 108,513,784 | 108.5 | 103.5 |
-| `Filewirl.Studio_0.9.0_amd64.deb` | 32,789,806 | 32.8 | 31.3 |
-| `Filewirl.Studio-0.9.0-1.x86_64.rpm` | 32,784,369 | 32.8 | 31.3 |
+| `Filewirl-0.9.0-macos-universal.dmg` | 68,547,584 | 68.5 | 65.4 |
+| `Filewirl.Studio_0.9.0_x64-setup.exe` | 24,850,254 | 24.9 | 23.7 |
+| `Filewirl.Studio_0.9.0_amd64.AppImage` | 108,526,072 | 108.5 | 103.5 |
+| `Filewirl.Studio_0.9.0_amd64.deb` | 32,799,436 | 32.8 | 31.3 |
+| `Filewirl.Studio-0.9.0-1.x86_64.rpm` | 32,791,914 | 32.8 | 31.3 |
 <!-- /sizes -->

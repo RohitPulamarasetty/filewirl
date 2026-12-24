@@ -23,13 +23,13 @@ set -eu
 # Written by scripts/make-downloads-json.py from the published release.
 VERSION="0.9.0"
 DMG="Filewirl-0.9.0-macos-universal.dmg"
-DMG_SHA256="40bb6fbadf17d911a88f897d06625c91bbbac45ae8430db6616cff17f87e11b1"
+DMG_SHA256="9962342d33e40e0dba74c5bf8b4110a1bc38d0d790490eac26260dc42b6d983f"
 DEB="Filewirl.Studio_0.9.0_amd64.deb"
-DEB_SHA256="0ef04c3c60c763ff7a3558d1881b57f3a929408adae264bf303d2be4ab8b4f7f"
+DEB_SHA256="2fe48247556f12626a85626e8e1130dc7c2614047a149694896beaaee773edb9"
 RPM="Filewirl.Studio-0.9.0-1.x86_64.rpm"
-RPM_SHA256="e598014a8efc6f57a42df6ed7129ceccd3e50c6540800d1f2b7b8b6f7c06e566"
+RPM_SHA256="c95d91638a219a86158a016aa19c31c55598a7624e9a689540ff87266618a87b"
 APPIMAGE="Filewirl.Studio_0.9.0_amd64.AppImage"
-APPIMAGE_SHA256="797c0016adcefa81f6277b259ec2ff6c1c4a29502a52a957fc2e26f73947678b"
+APPIMAGE_SHA256="4a5da32e071600d2cfaf340dbbad15e31c94fb5fb4bca33adeed5202aec0ab04"
 
 BASE="https://github.com/RohitPulamarasetty/filewirl/releases/download/v${VERSION}"
 PAGE="https://filewirl.app/download"

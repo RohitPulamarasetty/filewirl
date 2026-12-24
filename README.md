@@ -52,7 +52,7 @@ macOS:
 
 <!-- install:macos -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "f0ab07de7d00b1c1eb9de744b1cd6abe8c9d88244125fd72dc4053908d19d839  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "9e5c348d20f9994e6e0534e5df7f02cc713f1bf5fffd7840780b499c95240dda  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -60,7 +60,7 @@ Windows (PowerShell):
 
 <!-- install:windows -->
 ```powershell
-$f="$env:TEMP\Filewirl-0.9.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.9.0/Filewirl.Studio_0.9.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "00ffbfda22b2fd8737f13672c0613215181f81562d0089701a685bd0394520dc") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
+$f="$env:TEMP\Filewirl-0.9.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v0.9.0/Filewirl.Studio_0.9.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "f04bc76f9178eba38c836f48479deef370c5edf6d806b6b61f62048e76eb71b9") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
 ```
 <!-- /install -->
 
@@ -68,7 +68,7 @@ Linux (x86-64):
 
 <!-- install:linux -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "f0ab07de7d00b1c1eb9de744b1cd6abe8c9d88244125fd72dc4053908d19d839  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "9e5c348d20f9994e6e0534e5df7f02cc713f1bf5fffd7840780b499c95240dda  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
