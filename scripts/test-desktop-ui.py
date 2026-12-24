@@ -349,6 +349,8 @@ def job(tool, names, expect_suffix, name=None, prepare=None, verify=None):
     def work(window):
         ready(window)
         if prepare:
+            # Some tools show the same settings on their start page, so wait for the file itself.
+            window.until("the file on screen", f"return {json.dumps(names)}.some(n => document.body.innerText.includes(n))", 60)
             prepare(new_tools.Screen(window))
         button = f"[...document.querySelectorAll('{RUN}')].find(b => b.offsetParent && !b.disabled)"
         try:
