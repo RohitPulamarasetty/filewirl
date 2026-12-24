@@ -22,6 +22,10 @@ The published release is 0.9.0. Builds of this source are 1.0.0 release candidat
 ### Fixed
 - Going to Settings, History or All tools and back reset the tool: its settings returned to the defaults and the list of results was gone.
 - "Preparing the text reader" could appear during a later run of Read text in scans.
+- Folders unpacked from a download keep the system's download mark on the folder itself, and so do converted archives and joined files. A folder that macOS could treat as an app is shown in Finder and not opened.
+- **Clear temporary files** also removes what an interrupted video or sound task left behind.
+- "Show result" opened an empty tool if you had moved to another tool in between. It now opens History.
+- The website said Convert archives could add a password. The new archive is never protected.
 - The website's comparison table had to be scrolled sideways on tablets, and keyboards could not reach it.
 - After searching on the website's Features page, tools without a guide lost the link to their page.
 

@@ -2,7 +2,7 @@
 Turn a folder of pictures into the format a website, form or old program will accept. Filewirl reads phone photos (HEIC), vector art (SVG) and modern formats such as AVIF and JPEG XL, and writes new copies beside the originals.
 U: Change iPhone HEIC photos to JPEG before sending them to someone on an older system | Turn PNG screenshots into smaller WebP files for a web page | Give a whole batch one naming pattern while converting it
 S: Choose one or more images | Pick the output format | Adjust quality, background colour, DPI or which metadata to keep | Convert and open the new files
-L: Saving HEIC is only available on macOS | An SVG becomes a flat picture at its pixel size; it is not saved as a vector again | JPEG has no transparency, so transparent areas are filled with the background colour you pick
+L: Saving HEIC works on macOS; Windows needs the Microsoft HEIF and HEVC extensions, and Linux needs libheif with an HEVC encoder | An SVG becomes a flat picture at its pixel size; it is not saved as a vector again | JPEG has no transparency, so transparent areas are filled with the background colour you pick
 Q: Is camera and location data carried over? By default it is removed. You can choose to keep authorship, camera details, capture time or GPS separately.
 Q: Does converting a JPEG to PNG restore quality? No. PNG stores the decoded pixels exactly, but detail already lost to JPEG compression does not come back.
 

@@ -1,7 +1,7 @@
 //! Checking GitHub Releases for a newer Filewirl.
 //!
-//! The check runs only when the person asks for it, or after they turn on
-//! automatic checks. It sends one anonymous HTTPS request to the GitHub
+//! The check runs once a day, after the welcome screen offered to turn it off,
+//! or when the person asks for it. It sends one anonymous HTTPS request to the GitHub
 //! Releases API for this repository: no identifiers, file names or usage
 //! data. Downloading and installing are [`crate::updater`]'s job; a copy that
 //! cannot replace itself only says that a newer release exists.

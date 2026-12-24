@@ -105,8 +105,8 @@ Q: Can it repair a damaged archive? No, it reports the problem.
 
 ## archive-convert
 Repack an archive as ZIP, 7Z, TAR or compressed TAR.
-U: Give a Windows user a ZIP instead of a .tar.gz | Recompress a ZIP as 7Z to save space | Add a password while changing format
-S: Choose an archive | Pick the new format, level and password | Convert
+U: Give a Windows user a ZIP instead of a .tar.gz | Recompress a ZIP as 7Z to save space | Open a protected archive and save it in another format
+S: Choose an archive | Enter its password if asked | Pick the new format and level | Convert
 L: File permissions and links do not map between every format | There is a size limit on conversion, to protect your disk and memory
 Q: Is the old archive deleted? No.
 Q: Do I need to extract it first? No, the tool does that internally.
@@ -115,7 +115,7 @@ Q: Do I need to extract it first? No, the tool does that internally.
 Convert audio, or take the sound from a video container, and trim, resample, fade or change volume and speed on the way.
 U: Turn a WAV recording into MP3 | Cut silence from a voice memo | Make a ringtone-length clip with fades
 S: Choose files | Pick the format | Set trim, channels, volume, fades or speed if needed | Convert
-L: Writing M4A, AAC, ALAC, AIFF and CAF uses encoders that are part of macOS; elsewhere those outputs depend on the computer | Converting lossy audio to FLAC or WAV does not restore quality
+L: M4A and AAC are written by macOS or Windows itself; Linux needs FFmpeg installed | Converting lossy audio to FLAC or WAV does not restore quality
 Q: Which format keeps everything? WAV or FLAC.
 Q: Can it even out volume? Yes, with the normalise setting.
 

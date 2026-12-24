@@ -22,7 +22,7 @@ if (siteUrl.protocol !== "https:" && siteUrl.hostname !== "localhost") {
 }
 const origin = siteUrl.origin;
 // Optional Search Console HTML-tag verification token (the content value only).
-// Optional GA4 measurement ID. Production only; the page script asks for consent.
+// Optional GA4 measurement ID. Production only; the page script asks first where the browser asks not to be tracked.
 const gaId = process.env.GA_MEASUREMENT_ID || "";
 if (gaId && !/^G-[A-Z0-9]{6,12}$/.test(gaId)) throw Error("GA_MEASUREMENT_ID must look like G-XXXXXXXXXX.");
 const verification = process.env.GOOGLE_SITE_VERIFICATION || "";

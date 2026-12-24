@@ -109,7 +109,7 @@ filewirl tool --list
 
 ## Privacy
 
-The app has no telemetry, and History stays on your computer. It makes one kind of network request, a check for new versions on GitHub, which you can turn off. [Updates](docs/updates.md) describes exactly what is sent and how a download is verified.
+The app has no telemetry, and History stays on your computer. The only thing it uses the network for is updates: a daily check for new versions on GitHub, which you can turn off, and the download when you ask for one. [Updates](docs/updates.md) describes exactly what is sent and how a download is verified.
 
 ## Build from source
 

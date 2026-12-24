@@ -1000,7 +1000,7 @@
             ],
             [
               "A PDF gives no text",
-              "Its pages are probably scans, which are pictures. Filewirl reads text that is stored in the PDF."
+              "Its pages are probably scans, which are pictures. Use Read text in scans first."
             ],
             [
               "Something else",

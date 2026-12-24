@@ -26,9 +26,9 @@
 <key>NSSendTypes</key><array><string>public.file-url</string></array>
 </dict></array>
   <key>NSDesktopFolderUsageDescription</key>
-  <string>Filewirl reads the files you choose in your Desktop folder and saves the results beside them. Originals are never changed.</string>
+  <string>Filewirl reads the files you choose in your Desktop folder and saves the results beside them.</string>
   <key>NSDocumentsFolderUsageDescription</key>
-  <string>Filewirl reads the files you choose in your Documents folder and saves the results beside them. Originals are never changed.</string>
+  <string>Filewirl reads the files you choose in your Documents folder and saves the results beside them.</string>
   <key>NSDownloadsFolderUsageDescription</key>
-  <string>Filewirl reads the files you choose in your Downloads folder and saves the results beside them. Originals are never changed.</string>
+  <string>Filewirl reads the files you choose in your Downloads folder and saves the results beside them.</string>
 </dict></plist>

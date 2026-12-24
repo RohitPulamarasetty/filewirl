@@ -19,6 +19,8 @@ Version 1.0.0 is about the app as a whole, not new tools. Studio, Wirl and the w
 
 - Opening Settings, History or All tools and coming back reset the tool you were using. Your settings and results now stay.
 - A page range outside the document names the pages the PDF has.
+- Folders unpacked from a download keep the system's download mark, so macOS checks an unpacked app before it starts. Studio shows such a folder in Finder and doesn't open it.
+- **Clear temporary files** also removes what an interrupted video or sound task left behind.
 - "Preparing the text reader" could appear during a later run of Read text in scans.
 
 The [changelog](https://github.com/RohitPulamarasetty/filewirl/blob/main/CHANGELOG.md) has the full list.
