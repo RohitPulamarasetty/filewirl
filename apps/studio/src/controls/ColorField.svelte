@@ -1,5 +1,6 @@
 <!-- A colour: the system picker, the same value as HEX, and a reset. -->
 <script lang="ts">
+  import MarkIcon from "../MarkIcon.svelte";
   import Field from "./Field.svelte";
   import { parseHexColour } from "./number";
   let {
@@ -44,7 +45,7 @@
 <Field {label} for={id} {help} reason={disabledReason} {error} inline disabled={off} noteId={`${id}-note`}>
   <span class="colour-field">
     {#if defaultValue !== undefined && value !== defaultValue && !off}
-      <button type="button" class="field-reset" aria-label={`Reset ${label}`} title="Reset to default" onclick={() => { draft = null; set(defaultValue); }}>↺</button>
+      <button type="button" class="field-reset" aria-label={`Reset ${label}`} title="Reset to default" onclick={() => { draft = null; set(defaultValue); }}><MarkIcon kind="turn-left" size={15} /></button>
     {/if}
     <input {id} type="color" {value} disabled={off} oninput={(e) => { draft = null; set(e.currentTarget.value); }} />
     <input type="text" class="hex" aria-label={`${label}, HEX`} aria-invalid={!!error} maxlength="7" spellcheck="false" autocapitalize="off" disabled={off} value={draft ?? value} oninput={(e) => typed(e.currentTarget.value)} onblur={settle} onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); settle(); } }} />

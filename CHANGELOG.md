@@ -6,6 +6,16 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 The published release is 0.9.0.
 
+### Changed
+- Home, Settings and About use the whole window. On wide screens Home has three columns, and settings stand side by side.
+- Home suggests tools for documents, video, audio, scans and signatures as well as pictures and PDFs, and shows how to keep favourites there.
+- The update box in About is centred.
+- Undo, redo, turn and reset buttons use the app's own icons, so they look the same on every system.
+
+### Fixed
+- Page thumbnails in the PDF tools covered each other and their labels at the Large size, and at Medium on big screens.
+- The Search button in the sidebar was squashed in a short window with enlarged text.
+
 ## [0.9.0] - 2026-12-24
 
 ### Added

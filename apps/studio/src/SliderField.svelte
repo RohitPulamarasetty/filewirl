@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MarkIcon from "./MarkIcon.svelte";
   // One slider for every numeric setting: the track for quick changes, a number
   // box for an exact value, the unit, and (when a default is given) a reset.
   // The range and the box share one value, and both keep it between min and max.
@@ -91,7 +92,7 @@
     </span>
     {#if defaultValue !== undefined}
       <!-- Always in the layout, so the track keeps its width while it is dragged. -->
-      <button type="button" class="slider-reset" class:idle={value === defaultValue || off} aria-label={`Reset ${label} to ${defaultValue}${unit ? ` ${unit}` : ""}`} title="Reset" onclick={() => (value = defaultValue)}>↺</button>
+      <button type="button" class="slider-reset" class:idle={value === defaultValue || off} aria-label={`Reset ${label} to ${defaultValue}${unit ? ` ${unit}` : ""}`} title="Reset" onclick={() => (value = defaultValue)}><MarkIcon kind="turn-left" size={15} /></button>
     {/if}
   </div>
   {#if disabledReason || help}<p class="field-help" id={`${id}-note`}>{disabledReason || help}</p>{/if}

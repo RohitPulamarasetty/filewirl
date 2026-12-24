@@ -355,8 +355,8 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .studio .media-preview:has(.audio-hero) > .dock { width: 100%; }
 
 /* About: the update card is one surface with full-size actions */
-.studio .about-update-slot .about-update { padding: 0; border: 0; background: none; box-shadow: none; display: grid; gap: var(--s-3); }
-.studio .about-update-slot .about-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+.studio .about-update-slot .about-update { padding: 0; border: 0; background: none; box-shadow: none; display: grid; justify-items: center; gap: var(--s-3); }
+.studio .about-update-slot .about-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; justify-content: center; margin: 0; }
 .studio .about-update-slot .about-actions :is(button.primary, button.secondary) { min-height: 38px; padding: 0 var(--s-4); font-size: var(--t-sm); font-weight: 620; border-radius: var(--r-md); }
 .studio .about-update-slot .update-status { font-size: var(--t-sm); color: var(--fw-ink); }
 

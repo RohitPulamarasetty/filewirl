@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MarkIcon from "./MarkIcon.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
@@ -1465,8 +1466,8 @@
             <button aria-expanded={settingsOpen} aria-controls="pdf-settings-panel" onclick={() => (settingsOpen = !settingsOpen)}>Settings</button>
           </div>
           <div class="pdf-board-actions">
-          <button onclick={undo} disabled={busy || !past.length} title={`Undo (${modKey} Z)`} aria-label="Undo">↶</button>
-          <button onclick={redo} disabled={busy || !future.length} title={`Redo (Shift ${modKey} Z)`} aria-label="Redo">↷</button>
+          <button onclick={undo} disabled={busy || !past.length} title={`Undo (${modKey} Z)`} aria-label="Undo"><MarkIcon kind="undo" size={15} /></button>
+          <button onclick={redo} disabled={busy || !future.length} title={`Redo (Shift ${modKey} Z)`} aria-label="Redo"><MarkIcon kind="redo" size={15} /></button>
           {#if selected.length}
             {#if mode !== "pdf-extract"}
               <button onclick={() => turn(targets(), -90)} disabled={busy}>Rotate left</button>
@@ -1497,7 +1498,7 @@
           {#if pickError}<p id="pdf-pick-error" role="alert">{pickError}</p>{/if}
         </div>
         <!-- svelte-ignore a11y_no_noninteractive_tabindex: the scrolling page board needs a keyboard scroll target -->
-        <ul class="pdf-pages" class:dragging={drag?.moving} bind:this={list} tabindex="0" aria-label="Pages in output order">
+        <ul class="pdf-pages" style:--box={`${thumbnailBox}px`} class:dragging={drag?.moving} bind:this={list} tabindex="0" aria-label="Pages in output order">
           {#each view as page, i (page.key)}
             {@const size = shown(page)}
             {@const picked = selectedKeys.has(page.key)}
@@ -1526,7 +1527,7 @@
                 {:else}
                   {@render sheet(page.doc, page.page, size.width, size.height, page.rotate, thumbnailBox - 16)}
                 {/if}
-                {#if page.rotate && !page.blank}<em class="pdf-turned" aria-hidden="true">↻ {page.rotate}°</em>{/if}
+                {#if page.rotate && !page.blank}<em class="pdf-turned" aria-hidden="true"><MarkIcon kind="turn-right" size={12} /> {page.rotate}°</em>{/if}
               </button>
               <span class="pdf-page-label">
                 <b>{i + 1}</b>
@@ -1535,8 +1536,8 @@
               {#if page.label !== undefined}<small class="pdf-logical-label" title={page.label}>Label {page.label || "blank"}</small>{/if}
               {#if mode !== "pdf-extract"}
                 <div class="pdf-page-actions">
-                  <button aria-label={`Rotate page ${i + 1} left`} title="Rotate left" onclick={() => turn([page.key], -90)} disabled={busy}>↺</button>
-                  <button aria-label={`Rotate page ${i + 1} right`} title="Rotate right" onclick={() => turn([page.key], 90)} disabled={busy}>↻</button>
+                  <button aria-label={`Rotate page ${i + 1} left`} title="Rotate left" onclick={() => turn([page.key], -90)} disabled={busy}><MarkIcon kind="turn-left" size={15} /></button>
+                  <button aria-label={`Rotate page ${i + 1} right`} title="Rotate right" onclick={() => turn([page.key], 90)} disabled={busy}><MarkIcon kind="turn-right" size={15} /></button>
                   {#if mode === "pdf-organize"}
                     <button aria-label={`Move page ${i + 1} earlier`} title="Move earlier" onclick={() => moveBy([page.key], -1)} disabled={busy || i === 0}>←</button>
                     <button aria-label={`Move page ${i + 1} later`} title="Move later" onclick={() => moveBy([page.key], 1)} disabled={busy || i === view.length - 1}>→</button>

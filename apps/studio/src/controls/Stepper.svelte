@@ -4,6 +4,7 @@
   impossible one is kept, explained, and left for the page to refuse.
 -->
 <script lang="ts">
+  import MarkIcon from "../MarkIcon.svelte";
   import Field from "./Field.svelte";
   import { numberProblem, stepValue } from "./number";
   let {
@@ -55,7 +56,7 @@
 <Field {label} for={id} {help} reason={disabledReason} {error} inline={!compact} disabled={off} noteId={`${id}-note`}>
   <span class="stepper">
     {#if defaultValue !== undefined && value !== defaultValue && !off}
-      <button type="button" class="field-reset" aria-label={`Reset ${label} to ${defaultValue}${unit ? ` ${unit}` : ""}`} title="Reset to default" onclick={() => { value = defaultValue; onchange?.(); }}>↺</button>
+      <button type="button" class="field-reset" aria-label={`Reset ${label} to ${defaultValue}${unit ? ` ${unit}` : ""}`} title="Reset to default" onclick={() => { value = defaultValue; onchange?.(); }}><MarkIcon kind="turn-left" size={15} /></button>
     {/if}
     <span class="stepper-box" class:invalid={!!error}>
       <!-- Pointer shortcuts only: the arrow keys do the same in the box itself. -->

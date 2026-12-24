@@ -46,7 +46,7 @@ if (typeof window !== "undefined")
   });
 
 /** Popular tools across every family Filewirl handles today. Stable on purpose. */
-export const POPULAR = ["convert", "compress", "pdf-merge", "images-pdf", "resize", "pdf-compress"];
+export const POPULAR = ["convert", "compress", "pdf-merge", "images-pdf", "resize", "pdf-compress", "document-convert", "video-convert", "ocr", "pdf-sign", "audio-convert", "pdf-split"];
 
 /** Forget favourites and recently used tools on this computer. */
 export function resetToolPrefs() {

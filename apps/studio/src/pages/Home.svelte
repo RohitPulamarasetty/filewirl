@@ -99,7 +99,7 @@
   const shortcuts = $derived((used.length ? used : tools).slice(0, favourites.length ? 4 : 6));
   /** A short history leaves room, so suggestions fill the column instead of blank space. */
   const suggestions = $derived(recent.length && recent.length < 4 ? tools.filter((t: Tool) => !shortcuts.includes(t) && !recent.some((r: HistoryEntry) => r.operation === t.id)).slice(0, 4 - recent.length) : []);
-  const popular = $derived(tools.filter((t: Tool) => !shortcuts.includes(t) && !suggestions.includes(t)));
+  const popular = $derived(tools.filter((t: Tool) => !shortcuts.includes(t) && !suggestions.includes(t)).slice(0, 6));
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 </script>
 
@@ -198,12 +198,13 @@
     </div>
 
     <div class="hm-shortcuts">
-      {#if favourites.length}
+      {#if favourites.length || used.length}
         <section aria-labelledby="home-fav">
           <div class="hm-head"><h2 id="home-fav">Favourites</h2></div>
           <ul class="hm-quick">
             {#each favourites.slice(0, 6) as tool (tool.id)}<li>{@render quick(tool)}</li>{/each}
           </ul>
+          {#if !favourites.length}<p class="hm-hint">Choose the star beside a tool in <button class="text-link" onclick={() => onnavigate("all")} disabled={locked}>All tools</button> to keep it here.</p>{/if}
         </section>
       {/if}
       <section aria-labelledby="home-used">

@@ -2836,7 +2836,7 @@
           <section class="pref-group" id="pref-general-panel" hidden={settingsSection!=="general"} aria-labelledby="pref-general"><h2 id="pref-general">General</h2>
             <div class="pref-row"><div><strong>Find any tool</strong><p>Search understands everyday requests, such as “make this photo smaller” or “word to pdf”.</p></div>
               <button class="secondary" onclick={()=>{searchOpen=true;}}><kbd>{modKey}</kbd> <kbd>K</kbd> Search</button></div>
-            <div class="pref-row"><div><strong>Favourite and recent tools</strong><p>{toolPrefs.favourites.length} favourite{toolPrefs.favourites.length===1?"":"s"} and {toolPrefs.recent.length} recently used, shown on Home.</p></div>
+            <div class="pref-row"><div><strong>Favourite and recent tools</strong><p>{toolPrefs.favourites.length} favourite{toolPrefs.favourites.length===1?"":"s"} and {toolPrefs.recent.length} recent tool{toolPrefs.recent.length===1?"":"s"} remembered. Home shows the latest.</p></div>
               <button class="secondary" disabled={!toolPrefs.favourites.length&&!toolPrefs.recent.length} onclick={async()=>{if(await ask({title:"Forget favourites and recent tools?",body:"Your files and History are not affected.",action:"Forget",danger:true}))resetToolPrefs();}}>Reset</button></div>
             <h3 class="pref-sub">At a glance</h3>
             <div class="pref-glance">

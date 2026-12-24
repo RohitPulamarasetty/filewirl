@@ -1,9 +1,11 @@
-<!-- Small line icons for what can be put on a page. -->
+<!-- Small line icons: what can be put on a page, and undo, redo and turn. -->
 <script lang="ts">
   let { kind, size = 18 }: { kind: string; size?: number } = $props();
   const paths: Record<string, string> = {
     undo: "M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3",
     redo: "m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3",
+    "turn-left": "M4.500 4.500v5h5M4.800 9.500A8 8 0 1 1 4 13",
+    "turn-right": "M19.500 4.500v5h-5M19.200 9.500A8 8 0 1 0 20 13",
     signature: "M3 17c3-1 4-9 6-9s-1 8 1 8 2-5 4-5 0 5 2 5 2-2 5-2M3 21h18",
     initials: "M4 18 8 6l4 12M5.5 14h5M15 6v12h5",
     date: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
