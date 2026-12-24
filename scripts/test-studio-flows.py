@@ -191,9 +191,11 @@ def leave_and_return(tool_id, files, check, setup=None):
         assert not returned(), f"the closed notice came back: {desk.toasts()}"
         begun = time.monotonic()
         assert kinds(desk) == ["success"], desk.toasts()
-        s.until(lambda: not desk.toasts(), "the success notice stayed", 9)
+        # It offers the way back to the result, so it stays long enough to be used.
+        assert s.find("Show result", "toast"), f"no way back to the result: {desk.toasts()}"
+        s.until(lambda: not desk.toasts(), "the success notice stayed", 16)
         stayed = time.monotonic() - begun
-        assert 4 < stayed < 7.5, f"it stayed {stayed:.1f} s"
+        assert 9 < stayed < 15, f"it stayed {stayed:.1f} s"
         assert not s.find("All tools", "sidebar", exact=True)["off"], "the other tools stayed locked"
         return f"{check(t.files())}; the notice followed the work, closing it stopped nothing, and it left after {stayed:.1f} s"
     return test
@@ -729,7 +731,7 @@ def every_button(desk, start, place):
     names = list(dict.fromkeys((c["name"], c["kind"]) for c in s.controls(place) if c["kind"] in ("button", "summary", "toggle") and not c["off"]))
     assert names, "no buttons found"
     pressed = reached = 0
-    look = "(() => { const dialogs = [...document.querySelectorAll('dialog[open], [role=dialog], .toaster > *')].map((e) => e.innerText); return JSON.stringify([document.querySelector('main').innerText, dialogs, document.documentElement.outerHTML.slice(0, 400), document.querySelector('.hm-search input')?.value, [...document.querySelectorAll('details')].map((e) => e.open), [...document.querySelectorAll('[aria-current], [aria-pressed=true]')].map((e) => e.innerText)]) })()"
+    look = "(() => { const dialogs = [...document.querySelectorAll('dialog[open], [role=dialog], .toaster > *')].map((e) => e.innerText); return JSON.stringify([document.querySelector('main').innerText, dialogs, document.documentElement.outerHTML.slice(0, 400), document.querySelector('.home-search input')?.value, [...document.querySelectorAll('details')].map((e) => e.open), [...document.querySelectorAll('[aria-current], [aria-pressed=true]')].map((e) => e.innerText)]) })()"
     for name, kind in names:
         start()
         c = s.until(lambda: s.find(name, place, kinds=[kind], exact=True), f"{name!r} is gone", 5)
@@ -752,7 +754,7 @@ def _(desk):
         desk.s.js("Object.keys(localStorage).filter((k) => /^filewirl-(tool-uses|recent-tools|favourite-tools)$/.test(k)).forEach((k) => localStorage.removeItem(k)); true")
         desk.s.fresh()
         desk.s.press("Home", "sidebar", exact=True)
-        desk.s.until(lambda: desk.s.js("!!document.querySelector('.hm-bento')"), "Home did not open")
+        desk.s.until(lambda: desk.s.js("!!document.querySelector('.home-tools')"), "Home did not open")
     return every_button(desk, home, "main")
 
 
@@ -764,7 +766,7 @@ def _(desk):
     s.press("Settings", "sidebar", exact=True)
     s.until(lambda: s.js("!!document.querySelector('.settings-tab')"), "Settings did not open")
     sections = s.js("[...document.querySelectorAll('.settings-tab')].map((e) => e.innerText.trim())")
-    assert len(sections) == 9, sections
+    assert sections == ["General", "Appearance", "Performance", "Wirl and startup", "Privacy and history", "Updates", "Keyboard shortcuts", "Advanced"], sections
     for section in sections:
         def there():
             s.fresh()
@@ -779,17 +781,17 @@ def _(desk):
     return "; ".join(notes)
 
 
-@flow("About: every button does something and the update button is centred")
+@flow("About: every button does something and the update box lines up with the text")
 def _(desk):
     s = desk.s
 
     def about():
         s.fresh()
         s.press("About Filewirl", "sidebar", exact=True)
-        s.until(lambda: s.js("!!document.querySelector('dialog.about-sheet[open] .about-hero')"), "About did not open")
+        s.until(lambda: s.js("!!document.querySelector('dialog.about-sheet[open] .about-id')"), "About did not open")
     about()
-    off = s.js("(() => { const a = document.querySelector('.about-update-slot').getBoundingClientRect(), b = document.querySelector('.about-update-slot .update-check').parentElement; const r = [...b.children].map((e) => e.getBoundingClientRect()); return Math.abs(a.x + a.width / 2 - (Math.min(...r.map((e) => e.left)) + Math.max(...r.map((e) => e.right))) / 2) })()")
-    assert off <= 1.5, f"the update buttons are {off} px off centre"
+    off = s.js("(() => { const left = (q) => document.querySelector(q).getBoundingClientRect().left; return Math.abs(left('.about-update-slot > *') - left('.about-text')) })()")
+    assert off <= 1.5, f"the update box is {off} px out of line with the text"
     return every_button(desk, about, "dialog")
 
 
