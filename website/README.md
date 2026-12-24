@@ -51,7 +51,7 @@ node scripts/check-release-claims.mjs
 
 ## Analytics
 
-Google Analytics is off unless `GA_MEASUREMENT_ID` is set, and even then nothing loads from Google until a visitor accepts. The first visit asks once in a small card at the bottom of the page; the answer is remembered and can be changed under Analytics choice in the footer. Do Not Track and Global Privacy Control count as no. The other build settings are in `.env.example`.
+Google Analytics is off unless `GA_MEASUREMENT_ID` is set, and then measures visits by default. Visitors can turn it off under Analytics choice in the footer, and the choice is remembered. A browser that sends Do Not Track or Global Privacy Control is asked first in a small card, and nothing loads from Google until it accepts. The other build settings are in `.env.example`.
 
 ## Assets
 

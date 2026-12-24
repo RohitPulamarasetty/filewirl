@@ -1,13 +1,13 @@
 // Optional Google Analytics 4, off unless the build sets GA_MEASUREMENT_ID.
-// Nothing is loaded from Google and nothing is stored before the visitor
-// accepts. Do Not Track and Global Privacy Control count as "no".
-// Withdrawing (Turn off analytics after Accept, or Do Not Track / GPC) sets Google's
-// own "ga-disable-<ID>" switch so no further hit is sent, tells gtag consent is
-// denied, and deletes the _ga and _ga_<ID> cookies from this site, in every
-// open tab. Cookies Google may have set on other domains are not ours to read.
-// Consent Mode v2: the tag is only loaded after Accept (basic mode), and all
-// four signals are set first; the three advertising ones are always denied.
-// Visitors manage consent in the page footer. See README.md.
+// Visits are measured unless the visitor turned analytics off in the footer.
+// A browser that sends Do Not Track or Global Privacy Control is asked first,
+// and nothing is loaded from Google or stored before it gets a yes.
+// Turning analytics off sets Google's own "ga-disable-<ID>" switch so no further
+// hit is sent, tells gtag consent is denied, and deletes the _ga and _ga_<ID>
+// cookies from this site, in every open tab. Cookies Google may have set on
+// other domains are not ours to read.
+// The three advertising signals of Consent Mode v2 are always denied.
+// See README.md.
 // Events (one per action, never two for one click):
 //   page_view (with content_group and URL pathname)
 //   download_click {placement}      a link to the Download page
@@ -17,7 +17,7 @@
 //   tool_search {has_results}       once per page; the typed words are not sent
 //   nav_click {area, target}        other header and footer links
 //   install_command_copy {os}
-// Checking the setup: open any page with ?ga_debug=1 after accepting; hits then
+// Checking the setup: open any page with ?ga_debug=1; hits then
 // carry debug_mode, so they appear in GA4 > Admin > DebugView within seconds.
 // No file names, contents or paths are ever sent; the site never sees them.
 (() => {
@@ -65,11 +65,15 @@
     // A hit already in flight may still write its cookie; clear once more.
     setTimeout(deleteCookies, 500);
   };
-  const refused = navigator.doNotTrack === "1" || navigator.globalPrivacyControl === true;
+  // A browser that asks sites not to track needs a yes given while it says so;
+  // an answer from before the setting was turned on doesn't count.
+  const signal = navigator.doNotTrack === "1" || navigator.globalPrivacyControl === true;
+  const YES = signal ? "granted-with-signal" : "granted";
+  const allowed = () => preference === YES || (!signal && preference !== "denied");
 
   const osOf = (text) =>
     /\.(dmg|app\.tar\.gz)\b|macos/i.test(text) ? "macos" : /\.(exe|msi)\b|windows|powershell/i.test(text) ? "windows" : /\.(deb|rpm|appimage)\b|linux/i.test(text) ? "linux" : "other";
-  // ?ga_debug=1 marks this tab's hits for GA4 DebugView. Consent still applies.
+  // ?ga_debug=1 marks this tab's hits for GA4 DebugView. The visitor's choice still applies.
   const debug = /[?&]ga_debug=1\b/.test(location.search);
   // Query parameters, fragments and referrer paths can contain private text.
   const referrer = document.referrer ? new URL(document.referrer) : null;
@@ -168,13 +172,13 @@
   const choose = (v) => {
     preference = v;
     write(v);
-    if (v === "granted") load();
+    if (allowed()) load();
     else withdraw();
     if (panel?.isConnected) closeChoice(!panel.classList.contains("analytics-first"));
   };
   let panel;
   let reopen;
-  // While the first-visit card is up the page ends that much lower, so the
+  // While that card is up the page ends that much lower, so the
   // footer can be scrolled clear of it and a focused link is never behind it.
   const room = new ResizeObserver(() => makeRoom());
   function makeRoom() {
@@ -190,8 +194,9 @@
     reopen?.removeAttribute("aria-controls");
     if (restoreFocus) reopen?.focus();
   }
-  // From the footer the panel opens beside its button and takes the focus. On a
-  // first visit it is a card at the bottom of the page that leaves focus alone.
+  // From the footer the panel opens beside its button and takes the focus. For a
+  // browser that asks not to be tracked it is first a card at the bottom of the
+  // page that leaves focus alone.
   const ask = (first = false) => {
     closeChoice();
     panel = document.createElement("section");
@@ -199,10 +204,10 @@
     panel.className = first ? "analytics-preferences analytics-first" : "analytics-preferences";
     panel.setAttribute("aria-label", "Analytics preferences");
     const p = document.createElement("p");
-    const allowed = preference === "granted";
+    const on = allowed();
     p.append(first
-      ? "May this website count visits and download clicks with Google Analytics? Nothing is sent unless you accept. "
-      : `Website analytics is ${allowed ? "allowed" : "off"}. Google Analytics measures page visits and download clicks if you allow it. `);
+      ? "Your browser asks websites not to track you. May this one count your visit with Google Analytics? Nothing is sent unless you accept. "
+      : `Website analytics is ${on ? "on" : "off"}. Google Analytics counts page visits and download clicks. `);
     const more = document.createElement("a");
     more.href = "/privacy";
     more.textContent = "Privacy details";
@@ -210,12 +215,12 @@
     const yes = document.createElement("button");
     yes.type = "button";
     yes.className = "button button-primary button-small";
-    yes.textContent = "Accept analytics";
-    yes.addEventListener("click", () => choose("granted"));
+    yes.textContent = on ? "Keep analytics on" : "Accept analytics";
+    yes.addEventListener("click", () => choose(YES));
     const no = document.createElement("button");
     no.type = "button";
     no.className = "button button-secondary button-small";
-    no.textContent = allowed ? "Turn off analytics" : "No thanks";
+    no.textContent = on ? "Turn off analytics" : "No thanks";
     no.addEventListener("click", () => choose("denied"));
     panel.append(p, no, yes);
     panel.addEventListener("keydown", (event) => {
@@ -242,36 +247,26 @@
       if (panel?.isConnected && !panel.classList.contains("analytics-first")) closeChoice(true);
       else ask();
     });
-    if (!refused) {
-      const preferences = document.createElement("div");
-      preferences.className = "analytics-control";
-      preferences.append(reopen);
-      footer.append(preferences);
-    }
-    else {
-      // Say why nothing is measured, so an owner testing from a browser that
-      // sends Do Not Track or Global Privacy Control is not left guessing.
-      const note = document.createElement("span");
-      note.className = "analytics-note";
-      note.textContent = "Analytics off: your browser asks sites not to track you.";
-      footer.append(note);
-    }
+    const preferences = document.createElement("div");
+    preferences.className = "analytics-control";
+    preferences.append(reopen);
+    footer.append(preferences);
   }
   // A choice made in another tab applies here at once.
   addEventListener("storage", (e) => {
     if (e.key !== KEY && e.key !== null) return;
     preference = e.newValue;
     closeChoice(panel?.contains(document.activeElement));
-    if (e.newValue === "granted" && !refused) load();
+    if (allowed()) load();
     else withdraw();
   });
-  if (refused || preference !== "granted") {
-    // Not allowed: make sure nothing from an earlier visit is left behind.
-    window[`ga-disable-${id}`] = true;
-    deleteCookies();
+  if (allowed()) {
+    load();
+    return;
   }
-  if (refused) return;
-  if (preference === "granted") load();
+  // Not allowed: make sure nothing from an earlier visit is left behind.
+  window[`ga-disable-${id}`] = true;
+  deleteCookies();
   // Asked until there is an answer. An arrival that would not be measured isn't asked.
-  else if (preference !== "denied" && safeReferrer && footer) ask(true);
+  if (signal && preference !== "denied" && safeReferrer && footer) ask(true);
 })();

@@ -3,7 +3,7 @@
 // real headers from vercel.json, and proves: nothing reaches Google before
 // "Accept analytics", "No thanks" and Do Not Track keep it that way, and the
 // content security policy lets the accepted tag load without violations.
-// Withdrawing consent must delete the _ga cookies and stop every later hit.
+// Turning analytics off must delete the _ga cookies and stop every later hit.
 // Google is never contacted: its hosts are intercepted inside the browser and
 // the tag is replaced by a stand-in that does what Google documents gtag.js
 // to do (set _ga / _ga_<ID> on "config", send a hit on each event, and send
@@ -106,7 +106,7 @@ try {
   }
   const panel = (page) => page.locator(".analytics-preferences");
   const choice = (page) => page.getByRole("button", { name: "Analytics choice" });
-  // The first-visit card may be up; the footer button replaces it with its own panel.
+  // The card for no-track browsers may be up; the footer button replaces it with its own panel.
   const open = (page) => choice(page).click();
   const first = (page) => page.locator(".analytics-first");
 
@@ -120,10 +120,44 @@ try {
     await v.context.close();
   }
 
-  // 2. Analytics build, first visit: one question that takes no focus, no Google request or saved choice.
+  // 2. An ordinary first visit is measured straight away, with no question, under the real CSP.
   {
     const v = await visit(on.base);
-    assert.equal(await first(v.page).count(), 1, "a first visit is asked once");
+    assert.equal(await panel(v.page).count(), 0, "no question for an ordinary browser");
+    assert(v.google.some((u) => u.startsWith("https://www.googletagmanager.com/gtag/js?id=G-TEST123456")), "the tag loads by default");
+    assert.equal(await v.page.evaluate(() => window.dataLayer.filter(([name]) => name === "config").length), 1, "one page view");
+    assert.deepEqual(await v.page.evaluate(() => window.dataLayer.filter(([name]) => name === "consent").map(([, , c]) => [c.ad_storage, c.ad_user_data, c.ad_personalization]).flat().filter((x) => x && x !== "denied")), [], "advertising stays off");
+    assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), null, "no choice is invented");
+    assert.deepEqual(await v.violations(), [], "CSP must allow the tag");
+    assert.deepEqual(v.errors, []);
+    // The footer panel: Escape changes nothing, keeping it on is remembered.
+    assert.equal(await choice(v.page).getAttribute("aria-expanded"), "false");
+    await open(v.page);
+    assert.match(await panel(v.page).innerText(), /analytics is on/);
+    await v.page.keyboard.press("Escape");
+    assert.equal(await panel(v.page).count(), 0);
+    assert.equal(await choice(v.page).evaluate((button) => button === document.activeElement), true);
+    await open(v.page);
+    await v.page.getByRole("button", { name: "Keep analytics on" }).click();
+    assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), "granted");
+    // 3. Turning it off is remembered.
+    await open(v.page);
+    await v.page.getByRole("button", { name: "Turn off analytics" }).click();
+    assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), "denied");
+    const before = v.google.length;
+    await v.page.reload({ waitUntil: "networkidle" });
+    assert.equal(v.google.length, before, "off stays off");
+    assert.equal(await panel(v.page).count(), 0, "and nobody asks again");
+    await v.context.close();
+  }
+
+  // 4. Do Not Track: one question that takes no focus; nothing is sent or stored before a yes.
+  {
+    const v = await visit(on.base, { dnt: true });
+    assert.equal(await first(v.page).count(), 1, "a browser that asks not to be tracked is asked");
+    assert.deepEqual(v.google, [], "no Google request before a choice");
+    assert.equal(await v.page.evaluate(() => typeof window.gtag), "undefined");
+    assert.equal(await v.page.evaluate(() => document.cookie), "");
     assert.equal(await v.page.evaluate(() => document.activeElement === document.body), true, "the question leaves the focus alone");
     for (const name of ["Accept analytics", "No thanks"]) assert(await first(v.page).getByRole("button", { name }).isVisible(), `${name} is offered`);
     for (const [width, height] of [[320, 568], [390, 844], [1280, 800]]) {
@@ -138,73 +172,33 @@ try {
       }, null, { timeout: 3000 }).catch(() => null);
       assert(end, `the whole footer can be reached at ${width}x${height}`);
     }
-    assert.deepEqual(v.errors, []);
-    assert.equal(await choice(v.page).getAttribute("aria-expanded"), "false");
-    assert.deepEqual(v.google, [], "no Google request before a choice");
-    assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), null);
-    assert.equal(await v.page.evaluate(() => typeof window.gtag), "undefined");
-    assert.equal(await v.page.evaluate(() => document.cookie), "");
-    // Ignoring the preferences panel and navigating on still sends nothing.
-    // The page preselects the visitor's own system, and choosing the selected one is no change.
-    // The address fixes the starting system so the result does not depend on the test machine.
-    await v.page.goto(on.base + "/download#macos", { waitUntil: "networkidle" });
-    assert.deepEqual(v.google, []);
+    await v.page.goto(on.base + "/download", { waitUntil: "networkidle" });
     assert.equal(await first(v.page).count(), 1, "asked again until there is an answer");
-    // 3. Close with Escape, then decline.
-    await open(v.page);
-    await v.page.keyboard.press("Escape");
-    assert.equal(await panel(v.page).count(), 0);
-    assert.equal(await choice(v.page).evaluate((button) => button === document.activeElement), true);
-    await open(v.page);
-    await v.page.getByRole("button", { name: "No thanks" }).click();
-    assert.equal(await panel(v.page).count(), 0);
-    assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), "denied");
-    await v.page.reload({ waitUntil: "networkidle" });
-    assert.equal(await panel(v.page).count(), 0, "a declined choice is remembered");
-    assert.deepEqual(v.google, [], "declining sends nothing, now or later");
+    assert.deepEqual(v.google, [], "ignoring the question sends nothing");
+    assert.deepEqual(v.errors, []);
     await v.context.close();
   }
 
-  // 3b. Answering the first-visit question itself: both buttons work and it never comes back.
-  for (const [name, saved] of [["Accept analytics", "granted"], ["No thanks", "denied"]]) {
-    const v = await visit(on.base);
+  // 4b. Both answers work, are remembered and end the question.
+  for (const [name, saved] of [["Accept analytics", "granted-with-signal"], ["No thanks", "denied"]]) {
+    const v = await visit(on.base, { dnt: true });
     await first(v.page).getByRole("button", { name }).click();
     assert.equal(await panel(v.page).count(), 0);
     assert.equal(await v.page.evaluate(() => document.body.style.paddingBottom), "", "the reserved room goes with the card");
     assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), saved);
-    if (saved === "granted") await v.page.waitForFunction(() => window.__standIn === true);
-    assert.equal(v.google.some((u) => u.includes("/gtag/js")), saved === "granted", `${name}: tag loaded only after yes`);
+    const yes = name === "Accept analytics";
+    if (yes) await v.page.waitForFunction(() => window.__standIn === true);
+    assert.equal(v.google.some((u) => u.includes("/gtag/js")), yes, `${name}: tag loaded only after yes`);
+    const before = v.google.length;
     await v.page.goto(on.base + "/features", { waitUntil: "networkidle" });
     assert.equal(await panel(v.page).count(), 0, "an answered question stays away");
-    await v.context.close();
-  }
-
-  // 4. Accept: the tag loads once, under the real CSP, and is remembered.
-  {
-    const v = await visit(on.base);
-    await open(v.page);
-    await v.page.getByRole("button", { name: "Accept analytics" }).click();
-    await v.page.waitForLoadState("networkidle");
-    assert(v.google.some((u) => u.startsWith("https://www.googletagmanager.com/gtag/js?id=G-TEST123456")), "gtag.js requested after Accept");
-    assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), "granted");
-    assert.deepEqual(await v.violations(), [], "CSP must allow the accepted tag");
-    assert.deepEqual(v.errors, []);
-    const before = v.google.length;
-    await v.page.reload({ waitUntil: "networkidle" });
-    assert.equal(await panel(v.page).count(), 0);
-    assert(v.google.length > before, "a granted choice loads the tag on the next page");
-    // 5. Changing your mind: the footer link asks again and stores nothing new until chosen.
-    await open(v.page);
-    await panel(v.page).waitFor();
-    assert.equal(await v.page.evaluate(() => localStorage.getItem("filewirl-analytics")), "granted", "reopening alone changes nothing");
+    assert.equal(v.google.length > before, yes, `${name} holds on the next page`);
     await v.context.close();
   }
 
   // 5b. Withdrawing: cookies are deleted, no later hit is sent, in this tab and another.
   {
     const v = await visit(on.base);
-    await open(v.page);
-    await v.page.getByRole("button", { name: "Accept analytics" }).click();
     await v.page.waitForFunction(() => window.__standIn === true);
     const names = async (page) => (await page.evaluate(() => document.cookie)).split(";").map((c) => c.split("=")[0].trim()).filter(Boolean).sort();
     assert.deepEqual(await names(v.page), ["_ga", "_ga_TEST123456", "unrelated"], "stand-in tag set the Google cookies");
@@ -268,8 +262,6 @@ try {
     const page = await context.newPage();
     const port = new URL(on.base).port;
     await page.goto(`http://www.filewirl.test:${port}/`, { waitUntil: "networkidle" });
-    await open(page);
-    await page.getByRole("button", { name: "Accept analytics" }).click();
     await page.waitForFunction(() => window.__standIn === true);
     const domains = (await context.cookies()).filter((c) => c.name === "_ga").map((c) => c.domain);
     assert(domains.some((d) => d.replace(/^\./, "") === "filewirl.test"), `stand-in set _ga on the parent domain (${domains})`);
@@ -280,16 +272,6 @@ try {
     await hostBrowser.close();
   }
 
-  // 6. Do Not Track counts as no: no preferences panel, no footer link, no Google.
-  {
-    const v = await visit(on.base, { dnt: true });
-    assert.equal(await panel(v.page).count(), 0);
-    assert.equal(await v.page.getByRole("button", { name: "Analytics choice" }).count(), 0);
-    assert.deepEqual(v.google, []);
-    assert.match(await v.page.locator(".analytics-note").innerText(), /Analytics off/, "the page says why nothing is measured");
-    await v.context.close();
-  }
-
   // 7. A stored "granted" from the same browser does not override Do Not Track.
   {
     const v = await visit(on.base, { dnt: true, storage: ["filewirl-analytics", "granted"] });
@@ -297,7 +279,7 @@ try {
     await v.context.close();
   }
 
-  // 8. ?ga_debug=1 marks hits for DebugView, only after consent and only on request.
+  // 8. ?ga_debug=1 marks hits for DebugView, only when measuring is allowed and only on request.
   {
     const dbg = await visit(on.base, { path: "/?ga_debug=1", storage: ["filewirl-analytics", "granted"] });
     assert.ok(await dbg.page.evaluate(() => window.dataLayer.some((a) => a[0] === "config" && a[2]?.debug_mode === true)), "debug_mode set with ?ga_debug=1");
@@ -305,8 +287,8 @@ try {
     const normal = await visit(on.base, { storage: ["filewirl-analytics", "granted"] });
     assert.ok(await normal.page.evaluate(() => !window.dataLayer.some((a) => a[2]?.debug_mode)), "no debug_mode otherwise");
     await normal.context.close();
-    const early = await visit(on.base, { path: "/?ga_debug=1" });
-    assert.deepEqual(early.google, [], "?ga_debug=1 does not bypass the consent preferences panel");
+    const early = await visit(on.base, { path: "/?ga_debug=1", dnt: true });
+    assert.deepEqual(early.google, [], "?ga_debug=1 does not bypass the question");
     await early.context.close();
   }
 
@@ -369,7 +351,7 @@ try {
     assert.deepEqual(v.errors, []);
     await v.context.close();
   }
-  // 10. Global Privacy Control alone is a refusal too.
+  // 10. Global Privacy Control alone counts too, and an older yes doesn't override it.
   {
     const context = await browser.newContext();
     await context.addInitScript(() => {
@@ -381,7 +363,7 @@ try {
     const page = await context.newPage();
     await page.goto(on.base + "/", { waitUntil: "networkidle" });
     assert.deepEqual(google, [], "GPC wins over a stored grant");
-    assert.equal(await panel(page).count(), 0);
+    assert.equal(await first(page).count(), 1, "GPC is asked");
     await context.close();
   }
 
@@ -396,8 +378,6 @@ try {
 
   {
     const v = await visit(on.base, { path: "/download", blockGoogle: true });
-    await open(v.page);
-    await v.page.getByRole("button", { name: "Accept analytics" }).click();
     await v.page.locator("#download-primary").waitFor();
     await v.page.getByRole("radio", { name: /Linux/ }).check();
     assert.match(await v.page.locator("#download-primary").getAttribute("href"), /AppImage$/);
@@ -406,7 +386,7 @@ try {
     await v.context.close();
   }
 
-  console.log("Analytics: footer opt-in, no Google requests before consent, Do Not Track and GPC, CSP, sanitized URLs, one config per page, withdrawal across tabs and downloads with the tag blocked.");
+  console.log("Analytics: on by default, turning off is remembered, Do Not Track and GPC are asked first, CSP, sanitized URLs, one config per page, withdrawal across tabs and downloads with the tag blocked.");
 } finally {
   await browser?.close();
   for (const s of servers) s.close();

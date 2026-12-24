@@ -1,7 +1,7 @@
 // Read-mostly checks of a deployed site (default https://filewirl.app):
 // DNS/HTTPS responses, headers, sitemap URLs against canonicals, redirects from
-// the old host, and the real Google Analytics flow with consent. The analytics
-// part loads the real tag once after Accept, so it sends a few real page-view
+// the old host, and the real Google Analytics flow. The analytics
+// part loads the real tag, so it sends a few real page-view
 // hits to the configured property; it never runs unless --analytics is given.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -58,31 +58,42 @@ if (withAnalytics) {
   const page = await context.newPage();
   const google = [];
   page.on("request", (r) => { if (/google|gtag|doubleclick/.test(new URL(r.url()).hostname)) google.push(r.url()); });
-  await page.goto(base + "/", { waitUntil: "networkidle" });
+  // A browser that asks not to be tracked is asked first and sends nothing.
+  const quiet = await browser.newContext();
+  await quiet.addInitScript(() => Object.defineProperty(navigator, "doNotTrack", { get: () => "1" }));
+  const quietPage = await quiet.newPage();
+  const early = [];
+  quietPage.on("request", (r) => { if (/google|gtag|doubleclick/.test(new URL(r.url()).hostname)) early.push(r.url()); });
+  await quietPage.goto(base + "/", { waitUntil: "networkidle" });
+  assert.ok(await quietPage.getByRole("button", { name: "Accept analytics" }).isVisible(), "Do Not Track gets the question");
+  assert.deepEqual(early, [], "no Google request before an answer");
+  assert.equal((await quiet.cookies()).filter((c) => c.name.startsWith("_ga")).length, 0, "no _ga cookies before an answer");
+  await quiet.close();
+  ok("analytics: Do Not Track is asked first and sends nothing");
+  // Everyone else is measured without a question.
+  const collected = page.waitForResponse((r) => /google-analytics\.com\/g\/collect|analytics\.google\.com\/g\/collect/.test(r.url()), { timeout: 20000 }).catch(() => null);
+  await page.goto(base + "/", { waitUntil: "load" });
+  await collected;
   const id = await page.getAttribute('meta[name="ga-measurement-id"]', "content");
   assert.ok(/^G-[A-Z0-9]+$/.test(id), "measurement ID in page");
-  assert.deepEqual(google, [], "no Google request before consent");
-  assert.equal((await context.cookies()).filter((c) => c.name.startsWith("_ga")).length, 0, "no _ga cookies before consent");
+  assert.equal(await page.locator(".analytics-preferences").count(), 0, "no question for an ordinary browser");
   const choice = page.getByRole("button", { name: "Analytics choice" });
-  if (!(await page.getByRole("button", { name: "Accept analytics" }).isVisible())) await choice.click();
-  await page.getByRole("button", { name: "Accept analytics" }).click();
-  await page.waitForResponse((r) => /google-analytics\.com\/g\/collect|analytics\.google\.com\/g\/collect/.test(r.url()), { timeout: 20000 }).catch(() => null);
-  assert.ok(google.some((u) => u.includes(`gtag/js?id=${id}`)), "gtag.js loaded after Accept");
+  assert.ok(google.some((u) => u.includes(`gtag/js?id=${id}`)), "gtag.js loaded by default");
   const collects = google.filter((u) => /\/g\/collect/.test(u));
-  assert.ok(collects.length >= 1, "a page_view hit was sent after Accept");
+  assert.ok(collects.length >= 1, "a page_view hit was sent");
   assert.ok(collects.every((u) => u.includes(`tid=${id}`)), "hits go to the configured property");
   assert.ok(collects.every((u) => !/\.pdf|\.png|\/Users\/|C:\\\\/i.test(decodeURIComponent(u))), "no file names or paths in hits");
   const pageViews = collects.filter((u) => /[?&]en=page_view/.test(u)).length;
   assert.equal(pageViews, 1, `exactly one page_view (saw ${pageViews})`);
-  ok(`analytics: no hits before Accept; after Accept gtag loads, ${collects.length} hit(s), one page_view, tid ${id}`);
+  ok(`analytics: on by default, ${collects.length} hit(s), one page_view, tid ${id}`);
   await choice.click();
-  await page.getByRole("button", { name: /Turn off analytics|No thanks/ }).click();
+  await page.getByRole("button", { name: "Turn off analytics" }).click();
   await page.waitForTimeout(1200);
-  assert.equal((await context.cookies()).filter((c) => /^_ga/.test(c.name)).length, 0, "cookies cleared after withdrawal");
+  assert.equal((await context.cookies()).filter((c) => /^_ga/.test(c.name)).length, 0, "cookies cleared after turning off");
   const after = google.length;
   await page.goto(base + "/features", { waitUntil: "networkidle" });
-  assert.equal(google.length, after, "no further hits after withdrawal");
-  ok("analytics: withdrawal clears _ga cookies and stops hits");
+  assert.equal(google.length, after, "no further hits after turning off");
+  ok("analytics: turning off clears _ga cookies and stops hits");
   await browser.close();
 }
 if (withAxe) {
