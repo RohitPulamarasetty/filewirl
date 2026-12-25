@@ -17,6 +17,11 @@
 .hm-try { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 8px; font-size: var(--t-xs); color: var(--fw-muted); }
 .hm-try .try-chip { border: 0; padding: 6px 13px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--fw-panel) 82%, transparent); backdrop-filter: blur(8px); color: var(--fw-ink); font-size: var(--t-xs); font-weight: 540; box-shadow: inset 0 0 0 1px var(--hairline); transition: transform var(--dur-hover) var(--ease), box-shadow var(--dur-hover); }
 .hm-try .try-chip:hover:not(:disabled) { transform: translateY(-1px); box-shadow: inset 0 0 0 1px var(--fw-accent), var(--elev-1); }
+/* Examples stay on one row. */
+.hm-start { container-type: inline-size; }
+@container (max-width: 700px) { .hm-try .try-chip:nth-of-type(n + 6) { display: none; } }
+@container (max-width: 590px) { .hm-try .try-chip:nth-of-type(n + 5) { display: none; } }
+@container (max-width: 470px) { .hm-try .try-chip:nth-of-type(n + 4) { display: none; } }
 
 /* The tools someone reaches for: one large card, eight small ones, then favourites. */
 .hm-tools { display: grid; gap: var(--s-4); }

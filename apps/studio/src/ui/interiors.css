@@ -39,7 +39,7 @@
 .studio .document-preview .number { font-size: var(--t-xs); color: var(--fw-muted); }
 
 /* Settings panel footer: the same promise on every tool */
-.tw-assure { display: flex; align-items: center; gap: 8px; margin: var(--s-6) 0 0; padding: 10px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--fw-accent) 6%, transparent); color: var(--fw-muted); font-size: var(--t-xs); line-height: 1.4; }
+.tw-assure { line-height: 1.4; }
 .tw-assure svg { flex: none; color: var(--fw-accent); }
 
 /* Settings rhythm: one gap between a section title and its first control */
@@ -70,7 +70,6 @@
 .studio .pdf-page-card .pdf-page-actions { position: absolute; left: 50%; bottom: 40px; transform: translate(-50%, 6px); display: flex; gap: 1px; padding: 3px; border-radius: var(--r-pill); background: var(--fw-panel); box-shadow: var(--elev-2), inset 0 0 0 1px var(--hairline-strong); opacity: 0; pointer-events: none; transition: opacity var(--dur-hover) var(--ease), transform var(--dur-hover) var(--ease); z-index: 3; }
 .studio .pdf-page-card:is(:hover, :focus-within, .picked) .pdf-page-actions { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 /* A touch screen has no pointer to reveal them with. */
-@media (hover: none) { .studio .pdf-page-card .pdf-page-actions { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; } }
 .studio .pdf-page-card .pdf-page-actions button { display: grid; place-items: center; min-height: 0; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fw-ink); font-size: 14px; line-height: 1; }
 .studio .pdf-page-card .pdf-page-actions button:hover:not(:disabled) { background: var(--press); }
 .studio .pdf-page-card .pdf-page-actions button:last-child:not(:first-child):hover:not(:disabled) { background: color-mix(in srgb, var(--fw-danger, #d64545) 16%, transparent); color: var(--fw-danger, #d64545); }
@@ -89,9 +88,9 @@
 
 /* One panel head everywhere: PDF, Combine and the other custom-body tools use PanelHead */
 .tw-body.custom > :is(.pdf-board, .pdf-editor-board, .pdf-settings, .pdf-preview):has(> .panel-head) { padding-top: 0; }
-.tw .panel-head { display: flex; align-items: center; gap: var(--s-2); min-height: 44px; margin: 0 calc(var(--s-4) * -1) var(--s-3); padding: 0 var(--s-3) 0 var(--s-4); border: 0; border-bottom: 1px solid var(--hairline); background: none; }
+.tw .panel-head { display: flex; align-items: center; gap: var(--s-2); margin: 0 calc(var(--s-4) * -1) var(--s-3); padding: 0 var(--s-3) 0 var(--s-4); border: 0; border-bottom: 1px solid var(--hairline); background: none; }
 .tw .panel-head .panel-icon { display: none; }
-.tw .panel-head .panel-title, .tw .panel-head h2 { margin: 0; font-size: var(--t-sm); font-weight: 620; letter-spacing: 0; text-transform: none; color: var(--fw-ink); }
+.tw .panel-head .panel-title, .tw .panel-head h2 { margin: 0; letter-spacing: 0; text-transform: none; color: var(--fw-ink); }
 .tw .panel-head .panel-meta { color: var(--fw-muted); font-size: var(--t-xs); font-weight: 450; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tw .panel-head .panel-actions { margin-left: auto; display: flex; align-items: center; gap: var(--s-2); }
 .tw .panel-head .text-link { border: 0; background: none; padding: 4px 6px; color: var(--fw-accent); font-size: var(--t-xs); font-weight: 620; border-radius: var(--r-xs); }
@@ -104,8 +103,8 @@
 .tw-body.custom > .pdf-settings .combine-field, .tw-body.custom > .pdf-settings .field { margin-block: 0; }
 
 /* PdfEditor and images-to-PDF use .settings-head: same head as every other panel */
-.tw .settings-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 44px; margin: 0 calc(var(--s-4) * -1) var(--s-3); padding: 0 var(--s-3) 0 var(--s-4); border: 0; border-bottom: 1px solid var(--hairline); background: none; }
-.tw .settings-head .inspector-title, .tw .settings-head h2 { margin: 0; font-size: var(--t-sm); font-weight: 620; letter-spacing: 0; text-transform: none; color: var(--fw-ink); }
+.tw .settings-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin: 0 calc(var(--s-4) * -1) var(--s-3); padding: 0 var(--s-3) 0 var(--s-4); border: 0; border-bottom: 1px solid var(--hairline); background: none; }
+.tw .settings-head .inspector-title, .tw .settings-head h2 { margin: 0; letter-spacing: 0; text-transform: none; color: var(--fw-ink); }
 .tw .settings-head .text-link { border: 0; background: none; padding: 4px 6px; color: var(--fw-accent); font-size: var(--t-xs); font-weight: 620; border-radius: var(--r-xs); }
 .tw .settings-head .text-link:hover:not(:disabled) { background: var(--hover); }
 
@@ -125,8 +124,7 @@
 .studio .form-field .form-label > :is(input, select, textarea) { width: 100% !important; box-sizing: border-box; font-weight: 450; color: var(--fw-ink); }
 
 /* Tools with no preview: the settings card hugs its content and sits under the file strip */
-.tw.solo .tw-body { align-content: start; }
-.tw.solo .tw-settings { height: auto; max-height: 100%; align-self: start; }
+.tw.solo .tw-settings { max-height: 100%; align-self: start; }
 .tw-body.custom > .anim-board { display: flex; flex-direction: column; }
 .tw-body.custom > .anim-board > .panel-head { display: flex; flex: none; }
 .tw-body.custom > .anim-board > .anim-stage { flex: 1 1 260px; }

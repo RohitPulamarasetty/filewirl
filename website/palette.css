@@ -39,9 +39,9 @@
   --fw-success: #0b7a4b;
   --fw-danger: #c2272d;
   --fw-warning: #95600b;
-  --mesh-indigo: #7d8bf773; --mesh-indigo-2: #7d8bf73b; --mesh-indigo-3: #7d8bf710;
-  --mesh-violet: #b487f56b; --mesh-violet-2: #b487f533; --mesh-violet-3: #b487f50e;
-  --mesh-blue: #6cb2fa7a; --mesh-blue-2: #6cb2fa3d; --mesh-blue-3: #6cb2fa10;
+  --mesh-indigo: #7d8bf75e; --mesh-indigo-2: #7d8bf730; --mesh-indigo-3: #7d8bf70d;
+  --mesh-violet: #b487f55a; --mesh-violet-2: #b487f52b; --mesh-violet-3: #b487f50c;
+  --mesh-blue: #6cb2fa66; --mesh-blue-2: #6cb2fa33; --mesh-blue-3: #6cb2fa0d;
 }
 /*
  * The colour field behind heroes and pages. Three wide lights overlap in the

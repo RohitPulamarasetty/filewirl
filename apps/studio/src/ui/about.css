@@ -3,7 +3,7 @@
 .studio.sidebar-collapsed { --rail-now: var(--rail-compact); }
 @media (max-width: 850px) { .studio { --rail-now: var(--rail-compact); } }
 @media (max-width: 640px) { .studio, .studio.sidebar-collapsed { --rail-now: 0px; } }
-dialog.about-sheet { position: fixed; inset: 0 0 0 var(--rail-now); width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--fw-page); color: var(--fw-ink); z-index: 30; overflow: auto; text-align: left; box-shadow: none; }
+dialog.about-sheet { position: fixed; inset: 0 0 0 var(--rail-now); width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--mesh-soft), var(--fw-page); color: var(--fw-ink); z-index: 30; overflow: auto; text-align: left; box-shadow: none; }
 dialog.about-sheet:not([open]) { display: none; }
 dialog.about-sheet[open] { animation: about-in var(--dur-dialog) var(--ease); }
 @keyframes about-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
