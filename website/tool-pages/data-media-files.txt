@@ -2,6 +2,7 @@
 Save Excel, OpenDocument or data files as XLSX, CSV, JSON, HTML, PDF and more.
 U: Get a CSV for an import form from an XLSX | Turn a JSON export into a spreadsheet | Publish one sheet as an HTML table
 S: Choose a file | Pick the sheet, output format, delimiter and header handling | Convert
+O: Save as = Excel (XLSX), CSV, TSV, JSON, PDF and more | Sheets = every sheet, or the one you name | Separate with = comma, semicolon, tab or pipe for CSV | First row names the columns = decides the keys in JSON
 L: Values are carried over, not charts, macros or cell styling | Sheets past 20 million cells are refused
 Q: Are formulas recalculated? No. The stored results are what you get.
 Q: Do leading zeros survive? Text values stay as written; numbers stored as numbers have no leading zeros to keep.
@@ -10,6 +11,7 @@ Q: Do leading zeros survive? Text values stay as written; numbers stored as numb
 Gather sheets from several files into one Excel workbook.
 U: Collect monthly exports as tabs of one book | Put CSVs from different systems side by side | Bundle team trackers for review
 S: Choose the files | Name the workbook | Combine
+O: Order = sheets follow the order of your files | Columns split by = automatic, or the separator a CSV really uses | Text encoding = automatic, or the one an old export was saved in
 L: Each source sheet becomes its own tab; rows are not appended together | Formatting and formulas are not carried over
 Q: I want one long table instead. What do I use? Merge CSV files.
 Q: Can I mix XLSX and CSV? Yes.
@@ -18,6 +20,7 @@ Q: Can I mix XLSX and CSV? Yes.
 Clean and reshape a table without opening a spreadsheet program: choose columns, filter, sort, replace, fill gaps and remove duplicates.
 U: Keep four columns of a large export | Sort customers and drop blank rows | Transpose a small table
 S: Choose a table | Set the column, filter and replace rules | Check the preview | Save as CSV, TSV, XLSX or JSON
+O: Columns = keep, drop or rename | Find and replace = in every column or one, with whole-cell and capitals options | Keep only rows where = equals, contains, starts with, is greater than, is empty and more | Sort rows = by any column, either way | Tidy up = trim spaces, fill empty cells, remove empty or repeated rows, swap rows and columns
 L: There are no formulas or charts | Filewirl keeps values exactly as written, so it will not guess that text is a date
 Q: Is my source changed? No.
 Q: What does protect formulas do? It stops cells beginning with characters such as = from being run when opened in a spreadsheet.
@@ -26,6 +29,7 @@ Q: What does protect formulas do? It stops cells beginning with characters such 
 Stack CSV or TSV files into one, lining columns up by their header names.
 U: Join daily logs into a monthly file | Combine survey exports whose columns are in different orders | Merge price lists from suppliers
 S: Choose the files | Say whether they have a header row | Merge and save
+O: First row names the columns = the heading row is written once, not once per file | Save as = CSV or TSV | Order = drag the files into the order you want
 L: Columns are matched by exact header text, so Name and name are different columns
 Q: What if one file lacks a column? Its rows are left empty there.
 Q: Is the order of rows kept? Yes, file by file in the order listed.
@@ -34,6 +38,7 @@ Q: Is the order of rows kept? Yes, file by file in the order listed.
 Cut a CSV that is too big to open or upload into parts, each repeating the header row.
 U: Meet an import limit of 50,000 rows | Share a large log in pieces | Work through data in batches
 S: Choose a CSV | Enter the rows per file | Split into a new folder
+O: Rows per file = 1,000 unless you change it | First row names the columns = repeats the headings at the top of every part | File name = parts are numbered after it
 L: Splitting is by row count, not file size or a column's value
 Q: Are quoted line breaks handled? Yes, a record with a line break inside quotes stays whole.
 Q: Does every part get the header? Yes, when you keep the header option on.
@@ -42,6 +47,7 @@ Q: Does every part get the header? Yes, when you keep the header option on.
 Trim stray spaces, drop empty rows and remove duplicate rows from CSV or TSV files.
 U: Tidy a mailing list before importing | Remove repeated lines from an export | Strip padding that breaks lookups
 S: Choose the file | Tick the cleaning steps | Save the cleaned copy
+O: Trim spaces around values = on by default | Remove empty rows = on by default | Remove duplicate rows = on by default; the first copy stays | Save as = CSV or TSV
 L: Duplicates must match exactly after the chosen trimming; near matches are kept
 Q: Will it reorder rows? No.
 Q: Can I see what was removed? Compare the row counts, or use Compare files.
@@ -50,6 +56,7 @@ Q: Can I see what was removed? Compare the row counts, or use Compare files.
 Convert between JSON, YAML, TOML, XML, CSV and JSON Lines, or make a spreadsheet from them.
 U: Turn an API response into CSV | Rewrite a YAML config as TOML | Open JSON records in Excel
 S: Choose a data file | Pick the output format and layout options | Convert
+O: Save as = JSON, JSON Lines, YAML, TOML, XML, CSV, TSV, Excel, HTML or Markdown | Layout = readable with line breaks, or compact | Line endings = LF or CRLF
 L: Nested structures do not fit neatly into tables | TOML has no null, and XML has no types, so some shapes cannot be carried across unchanged; the tool reports what it cannot write
 Q: Is my data sent to a converter website? No, parsing happens on your computer.
 Q: Is invalid input reported? Yes, with an error and no output file.
@@ -59,6 +66,7 @@ Pretty-print or minify JSON, YAML, TOML and XML, and see the line where a file s
 V: 0.8.0 | Pretty-print or minify JSON, YAML, TOML and XML, and find out whether the file is valid.
 U: Make a one-line API dump readable | Shrink a config before embedding it | Check a file you edited by hand
 S: Choose a file | Pick format or minify and an indent | Save
+O: Layout = readable with line breaks, or compact on as few lines as possible | Indent = 2, 4 or 8 spaces
 L: Comments may not survive reformatting in every format, so keep your original | Validation checks syntax, not a schema
 Q: What happens with a syntax error? You get the error and nothing is written.
 Q: Are keys reordered? The tool is for layout; check order-sensitive files afterwards.
@@ -67,6 +75,7 @@ Q: Are keys reordered? The tool is for layout; check order-sensitive files after
 Fix garbled characters by converting Windows, Latin or UTF-16 text to UTF-8, and choose line endings.
 U: Repair accented names in an old CSV export | Prepare subtitles for a player that expects UTF-8 | Switch Windows line endings to Unix
 S: Choose text files | Set the source encoding, target and line endings | Convert
+O: Original encoding = detected for you, or picked from a list when the guess is wrong | Line endings = LF, CRLF, or keep what the file has
 L: If the source encoding is guessed or set wrongly the characters stay wrong; try another and check | Text already saved with replacement marks has lost the originals
 Q: Which encoding do old Excel CSVs use? Often Windows-1252 in Western Europe.
 Q: Are the originals overwritten? No.
@@ -75,6 +84,7 @@ Q: Are the originals overwritten? No.
 Encode any file as Base64 text, or turn Base64 back into the original file.
 U: Embed a small image in HTML or CSS | Paste a binary through a text-only channel | Recover an attachment copied as text
 S: Choose a file | Pick encode or decode | Save the result
+O: Direction = encode any file to text, or decode text back to the file | Save to = beside the original, or a folder you choose
 L: Base64 is not encryption; anyone can decode it | Encoded text is about a third larger
 Q: Is decoded content checked for safety? No. Treat decoded files like any download.
 Q: Is the round trip exact? Yes, byte for byte.
@@ -83,6 +93,7 @@ Q: Is the round trip exact? Yes, byte for byte.
 Pack files into ZIP, 7Z or TAR archives, with an optional password.
 U: Send many files as one attachment | Back up a project folder's files | Encrypt documents in a 7Z before storing them
 S: Choose files | Pick the format, compression level and password if supported | Create the archive
+O: Save as = ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 or TAR.XZ | Compression = none, fast, balanced or smallest | Protect with a password = AES-256, for ZIP and 7Z
 L: TAR formats do not support passwords | Already compressed media barely shrinks
 Q: Which format should I choose? ZIP opens almost everywhere; 7Z is usually smaller.
 Q: Can a lost password be recovered? No.
@@ -91,6 +102,7 @@ Q: Can a lost password be recovered? No.
 Browse what is inside a ZIP, 7Z or TAR archive, then unpack all of it or only what you pick.
 U: Take one file from a large backup | Open a .tar.xz without the command line | Unpack a password-protected download
 S: Choose an archive | Enter the password if asked | Select entries | Extract to a new folder
+O: Contents = look at the list and take out everything or only some files | Password = asked for when the archive is protected | Save to = beside the archive, or a folder you choose
 L: RAR is not supported | Entries that would write outside the destination folder are refused
 Q: Is it safe with untrusted archives? Unsafe paths are blocked, but scan the extracted files as you would any download.
 Q: Are existing files overwritten? No, extraction goes into a new folder.
@@ -99,6 +111,7 @@ Q: Are existing files overwritten? No, extraction goes into a new folder.
 Read an archive from end to end and report damage before you rely on it.
 U: Verify a backup before deleting the source | Check a download that failed to open | Confirm a password works
 S: Choose an archive | Run the check | Read the report
+O: Password = asked for when the archive is protected | Report = says which entry is damaged, and changes nothing
 L: A pass means the data can be read back; it cannot tell whether the right files were packed
 Q: Does testing extract files? No.
 Q: Can it repair a damaged archive? No, it reports the problem.
@@ -107,6 +120,7 @@ Q: Can it repair a damaged archive? No, it reports the problem.
 Repack an archive as ZIP, 7Z, TAR or compressed TAR.
 U: Give a Windows user a ZIP instead of a .tar.gz | Recompress a ZIP as 7Z to save space | Open a protected archive and save it in another format
 S: Choose an archive | Enter its password if asked | Pick the new format and level | Convert
+O: Save as = ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 or TAR.XZ | Compression = none, fast, balanced or smallest | Password = opens a protected source; the new archive has no password
 L: File permissions and links do not map between every format | There is a size limit on conversion, to protect your disk and memory
 Q: Is the old archive deleted? No.
 Q: Do I need to extract it first? No, the tool does that internally.
@@ -115,6 +129,7 @@ Q: Do I need to extract it first? No, the tool does that internally.
 Convert audio, or take the sound from a video container, and trim, resample, fade or change volume and speed on the way.
 U: Turn a WAV recording into MP3 | Cut silence from a voice memo | Make a ringtone-length clip with fades
 S: Choose files | Pick the format | Set trim, channels, volume, fades or speed if needed | Convert
+O: Quality = 128, 192 or 256 kbps, or a bitrate you type | Start and end = keep only a part | Loudness target = -14, -16 or -23 LUFS, or your own value, to match other tracks | Speed = slower or faster without cutting anything | Shorten silences = with the level and the pause length you choose | Channels, sample rate and fades = under Advanced
 L: M4A and AAC are written by macOS or Windows itself; Linux needs FFmpeg installed | Converting lossy audio to FLAC or WAV does not restore quality
 Q: Which format keeps everything? WAV or FLAC.
 Q: Can it even out volume? Yes, with the normalise setting.
@@ -123,6 +138,7 @@ Q: Can it even out volume? Yes, with the normalise setting.
 Put audio files one after another into a single track.
 U: Join chapters of a recorded lecture | Combine interview segments | Make one file from a series of voice notes
 S: Choose files and set their order | Pick format, sample rate and volume | Join
+O: Order = drag the tracks into the order you want | Quality = 128, 192 or 256 kbps, or a bitrate you type | Loudness target = evens out the joined file | Channels and sample rate = one setting for the whole result
 L: Files are decoded and re-encoded, so a lossy output is compressed again | There is no crossfade between clips
 Q: Can the inputs differ in format? Yes, they are converted to a common rate.
 Q: Is the order editable? Yes, before you join.
@@ -132,6 +148,7 @@ Cut a long recording by length, into equal parts or at points you mark, saved in
 V: 0.8.0 | Cut a long recording into parts of equal length, saved in a new folder.
 U: Break an audiobook into manageable tracks | Fit a recording to an upload limit | Divide a session tape for review
 S: Choose a recording | Enter a length or a number of parts, or mark points on the timeline | Split
+O: Split by = length of each part, a number of equal parts, or points you type | Quality = 128, 192 or 256 kbps, or a bitrate you type | Save as = the format of every part
 L: Cuts fall at fixed times, not at silences or words | The last part is usually shorter
 Q: Is the original kept? Yes.
 Q: Can I cut at chosen points? Yes. Move the playhead and choose Split here for each one.
@@ -140,6 +157,7 @@ Q: Can I cut at chosen points? Yes. Move the playhead and choose Split here for 
 Change title, artist, album and other tags on copies of music files without re-encoding the sound.
 U: Fix misspelled artist names | Tag your own recordings | Set album details for a set of tracks
 S: Choose audio files | Edit the fields | Save tagged copies
+O: Title, artist and album = leave a field as it is, change it or clear it | Year, track number and genre = the fields players sort by | Album artist, composer and comment = for compilations and classical music
 L: Only MP3, M4A, FLAC, Ogg and Opus files are supported | Tags do not rename the files
 Q: Does quality change? No, the audio data is copied.
 Q: Can I batch rename from tags? Rename files handles names separately.
@@ -149,6 +167,7 @@ Convert, compress, resize, crop, reshape, rotate or trim video, or turn a clip i
 V: 0.8.0 | Convert, compress, resize, crop, reshape, rotate or trim video, or turn a clip into a GIF.
 U: Turn a MOV into an MP4 that plays anywhere | Make a clip fit an upload limit | Trim the start and end of a screen recording | Make a vertical crop for a phone
 S: Choose a video | Pick the format and size, or a target size in MB | Set trim, crop, rotation or sound options | Convert
+O: Resolution = keep it, or bring it down to 4K, 1080p, 720p or 480p; a small video is not enlarged | Quality = smaller file, balanced, high, a target size or a bitrate | Start and end = keep only a part | Speed = from 0.5× to 2× | Aspect ratio = crop or add bars for 16:9, 9:16, 1:1, 4:3, 4:5 or 21:9 | Rotate, flip, crop and frame rate = in the same run
 L: Codec support depends on the system: H.264 and HEVC use codecs your system provides, not ones bundled with Filewirl | On macOS without FFmpeg, exact quality and bitrate settings are not available for MP4 | DRM-protected video cannot be read
 Q: Is there a watermark or length limit? No.
 Q: Why is a setting unavailable? The engine on your computer cannot apply it, so it is refused rather than ignored.
@@ -158,6 +177,7 @@ Cut a video by length, into equal parts or at points you mark.
 V: 0.8.0 | Cut a video into parts of equal length.
 U: Fit a long clip into a messaging app's limit | Divide a lecture recording | Make segments for review
 S: Choose a video | Set a length or a number of parts, or mark points on the timeline | Split into a new folder
+O: Split by = length of each part, a number of equal parts, or points you type | Quality = smaller file, balanced or high | Resolution = keep it or bring it down | Remove sound = off by default
 L: Re-encoding may be needed for exact cut times, which takes longer and depends on available codecs
 Q: Are parts the same quality? They are close, but re-encoded parts are compressed again.
 Q: Can I keep just one section? Use Convert video with start and end times.
@@ -166,6 +186,7 @@ Q: Can I keep just one section? Use Convert video with start and end times.
 Join clips end to end into one video.
 U: Combine phone clips from an event | Stitch screen recordings into a tutorial | Add an intro clip before a talk
 S: Choose videos and order them | Pick a size, frame rate and sound option | Join
+O: Order = drag the clips into the order you want | Resolution and frame rate = one setting for the whole result | Quality = smaller file, balanced or high | Remove sound = off by default
 L: Clips of different shapes are fitted into one frame, which can add bars | There are no transitions
 Q: Can the clips be different formats? Yes, within what your system can decode.
 Q: Will joining take long? Re-encoding time grows with length and resolution.
@@ -174,6 +195,7 @@ Q: Will joining take long? Re-encoding time grows with length and resolution.
 Resize an animated GIF, change its speed, or use fewer frames and colours to make it lighter.
 U: Shrink a GIF to fit a chat limit | Speed up a slow demo loop | Reduce colours for a documentation page
 S: Choose a GIF | Set size, speed, frame rate or colours | Save
+O: Width = the height follows, so nothing is stretched | Speed = from 0.5× to 3× | Frame rate = fewer frames make a smaller file | Colours = 256, 128, 64 or 32
 L: GIF is limited to 256 colours per frame | Removing frames makes motion less smooth
 Q: Can it make a GIF from video? Use Convert video and choose GIF.
 Q: Which change saves most? Smaller dimensions, then fewer frames.
@@ -182,6 +204,7 @@ Q: Which change saves most? Smaller dimensions, then fewer frames.
 Save a thumbnail or a series of frames from a video as JPG or PNG.
 U: Pick a poster image for a video | Capture slides from a recorded talk | Collect frames for an animation study
 S: Choose a video | Set the time range and how many frames per second | Export
+O: Save = one picture at a moment you choose, or a series | Pictures per second = for a series, with a start and an end | Save as = JPG or PNG | Size = full size, or a smaller width
 L: A high frame rate over a long range creates very many files | Which videos can be decoded depends on your system's codecs
 Q: PNG or JPG? PNG is exact; JPG is much smaller.
 Q: Is the video changed? No.
@@ -190,6 +213,7 @@ Q: Is the video changed? No.
 Save the soundtrack of a video as M4A, MP3, WAV, FLAC and more.
 U: Keep the audio of a recorded interview | Turn a lecture video into a podcast file | Extract music you recorded on your phone
 S: Choose a video | Pick the format, range and bitrate | Extract
+O: Quality = 128, 192 or 256 kbps, or a bitrate you type | Start and end = keep only a part | Loudness target = -14, -16 or -23 LUFS, or your own value | Speed, silences, volume and fades = the same controls as Convert audio
 L: A video with no audio track is reported as such | Some output formats use encoders that come with macOS
 Q: Is the audio re-encoded? It is written in the format you choose, which may re-encode it.
 Q: Can I take only part? Yes, set start and end.
@@ -198,6 +222,7 @@ Q: Can I take only part? Yes, set start and end.
 Save a silent copy of a video without re-encoding the picture.
 U: Remove background chatter before sharing | Strip licensed music from your own footage | Prepare a silent loop for a web page
 S: Choose a video | Run | Use the new silent file
+O: File name = name the silent copy | Save to = beside the original, or a folder you choose
 L: AVI input is not supported here | It removes all sound; it cannot remove only voices or only music
 Q: Does picture quality change? No, the video stream is copied.
 Q: How fast is it? Usually close to the time needed to copy the file.
@@ -206,6 +231,7 @@ Q: How fast is it? Usually close to the time needed to copy the file.
 Replace a video's sound or mix in music without re-encoding the picture.
 U: Add narration to a screen recording | Put music under a silent time-lapse | Swap a noisy soundtrack for a clean take
 S: Choose a video and an audio file | Choose replace or mix, and looping | Save
+O: Video's own sound = replace it, or mix the new track with it | Volumes = set the original and the added sound separately | Start the audio at = delay the track | Repeat until the video ends = for a short loop of music
 L: Audio and picture are not aligned automatically | Use only music you have the right to use
 Q: What if the music is shorter than the video? Turn on looping.
 Q: Is the picture degraded? No, it is copied.
@@ -214,6 +240,7 @@ Q: Is the picture degraded? No, it is copied.
 Save copies of audio and video without tags, location and other details.
 U: Remove GPS from phone videos before posting | Clear author names from recordings | Share clips without device information
 S: Choose files | Decide whether to keep title and artist | Save clean copies
+O: Keep title and artist = off by default | Keep cover picture = off by default | File name = name the clean copy
 L: Faces, voices and places in the content itself are still identifiable
 Q: Is the media re-encoded? No.
 Q: Does it cover photos? Use Image metadata for pictures.
@@ -222,6 +249,7 @@ Q: Does it cover photos? Use Image metadata for pictures.
 Change SRT, VTT and ASS subtitle files from one to another, or shift their timing.
 U: Make a VTT file for a web player | Fix subtitles that run two seconds early | Convert an old encoding to UTF-8 at the same time
 S: Choose a subtitle file | Pick the format and time offset | Save
+O: Save as = SRT, VTT or ASS | Move the times by = seconds, forwards or back, for subtitles out of step | Original encoding = detected for you, or picked from a list for old files
 L: Styling in ASS is mostly lost in SRT | Picture-based subtitles cannot be turned into text
 Q: How do I delay subtitles? Give a positive offset.
 Q: Can it translate them? No.
@@ -230,6 +258,7 @@ Q: Can it translate them? No.
 Save the text subtitle tracks of a video as SRT, VTT or ASS files.
 U: Keep captions from your own MKV | Edit a track and add it back | Get a transcript from embedded captions
 S: Choose a video | Pick the output format | Extract
+O: Save as = SRT, VTT or ASS | File name = the text file is named after the video unless you change it
 L: Burned-in subtitles are part of the picture and cannot be extracted | Image subtitle tracks are not converted to text
 Q: What if there are several tracks? Each text track is saved.
 Q: Is the video modified? No.
@@ -238,6 +267,7 @@ Q: Is the video modified? No.
 Put subtitle files into a video as a selectable track, without re-encoding it.
 U: Add captions to a training video | Include two languages in one MKV | Attach a transcript for accessibility
 S: Choose a video and subtitle files | Set language and timing offset | Save
+O: Save as = MKV, WebM, MP4, MOV or M4V | Move the times by = seconds, forwards or back | Language = the label a player shows for the track | Original encoding = detected for you, or picked from a list for old files
 L: Subtitles are added as a track, not burned into the picture | Which subtitle formats a container accepts varies
 Q: Why do my subtitles not appear? Turn the track on in your player.
 Q: Is quality affected? No.
@@ -246,6 +276,7 @@ Q: Is quality affected? No.
 Calculate a file's SHA-256 and compare it with the value a publisher gave you.
 U: Confirm an installer download is intact | Check a file after copying it to a drive | Record a fingerprint for evidence of change
 S: Choose a file | Paste the expected hash | Compare
+O: Expected value = paste a SHA-256 and Filewirl says whether it matches | Calculated value = copy it to share beside your own file
 L: A matching hash proves the bytes are the same as described, not that the file is safe
 Q: Where do I find the expected value? Publishers list it next to the download or in a checksum file.
 Q: Does the file leave my computer? No.
@@ -254,6 +285,7 @@ Q: Does the file leave my computer? No.
 Write SHA-256, SHA-512, SHA-1 or MD5 checksums for many files into one list.
 U: Publish hashes beside your downloads | Snapshot a folder's files before moving them | Produce an MD5 list an old system expects
 S: Choose files | Pick the algorithm | Save the list
+O: Checksum = SHA-256, SHA-512, SHA-1 or MD5 | Save to = the list goes beside the files, or into a folder you choose
 L: MD5 and SHA-1 are not safe against deliberate tampering; prefer SHA-256
 Q: Is the format standard? It is the common hash-and-filename layout that checksum tools read.
 Q: How do I check it later? Use Verify a checksum list.
@@ -262,6 +294,7 @@ Q: How do I check it later? Use Verify a checksum list.
 Check files against a .sha256, .md5 or SHA256SUMS list and see which match, differ or are missing.
 U: Verify a set of downloaded release files | Confirm a backup copy | Audit files received from a partner
 S: Choose the list file | Run the check | Read the per-file result
+O: List = .sha256, .sha512, .sha1, .md5 and SHA256SUMS style files; the kind of checksum is read from the list | Report = every file in the list gets its own result
 L: Files must be where the list expects them, relative to the list
 Q: What algorithm is used? It follows the list.
 Q: Are files changed? No.
@@ -270,6 +303,7 @@ Q: Are files changed? No.
 Find files with identical content, and pictures that look alike, then decide for yourself what to remove.
 U: Reclaim space in a photo dump | Find copies with different names | Review near-identical shots from a burst
 S: Choose files | Turn on similar pictures and set the threshold if wanted | See the groups and save the report
+O: Also find pictures that look alike = finds resized and re-saved copies, not only identical files | Likeness = nearly identical, very similar or similar | Report = saves the groups; nothing is deleted
 L: Nothing is deleted | Similar-picture matching can miss edits or group unrelated plain images, so look before removing
 Q: Does the file name matter? No, content is compared.
 Q: What is in the report? Groups of matching files as CSV.
@@ -279,6 +313,7 @@ See whether two files are identical and what changed, side by side, in text file
 V: 0.8.0 | See whether two files are identical and, for text, what changed.
 U: Check two versions of a contract | Confirm a copy is exact | Spot an edited line in a config
 S: Choose two files | Compare | Read the differences
+O: Ignore spacing = hides changes that are only spaces or blank lines | Ignore letter case = treats A and a as the same | Report = text, Word and PDF files show what changed; other files show whether they match
 L: Line differences are shown for text; binary files are reported as same or different, with the first differing byte | For documents and PDFs only the wording is compared line by line, not layout or pictures
 Q: Can it compare PDFs' wording? Yes, when both hold real text. Scanned pages have none to compare.
 Q: Can it skip spacing changes? Yes. You can ignore spacing and letter case.
@@ -289,6 +324,7 @@ Rename many files with a pattern, numbering and find and replace, seeing the new
 V: 0.8.0 | Rename many files with a pattern, numbering and find and replace, seeing the new names first.
 U: Number holiday photos in order | Replace spaces with dashes | Add a project prefix to deliverables
 S: Choose files | Enter the pattern, case, spacing and numbering order | Check the preview | Make renamed copies, or rename in place
+O: Pattern = mix the old name with a number, a date or the folder name | Find and replace = in any letter case | Spaces = keep them, or use dashes, underscores or nothing | Letter case = lower case, UPPER CASE or Title Case | How to rename = make renamed copies, or rename the originals after you confirm
 L: Renaming in place changes your files' names; copies are the default | Names that would collide are refused
 Q: Can I undo? Copies leave the originals untouched.
 Q: Are extensions kept? Yes, unless your pattern says otherwise.
@@ -297,6 +333,7 @@ Q: Are extensions kept? Yes, unless your pattern says otherwise.
 List types, sizes, dates and checksums of files, and spot extensions that do not match content.
 U: Inventory a delivery before sending it | Find a mislabelled image or document | Produce a CSV for an audit
 S: Choose files | Pick CSV, text or JSON | Save the report
+O: Save as = text, CSV or JSON | Files = one report covers everything you choose
 L: Type detection covers common formats; unknown files are listed as such
 Q: What is a wrong extension? For example a PNG saved as .jpg.
 Q: Does it open file contents elsewhere? No.
@@ -305,6 +342,7 @@ Q: Does it open file contents elsewhere? No.
 Cut a large file into numbered parts for email limits or small drives.
 U: Fit a video onto a FAT32 stick | Send a big file as several attachments | Upload through a size-capped form
 S: Choose a file | Enter the part size | Split
+O: Part size = in MB or GB; 100 MB unless you change it | File name = parts are numbered .001, .002 and so on | Checksum = a .sha256 file is written with the parts, so the joined file can be proved identical
 L: Parts are useless on their own until joined | Splitting does not compress or encrypt
 Q: How does the recipient rebuild it? With Join file parts, or any tool that concatenates them in order.
 Q: Is the original kept? Yes.
@@ -313,6 +351,7 @@ Q: Is the original kept? Yes.
 Put numbered parts such as .001 and .002 back into one file.
 U: Rebuild a file you split earlier | Reassemble downloaded parts | Restore a backup stored across drives
 S: Choose the parts | Run | Check the joined file
+O: Order = parts are put in order by their number, and a missing one is named | Check = when the .sha256 file from Split a file is beside the parts, the joined file must match it | Save to = beside the parts, or a folder you choose
 L: Every part is required, in order | It joins raw parts; it does not open multi-volume RAR archives
 Q: How do I know it is correct? Compare its checksum with the original's.
 Q: Are the parts deleted? No.

@@ -8,7 +8,8 @@ import { escape, readShell } from "./guides.mjs";
 
 export const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-/** Parses the "## id" blocks of the text files. "V: 0.8.0 | summary"
+/** Parses the "## id" blocks of the text files: U uses, S steps, O settings
+    ("name = explanation"), L limits, Q questions. "V: 0.8.0 | summary"
     marks text describing options that arrive with that version. Until it is
     published the page says so, and summaries elsewhere use the one given here. */
 export async function readToolText(source) {
@@ -23,8 +24,13 @@ export async function readToolText(source) {
         if (at < 0) throw Error(`${id}: a question needs "? " before its answer`);
         return [r.slice(3, at + 1), r.slice(at + 2)];
       });
-      const entry = { intro, uses: list("U"), steps: list("S"), limits: list("L"), faq, since: list("V")[0], released: list("V")[1] };
-      if (text.has(id) || !intro || !entry.uses.length || !entry.steps.length || !entry.limits.length || !faq.length) throw Error(`Tool text for ${id} is incomplete or repeated`);
+      const options = list("O").map((row) => {
+        const at = row.indexOf(" = ");
+        if (at < 0) throw Error(`${id}: a setting needs " = " before its explanation`);
+        return [row.slice(0, at), row.slice(at + 3)];
+      });
+      const entry = { intro, options, uses: list("U"), steps: list("S"), limits: list("L"), faq, since: list("V")[0], released: list("V")[1] };
+      if (text.has(id) || !intro || !entry.uses.length || !entry.steps.length || !entry.options.length || !entry.limits.length || !faq.length) throw Error(`Tool text for ${id} is incomplete or repeated`);
       text.set(id, entry);
     }
   }
@@ -41,8 +47,9 @@ function description(tool, entry, soon) {
   const full = entry.awaits ? entry.released : tool.description;
   const about = full.length > 100 ? full.slice(0, full.indexOf(". ") + 1 || 100) : full;
   const text = `${about} ${soon ? `Planned for Filewirl ${soon}, not yet released.` : "Free offline desktop tool; files stay on your computer."}`;
-  if (text.length > 160) return `${tool.name} on your computer: ${soon ? `planned for Filewirl ${soon}, not yet released` : "free, offline and open source"}. No uploads and no account needed.`;
-  return text.length >= 70 ? text : `${text} Open source for macOS, Windows and Linux.`;
+  const filled = (t) => (t.length >= 110 ? t : `${t} Open source for macOS, Windows and Linux.`);
+  if (text.length > 160) return filled(`${tool.name} on your computer: ${soon ? `planned for Filewirl ${soon}, not yet released` : "free and offline"}. No uploads and no account needed.`);
+  return filled(text);
 }
 
 /** Search results cut long titles, so the longest names drop the description. */
@@ -100,6 +107,14 @@ ${list(entry.uses)}
           <ol class="steps">
 ${list(entry.steps)}
           </ol>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="options-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="options-title">Settings you can change</h2></div>
+          <dl class="tool-options">
+${entry.options.map(([name, text]) => `            <div><dt>${escape(name)}</dt><dd>${escape(text[0].toUpperCase() + text.slice(1))}</dd></div>`).join("\n")}
+          </dl>
         </div>
       </section>
       <section class="section" aria-labelledby="limits-title">

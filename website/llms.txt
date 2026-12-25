@@ -68,8 +68,8 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 - [Merge PDF](https://filewirl.app/merge-pdf): Combine PDF files into one on your computer, in the order you choose. Free, open source, with no page limit sold back to you.
 - [Split PDF](https://filewirl.app/split-pdf): Split a PDF into single pages, fixed-size parts or chosen ranges, or pull out just the pages you need. Runs on your computer.
 - [Compress PDF](https://filewirl.app/compress-pdf): Reduce a PDF's size on your computer by repacking it or re-saving its pictures at the level you choose. No upload and no watermark.
-- [PDF to JPG](https://filewirl.app/pdf-to-jpg): Save PDF pages as JPG or PNG pictures at 36 to 600 DPI on your own computer. Choose all pages or just some.
-- [Password-protect PDF](https://filewirl.app/protect-pdf): Add or remove a PDF password on your computer. New passwords use AES-256 and are never sent or stored.
+- [PDF to JPG](https://filewirl.app/pdf-to-jpg): Save PDF pages as JPG or PNG pictures at 36 to 600 DPI on your own computer. Choose all pages or just some. Free, with no upload.
+- [Password-protect PDF](https://filewirl.app/protect-pdf): Add or remove a PDF password on your computer. New passwords use AES-256 and are never sent or stored. Free and open source.
 - [Convert documents](https://filewirl.app/convert-documents): Convert Word, OpenDocument, RTF, Markdown, HTML and text files, or save them as PDF, without uploading or installing an office suite.
 - [Excel and CSV converter](https://filewirl.app/excel-and-csv): Convert XLSX, XLS, ODS, CSV, TSV, JSON and XML tables on your computer, and clean, merge or split large CSV files.
 - [Video converter](https://filewirl.app/video-converter): Convert, compress, trim, crop and rotate video on your computer, or make a GIF. See which formats work on macOS, Windows and Linux.

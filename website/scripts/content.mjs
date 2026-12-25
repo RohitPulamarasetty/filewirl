@@ -82,7 +82,9 @@ function editorialVisual(page) {
   return `<div class="hero-visual compare-visual" aria-hidden="true"><div class="compare-path local-path"><span class="visual-file">File</span><span class="path-arrow">→</span><span class="visual-computer"><img src="/assets/filewirl-96.png" width="40" height="40" alt="" />Local</span></div><div class="compare-path hosted-path"><span class="visual-file">File</span><span class="path-arrow">→</span><span class="visual-cloud">${desktopAlternative ? "Desktop" : "Hosted"}</span></div></div>`;
 }
 
-function render(page, shell, catalogue, capabilities) {
+function render(page, shell, catalogue, capabilities, pages) {
+  // Comparisons link to each other, so none depends on one page to be found.
+  const peers = page.parent?.[1] === "/compare" ? pages.filter((p) => p !== page && p.parent?.[1] === "/compare") : [];
   const contents = page.sections.map((s, i) => `<li><a href="#${anchor(s, i)}">${escape(s.heading)}</a></li>`).join("");
   const releasePage = page.slug === "changelog";
   const trail = [`<a href="/">Filewirl</a>`, ...(page.parent ? [`<a href="${page.parent[1]}">${escape(page.parent[0])}</a>`] : []), `<span aria-current="page">${escape(page.link)}</span>`];
@@ -118,7 +120,8 @@ ${shell.header.replace(new RegExp(`(<a href="/${page.slug}")`), '$1 aria-current
           <div class="article-shortcuts"><a href="/features#guides">Browse task guides</a><a href="/download">Get Filewirl</a></div>
         </nav>
         <div class="editorial-body">
-${page.sections.map((s, i) => section(s, i, catalogue, capabilities, releasePage && s.heading.startsWith("Version "))).join("\n")}
+${page.sections.map((s, i) => section(s, i, catalogue, capabilities, releasePage && s.heading.startsWith("Version "))).join("\n")}${peers.length ? `
+          <nav class="section content-section" aria-labelledby="peers-title"><div class="wrap-wide prose-wide"><h2 id="peers-title">Other comparisons</h2><ul>${peers.map((p) => `<li><a href="/${p.slug}">${escape(p.link)}</a></li>`).join("")}</ul></div></nav>` : ""}
         </div>
       </div>
       <section class="section content-section" aria-label="Get Filewirl">
@@ -146,7 +149,7 @@ export async function writeContentPages(source, output, origin) {
   const raw = await readFile(resolve(source, "pages.json"), "utf8");
   const { pages } = JSON.parse(raw.replaceAll("{version}", version).replaceAll("{toolCount}", String(catalogue.studio_tools.length)));
   const shell = await readShell(source);
-  for (const page of pages) await writeFile(resolve(output, `${page.slug}.html`), render(page, shell, catalogue, capabilities));
+  for (const page of pages) await writeFile(resolve(output, `${page.slug}.html`), render(page, shell, catalogue, capabilities, pages));
   const notes = resolve(output, "llms.txt");
   const marker = /(<!-- pages:start -->)[\s\S]*?(<!-- pages:end -->)/;
   const links = pages.map((p) => `- [${p.link}](${origin}/${p.slug}): ${p.description}`).join("\n");
