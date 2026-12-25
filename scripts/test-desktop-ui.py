@@ -465,6 +465,7 @@ def sidebar_drag(window):
     window.js("const t = document.querySelector('main h1'); const g = getSelection(); g.selectAllChildren(t);")
     if not window.js("return String(getSelection())"):
         raise RuntimeError("normal text selection no longer works")
+    window.js("getSelection().removeAllRanges()")
     window.shot("sidebar-after-drag")
 
 

@@ -315,9 +315,8 @@
   .over > div { position: relative; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); }
   .stage:fullscreen .over { display: none; }
   .stage:fullscreen video { max-height: 100vh; height: 100%; }
-  .dock:not(:has(*)) { display: none; }
   .dock { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; border-radius: var(--r-lg, 14px); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); flex: none; }
-  .dock.bare { display: none; }
+  .dock.bare, .dock:not(:has(*)) { display: none; }
   .dock .transport { border: 0; background: transparent; padding: 0; }
   .dock .wave-card { border: 0; }
   .big-play { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(11 14 23 / .6); color: #fff; backdrop-filter: blur(6px); cursor: pointer; transition: transform var(--t-quick, 120ms), background var(--t-quick, 120ms); }

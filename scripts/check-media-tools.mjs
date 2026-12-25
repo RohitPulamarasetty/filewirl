@@ -95,6 +95,20 @@ try {
     await panel.getByRole("radio", { name: "Equal parts" }).check();
     await page.waitForFunction(() => document.querySelectorAll(".wave-card .mark").length === 1);
     await shot("split-audio");
+    // This window can't play the sample, so a saved recording has no controls and must leave no empty box.
+    await page.evaluate(() => {
+      const native = window.__TAURI_INTERNALS__, answer = native.invoke;
+      native.invoke = async (command, args, options) => {
+        const reply = await answer(command, args, options);
+        if (command === "run_file_tool") reply.outputs = [{ ...reply.outputs[0], name: "harbour-01.m4a" }];
+        return reply;
+      };
+    });
+    await save();
+    await page.locator(".media-preview").nth(1).waitFor();
+    await page.getByText(/can’t play this audio format/).nth(1).waitFor();
+    const boxes = await page.locator(".dock").evaluateAll((all) => all.map((e) => [e.childElementCount, e.getBoundingClientRect().height]));
+    assert.deepEqual(boxes.filter(([parts, height]) => !parts && height), [], "an empty box where the player's controls would be");
 
     await open("video-convert", "Convert video");
     await chooseOption(panel.getByRole("combobox", { name: "Save as", exact: true }), "webm");
