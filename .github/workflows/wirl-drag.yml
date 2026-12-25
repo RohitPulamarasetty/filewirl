@@ -67,7 +67,9 @@ jobs:
       - name: Test the gesture's rules and the sign-in entry
         env:
           CARGO_PROFILE_DEV_DEBUG: 0
-        run: cd apps/studio/src-tauri && cargo test --locked -- drag:: startup:: wirl::
+        run: |
+          cd apps/studio/src-tauri
+          cargo test --locked -- drag:: startup:: wirl::
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: app-${{ runner.os }}
