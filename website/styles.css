@@ -3357,7 +3357,7 @@ h2 .scribble::after {
 /* Tool reference pages (/tools/…). */
 .tool-hero-icon svg { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 14px 30px -14px var(--group); }
 /* A tool page takes the colour of its category. */
-.tool-hero { --l1: color-mix(in srgb, var(--group) 30%, transparent); --l2: color-mix(in srgb, var(--group) 16%, transparent); }
+.tool-hero { --l1: color-mix(in srgb, var(--group) 20%, transparent); --l2: color-mix(in srgb, var(--group) 12%, transparent); }
 @media (max-width: 680px) { .tool-reference .section-head { margin-bottom: 0; } }
 .tool-hero-icon { display: inline-block; margin-block: 18px 6px; }
 .tool-soon { display: inline-block; padding: 10px 16px; border: 1px solid var(--group); border-radius: 12px; }
