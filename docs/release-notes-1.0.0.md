@@ -2,15 +2,17 @@
 
 ## Filewirl 1.0.0
 
-Version 1.0.0 makes Filewirl more reliable. It looks the same as 0.9.0 and has the same 89 tools.
+Version 1.0.0 makes Filewirl more reliable and a little calmer to look at. It keeps the design of 0.9.0 and the same 89 tools.
 
 ### Better
 
+- The background colours are softer in both themes and differ from page to page. The areas where you work stay plain.
 - When work finishes while you are on another page, the notice has a **Show result** button that takes you back to it.
 - A page range outside the document names the pages the PDF has.
 
 ### Fixed
 
+- The theme button was empty when the sidebar showed only icons.
 - Opening Settings, History or All tools and coming back reset the tool you were using. Your settings and results now stay.
 - Folders unpacked from a download keep the system's download mark, so macOS checks an unpacked app before it starts. Studio shows such a folder in Finder and doesn't open it.
 - **Clear temporary files** also removes what an interrupted video or sound task left behind.

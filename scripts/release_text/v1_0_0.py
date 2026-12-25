@@ -13,6 +13,7 @@ EDITS = [
     (PAGES, '        {\n          "heading": "Version 0.9.0, 24 December 2026",', '''        {
           "heading": "Version 1.0.0, {date}",
           "list": [
+            "Softer background colours in both themes.",
             "The notice about finished work leads back to the result.",
             "Opening Settings or History no longer resets the tool you were using.",
             "A page range outside the document names the pages the PDF has."
