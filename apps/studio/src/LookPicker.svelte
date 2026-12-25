@@ -51,12 +51,12 @@
 
 <style>
   .looks { display: flex; flex-wrap: wrap; gap: 6px; }
-  .looks button, .look-name button { min-height: 30px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--fw-ink); font: inherit; font-size: var(--t-xs, 12px); font-weight: 560; cursor: pointer; }
+  .looks button, .look-name button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--fw-ink); font: inherit; font-size: var(--t-xs, 12px); font-weight: 560; cursor: pointer; }
   .looks button:hover { background: var(--hover); }
   .looks button[aria-pressed="true"] { background: color-mix(in srgb, var(--fw-accent) 12%, var(--fw-panel)); box-shadow: inset 0 0 0 1.5px var(--fw-accent); }
   .own { display: inline-flex; }
-  .own > button:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); padding-right: 8px; }
-  .own .drop { min-width: 28px; padding: 0 8px 0 6px; border-radius: 0 var(--r-sm) var(--r-sm) 0; color: var(--fw-muted); }
+  .own > button:first-child { border-radius: 999px 0 0 999px; padding-right: 8px; }
+  .own .drop { min-width: 28px; padding: 0 8px 0 6px; border-radius: 0 999px 999px 0; color: var(--fw-muted); }
   .look-name { display: flex; gap: 6px; }
   .look-name input { flex: 1; min-width: 0; min-height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--fw-panel); color: var(--fw-ink); font: inherit; }
   .look-name button { min-height: 34px; border-radius: var(--r-md); }

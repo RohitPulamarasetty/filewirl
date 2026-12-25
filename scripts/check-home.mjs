@@ -116,7 +116,7 @@ try {
       await page.keyboard.press("Control+1");
       await title.waitFor();
       // Recent History is local and repeatable from Home.
-      await page.getByRole("button", { name: /^Use Compress images, 4 files processed 2 min ago again$/ }).waitFor();
+      await page.getByRole("button", { name: /^Use Compress images again, 4 files processed 2 min ago$/ }).waitFor();
       await noOverflow(page, `Home ${width} ${theme}`);
       await axe(page);
 
@@ -141,12 +141,13 @@ try {
       await search.fill("");
 
       // Home search also reaches pages: a page named exactly leads the results.
-      // A long result list must stay in front of what is below the field.
+      // A long result list must not be cut off by the banner around the field.
       await search.fill("pdf");
-      assert.equal(await page.locator(".home-search [role=listbox]").evaluate((list) => {
-        const drop = document.querySelector(".home-drop").getBoundingClientRect(), box = list.getBoundingClientRect();
-        const y = drop.top + 12;
-        return box.bottom <= drop.top || y >= innerHeight || list.contains(document.elementFromPoint(box.x + box.width / 2, y));
+      // Not scrollIntoView: that would scroll the clipping banner itself.
+      assert.equal(await page.locator(".hm-hero [role=listbox]").evaluate((list) => {
+        const hero = list.closest(".hm-hero").getBoundingClientRect(), box = list.getBoundingClientRect();
+        const y = hero.bottom + 12;
+        return box.bottom <= hero.bottom || y >= innerHeight || list.contains(document.elementFromPoint(box.x + box.width / 2, y));
       }), true, "Home search results are hidden");
       await search.fill("settings");
       assert.match((await page.getByRole("option").first().textContent()).trim(), /^Settings/);
@@ -176,7 +177,7 @@ try {
       await page.keyboard.press("Enter");
       await page.getByRole("button", { name: "Favourite Watermark images", exact: true }).click();
       await page.keyboard.press("Control+1");
-      await page.getByRole("region", { name: "Your tools" }).getByRole("button", { name: "Watermark images Favourite" }).waitFor();
+      await page.getByRole("region", { name: "Favourites" }).getByRole("button", { name: "Watermark images" }).waitFor();
 
       // A mixed choice asks which files to work on; it never opens a tool by itself.
       await page.getByRole("button", { name: "Choose files", exact: true }).click();
@@ -251,8 +252,8 @@ try {
       assert.deepEqual(errors, []);
       await context.close();
     }
-  // Home and Settings leave the same space on both sides, and About covers the
-  // whole page beside the sidebar, on a first launch too.
+  // Home, Settings and About use the whole window, with even side space, on a
+  // first launch too; and what stands in About's update box is centred.
   await Promise.all([1160, 1440, 1720, 2050, 2560].map(async (width) => {
     const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
     await context.addInitScript(() => {
@@ -265,24 +266,25 @@ try {
     const fills = async (inner, outer) => {
       const [a, b] = await Promise.all([page.locator(inner).first().boundingBox(), page.locator(outer).first().boundingBox()]);
       const left = a.x - b.x, right = b.x + b.width - a.x - a.width;
-      assert.ok(Math.abs(left - right) <= 16, `${inner} leaves ${left} and ${right} px at ${width}`);
+      assert.ok(left <= 76 && Math.abs(left - right) <= 16, `${inner} leaves ${left} and ${right} px at ${width}`);
     };
-    await page.locator(".home-drop").waitFor();
-    await fills(".home", "main");
+    await page.locator(".hm-hero").waitFor();
+    await fills(".hm-hero", "main");
+    await fills(".hm-bento", "main");
     await noOverflow(page, `Home at ${width}`);
     await page.getByRole("button", { name: "Settings", exact: true }).first().click();
     await page.locator(".settings-layout").waitFor();
-    await fills(".settings-layout", "main");
+    const right = await page.evaluate(() => document.querySelector("main").getBoundingClientRect().right - document.querySelector(".pref-group:not([hidden])").getBoundingClientRect().right);
+    assert.ok(right <= 92, `Settings leaves ${right} px at ${width}`);
     await noOverflow(page, `Settings at ${width}`);
     await page.getByRole("button", { name: "About Filewirl", exact: true }).first().click();
-    await page.locator(".about-id").waitFor();
-    // Nothing on Home shows through or beside About.
-    const [sheet, app, start, slot] = await Promise.all(["dialog.about-sheet", "main", ".about-id", ".about-update-slot"].map((s) => page.locator(s).first().boundingBox()));
-    assert.ok(Math.abs(sheet.x - app.x) <= 1 && Math.abs(sheet.x + sheet.width - app.x - app.width) <= 1, `About covers ${sheet.x} to ${sheet.x + sheet.width}, the page ${app.x} to ${app.x + app.width} at ${width}`);
-    assert.ok(Math.abs(start.x - slot.x) <= 1, `About's update box is out of line at ${width}`);
+    await page.locator(".about-hero").waitFor();
+    await fills(".about-hero", "dialog.about-sheet");
+    const [slot, button] = await Promise.all([page.locator(".about-update-slot").boundingBox(), page.locator(".about-update-slot").getByRole("button", { name: "Check for updates" }).boundingBox()]);
+    assert.ok(Math.abs(slot.x + slot.width / 2 - button.x - button.width / 2) <= 1, `Check for updates is off centre at ${width}`);
     await context.close();
   }));
-  // Your tools follows how often tools are opened, lets old habits fade, and can be reset.
+  // Most used follows how often tools are opened, lets old habits fade, and can be reset.
   {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
     await context.addInitScript(() => {
@@ -295,11 +297,12 @@ try {
     });
     const page = await context.newPage();
     await page.goto(base);
-    const region = page.getByRole("region", { name: "Your tools", exact: true });
-    const names = () => region.locator(".home-tools strong").allTextContents();
+    const region = page.getByRole("region", { name: "Most used", exact: true });
+    const names = () => region.locator(".hm-bento strong").allTextContents();
     await region.waitFor();
     // Twelve uses 200 days ago weigh less than two today; unknown and damaged entries are dropped.
     assert.deepEqual((await names()).slice(0, 2), ["Sign and add to PDF", "Read text in scans"]);
+    await region.getByText("Opened 2 times").waitFor();
     for (let i = 0; i < 3; i++) {
       await region.getByRole("button", { name: /^Merge PDFs/ }).click();
       await page.getByRole("heading", { name: "Merge PDFs", exact: true, level: 1 }).waitFor();
@@ -310,7 +313,7 @@ try {
     await page.reload();
     await region.waitFor();
     assert.equal((await names())[0], "Merge PDFs");
-    assert.equal(new Set(await names()).size, 8, "a tool is shown twice");
+    assert.equal(new Set(await names()).size, 9, "a tool is shown twice");
     await page.getByRole("button", { name: "Settings", exact: true }).first().click();
     await page.locator(".pref-row").filter({ hasText: "Favourite and most used tools" }).getByRole("button", { name: "Reset" }).click();
     await page.getByRole("button", { name: "Forget", exact: true }).click();

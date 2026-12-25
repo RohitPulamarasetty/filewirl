@@ -7,7 +7,7 @@ import { readFile, readdir } from "node:fs/promises";
 const root = new URL("../apps/studio/src/", import.meta.url);
 const registry = JSON.parse(await readFile(new URL("toolRegistry.json", root), "utf8"));
 const iconSource = await readFile(new URL("OperationIcon.svelte", root), "utf8");
-const tokens = await readFile(new URL("../../../website/palette.css", root), "utf8");
+const tokens = await readFile(new URL("ui/tokens.css", root), "utf8");
 
 const categories = ["images", "pdf", "documents", "presentations", "spreadsheets", "data", "archives", "audio", "video", "utilities"];
 const problems = [];

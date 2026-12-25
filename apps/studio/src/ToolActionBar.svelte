@@ -141,6 +141,6 @@
     {#if !busy && secondaryLabel && onsecondary}<button type="button" class="secondary" aria-label={secondaryAriaLabel || secondaryLabel} disabled={secondaryDisabled} onclick={onsecondary}>{secondaryLabel}</button>{/if}
     {#if !busy && tertiaryLabel && ontertiary}<button type="button" class="secondary" disabled={tertiaryDisabled} onclick={ontertiary}>{tertiaryLabel}</button>{/if}
     {#if busy && oncancel}<button type="button" class="secondary" aria-label={cancelAriaLabel} onclick={() => { oncancel?.(); }}>Cancel</button>{/if}
-    <button type="button" class="primary" aria-label={finished ? primaryLabel : undefined} class:is-busy={busy} class:is-done={finished} disabled={primaryDisabled || busy} onclick={onprimary}>{#if busy}Working…{:else if finished}<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="M3.5 8.5l3 3 6-7"/></svg>Done{:else}{primaryLabel}{/if}</button>
+    <button type="button" class="primary" aria-label={finished ? primaryLabel : undefined} class:is-busy={busy} class:is-done={finished} disabled={primaryDisabled || busy} onclick={onprimary}>{#if busy}<span class="spin" aria-hidden="true"></span>Working…{:else if finished}<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="M3.5 8.5l3 3 6-7"/></svg>Done{:else}{primaryLabel}{/if}</button>
   </div>
 </div>

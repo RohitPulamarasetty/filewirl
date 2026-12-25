@@ -321,7 +321,7 @@ try {
       return (await events()).slice(n);
     };
     await hold();
-    await v.page.locator(".tool-card:visible").first().waitFor();
+    await v.page.locator(".tool-card").first().waitFor();
     assert.deepEqual(
       await since(async () => {
         await v.page.locator("#tool-search").pressSequentially("passport", { delay: 30 });

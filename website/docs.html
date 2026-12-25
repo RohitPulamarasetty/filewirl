@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#131824" />
+    <meta name="theme-color" content="#0d0e11" />
     <meta name="description" content="How to install Filewirl, run your first task, where results are saved, which formats work on each system and how to fix common problems." />
     <title>Filewirl Documentation: install, use and troubleshoot</title>
     <link rel="icon" href="/favicon.ico" sizes="any" />
@@ -45,7 +45,7 @@
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
       <nav class="nav wrap-wide" aria-label="Main navigation">
-        <a class="wordmark" href="/" aria-label="Filewirl home"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>Filewirl</span></a>
+        <a class="wordmark" href="/" aria-label="Filewirl home"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
         <div class="nav-links" id="site-menu">
           <a href="/features">Features</a>
           <a href="/docs" aria-current="page">Docs</a>
@@ -66,11 +66,14 @@
       </nav>
     </header>
     <main id="main" class="editorial-page editorial-docs">
-      <section class="page-hero" aria-labelledby="page-title">
+      <section class="page-hero illustrated-hero editorial-hero" aria-labelledby="page-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <span aria-current="page">Docs</span></nav>
           <h1 id="page-title">Get started with Filewirl</h1>
           <p class="lede">Install Filewirl, run your first task with one of 89 tools, check format support and troubleshoot.</p>
+          <figure class="hero-visual docs-visual">
+    <picture><source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-home-dark-960.webp" /><source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-home-light-960.webp" /><img src="assets/shots/studio-home-light-960.webp" width="960" height="521" alt="Studio’s file workspace and tool categories." decoding="async" /></picture>
+    <figcaption>Filewirl Studio</figcaption></figure>
         </div>
       </section>
       <div class="wrap-wide editorial-layout">
@@ -110,18 +113,18 @@
         <div class="wrap-wide prose-wide">
           <h2 id="s4">Tools and formats</h2>
           <p>The counts and formats below are generated from the app's own tool registry. The <a href="/features">Features page</a> lists every tool.</p>
-          <div><table class="data-table">
+          <div class="table-scroll"><table class="data-table">
             <thead><tr><th scope="col">Category</th><th scope="col">Tools</th><th scope="col">Opens</th></tr></thead>
             <tbody>
               <tr><th scope="row"><a href="/features?category=images">Images</a></th><td data-label="Tools">17</td><td data-label="Opens">JPG, PNG, WebP, TIFF, BMP, ICO, GIF, SVG, AVIF, JPEG XL, JPEG 2000, HEIC</td></tr>
-              <tr><th scope="row"><a href="/features?category=pdfs">PDFs</a></th><td data-label="Tools">24</td><td data-label="Opens">PDF, PNG, JPG, WebP, HEIC, HEIF, AVIF, TIFF, BMP, GIF</td></tr>
-              <tr><th scope="row"><a href="/features?category=documents">Documents and slides</a></th><td data-label="Tools">5</td><td data-label="Opens">DOCX, DOCM, ODT, RTF, MD, TXT, HTML, PDF, EPUB, PPTX, PPTM, ODP, XLSX, XLSM, XLSB, XLS, ODS, CSV, TSV</td></tr>
+              <tr><th scope="row"><a href="/features?category=pdfs">PDFs</a></th><td data-label="Tools">18</td><td data-label="Opens">PDF</td></tr>
+              <tr><th scope="row"><a href="/features?category=documents">Documents and slides</a></th><td data-label="Tools">11</td><td data-label="Opens">PDF, PNG, JPG, JPG, WebP, HEIC, HEIF, AVIF, TIFF, BMP, GIF, DOCX, DOCM, ODT, RTF, MD, TXT, HTML, EPUB, PPTX, PPTM, ODP, XLSX, XLSM, XLSB, XLS, ODS, CSV, TSV</td></tr>
               <tr><th scope="row"><a href="/features?category=spreadsheets">Spreadsheets</a></th><td data-label="Tools">6</td><td data-label="Opens">XLSX, XLSM, XLSB, XLS, ODS, CSV, TSV, JSON, YAML, TOML, XML</td></tr>
               <tr><th scope="row"><a href="/features?category=data">Data and text</a></th><td data-label="Tools">4</td><td data-label="Opens">JSON, JSONL, YAML, TOML, XML, CSV, TSV, TXT, MD, HTML, SRT, LOG, any file</td></tr>
               <tr><th scope="row"><a href="/features?category=archives">Archives</a></th><td data-label="Tools">4</td><td data-label="Opens">any file, ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, GZ, BZ2, XZ</td></tr>
               <tr><th scope="row"><a href="/features?category=audio">Audio</a></th><td data-label="Tools">4</td><td data-label="Opens">MP3, M4A, AAC, WAV, FLAC, OGG, AIFF, CAF, MP4, MOV, M4V, MKV, WEBM, OPUS</td></tr>
               <tr><th scope="row"><a href="/features?category=video">Video</a></th><td data-label="Tools">12</td><td data-label="Opens">MP4, MOV, M4V, 3GP, MKV, WEBM, AVI, GIF, MP3, M4A, AAC, WAV, FLAC, OGG, AIFF, CAF, OPUS, SRT, VTT, ASS, SSA</td></tr>
-              <tr><th scope="row"><a href="/features?category=utilities">File utilities</a></th><td data-label="Tools">13</td><td data-label="Opens">any file, SHA256, SHA512, SHA1, MD5, TXT, CSV, MD, PNG, JPG, WebP, HEIC, HEIF, AVIF, TIFF, BMP, GIF</td></tr>
+              <tr><th scope="row"><a href="/features?category=utilities">File utilities</a></th><td data-label="Tools">13</td><td data-label="Opens">any file, SHA256, SHA512, SHA1, MD5, TXT, CSV, MD, PNG, JPG, JPG, WebP, HEIC, HEIF, AVIF, TIFF, BMP, GIF</td></tr>
             </tbody>
           </table></div>
         </div>
@@ -146,9 +149,9 @@
       </section>
         </div>
       </div>
-      <section class="section closing" aria-label="Get Filewirl">
+      <section class="section content-section" aria-label="Get Filewirl">
         <div class="wrap-wide">
-          <div class="cta"><div><h2>Get Filewirl</h2><p>Free for macOS, Windows and Linux.</p></div><div class="hero-actions"><a class="button button-primary" href="/download">Download Filewirl</a><a class="button button-ghost" href="/features">See every tool</a></div></div>
+          <div class="cta cta-compact"><h2>Your next file task starts here.</h2><p>Free, open-source desktop tools. No file uploads.</p><div class="hero-actions"><a class="button button-primary" href="/download">Download Filewirl</a><a class="button button-ghost action-arrow" href="/features">Explore every tool</a></div></div>
         </div>
       </section>
     </main>
@@ -156,8 +159,8 @@
       <div class="wrap-wide">
       <div class="footer-grid">
         <div class="footer-brand">
-          <a class="wordmark" href="/"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>Filewirl</span></a>
-          <p>Free, open-source file tools that run on your own computer.</p>
+          <a class="wordmark" href="/"><img draggable="false" src="assets/filewirl-96.png" alt="" width="34" height="34" /><span>filewirl</span></a>
+          <p>Free, open-source file tools that run on your computer. Your files. Your computer. Your choice.</p>
         </div>
         <nav class="footer-col" aria-label="Product">
           <h2>Product</h2>
@@ -197,6 +200,7 @@
           </ul>
         </nav>
       </div>
+      <div class="footer-signature" aria-hidden="true"><span>filewirl</span><img src="/assets/filewirl-192.png" alt="" width="192" height="192" loading="lazy" decoding="async" /></div>
       <div class="footer-bottom">
         <p>Copyright © 2026 Rohit Kumar Pulamarasetty.</p>
         <p>Created by <a href="/about#creator" rel="author">Rohit Kumar Pulamarasetty</a>. <button class="theme-system" type="button">Use system appearance</button></p>

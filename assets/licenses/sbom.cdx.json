@@ -6,7 +6,7 @@
   "component": {
    "type": "application",
    "name": "Filewirl",
-   "version": "1.0.0",
+   "version": "0.9.0",
    "licenses": [
     {
      "expression": "Apache-2.0"
@@ -10020,6 +10020,32 @@
    "licenses": [
     {
      "expression": "MIT"
+    }
+   ],
+   "externalReferences": [],
+   "scope": "required"
+  },
+  {
+   "type": "library",
+   "name": "@fontsource-variable/geist",
+   "version": "5.3.1",
+   "purl": "pkg:npm/@fontsource-variable/geist@5.3.1",
+   "licenses": [
+    {
+     "expression": "OFL-1.1"
+    }
+   ],
+   "externalReferences": [],
+   "scope": "required"
+  },
+  {
+   "type": "library",
+   "name": "@fontsource-variable/geist-mono",
+   "version": "5.3.1",
+   "purl": "pkg:npm/@fontsource-variable/geist-mono@5.3.1",
+   "licenses": [
+    {
+     "expression": "OFL-1.1"
     }
    ],
    "externalReferences": [],

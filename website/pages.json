@@ -11,6 +11,12 @@
       "type": "WebPage",
       "sections": [
         {
+          "heading": "One app for more of your file work",
+          "paragraphs": [
+            "Filewirl brings PDF tools together with image, document, spreadsheet, archive and media tasks in one offline desktop app, with no plan-based quota."
+          ]
+        },
+        {
           "heading": "Side by side",
           "table": {
             "head": [
@@ -48,7 +54,7 @@
           }
         },
         {
-          "heading": "Where Filewirl suits better",
+          "heading": "Why Filewirl stands out",
           "list": [
             "Private documents never leave your computer.",
             "No file-count or size plan to pay for.",
@@ -57,7 +63,7 @@
           ]
         },
         {
-          "heading": "Where iLovePDF suits better",
+          "heading": "What iLovePDF adds",
           "list": [
             "PDF/A, certificate signing and translation are offered.",
             "PDF to Word, PowerPoint and Excel conversion; Filewirl only carries over a PDF's text.",
@@ -109,6 +115,12 @@
       "type": "WebPage",
       "sections": [
         {
+          "heading": "One app for more of your file work",
+          "paragraphs": [
+            "Filewirl brings image conversion and editing together with PDF, office file, archive and media tools. Process photos and batches locally."
+          ]
+        },
+        {
           "heading": "Side by side",
           "table": {
             "head": [
@@ -151,7 +163,7 @@
           }
         },
         {
-          "heading": "Where Filewirl suits better",
+          "heading": "Why Filewirl stands out",
           "list": [
             "Photos, including their location data, stay on your computer.",
             "EXIF and GPS data are left out of saved copies unless you keep them.",
@@ -159,7 +171,7 @@
           ]
         },
         {
-          "heading": "Where iLoveIMG suits better",
+          "heading": "What iLoveIMG adds",
           "list": [
             "AI upscaling and background removal.",
             "A meme generator and HTML to image.",
@@ -211,6 +223,12 @@
       "type": "WebPage",
       "sections": [
         {
+          "heading": "One app for more of your file work",
+          "paragraphs": [
+            "Filewirl merges, splits, compresses and protects PDFs locally, with no plan-based quota, alongside tools for other everyday file types."
+          ]
+        },
+        {
           "heading": "Side by side",
           "table": {
             "head": [
@@ -243,7 +261,7 @@
           }
         },
         {
-          "heading": "Where Filewirl suits better",
+          "heading": "Why Filewirl stands out",
           "list": [
             "No daily free limit.",
             "No upload, account or connection needed.",
@@ -251,7 +269,7 @@
           ]
         },
         {
-          "heading": "Where Smallpdf suits better",
+          "heading": "What Smallpdf adds",
           "list": [
             "Signature requests sent to other people.",
             "Saving files to an account and reaching them from several devices.",
@@ -303,6 +321,12 @@
       "type": "WebPage",
       "sections": [
         {
+          "heading": "One app for more of your file work",
+          "paragraphs": [
+            "Filewirl covers everyday conversions locally, with no daily credits, cloud uploads or hosted API required."
+          ]
+        },
+        {
           "heading": "Side by side",
           "table": {
             "head": [
@@ -335,7 +359,7 @@
           }
         },
         {
-          "heading": "Where Filewirl suits better",
+          "heading": "Why Filewirl stands out",
           "list": [
             "Sensitive files stay on your computer.",
             "No daily allowance and no size plan.",
@@ -343,7 +367,7 @@
           ]
         },
         {
-          "heading": "Where CloudConvert suits better",
+          "heading": "What CloudConvert adds",
           "list": [
             "An API for developers to automate conversion.",
             "Office and iWork to PDF, and PDF to Office, on their servers.",
@@ -391,6 +415,12 @@
       "type": "WebPage",
       "sections": [
         {
+          "heading": "One app for more of your file work",
+          "paragraphs": [
+            "Filewirl combines PDF work with images, documents, archives, audio and video in one app across macOS, Windows and Linux."
+          ]
+        },
+        {
           "heading": "Side by side",
           "table": {
             "head": [
@@ -428,7 +458,7 @@
           }
         },
         {
-          "heading": "Where Filewirl suits better",
+          "heading": "Why Filewirl stands out",
           "list": [
             "Runs on macOS and Linux.",
             "Source code is public under Apache-2.0.",
@@ -436,7 +466,7 @@
           ]
         },
         {
-          "heading": "Where PDF24 suits better",
+          "heading": "What PDF24 adds",
           "list": [
             "OCR that adds a text layer to scans.",
             "A mature Windows program, and online tools when you cannot install it.",
@@ -484,6 +514,12 @@
       "type": "WebPage",
       "sections": [
         {
+          "heading": "One app for more of your file work",
+          "paragraphs": [
+            "Filewirl handles everyday file conversions and repeated batches on your own computer, without a daily allowance."
+          ]
+        },
+        {
           "heading": "Side by side",
           "table": {
             "head": [
@@ -516,7 +552,7 @@
           }
         },
         {
-          "heading": "Where Filewirl suits better",
+          "heading": "Why Filewirl stands out",
           "list": [
             "No upload time and no waiting for minutes to reset.",
             "Private recordings and documents stay on your computer.",
@@ -524,7 +560,7 @@
           ]
         },
         {
-          "heading": "Where FreeConvert suits better",
+          "heading": "What FreeConvert adds",
           "list": [
             "Converts in a browser on any device.",
             "Paid plans handle files of several gigabytes on their servers, with GPU encoding on the higher tiers.",
@@ -572,7 +608,7 @@
       "type": "WebPage",
       "sections": [
         {
-          "heading": "Free desktop programs",
+          "heading": "How desktop toolkits differ",
           "table": {
             "head": [
               "Program",
@@ -660,14 +696,14 @@
       "link": "Compare",
       "title": "Compare Filewirl with online and offline file tools",
       "description": "Compare Filewirl with iLovePDF, iLoveIMG, Smallpdf, CloudConvert, FreeConvert and PDF24 Creator on offline processing, file types, platforms and free limits.",
-      "heading": "How Filewirl compares",
-      "lede": "Filewirl next to six well-known file services: what each one covers, where your files are processed and what the free plan allows.",
+      "heading": "One toolkit. More of your everyday file work.",
+      "lede": "Filewirl brings images, PDFs, documents, spreadsheets, archives, audio and video into one free desktop workspace. Compare the way these products work, not just the number of tools.",
       "type": "CollectionPage",
       "sections": [
         {
-          "heading": "Side by side",
+          "heading": "Compare the essentials",
           "paragraphs": [
-            "The table compares what each product says it offers. A tick means the feature is offered, a cross indicates a different product scope, and a dash means limited, unlisted or unverified. Checked 19 December 2026."
+            "Filewirl is built for everyday work across file categories without uploads or plan-based quotas. The matrix compares the named products’ published scope. A tick means the feature is offered, a cross indicates a different product scope, and a dash means limited, unlisted or unverified. Checked 19 December 2026."
           ],
           "table": {
             "matrix": true,
@@ -683,7 +719,7 @@
             ],
             "rows": [
               [
-                "Many kinds of file in one offline app",
+                "Multi-category offline desktop toolkit",
                 "✓ Yes",
                 "× PDF-focused",
                 "× Image-focused",
@@ -786,9 +822,9 @@
           }
         },
         {
-          "heading": "How you work in Filewirl",
+          "heading": "Built around your files",
           "paragraphs": [
-            "Open Studio and search for the task, or use Wirl for quick actions beside a file. Results are saved as new files, and there is no account or subscription."
+            "Start in Studio, search for the task, or open Wirl for quick actions. Images, PDFs, office documents, data, archives and media live in one workspace. Results are saved as new files. No account, subscription or hosted conversion service is required."
           ],
           "cards": [
             [
@@ -809,7 +845,7 @@
           ]
         },
         {
-          "heading": "One product at a time",
+          "heading": "Explore the differences",
           "cards": [
             [
               "/filewirl-vs-ilovepdf",
@@ -844,7 +880,7 @@
             [
               "/offline-file-converters",
               "Offline alternatives",
-              "Other free programs that work on your own computer."
+              "How the all-in-one Filewirl workspace differs from specialist desktop utilities."
             ]
           ]
         },

@@ -10,8 +10,7 @@
    * appear on the result and open for review, never run.
    */
   import registry from "./toolRegistry.json";
-  import OperationIcon from "./OperationIcon.svelte";
-  import { shelfOf } from "./shelves";
+  import OperationIcon, { operationHue } from "./OperationIcon.svelte";
   import NavIcon from "./NavIcon.svelte";
   import { modKey } from "./interfaceScale";
   import { searchTools, highlight, highlightTerms, type SearchParams, type Family } from "./search";
@@ -164,7 +163,7 @@
     document.getElementById(`${uid}-${id}`)?.scrollIntoView({ block: "nearest" });
   });
   const categoryLabel: Record<string, string> = { images: "Images", pdf: "PDF", documents: "Documents", presentations: "Presentations", spreadsheets: "Spreadsheets", data: "Data", archives: "Archives", audio: "Audio", video: "Video", utilities: "Files" };
-  const familyLabel = (tool: Tool) => categoryLabel[shelfOf(tool)] ?? "Images";
+  const familyLabel = (tool: Tool) => categoryLabel[(tool as { category?: string }).category ?? ""] ?? "Images";
 </script>
 
 <div class="tool-search-box" class:palette class:open>
@@ -215,15 +214,16 @@
             class="search-option"
             class:active={i === active}
             class:best={option.section === "Best match"}
+            style={option.kind === "tool" ? `--op:${operationHue[option.tool.icon] ?? "var(--accent)"}` : undefined}
             onmousedown={(e) => e.preventDefault()}
             onmousemove={() => (active = i)}
             onclick={() => choose(option)}
           >
             {#if option.kind === "tool"}
-              <OperationIcon kind={option.tool.icon} family={shelfOf(option.tool)} size={26} />
+              <OperationIcon kind={option.tool.icon} size={option.section === "Best match" ? 36 : 30} />
               <span class="option-text">
                 <strong>{#each highlight(option.tool.title, terms) as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</strong>
-                <small>{#if option.compatible === false}Doesn’t open the files you chose{:else}{option.tool.description}{/if}</small>
+                <small>{option.tool.description}{#if option.compatible === false}<span class="option-note"> · Doesn’t open the selected files</span>{/if}</small>
               </span>
               {#if option.summary}<span class="option-chip">{option.summary}</span>{/if}
               <span class="option-family">{familyLabel(option.tool)}</span>

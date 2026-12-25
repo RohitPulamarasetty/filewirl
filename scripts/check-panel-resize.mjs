@@ -107,7 +107,7 @@ for (const name of which) {
 
     // 5. Ordinary selection still works outside a drag (not disabled globally).
     const heading = page.getByRole("heading", { name: "What would you like to do?", exact: true });
-    await heading.dblclick({ position: { x: 24, y: 16 } }); // on its first word, not a space
+    await heading.dblclick();
     assert.notEqual(await selected(), "", `${name}: normal text selection is still possible`);
     const userSelect = await heading.evaluate((e) => getComputedStyle(e).userSelect);
     assert.notEqual(userSelect, "none", `${name}: content text is selectable`);
@@ -118,7 +118,7 @@ for (const name of which) {
     await page.keyboard.press("ArrowRight");
     assert.equal(await width(), Math.min(max, k0 + 10));
     await page.keyboard.press("Home");
-    assert.equal(await width(), 232);
+    assert.equal(await width(), 216);
     assert.deepEqual(errors, []);
     console.log(`panel resize: ${name} ok`);
   } catch (e) {

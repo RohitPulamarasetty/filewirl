@@ -44,7 +44,7 @@
   }
   h2 {
     margin: 0 0 8px;
-    font-size: var(--t-lg);
+    font-size: 17px;
   }
   p {
     margin: 0;

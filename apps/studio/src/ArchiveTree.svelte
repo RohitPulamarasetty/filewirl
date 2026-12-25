@@ -105,5 +105,5 @@
   .glyph { flex: none; margin-inline: 2px 6px; color: var(--fw-muted); }
   .glyph.folder { color: var(--fw-accent); }
   .archive-tree small { font-variant-numeric: tabular-nums; }
-  .archive-head { display: flex; justify-content: space-between; padding: 6px 4px; margin-bottom: 2px; border-bottom: 1px solid var(--card-border); color: var(--fw-muted); font-size: var(--t-xs); font-weight: 600; }
+  .archive-head { display: flex; justify-content: space-between; padding: 6px 4px; margin-bottom: 2px; border-bottom: 1px solid var(--card-border); color: var(--fw-muted); font-size: var(--t-xs); font-weight: 600; letter-spacing: .02em; }
 </style>

@@ -257,6 +257,6 @@
     border-radius: 7px;
     color: var(--ink);
     background: var(--paper);
-    font-size: var(--t-2xs);
+    font-size: 11px;
   }
 </style>

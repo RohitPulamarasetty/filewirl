@@ -254,14 +254,14 @@
   .document-preview:has(.zoomed) { align-items: flex-start; }
   .more { height: 1px; }
   .page { max-width: 100%; height: auto; background: #fff; box-shadow: 0 1px 8px rgb(0 0 0 / 0.25); }
-  .number { font-size: var(--t-2xs); color: var(--muted); margin-bottom: 8px; }
+  .number { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
   .word { width: 100%; color: #000; text-align: left; }
   .word :global(.docx-wrapper) { background: transparent; padding: 0; }
   .word :global(.docx-wrapper > section.docx) { margin-bottom: 16px; box-shadow: 0 1px 8px rgb(0 0 0 / 0.25); }
   .slide { position: relative; width: 100%; max-width: 720px; flex: none; overflow: hidden; container-type: inline-size; box-shadow: 0 1px 8px rgb(0 0 0 / 0.25); text-align: left; }
   .pager { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: var(--t-sm, 13px); color: var(--fw-muted); font-variant-numeric: tabular-nums; }
   .pager .gap { width: 12px; }
-  .pager button { min-width: 32px; height: 32px; padding: 0 6px; border: 0; border-radius: var(--r-sm, 8px); background: transparent; color: var(--fw-ink); font: inherit; font-size: var(--t-lg); cursor: pointer; }
+  .pager button { min-width: 32px; height: 32px; padding: 0 6px; border: 0; border-radius: var(--r-sm, 8px); background: transparent; color: var(--fw-ink); font: inherit; font-size: 17px; cursor: pointer; }
   .pager button.wide { min-width: 52px; font-size: var(--t-xs, 12px); font-weight: 600; }
   .pager button:hover:not(:disabled) { background: var(--hover); }
   .pager button:disabled { opacity: .4; cursor: default; }

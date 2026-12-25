@@ -1286,18 +1286,19 @@
 {#if !documents.length}
 <section class="heading tool-identity">
   <div>
+    <span class="heading-icon"><OperationIcon kind={tool?.icon ?? "pdf"} size={36} /></span>
     <h1 tabindex="-1">{tool?.title ?? "PDF tools"}</h1>
     <p>{tool?.description}</p>
   </div>
 </section>
 {@render attention()}
-  <DropStart title={single ? "Drop a PDF here" : "Drop PDFs here"} label="Choose PDFs" hovering={!!dropHover} note="Up to 1 GB and 50,000 pages per PDF · Protected PDFs open with their password">
+  <DropStart icon={tool?.icon ?? "pdf"} title={single ? "Drop a PDF here" : "Drop PDFs here"} label="Choose PDFs" hovering={!!dropHover} note="Up to 1 GB and 50,000 pages per PDF · Protected PDFs open with their password">
     {#snippet actions()}<button class="choose" onclick={() => choose(false)} disabled={choosing}>{choosing ? "Reading…" : single ? "Choose PDF" : "Choose PDFs"}</button>{/snippet}
   </DropStart>
 {:else}
   <ToolWorkspace hasStage={true} hovering={!!dropHover} hoverCount={dropHover} settingsTitle="Settings">
     {#snippet wsHeader()}
-      <ToolHeader title={tool?.title ?? "PDF tools"} description={tool?.description ?? ""} />
+      <ToolHeader icon={tool?.icon ?? "pdf"} title={tool?.title ?? "PDF tools"} description={tool?.description ?? ""} />
     {/snippet}
     {#snippet wsNotices()}{@render attention()}{/snippet}
     {#snippet wsTray()}
@@ -1345,7 +1346,7 @@
     <section class="pdf-board" tabindex="0" aria-label={mode === "pdf-split" ? "Split preview" : "Pages"}>
       {#if mode === "pdf-merge"}
         <div class="merge-groups" aria-label="Merged document, in order">
-          <PanelHead title="Merged document" meta={`${plural(outputPages, "page")} · ${plural(documents.length, "file")}`} />
+          <PanelHead title="Merged document" kind="contents" meta={`${plural(outputPages, "page")} · ${plural(documents.length, "file")}`} />
           {#each mergeOrder as id, i (id)}
             {@const doc = documents.find((d) => d.id === id)}
             {#if doc}
@@ -1550,7 +1551,7 @@
 
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the settings pane scrolls, so it needs a keyboard stop -->
     <section id="pdf-settings-panel" class="pdf-settings" tabindex="0" aria-label="PDF settings" hidden={boardMode && !settingsOpen}>
-      {#if !saved}<PanelHead title="Settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>{/if}
+      {#if !saved}<PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>{/if}
       <fieldset disabled={busy} hidden={!!saved}>
         {#if mode === "pdf-split"}
           <Segmented label="Split into" bind:value={splitMode} options={[{ value: "every", label: "Every page" }, { value: "chunks", label: "Groups" }, { value: "ranges", label: "Ranges" }, { value: "bookmarks", label: "Bookmarks" }, { value: "size", label: "File size" }]} />
@@ -1746,9 +1747,15 @@
     min-width: 0;
     border-block: 1px solid var(--hairline);
   }
+  .pdf-tools > section { border: 0; border-radius: 0; }
+  .pdf-tools > [hidden] { display: none; }
   .pdf-file-context,
+  .pdf-tools .pdf-documents,
   .pdf-action-area { grid-column: 1 / -1; }
   .pdf-file-context { grid-row: 1; }
+  .pdf-tools .pdf-documents { grid-row: 2; }
+  .pdf-tools .pdf-board,
+  .pdf-tools .pdf-settings { grid-row: 3; }
   .pdf-action-area { grid-row: 4; }
   .pdf-file-context {
     display: flex;
@@ -1766,6 +1773,14 @@
   .pdf-file-summary-name { overflow: hidden; color: var(--muted); font-size: var(--t-sm); text-overflow: ellipsis; white-space: nowrap; }
   .pdf-file-summary-pages { flex: none; color: var(--muted); font-size: var(--t-xs); }
   .pdf-files-toggle { flex: none; min-height: 34px; }
+  .pdf-tools .pdf-documents:not([hidden]) {
+    max-height: min(34vh, 300px);
+    overflow: auto;
+    border-bottom: 1px solid var(--hairline);
+    background: var(--fw-sidebar, var(--hover));
+  }
+  .pdf-tools .pdf-board { min-width: 0; }
+  .pdf-tools .pdf-settings { min-width: 0; border-left: 1px solid var(--hairline); }
   .pdf-action-area { position: sticky; bottom: 0; z-index: 6; min-width: 0; }
   .page-workspace {
     align-items: stretch;
@@ -1774,8 +1789,31 @@
     padding: 0;
     border-block: 1px solid var(--hairline);
   }
+  .page-workspace > section {
+    border: 0;
+    border-radius: 0;
+  }
+  .page-workspace > [hidden] {
+    display: none;
+  }
+  .page-workspace .pdf-documents,
+  .page-workspace .pdf-settings {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .page-workspace .pdf-documents {
+    background: var(--fw-sidebar, var(--hover));
+  }
   .pdf-document-name {
     display: block;
+  }
+  .page-workspace .pdf-board {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+    padding: 0;
+    background: var(--fw-page, var(--paper));
   }
   .pdf-board-toolbar {
     display: grid;
@@ -1824,6 +1862,19 @@
     margin: 0;
     color: var(--danger);
   }
+  .page-workspace .pdf-pages {
+    flex: 1;
+    align-content: start;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--pdf-paper)), 1fr));
+    gap: var(--s-3);
+    min-height: 0;
+    padding: var(--s-3);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .page-workspace .pdf-sheet {
+    height: calc(var(--pdf-paper) * 1.2 - 16px);
+  }
   :global(.studio) .pdf-page-actions button {
     min-height: 24px;
   }
@@ -1843,8 +1894,9 @@
   }
   .pdf-board-footer {
     justify-content: space-between;
-    margin-top: auto;
-    padding: var(--s-3) 0 0;
+    padding: var(--s-2) var(--s-4);
+    border-top: 1px solid var(--hairline);
+    background: var(--surface);
     color: var(--muted);
     font-size: var(--t-xs);
   }
@@ -1909,12 +1961,20 @@
     flex: 1;
     flex-direction: column;
   }
+  .pdf-tool-view > .pdf-tools { flex: 1; }
 
   @media (min-width: 761px) {
+    .page-workspace:has(.pdf-settings[hidden]) { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 760px), (max-height: 609px) {
     .pdf-tools { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
+    .pdf-tools .pdf-settings { grid-row: 4; }
     .pdf-action-area { grid-row: 5; }
+    .pdf-tools .pdf-settings { border-left: 0; border-top: 1px solid var(--hairline); }
     .pdf-file-summary-pages { display: none; }
+    .page-workspace .pdf-pages {
+      flex: auto;
+      max-height: 65vh;
+    }
   }
 </style>

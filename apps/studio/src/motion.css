@@ -1,27 +1,70 @@
 /*
- * Motion: a short response to a press, a change of state or something arriving.
- * 120 to 250 ms, and off under "Reduce motion" and Resource saver.
+ * Filewirl Studio - motion system. 120-250 ms, ease-out, transform/opacity only.
+ * Everything here is switched off under prefers-reduced-motion.
  */
+:root { --m-fast: 120ms; --m-base: 180ms; --m-slow: 240ms; --m-ease: cubic-bezier(.2,.8,.2,1); --m-spring: cubic-bezier(.34,1.3,.64,1); }
 
-@keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes m-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes m-drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-@keyframes m-pop { from { opacity: 0; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes m-pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes m-slide-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@keyframes m-sheen { to { background-position: -200% 0; } }
 
-.studio button { transition: background var(--m-fast), color var(--m-fast), border-color var(--m-fast), opacity var(--m-fast); }
-.studio .switch, .studio [role="switch"] { transition: background var(--m-base) var(--m-ease); }
-.studio [role="switch"] > *, .studio .switch::after { transition: transform var(--m-base) var(--m-ease); }
-.studio :is(.segmented label, input, select, .choice-select) { transition: background var(--m-fast), color var(--m-fast), border-color var(--m-fast); }
-.studio :is([role="progressbar"] > *, progress) { transition: width var(--m-base) linear, transform var(--m-base) linear; }
+/* Tool switching: file-tool pages arrive in sequence (the image stage is left alone: its pointer maths needs a still layout) */
+.studio .files-tools > * { animation: m-fade var(--m-slow) var(--m-ease) backwards; }
+.studio .files-tools > *:nth-child(2) { animation-delay: 40ms; }
+.studio .files-tools > *:nth-child(3) { animation-delay: 80ms; }
 
-#files-management:not([hidden]) { animation: m-drop var(--m-base) var(--m-ease); }
-details.edit-disclosure > summary::before { transition: transform var(--m-base) var(--m-ease); }
-details.edit-disclosure[open] > summary::before { transform: rotate(90deg); }
+/* File tray: opening reveals, it does not snap */
+#files-management:not([hidden]) { animation: m-drop var(--m-base) var(--m-ease); transform-origin: top; }
+.studio .files-list { transition: padding var(--m-base) var(--m-ease), box-shadow var(--m-base) var(--m-ease); }
+.studio .files-toggle svg { transition: transform var(--m-base) var(--m-ease); }
+.studio .files-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.studio .file-chip { transition: background var(--m-fast), border-color var(--m-fast), box-shadow var(--m-base) var(--m-ease), transform var(--m-fast) var(--m-ease); }
+.studio .file-chip:hover { transform: translateY(-1px); box-shadow: var(--elev-1); }
+.studio .file-chip:active { transform: translateY(0) scale(.99); }
+.studio .file-entry { transition: background var(--m-fast), transform var(--m-fast) var(--m-ease); }
+.studio .file-entry:hover { background: var(--hover); }
+
+/* Accordions: content eases in; the chevron turns */
+details.edit-disclosure > summary { transition: color var(--m-fast), background var(--m-fast); }
+details.edit-disclosure > summary::before, details.edit-disclosure > summary::marker { transition: transform var(--m-base) var(--m-ease); }
 details.edit-disclosure[open] > :not(summary) { animation: m-fade var(--m-base) var(--m-ease) backwards; }
+details.edit-disclosure[open] > summary::before { transform: rotate(90deg); }
 
-/* About is a page beside the sidebar, so it does not pop up like a dialog. */
-dialog[open]:not(.about-sheet) { animation: m-pop var(--m-base) var(--m-ease); }
+
+/* Controls: toggles slide, segmented choices glide, buttons press */
+.studio button { transition: background var(--m-fast), color var(--m-fast), border-color var(--m-fast), box-shadow var(--m-base) var(--m-ease), transform var(--m-fast) var(--m-ease), opacity var(--m-fast); }
+.studio button:not(:disabled):active { transform: scale(.98); }
+.studio .toggle, .studio .switch, .studio [role="switch"] { transition: background var(--m-base) var(--m-ease), box-shadow var(--m-base); }
+.studio [role="switch"] > *, .studio .toggle::after, .studio .switch::after, .studio .knob { transition: transform var(--m-base) var(--m-spring); }
+.studio .segmented label { transition: background var(--m-base) var(--m-ease), color var(--m-fast), box-shadow var(--m-base) var(--m-ease); }
+.studio input, .studio select, .studio .choice-select { transition: border-color var(--m-fast), box-shadow var(--m-base) var(--m-ease), background var(--m-fast); }
+
+/* Cards and lists: hover lift, staggered arrival */
+.studio .home-tool, .studio .catalog-grid > *, .studio .category-card { transition: transform var(--m-base) var(--m-ease), box-shadow var(--m-base) var(--m-ease), border-color var(--m-fast); }
+.studio .home-tool:hover, .studio .catalog-grid > *:hover, .studio .category-card:hover { transform: translateY(-2px); box-shadow: var(--elev-2); }
+.studio .catalog-grid > *, .studio .home-tools > * { animation: m-rise var(--m-slow) var(--m-ease) backwards; }
+.studio :is(.catalog-grid, .home-tools) > *:nth-child(2) { animation-delay: 25ms; }
+.studio :is(.catalog-grid, .home-tools) > *:nth-child(3) { animation-delay: 50ms; }
+.studio :is(.catalog-grid, .home-tools) > *:nth-child(4) { animation-delay: 75ms; }
+.studio :is(.catalog-grid, .home-tools) > *:nth-child(n+5) { animation-delay: 100ms; }
+
+/* Preview: switching files cross-fades; loading shimmers */
+.studio .files-preview > * { animation: m-fade var(--m-base) var(--m-ease) backwards; }
+.studio .skeleton, .studio .loading-bar { background: linear-gradient(100deg, var(--hover) 30%, var(--press) 50%, var(--hover) 70%); background-size: 200% 100%; animation: m-sheen 1.2s linear infinite; }
+
+/* Sidebar: width and labels glide; labels fade */
+.sidebar .nav-label, .sidebar a span, .sidebar button span { transition: opacity var(--m-base) var(--m-ease); }
+
+/* Overlays */
+dialog[open] { animation: m-pop var(--m-base) var(--m-ease); }
 dialog::backdrop { animation: m-fade var(--m-base) ease-out; }
+@keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
+.toast { animation: m-slide-in var(--m-base) var(--m-ease) !important; }
+.studio [role="progressbar"] > *, .studio progress { transition: width var(--m-base) linear, transform var(--m-base) linear; }
+.studio .tool-action-bar { animation: m-fade var(--m-slow) var(--m-ease) 80ms backwards; }
 
 @media (prefers-reduced-motion: reduce) {
-  .studio *, .studio *::before, .studio *::after, dialog, dialog::backdrop, .toast { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+  .studio *, .studio *::before, .studio *::after, dialog, dialog::backdrop, .sidebar, .toast { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
 }

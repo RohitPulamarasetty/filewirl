@@ -22,6 +22,7 @@
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { onMount, tick, untrack } from "svelte";
+  import OperationIcon from "./OperationIcon.svelte";
   import MediaPreview from "./MediaPreview.svelte";
   import SheetGrid from "./SheetGrid.svelte";
   import { type TablePreview, type TableView } from "./sheetGrid";
@@ -1626,6 +1627,7 @@
   {#if !files.length && !typedCodes}
   <section class="heading">
     <div>
+      <span class="heading-icon"><OperationIcon kind={current.icon} size={36} /></span>
       <h1 tabindex="-1">{current.title}</h1>
       <p>{current.description}</p>
     </div>
@@ -1645,7 +1647,7 @@
   {#if !files.length && typedCodes}
     <ToolWorkspace hasStage={true} hovering={!!dropHover} hoverCount={dropHover}>
       {#snippet wsHeader()}
-        <ToolHeader title={current.title} description={current.description} />
+        <ToolHeader icon={current.icon} title={current.title} description={current.description} />
       {/snippet}
       {#snippet wsStage()}
         <PreviewStage title="Content" meta={tool === "qr-create" ? "Link or text" : "Text or number"}>
@@ -1680,7 +1682,7 @@
       {/snippet}
     </ToolWorkspace>
   {:else if !files.length}
-    <DropStart title="Drop files here" label="Choose files" hovering={!!dropHover} note={`Opens ${current.input_formats.includes("any_regular_file") ? "any file" : current.input_formats.map((f) => f.toUpperCase()).join(", ")}`}>
+    <DropStart icon={current.icon} title="Drop files here" label="Choose files" hovering={!!dropHover} note={`Opens ${current.input_formats.includes("any_regular_file") ? "any file" : current.input_formats.map((f) => f.toUpperCase()).join(", ")}`}>
       {#snippet actions()}
         <button class="choose" onclick={() => choose(false)} disabled={choosing}>{choosing ? "Reading…" : "Choose files"}</button>
         {#if takesFolders}<button class="choose secondary" onclick={() => chooseFolder(false)} disabled={choosing}>Choose a folder</button>{/if}
@@ -1689,7 +1691,7 @@
   {:else}
     <ToolWorkspace hasStage={hasStage} hovering={!!dropHover} hoverCount={dropHover}>
       {#snippet wsHeader()}
-        <ToolHeader title={current.title} description={current.description} />
+        <ToolHeader icon={current.icon} title={current.title} description={current.description} />
       {/snippet}
       {#snippet wsNotices()}
         {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
@@ -1827,6 +1829,7 @@
           </div>
         {:else if !realStage}
           <div class="ov">
+            <p class="ov-lead">{current.description}</p>
             <ul class="ov-files">
               {#each managerItems.slice(0, 24) as item (item.id)}
                 <li><span class="ov-tile">{#if item.thumb}<img src={item.thumb} alt="" />{:else}{item.kind.slice(0, 4)}{/if}</span><span class="ov-text"><strong title={item.name}>{item.name}</strong><small>{item.warning ?? item.meta}</small></span></li>
@@ -2174,7 +2177,7 @@
           {/if}
           {#if tool === "batch-rename"}
             <TextField label="Pattern" bind:value={pattern} />
-            <div class="quick-values" role="group" aria-label="Add to the pattern">
+            <div class="tokens" role="group" aria-label="Add to the pattern">
               {#each [["{name}", "Name"], ["{n}", "Number"], ["{date}", "Date"], ["{folder}", "Folder"]] as [token, label]}
                 <button type="button" onclick={() => (pattern = pattern && !/[\s_-]$/.test(pattern) ? `${pattern}-${token}` : pattern + token)} disabled={pattern.includes(token)} title={token === "{date}" ? "The day the file was last changed" : token === "{folder}" ? "The folder the file is in" : undefined}>{label}</button>
               {/each}
@@ -2330,6 +2333,10 @@
 <style>
   .stage-switch { flex: none; max-width: 260px; }
   .answer { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; }
+  .tokens { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tokens button { min-height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--fw-accent) 12%, transparent); color: var(--fw-ink); font: inherit; font-size: var(--t-xs); font-weight: 600; cursor: pointer; }
+  .tokens button:hover:not(:disabled) { background: color-mix(in srgb, var(--fw-accent) 22%, transparent); }
+  .tokens button:disabled { opacity: .5; cursor: default; }
   .split-plan { display: grid; gap: 12px; }
   .split-plan ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
   .split-plan li { padding: 14px 10px; border-radius: var(--r-sm, 8px); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline); font-size: var(--t-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -2341,13 +2348,29 @@
   .cut-add button:hover:not(:disabled) { background: var(--hover); }
   .cut-add button:disabled { color: var(--fw-muted); cursor: default; }
   .cut-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-  .cut-list li { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border: 1px solid var(--card-border, var(--hairline)); border-radius: var(--r-sm); font-size: var(--t-sm, 13px); font-variant-numeric: tabular-nums; }
-  .cut-list button { min-width: 28px; min-height: 28px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fw-muted); cursor: pointer; }
+  .cut-list li { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border: 1px solid var(--card-border, var(--hairline)); border-radius: 999px; font-size: var(--t-sm, 13px); font-variant-numeric: tabular-nums; }
+  .cut-list button { min-width: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--fw-muted); cursor: pointer; }
   .cut-list button:hover { background: var(--hover); color: var(--fw-ink); }
 
-  .set-aside { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0 30px 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: var(--t-xs); color: var(--muted); }
+  .set-aside { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0 30px 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--muted); }
+  .pdf-tools.files-tools, .pdf-tools.files-tools.with-preview { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); grid-template-rows: auto minmax(0, 1fr) auto; min-height: max(480px, calc(100dvh - 156px)); align-items: stretch; }
+  .files-list { grid-column: 1 / -1; padding: 12px 16px; max-height: none; overflow: visible; }
+  .files-list.expanded { max-height: min(42vh, 390px); overflow: auto; }
+  .files-dock-head, .files-dock-head > div { display: flex; align-items: center; gap: 10px; }
+  .files-dock-head { justify-content: space-between; min-width: 0; }
+  .files-dock-head strong { font-size: var(--t-sm); }
+  .files-dock-head span { color: var(--muted); font-size: var(--t-sm); }
+  .files-dock-actions { flex: none; }
+  .files-compact { display: flex; gap: 8px; align-items: center; min-width: 0; padding-top: 10px; overflow: hidden; }
+  .file-chip { display: flex; gap: 8px; align-items: center; min-width: 0; max-width: 44%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; font-size: var(--t-sm); }
+  .file-chip b { flex: none; color: var(--accent); font-size: var(--t-xs); }
+  .file-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .files-preview { grid-column: 1; min-width: 0; }
+  .pdf-settings { grid-column: 2; min-width: 0; }
+  .pdf-tools.files-tools:not(.with-preview) .pdf-settings { grid-column: 1 / -1; justify-self: center; width: min(100%, 720px); }
+  .pdf-tools.files-tools.with-preview > :is(.files-preview, .pdf-settings) { max-height: none; overflow: auto; }
   :global(.files-tools > .tool-action-bar) { grid-column: 1 / -1; }
-  @media (max-width: 760px) { }
+  @media (max-width: 760px) { .pdf-tools.files-tools, .pdf-tools.files-tools.with-preview { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto; min-height: 0; } .files-preview, .pdf-settings { grid-column: 1; } .file-chip { max-width: 65%; } .file-chip:nth-child(2) { display: none; } }
 
   /* Master layout: on a window of ordinary size the workspace fills it. The preview and the settings
      scroll on their own, and the action bar stays at the bottom edge instead of under long content. */
@@ -2356,8 +2379,10 @@
     :global(main > div:has(> div > .files-tools)),
     :global(main > div > div:has(> .files-tools)) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
     :global(main > div > div:has(> .files-tools) > :not(.files-tools)) { flex: none; }
+    .pdf-tools.files-tools, .pdf-tools.files-tools.with-preview { flex: 1; min-height: 0; }
     :global(.files-tools.with-preview > section) { max-height: none; }
     :global(.files-tools > section) { overflow: auto; overscroll-behavior: contain; }
+    .pdf-tools.files-tools { padding-bottom: 0; gap: 16px; }
     .set-aside { margin-inline: 24px; }
     /* The loaded files read as one slim row: label, a few files, then the actions. */
     :global(.files-list:not(.expanded)) { display: flex; align-items: center; gap: 12px; padding: 8px 14px; }

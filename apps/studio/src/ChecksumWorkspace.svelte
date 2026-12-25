@@ -161,14 +161,14 @@
 {#snippet headerActions()}<button class="secondary" onclick={choose} disabled={busy || choosing}>{choosing ? "Opening chooser…" : "Choose files"}</button>{/snippet}
 
 {#if !files.length}
-<section class="heading"><div><h1 tabindex="-1">Verify a file</h1><p>Calculate a checksum. Compare it with a trusted source.</p></div></section>
+<section class="heading"><div><p class="eyebrow">FILE UTILITIES / SHA-256</p><h1 tabindex="-1">Verify a file</h1><p>Calculate a checksum. Compare it with a trusted source.</p></div></section>
 {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
-  <DropStart title="Drop files here" label="Choose files to verify" text="or choose from your computer. A checksum proves a file is exactly the one you expect." note="Any file type · up to 100 at a time">
+  <DropStart icon="checksum" title="Drop files here" label="Choose files to verify" text="or choose from your computer. A checksum proves a file is exactly the one you expect." note="Any file type · up to 100 at a time">
     {#snippet actions()}<button class="choose" onclick={choose} disabled={choosing}>{choosing ? "Opening chooser…" : "Choose files"}</button>{/snippet}
   </DropStart>
 {:else}
   <ToolWorkspace hasStage={true} settingsTitle="Verify">
-    {#snippet wsHeader()}<ToolHeader title="Verify a file" description="Calculate a checksum. Compare it with a trusted source." actions={headerActions} />{/snippet}
+    {#snippet wsHeader()}<ToolHeader icon="checksum" title="Verify a file" description="Calculate a checksum. Compare it with a trusted source." actions={headerActions} />{/snippet}
     {#snippet wsNotices()}{#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}{/snippet}
     {#snippet wsBody()}
 <section class="pdf-board ck-files" aria-label="Files to verify" tabindex="0">
@@ -224,7 +224,7 @@
   .ck-hash .hash-value { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--t-xs); padding: 6px 10px; border-radius: var(--r-sm); background: var(--fw-sunken); border: 0; color: var(--fw-ink); }
   .ck-copy { border: 0; border-radius: var(--r-sm); padding: 0 12px; background: var(--hover); color: var(--fw-ink); font-size: var(--t-xs); font-weight: 600; }
   .ck-copy:hover { background: var(--press); }
-  .ck-state { font-size: var(--t-xs); font-weight: 600; color: var(--fw-muted); padding: 3px 10px; border-radius: var(--r-xs); background: var(--hover); }
+  .ck-state { font-size: var(--t-xs); font-weight: 600; color: var(--fw-muted); padding: 3px 10px; border-radius: var(--r-pill); background: var(--hover); }
   .ck-file.done .ck-state { color: var(--fw-success); background: color-mix(in srgb, var(--fw-success) 12%, transparent); }
   .ck-file.bad .ck-state { color: var(--fw-danger); background: color-mix(in srgb, var(--fw-danger) 12%, transparent); }
   :global(:root[data-theme="light"]) .ck-file.done .ck-state { color: color-mix(in srgb, var(--fw-success) 78%, #000); background: color-mix(in srgb, var(--fw-success) 9%, #fff); }

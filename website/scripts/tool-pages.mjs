@@ -55,7 +55,7 @@ function render(tool, category, entry, related, shell, soon) {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#131824" />
+    <meta name="theme-color" content="#0d0e11" />
     <meta name="description" content="${escape(description(tool, entry, soon))}" />
     <title>${escape(title(tool))}</title>
     <link rel="icon" href="/assets/filewirl.ico" sizes="any" />
@@ -67,10 +67,11 @@ function render(tool, category, entry, related, shell, soon) {
   <body>
 ${rooted(shell.header)}
     <main id="main" class="task-guide tool-reference">
-      <section class="page-hero" aria-labelledby="tool-title">
+      <section class="page-hero tool-hero" aria-labelledby="tool-title" style="--group:${category.hue}">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features">Tools</a> / <a href="/features?category=${category.id}">${escape(category.name)}</a> / <span aria-current="page">${escape(tool.name)}</span></nav>
-          <div class="tool-title-row"><span class="tool-hero-icon" aria-hidden="true">${tool.icon_svg}</span><h1 id="tool-title">${escape(tool.name)}</h1></div>
+          <span class="tool-operation-icon tool-hero-icon" aria-hidden="true">${tool.icon_svg.replaceAll("op-sheen-row-", "op-sheen-hero-")}</span>
+          <h1 id="tool-title">${escape(tool.name)}</h1>
           <p class="lede">${escape(entry.intro)}</p>
 ${soon ? `          <p class="tool-soon"><strong>Coming in Filewirl ${soon}.</strong> This tool is not in the current download.</p>\n` : entry.awaits ? `          <p class="tool-soon"><strong>Some options described here arrive in Filewirl ${entry.awaits}.</strong> The current download has the basic tool.</p>\n` : ""}          <p class="guide-cta">${soon ? `<a class="button button-ghost" href="/changelog">See what is released</a>` : `<a class="button button-primary" href="/download">Download Filewirl</a>${tool.guide ? ` <a class="button button-ghost" href="/${tool.guide}">Step-by-step guide</a>` : ""}`}</p>
         </div>

@@ -5,11 +5,31 @@
   const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const ms = (n: number) => (calm ? 0 : n);
 
+  // The stack starts just under the application's own top bar, so it is never hidden by the title
+  // bar or header, in the browser or in the desktop window.
+  let top = $state(64);
   let hovered = $state(false);
   let stack = $state<HTMLElement>();
   // Each timer belongs to one message. A "Working" that reuses the slot of an earlier "Done"
   // must not be closed by the timer that message left behind.
   const timers = new Map<number, { toast: Toast; timer: ReturnType<typeof setTimeout> }>();
+
+  function measure() {
+    const bar = document.querySelector<HTMLElement>("main .topbar");
+    top = Math.max(0, Math.round(bar ? bar.getBoundingClientRect().bottom : 0)) + 12;
+  }
+
+  $effect(() => {
+    measure();
+    const bar = document.querySelector("main .topbar");
+    const observer = bar ? new ResizeObserver(measure) : null;
+    if (bar) observer?.observe(bar);
+    addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      removeEventListener("resize", measure);
+    };
+  });
 
   // Self-closing toasts wait while the pointer or focus is on the stack, so nobody loses one mid-read.
   $effect(() => {
@@ -44,6 +64,7 @@
 <div
   bind:this={stack}
   class="toaster"
+  style:--top="{top}px"
   role="region"
   aria-label="Notifications"
   onmouseenter={() => (hovered = true)}
@@ -52,7 +73,7 @@
   onfocusout={() => (hovered = false)}
 >
   {#each toasts.items as t (t.id)}
-    <div class="toast {t.kind}" role={live(t)} tabindex="-1" onkeydown={(e) => onkeydown(e, t)} in:fly={{ y: 10, duration: ms(180), opacity: 0 }} out:fade={{ duration: ms(150) }} onoutroend={() => requestAnimationFrame(gone)} animate:flip={{ duration: ms(180) }}>
+    <div class="toast {t.kind}" role={live(t)} tabindex="-1" onkeydown={(e) => onkeydown(e, t)} in:fly={{ x: 28, duration: ms(260), opacity: 0 }} out:fade={{ duration: ms(150) }} onoutroend={() => requestAnimationFrame(gone)} animate:flip={{ duration: ms(240) }}>
       <span class="toast-icon" aria-hidden="true">
         {#if t.kind === "processing"}<i class="toast-spin"></i>
         {:else}<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={icons[t.kind]} /></svg>{/if}
@@ -62,7 +83,7 @@
         {#if t.body}<span>{t.body}</span>{/if}
         {#if t.progress && t.progress.max > 0}
           <span class="toast-progress"><progress value={t.progress.value} max={t.progress.max} aria-label={t.title}></progress><em>{t.progress.value} of {t.progress.max}</em></span>
-        {/if}
+        {:else if t.kind === "processing"}<span class="toast-progress indeterminate" aria-hidden="true"><i></i></span>{/if}
         {#if t.actions?.length}
           <span class="toast-actions">{#each t.actions as action}<button type="button" onclick={() => { dismiss(t.id); action.run(); }}>{action.label}</button>{/each}</span>
         {/if}

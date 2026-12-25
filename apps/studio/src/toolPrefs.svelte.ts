@@ -80,6 +80,9 @@ if (typeof window !== "undefined")
 /** Popular tools across every family Filewirl handles today. Stable on purpose. */
 export const POPULAR = ["convert", "pdf-sign", "compress", "pdf-merge", "document-convert", "video-convert", "images-pdf", "pdf-compress", "resize", "ocr", "audio-convert", "pdf-split"];
 
+/** Useful tools people may not know about; Home shows a few, changing weekly. */
+export const IDEAS = ["pdf-sheets", "duplicates", "redact", "video-frames", "sheet-edit", "file-compare", "qr-create", "pdf-fill", "ebook-convert", "audio-split", "combine", "batch-rename", "pdf-redact", "video-mute", "office-media", "metadata", "subtitle-convert", "pdf-repair", "data-format", "archive-convert", "enhance"];
+
 /** Forget favourites, recent and most used tools on this computer. */
 export function resetToolPrefs() {
   toolPrefs.favourites = [];

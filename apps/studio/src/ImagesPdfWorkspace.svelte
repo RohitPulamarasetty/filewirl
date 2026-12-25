@@ -12,6 +12,7 @@
   import type { ManagerItem } from "./FileManager.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
+  import OperationIcon from "./OperationIcon.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import Toggle from "./controls/Toggle.svelte";
   import Segmented from "./controls/Segmented.svelte";
@@ -75,13 +76,13 @@
 </script>
 
 {#if !files.length}
-  <section class="heading"><div><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div></section>
-  <DropStart title="Drop images here" label="Choose images" {hovering} note={`One document from any mix of ${imageInputs(isMac).join(", ")}.`}>
+  <section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div></section>
+  <DropStart icon="pdf" title="Drop images here" label="Choose images" {hovering} note={`One document from any mix of ${imageInputs(isMac).join(", ")}.`}>
     {#snippet actions()}<button class="choose" onclick={()=>onchoose(false)}>Choose images</button>{/snippet}
   </DropStart>
 {:else}
   <ToolWorkspace hasStage={true} hovering={hovering} settingsTitle="Page layout">
-    {#snippet wsHeader()}<ToolHeader title="Images to PDF" description="Arrange your images. Choose a page style. Save a new document." />{/snippet}
+    {#snippet wsHeader()}<ToolHeader icon="pdf" title="Images to PDF" description="Arrange your images. Choose a page style. Save a new document." />{/snippet}
     {#snippet wsNotices()}{#if busy&&["reading","encoding"].includes(stage)&&total>0}<progress class="pdf-progress" value={completed} max={total} aria-label="Images prepared"></progress>{/if}{#if error}<p class="error" role="alert" use:intoView>{error}</p>{/if}{/snippet}
     {#snippet wsTray()}
       <FileTray items={trayItems} activeId="" bind:expanded={trayOpen} total={`${ordered.length} ${ordered.length===1?"image":"images"}`} ordered={true} busy={busy} selectable={false} canReplace={false}
@@ -103,6 +104,7 @@
     {#snippet wsBody()}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the preview scrolls, so it needs a keyboard stop -->
     <section class="pdf-preview" tabindex="0" aria-label="PDF layout preview">
+      <div class="preview-toolbar"><span>LAYOUT PREVIEW</span><span>{pages.length} page{pages.length===1?"":"s"}</span></div>
       {#if page}<div class="pdf-page" style:aspect-ratio={`${page.width}/${page.height}`} style:max-width={`min(520px, calc(65vh * ${page.width/page.height}))`} style:background={background}>
         {#each page.placements as p}{@const file=ordered[p.input_index]}{@const rotate=rotations[file?.id]??0}
           <div class="pdf-clip" style:left={`${p.clip[0]/page.width*100}%`} style:top={`${(page.height-p.clip[1]-p.clip[3])/page.height*100}%`} style:width={`${p.clip[2]/page.width*100}%`} style:height={`${p.clip[3]/page.height*100}%`}>
@@ -119,12 +121,12 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the settings pane scrolls, so it needs a keyboard stop -->
     <section class="pdf-settings" tabindex="0" aria-label="PDF settings"><fieldset disabled={busy} hidden={showResult}>
       <div class="settings-head"><h2 class="inspector-title">Settings</h2><button class="text-link" type="button" onclick={resetSettings}>Reset</button></div>
-      <Segmented label="Export" bind:value={separate} options={[{ value: false, label: "One PDF" }, { value: true, label: "One PDF each" }]} />
+      <Segmented label="Export" bind:value={separate} options={[{ value: false, label: "One combined PDF" }, { value: true, label: "Individual PDFs in a folder" }]} />
       <div class="input-row"><span aria-hidden="true">Page size</span><ChoiceSelect label="Page size" bind:value={paper} options={[{ value: "a4", label: "A4" }, { value: "a3", label: "A3" }, { value: "a5", label: "A5" }, { value: "letter", label: "Letter" }, { value: "legal", label: "Legal" }, { value: "image", label: "Original image dimensions" }, { value: "custom", label: "Custom size" }]} /></div>
       {#if paper==="custom"}<div class="field-grid"><Stepper compact label="Page width (mm)" min={1} max={5080} step={0.1} bind:value={customWidth}/><Stepper compact label="Page height (mm)" min={1} max={5080} step={0.1} bind:value={customHeight}/></div>{/if}
       <Segmented label="Orientation" bind:value={orientation} options={[{ value: "auto", label: "Automatic" }, { value: "portrait", label: "Portrait" }, { value: "landscape", label: "Landscape" }]} />
       <Stepper label="Margins (mm)" min={0} max={5080} step={0.5} defaultValue={10} bind:value={margin}/>
-      <Segmented label="Image fit" bind:value={fit} options={[{ value: "fit", label: "Fit", title: "The whole image is visible" }, { value: "fill", label: "Fill", title: "The page is covered and the edges are cut off" }, { value: "stretch", label: "Stretch", title: "The image takes the shape of the page" }]} />
+      <Segmented label="Image fit" bind:value={fit} options={[{ value: "fit", label: "Fit entire image" }, { value: "fill", label: "Fill (crop edges)" }, { value: "stretch", label: "Stretch to fit" }]} />
       <Advanced label="More page options">
         {#if !separate&&paper!=="image"}<div class="field-grid"><Stepper compact label="Images across" min={1} max={65535} defaultValue={1} bind:value={columns}/><Stepper compact label="Images down" min={1} max={65535} defaultValue={1} bind:value={rows}/></div><Stepper label="Spacing (mm)" min={0} max={5080} step={0.5} defaultValue={5} bind:value={gap}/>{/if}
         <AnchorPicker label="Alignment" bind:value={alignment} />

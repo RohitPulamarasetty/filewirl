@@ -69,15 +69,17 @@
       </p>{/if}
   {/if}
   <p class="help">
-    New copies leave out EXIF and XMP details. Choose any you want to keep.
+    EXIF and XMP are removed by default. Choose details from each original to
+    keep in new copies:
   </p>
   <Toggle label="Keep artist, copyright and description" bind:checked={policy.authorship} {disabled} />
   <Toggle label="Keep camera, lens and exposure" bind:checked={policy.camera} {disabled} />
   <Toggle label="Keep capture dates and offsets" bind:checked={policy.capture_time} {disabled} />
   <Toggle label="Keep GPS data and its timestamps" bind:checked={policy.location} {disabled} />
   <p class="help">
-    Thumbnails, old dimensions and camera maker notes are never copied. Colour
-    profiles follow the colour setting.
+    Keeps supported fields from the primary image. Orientation is normalized;
+    stale dimensions, thumbnails and camera notes are omitted. Colour profiles
+    follow the colour setting.
   </p>
 </details>
 
@@ -87,7 +89,7 @@
   }
   summary {
     cursor: pointer;
-    font-size: var(--t-xs);
+    font-size: 12px;
     font-weight: 600;
     margin-bottom: 12px;
   }
@@ -100,7 +102,7 @@
     margin-block: 14px;
     padding: 8px;
     font: inherit;
-    font-size: var(--t-2xs);
+    font-size: 11px;
     line-height: 1.6;
     color: var(--ink);
     background: var(--paper);

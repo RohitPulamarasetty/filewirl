@@ -6,28 +6,19 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 The published release is 0.9.0. Builds of this source are 1.0.0 release candidates until it is published.
 
-### Added
-- Tool pages on the website for every tool, linked from the Features page.
-
 ### Changed
-- Studio has a new design. Text is larger everywhere, panels are flat, and colour is kept for icons, selection and the main button.
-- Home is shorter: search, a place to drop files, your most used tools and your last tasks.
-- All tools is one list by kind of file, with a line about each tool.
-- Settings and About are rewritten and easier to scan.
-- Wirl uses the same colours and text sizes as Studio on every system, without the marks around the dial.
-- Animations are shorter, and there are fewer of them.
-- The website has the same design as the app. The screenshots no longer change by themselves.
 - A page range outside the document names the pages the PDF has.
+- The notice about finished work has a **Show result** button that leads back to it.
 
 ### Fixed
 - Going to Settings, History or All tools and back reset the tool: its settings returned to the defaults and the list of results was gone.
 - "Preparing the text reader" could appear during a later run of Read text in scans.
 - Folders unpacked from a download keep the system's download mark on the folder itself, and so do converted archives and joined files. A folder that macOS could treat as an app is shown in Finder and not opened.
 - **Clear temporary files** also removes what an interrupted video or sound task left behind.
-- "Show result" opened an empty tool if you had moved to another tool in between. It now opens History.
+- On a short window, the sidebar kept the open page out of view.
+- The player for a saved video or sound was cut off in the settings panel.
+- The preview in Combine images could shrink to nothing in a very small window.
 - The website said Convert archives could add a password. The new archive is never protected.
-- The website's comparison table had to be scrolled sideways on tablets, and keyboards could not reach it.
-- After searching on the website's Features page, tools without a guide lost the link to their page.
 
 ## [0.9.0] - 2026-12-24
 

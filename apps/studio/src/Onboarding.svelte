@@ -6,7 +6,7 @@
    */
   import { onboarding, welcomeFirstRun, finishWelcome } from "./welcome.svelte";
   import { updates, setUpdateMode } from "./updates.svelte";
-  import { modKey } from "./interfaceScale";
+  import { modKey, isMac } from "./interfaceScale";
   import { onMount } from "svelte";
   import logo from "../../../assets/brand/filewirl-192.png";
 
@@ -38,15 +38,16 @@
 >
   <img src={logo} width="56" height="56" alt="" />
   <h2 id="welcome-title">Welcome to Filewirl</h2>
-  <p class="lede">Convert, edit and organise images, PDFs, documents, spreadsheets, archives, audio and video on this computer.</p>
-  <dl class="points">
-    <div><dt>Start anywhere</dt><dd>Drop files on the window, choose them from Home, or press <kbd>{modKey}</kbd> <kbd>K</kbd> and type what you need, like “heic to jpg”.</dd></div>
-    <div><dt>Your originals stay</dt><dd>Results are saved as new files beside them. If a name is taken, the new file gets a number.</dd></div>
-    <div><dt>Nothing is uploaded</dt><dd>There is no account and no tracking. Filewirl only goes online to check for updates, if you let it.</dd></div>
-  </dl>
+  <p class="lede">All your file tools in one app, working on this computer.</p>
+  <ol class="points">
+    <li><strong>What it does.</strong> Convert, resize, merge, split and tidy images, PDFs, documents, sheets, data, archives, audio and video. Describe a task, like “heic to jpg”, and Filewirl suggests the tool.</li>
+    <li><strong>Private by design.</strong> Files are processed offline and never uploaded. No account, no tracking. The only network use is an update check, which you can turn off below.</li>
+    <li><strong>Where results go.</strong> New files are saved beside your originals unless you pick a folder in a tool. Originals are never changed, and a taken name gets a number instead of being replaced.</li>
+    <li><strong>Opening files.</strong> Drop them on the window, choose them from Home, use {isMac ? "Open With in Finder" : "Open With in your file manager"}, or press <kbd>{modKey}</kbd><kbd>K</kbd> to search for a tool.</li>
+  </ol>
   <label class="option">
     <input type="checkbox" bind:checked={notify} />
-    <span><strong>Tell me when a new version is out</strong><small>One check a day with GitHub. You can change this in Settings.</small></span>
+    <span><strong>Tell me when a new version is out</strong><small>One anonymous check a day with GitHub. Change this any time in Settings.</small></span>
   </label>
   <div class="actions">
     <button class="secondary" onclick={() => done(false)}>Skip</button>
@@ -55,19 +56,18 @@
 </dialog>
 
 <style>
-  .onboarding { box-sizing: border-box; width: min(540px, calc(100vw - 32px)); max-height: calc(100vh - 32px); margin: auto; padding: var(--s-8); overflow: auto; border: 0; border-radius: var(--r-xl); background: var(--fw-overlay); box-shadow: var(--elev-pop); color: var(--fw-ink); text-align: left; }
-  .onboarding > img { display: block; margin-bottom: var(--s-3); }
-  .onboarding h2 { margin: 0; font-size: var(--t-2xl); line-height: 1.2; }
-  .lede { margin: var(--s-2) 0 var(--s-5); color: var(--fw-muted); font-size: var(--t-md); line-height: 1.5; }
-  .points { display: grid; margin: 0; border-top: 1px solid var(--hairline); font-size: var(--t-sm); line-height: 1.5; }
-  .points div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: var(--s-4); padding: var(--s-3) 0; border-bottom: 1px solid var(--hairline); }
-  .points dt { font-weight: 620; }
-  .points dd { margin: 0; color: var(--fw-muted); }
-  .option { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; margin: var(--s-5) 0; font-size: var(--t-sm); cursor: pointer; }
-  .option input { width: 17px; height: 17px; margin: 2px 0 0; accent-color: var(--fill); }
-  .option span { display: grid; gap: 2px; }
-  .option strong { font-size: var(--t-sm); font-weight: 600; }
-  .option small { color: var(--fw-muted); font-size: var(--t-xs); }
-  .actions { display: flex; justify-content: flex-end; gap: var(--s-2); }
-  @media (max-width: 520px) { .points div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+  .onboarding { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; text-align: left; padding: 28px; }
+  .onboarding > img { display: block; margin: 0 0 12px; border-radius: 12px; }
+  .onboarding h2 { margin: 0; font-size: 22px; }
+  .lede { margin: 4px 0 16px; color: var(--muted); font-size: 14px; }
+  .points { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 10px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+  .points strong { color: var(--ink); }
+  kbd { font: inherit; font-size: 12px; padding: 1px 5px; margin-right: 2px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--hairline); }
+  .option { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; font-size: 13px; cursor: pointer; margin-bottom: 18px; }
+  .option input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--fw-accent); }
+  .option span { display: grid; gap: 2px; text-align: left; }
+  .option strong { font-size: 13px; color: var(--ink); }
+  .option small { color: var(--muted); font-size: 12px; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .onboarding :global(button:focus-visible), .option input:focus-visible { outline: 2px solid var(--fw-accent); outline-offset: 2px; }
 </style>

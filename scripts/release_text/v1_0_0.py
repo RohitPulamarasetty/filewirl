@@ -1,7 +1,6 @@
 # What becomes true when 1.0.0 is published. Applied by scripts/apply-release-text.py.
 # Each edit is (file, text now, text afterwards); every occurrence is replaced.
 # New text may use {date} and {isodate} (the publication date).
-# The new screenshots wait in v1_0_0/.
 
 PAGES = "website/pages.json"
 REPO = "https://github.com/RohitPulamarasetty/filewirl"
@@ -14,8 +13,7 @@ EDITS = [
     (PAGES, '        {\n          "heading": "Version 0.9.0, 24 December 2026",', '''        {
           "heading": "Version 1.0.0, {date}",
           "list": [
-            "A new design for Studio, Wirl and this website, with larger text and less in the way.",
-            "Home is shorter, and All tools is one list by kind of file.",
+            "The notice about finished work leads back to the result.",
             "Opening Settings or History no longer resets the tool you were using.",
             "A page range outside the document names the pages the PDF has."
           ],

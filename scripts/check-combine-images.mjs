@@ -162,7 +162,7 @@ try {
       await page.getByRole("slider", { name: /^Quality/ }).waitFor();
       // Zoom: buttons, keyboard and fit.
       await closeSettings();
-      await page.getByRole("button", { name: "1:1", exact: true }).click();
+      await page.getByRole("button", { name: "100%", exact: true }).click();
       assert.equal(await page.locator(".combine-zoom output").textContent(), "100%");
       await page.locator(".combine-viewport").focus();
       await page.keyboard.press("Minus");
