@@ -134,7 +134,7 @@
 .studio .empty-count { padding: 1px 8px; border-radius: var(--r-pill); background: var(--hover); color: var(--fw-muted); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
 .studio .empty-filebar-note { margin-inline-start: auto; color: var(--fw-muted); }
 .studio .tool-empty .empty-drop { width: 100%; height: 100%; min-height: 280px; align-content: center; padding: 32px 24px; border-radius: var(--r-lg); border: 1.5px dashed color-mix(in srgb, var(--op) 38%, var(--hairline)); outline: 0; box-shadow: var(--elev-1);
-  background: linear-gradient(170deg, color-mix(in srgb, var(--op) 16%, var(--fw-panel)), color-mix(in srgb, var(--op) 8%, var(--fw-panel)) 50%, color-mix(in srgb, var(--op) 3%, var(--fw-panel)));
+  background: radial-gradient(ellipse 34% 80% at -4% 45%, color-mix(in srgb, var(--op) 20%, transparent), color-mix(in srgb, var(--op) 7%, transparent) 50%, transparent), radial-gradient(ellipse 34% 80% at 104% 55%, color-mix(in srgb, var(--op) 20%, transparent), color-mix(in srgb, var(--op) 7%, transparent) 50%, transparent), var(--fw-panel);
   transition: border-color var(--t-base), background var(--t-base), box-shadow var(--t-base); }
 .studio .tool-empty .empty-drop.ready { transform: none; border-style: solid; border-color: var(--op); box-shadow: 0 0 0 4px color-mix(in srgb, var(--op) 18%, transparent), var(--elev-2); }
 .studio .empty-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 520px; margin: 14px 0 0; padding: 0; list-style: none; }

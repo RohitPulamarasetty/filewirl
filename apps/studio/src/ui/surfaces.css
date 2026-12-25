@@ -54,7 +54,7 @@
 .studio dialog:not(.about-sheet), dialog.confirm, .choice-popup, .toast, .tool-search-box.open:not(.palette) [role="listbox"] { background: var(--fw-overlay); }
 
 /* Preview backdrop */
-.tw-body, .tw-body.custom { background: var(--mesh-soft), var(--fw-canvas); }
+.tw-body, .tw-body.custom { background: var(--fw-canvas); }
 
 /* The action bar is part of the frame, not another card */
 .studio .tw .tool-action-bar { background: color-mix(in srgb, var(--fw-overlay) 96%, transparent); }
