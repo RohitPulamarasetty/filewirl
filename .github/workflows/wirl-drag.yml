@@ -1,0 +1,132 @@
+name: Wirl drag
+# Holds Shift and drags real files out of the system's own file manager onto
+# Wirl, on real Windows and Linux desktops, and keeps a picture of every step.
+# Two generations of each system: Windows Server 2022 is built from the Windows
+# 10 generation and 2025 from Windows 11. A runner is not a person's computer:
+# one monitor, no touch screen, and injected mouse and key events.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["wirl/**"]
+  pull_request:
+    paths: ["apps/studio/src/Wirl.svelte", "apps/studio/src/wirl.ts", "apps/studio/wirl.html", "apps/studio/src-tauri/src/**", "apps/studio/src-tauri/Cargo.*", "scripts/test-wirl-drag-*.py", ".github/workflows/wirl-drag.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: wirl-drag-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y nasm pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Install NASM (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          choco install nasm -y --no-progress
+          echo "C:\\Program Files\\NASM" >> "$GITHUB_PATH"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+            apps/studio/src-tauri/target
+          key: wirl-drag-${{ matrix.os }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}
+          restore-keys: wirl-drag-${{ matrix.os }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-
+      - name: Build Studio and its engine
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+        run: |
+          npm ci --prefix apps/studio --ignore-scripts --no-audit --no-fund
+          npm run build --prefix apps/studio
+          cargo build --locked -p filewirl-cli
+          (cd apps/studio/src-tauri && cargo build --locked --features tauri/custom-protocol)
+          EXT=""; [[ "$RUNNER_OS" == Windows ]] && EXT=".exe"
+          mkdir app
+          cp "apps/studio/src-tauri/target/debug/filewirl-studio$EXT" app/
+          cp "target/debug/filewirl$EXT" "app/filewirl-engine$EXT"
+      - name: Test the gesture's rules and the sign-in entry
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+        run: cd apps/studio/src-tauri && cargo test --locked -- drag:: startup:: wirl::
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: app-${{ runner.os }}
+          path: app
+          retention-days: 3
+  windows:
+    name: Drag from File Explorer (${{ matrix.os }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: app-Windows
+          path: app
+      - run: python -m pip install -q pillow==12.0.0 pywinauto==0.6.9
+      - run: python scripts/test-wirl-drag-windows.py --app app/filewirl-studio.exe --shots shots
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+          retention-days: 7
+  linux:
+    name: Drag from ${{ matrix.manager }} (${{ matrix.os }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+        manager: [thunar, nautilus, pcmanfm-qt, dolphin]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: app-Linux
+          path: app
+      - run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-0 libayatana-appindicator3-1 xvfb xfwm4 xdotool dbus-x11 imagemagick x11-xserver-utils python3-pil adwaita-icon-theme gvfs ${{ matrix.manager }}
+          chmod +x app/*
+      - name: Hold Shift and drag
+        run: |
+          xvfb-run -a -s "-screen 0 1280x900x24" dbus-run-session -- bash -c \
+            'xfwm4 & sleep 2; python3 scripts/test-wirl-drag-linux.py --app "$PWD/app/filewirl-studio" --manager ${{ matrix.manager }} --shots shots'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}-${{ matrix.manager }}
+          path: shots
+          retention-days: 7

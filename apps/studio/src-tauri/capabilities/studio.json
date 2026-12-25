@@ -113,6 +113,8 @@
     "allow-notification-set",
     "allow-notify-update",
     "allow-integration-status",
-    "allow-integration-set"
+    "allow-integration-set",
+    "allow-wirl-settings-get",
+    "allow-wirl-settings-set"
   ]
 }

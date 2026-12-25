@@ -19,6 +19,45 @@ pub(super) struct Hub {
     waiting: Mutex<std::collections::VecDeque<Launch>>,
     updates: Mutex<Option<Channel<()>>>,
     session: Mutex<Session>,
+    /// The wheel's page, once it is listening.
+    page: Mutex<Option<Channel<PageEvent>>>,
+    drag: Mutex<DragStage>,
+    /// One wheel window is made at a time.
+    making: Mutex<()>,
+}
+
+/// What the wheel's page is told. Positions are fractions of the window.
+#[derive(Clone, Serialize)]
+#[serde(tag = "event", rename_all = "lowercase")]
+pub(super) enum PageEvent {
+    /// A new selection: read it and show its actions. `held` while the files
+    /// are still being dragged.
+    Open {
+        held: bool,
+    },
+    Over {
+        x: f64,
+        y: f64,
+    },
+    Leave,
+    Drop {
+        x: f64,
+        y: f64,
+    },
+    /// Show nothing.
+    Rest,
+}
+
+/// How far a Shift-and-drag has come.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+enum DragStage {
+    #[default]
+    Idle,
+    /// The window is under the pointer, still blank: what is being dragged is
+    /// known only when it arrives. The number tells one drag from the next.
+    Armed(u64),
+    /// Files are over the wheel, or were.
+    Held,
 }
 
 #[derive(Default)]
@@ -87,6 +126,9 @@ pub(super) fn receive(app: &AppHandle, launch: Launch) {
 
 /// A second instance started. With nothing to open it only brings Studio up.
 pub(super) fn second_instance(app: &AppHandle, args: Vec<String>, cwd: String) {
+    if args.iter().any(|arg| arg == crate::startup::BACKGROUND) {
+        return; // Already waiting.
+    }
     match handoff::parse(args.get(1..).unwrap_or_default(), cwd.as_ref()) {
         Some(launch) => receive(app, launch),
         // Through the queue: this callback may be on the UI thread, where
@@ -188,37 +230,293 @@ fn position(app: &AppHandle, window: &tauri::WebviewWindow) {
     let _ = window.set_size(PhysicalSize::new(side, side));
 }
 
+/// The wheel's window, made hidden the first time. Never call this on the UI
+/// thread: making a window there deadlocks on Windows.
+fn wheel_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
+    let state = app.state::<Workspace>();
+    let _one = state.wirl.making.lock().unwrap();
+    if let Some(window) = app.get_webview_window(LABEL) {
+        return Ok(window);
+    }
+    *state.wirl.page.lock().unwrap() = None;
+    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("wirl.html".into()))
+        .title("Filewirl Wirl")
+        .inner_size(SIDE, SIDE)
+        .decorations(false)
+        .resizable(false)
+        .maximizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .shadow(false)
+        .visible(false);
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.transparent(true);
+    builder.build()
+}
+
+/// Makes the wheel ahead of the first drag.
+pub(crate) fn prepare(app: &AppHandle) {
+    if let Err(error) = wheel_window(app) {
+        eprintln!("Wirl could not get ready: {error}");
+    }
+    capabilities();
+}
+
+/// The gesture was turned off, so an unused wheel need not be kept.
+pub(crate) fn rest(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(LABEL)
+        && !window.is_visible().unwrap_or(true)
+        && !wirl_is_working(&app.state::<Workspace>())
+    {
+        let _ = window.destroy();
+    }
+}
+
+/// Whether the window may take the focus. It must not while files are being
+/// dragged over it: that would end the drag.
+fn focusable(window: &tauri::WebviewWindow, may: bool) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_NOACTIVATE,
+        };
+        let target = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            if let Ok(handle) = target.hwnd() {
+                unsafe {
+                    let style = GetWindowLongPtrW(handle.0, GWL_EXSTYLE);
+                    let quiet = WS_EX_NOACTIVATE as isize;
+                    let style = if may { style & !quiet } else { style | quiet };
+                    SetWindowLongPtrW(handle.0, GWL_EXSTYLE, style);
+                }
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = window.set_focusable(may);
+}
+
+/// Shows the window. The toolkit cannot show one on Windows without focusing
+/// it, so there Windows itself is asked, for every showing and hiding: the
+/// toolkit then never thinks it shown, and must not be used for only one.
+fn reveal(window: &tauri::WebviewWindow, focus: bool) {
+    focusable(window, focus);
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            HWND_TOPMOST, SW_SHOW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+            SetWindowPos, ShowWindow,
+        };
+        let shown = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            if let Ok(handle) = shown.hwnd() {
+                let how = if focus { SW_SHOW } else { SW_SHOWNOACTIVATE };
+                let quiet = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
+                unsafe {
+                    ShowWindow(handle.0, how);
+                    SetWindowPos(handle.0, HWND_TOPMOST, 0, 0, 0, 0, quiet);
+                }
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = window.show();
+    if focus {
+        let _ = window.set_focus();
+    }
+}
+
+fn conceal(window: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SW_HIDE, ShowWindow};
+        let hidden = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            if let Ok(handle) = hidden.hwnd() {
+                unsafe { ShowWindow(handle.0, SW_HIDE) };
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = window.hide();
+}
+
+/// Tells the page, if it is listening. A page still loading reads the
+/// selection by itself.
+fn tell(app: &AppHandle, event: PageEvent) {
+    let state = app.state::<Workspace>();
+    let page = state.wirl.page.lock().unwrap();
+    if let Some(page) = &*page {
+        let _ = page.send(event);
+    }
+}
+
 fn open_wheel(app: &AppHandle, files: Vec<PathBuf>) -> tauri::Result<()> {
     let state = app.state::<Workspace>();
     // A running action keeps its wheel; the new selection follows it.
     state.wirl.session.lock().unwrap().offer(files);
-    let window = match app.get_webview_window(LABEL) {
-        Some(window) => {
-            window.eval("location.reload()")?;
-            window
-        }
-        None => {
-            let builder =
-                WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("wirl.html".into()))
-                    .title("Filewirl Wirl")
-                    .inner_size(SIDE, SIDE)
-                    .decorations(false)
-                    .resizable(false)
-                    .maximizable(false)
-                    .always_on_top(true)
-                    .skip_taskbar(true)
-                    .shadow(false)
-                    .disable_drag_drop_handler()
-                    .visible(false);
-            #[cfg(not(target_os = "macos"))]
-            let builder = builder.transparent(true);
-            builder.build()?
-        }
-    };
+    *state.wirl.drag.lock().unwrap() = DragStage::Idle;
+    let window = wheel_window(app)?;
+    tell(app, PageEvent::Open { held: false });
     position(app, &window);
-    window.show()?;
-    window.set_focus()?;
+    reveal(&window, true);
     Ok(())
+}
+
+/// "Quick actions…" in the tray.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn choose(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let picked = super::studio_picker(&app)
+            .blocking_pick_files()
+            .unwrap_or_default();
+        let files: Vec<PathBuf> = picked
+            .into_iter()
+            .filter_map(|p| p.into_path().ok())
+            .collect();
+        if !files.is_empty() {
+            dispatch(
+                &app,
+                Launch {
+                    mode: Mode::Wirl,
+                    tool: None,
+                    files,
+                },
+            );
+        }
+    });
+}
+
+/// Files must reach the window this soon after it is put under the pointer.
+/// Otherwise something else is being dragged, and it goes away unseen.
+const ARRIVE: Duration = Duration::from_millis(1500);
+/// A drop reaches the window a moment after the button is let go.
+const DROP: Duration = Duration::from_millis(400);
+
+/// Shift is held during a drag: puts the wheel, still blank, under the pointer.
+pub(crate) fn drag_began(app: &AppHandle) {
+    let state = app.state::<Workspace>();
+    // A drag is over long before a running action, so it does not wait.
+    if wirl_is_working(&state) {
+        return;
+    }
+    let ticket = {
+        static DRAGS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let ticket = DRAGS.fetch_add(1, Ordering::Relaxed);
+        *state.wirl.drag.lock().unwrap() = DragStage::Armed(ticket);
+        ticket
+    };
+    state.wirl.session.lock().unwrap().offer(Vec::new());
+    let Ok(window) = wheel_window(app) else {
+        return;
+    };
+    tell(app, PageEvent::Rest);
+    position(app, &window);
+    reveal(&window, false);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(ARRIVE);
+        let state = app.state::<Workspace>();
+        if *state.wirl.drag.lock().unwrap() == DragStage::Armed(ticket) {
+            put_away(&app);
+        }
+    });
+}
+
+/// The button or Shift was let go.
+pub(crate) fn drag_ended(app: &AppHandle, button: bool) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if button {
+            std::thread::sleep(DROP);
+        }
+        // A drop has already made it Idle, and the wheel stays.
+        if *app.state::<Workspace>().wirl.drag.lock().unwrap() != DragStage::Idle {
+            put_away(&app);
+        }
+    });
+}
+
+/// Hides a wheel nothing was dropped on.
+fn put_away(app: &AppHandle) {
+    let state = app.state::<Workspace>();
+    *state.wirl.drag.lock().unwrap() = DragStage::Idle;
+    if let Some(window) = app.get_webview_window(LABEL) {
+        conceal(&window);
+    }
+    state.wirl.session.lock().unwrap().offer(Vec::new());
+    tell(app, PageEvent::Rest);
+}
+
+/// Files over the wheel's window. Only a drag that opened it counts: dropping
+/// on a wheel opened from a menu does nothing.
+pub(super) fn drag_event(window: &tauri::Window, event: &tauri::DragDropEvent) {
+    use tauri::DragDropEvent as Drag;
+    let app = window.app_handle();
+    let state = app.state::<Workspace>();
+    let mut stage = state.wirl.drag.lock().unwrap();
+    if *stage == DragStage::Idle {
+        return;
+    }
+    let size = window.inner_size().unwrap_or_default();
+    // Windows counts physical pixels here and GTK logical ones.
+    let scale = if cfg!(windows) {
+        1.
+    } else {
+        window.scale_factor().unwrap_or(1.)
+    };
+    let at = |p: &PhysicalPosition<f64>| {
+        (
+            p.x * scale / f64::from(size.width.max(1)),
+            p.y * scale / f64::from(size.height.max(1)),
+        )
+    };
+    match event {
+        Drag::Enter { paths, position } => {
+            if paths.is_empty() {
+                return;
+            }
+            let fresh = {
+                let mut session = state.wirl.session.lock().unwrap();
+                let fresh = *stage != DragStage::Held || session.files != *paths;
+                if fresh {
+                    session.offer(paths.clone());
+                }
+                fresh
+            };
+            *stage = DragStage::Held;
+            if fresh {
+                tell(app, PageEvent::Open { held: true });
+            }
+            let (x, y) = at(position);
+            tell(app, PageEvent::Over { x, y });
+        }
+        Drag::Over { position } => {
+            let (x, y) = at(position);
+            tell(app, PageEvent::Over { x, y });
+        }
+        Drag::Leave => tell(app, PageEvent::Leave),
+        Drag::Drop { position, .. } => {
+            if *stage != DragStage::Held {
+                return;
+            }
+            *stage = DragStage::Idle;
+            let (x, y) = at(position);
+            tell(app, PageEvent::Drop { x, y });
+            // From here it is an ordinary window that shows progress.
+            if let Some(window) = app.get_webview_window(LABEL) {
+                focusable(&window, true);
+                let _ = window.set_focus();
+            }
+        }
+        _ => {}
+    }
+}
+
+#[tauri::command]
+pub(super) fn wirl_subscribe(state: State<'_, Workspace>, updates: Channel<PageEvent>) {
+    *state.wirl.page.lock().unwrap() = Some(updates);
 }
 
 /// Closes the wheel. A running action continues unseen; with nothing running
@@ -234,16 +532,22 @@ pub(super) fn dismiss(app: &AppHandle) {
             // Closing also gives up a selection that was waiting its turn.
             session.next = None;
             drop(session);
-            let _ = window.hide();
+            conceal(&window);
             return;
         }
     }
+    *state.wirl.drag.lock().unwrap() = DragStage::Idle;
     let studio = app
         .get_webview_window("studio")
         .is_some_and(|w| w.is_visible().unwrap_or(true));
     let waiting = !state.wirl.waiting.lock().unwrap().is_empty();
     if studio || waiting || crate::tray::holds_studio(app) {
-        let _ = window.destroy();
+        if crate::drag::watching(app) {
+            // Kept for the next drag.
+            put_away(app);
+        } else {
+            let _ = window.destroy();
+        }
     } else {
         app.exit(0);
     }
@@ -254,13 +558,18 @@ pub(super) fn wirl_is_working(state: &Workspace) -> bool {
     state.wirl.session.lock().unwrap().job.is_some()
 }
 
-fn capabilities() -> WirlCapabilities {
-    let engine = runner::media_engine();
-    WirlCapabilities {
-        audio_outputs: filewirl_core::files::audio_outputs_with(engine.as_deref()),
-        video_outputs: filewirl_core::files::video_outputs_with(engine.as_deref()),
-        media_engine: engine.is_some(),
-    }
+/// Asked once: the engine that comes with Filewirl does not change while it
+/// runs, and a drag should not wait for the answer.
+fn capabilities() -> &'static WirlCapabilities {
+    static FOUND: std::sync::OnceLock<WirlCapabilities> = std::sync::OnceLock::new();
+    FOUND.get_or_init(|| {
+        let engine = runner::media_engine();
+        WirlCapabilities {
+            audio_outputs: filewirl_core::files::audio_outputs_with(engine.as_deref()),
+            video_outputs: filewirl_core::files::video_outputs_with(engine.as_deref()),
+            media_engine: engine.is_some(),
+        }
+    })
 }
 
 /// What each file is, and the page count of each PDF.
@@ -342,13 +651,21 @@ pub(super) async fn wirl_load(app: AppHandle) -> Result<Wheel, String> {
             let session = state.wirl.session.lock().unwrap();
             (session.files.clone(), session.job.is_some())
         };
+        if files.is_empty() {
+            return Ok(Wheel {
+                names: Vec::new(),
+                count: 0,
+                slots: Vec::new(),
+                working,
+            });
+        }
         let names = files.iter().take(5).map(|p| display_name(p)).collect();
         let (facts, pages) = if files.len() > rules::MAX_FILES {
             (Vec::new(), Vec::new())
         } else {
             recognise(&files)?
         };
-        let slots = rules::wirl_slots(&facts, &capabilities()).to_vec();
+        let slots = rules::wirl_slots(&facts, capabilities()).to_vec();
         let mut session = state.wirl.session.lock().unwrap();
         if session.files == files {
             session.facts = facts;
@@ -580,8 +897,8 @@ pub(super) async fn wirl_run(
     let hidden = !window
         .as_ref()
         .is_some_and(|w| w.is_visible().unwrap_or(false));
-    if next && let Some(window) = &window {
-        let _ = window.eval("location.reload()");
+    if next {
+        tell(&app, PageEvent::Open { held: false });
     }
     let run = run.map_err(|_| "The task ended unexpectedly.".to_owned())?;
     let cancelled = job.cancelled();
@@ -1145,7 +1462,7 @@ mod tests {
         for files in selections {
             let (facts, pages) = recognise(&files).unwrap();
             let before: Vec<_> = files.iter().map(|f| std::fs::read(f).unwrap()).collect();
-            for slot in rules::wirl_slots(&facts, &capabilities()) {
+            for slot in rules::wirl_slots(&facts, capabilities()) {
                 let Some(operation) = slot.operation else {
                     continue;
                 };

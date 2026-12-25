@@ -2883,7 +2883,7 @@
             <PerformancePanel />
           </section>
           <section class="pref-group" id="pref-wirl-panel" hidden={settingsSection!=="wirl"} aria-labelledby="pref-wirl"><header class="pref-head"><h2 id="pref-wirl">Wirl and startup</h2><p>Quick actions outside the main window.</p></header>
-            <div class="pref-row"><div><strong>Wirl</strong><p>{onMac ? "Quick actions from the menu bar and Finder: when Wirl appears, its quality preset, and whether Filewirl starts when you log in." : "Quick actions for selected files, opened from your file manager’s menu."}</p></div>
+            <div class="pref-row"><div><strong>Wirl</strong><p>{onMac ? "Quick actions from the menu bar and Finder: when Wirl appears, its quality preset, and whether Filewirl starts when you log in." : "Drag files and drop them on an action, without opening Studio first. It’s also in the tray and your file manager’s menu."}</p></div>
               {#if hostSettings}<button class="secondary" onclick={async()=>{try{await invoke("open_wirl_settings");}catch(e){error=message(e);}}}>Open Wirl settings</button>{:else if onMac}<p class="pref-note">Available in the Filewirl app, or from the Wirl menu-bar icon.</p>{/if}</div>
             <DesktopSettings />
           </section>

@@ -5,6 +5,7 @@
     "wirl"
   ],
   "permissions": [
+    "allow-wirl-subscribe",
     "allow-wirl-load",
     "allow-wirl-run",
     "allow-wirl-cancel",

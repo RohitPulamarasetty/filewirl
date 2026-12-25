@@ -1,5 +1,6 @@
 ; Explorer entry points for Wirl, for this user only. No shell extension is
-; loaded: both start Filewirl with the selected files.
+; loaded: both start Filewirl with the selected files. Starting at sign-in is
+; set by the app when the person asks (src/startup.rs) and only removed here.
 ; - Context menu: Explorer starts one process per file; the running app
 ;   gathers them. MultiSelectModel lifts the default 15-file limit to 100.
 ; - Send to: one process receives every file, in order.
@@ -88,4 +89,9 @@
   DeleteRegKey HKCU "Software\Classes\*\shell\FilewirlWirl"
   DeleteRegKey HKCU "Software\Classes\Applications\${MAINBINARYNAME}.exe"
   Delete "$SENDTO\Filewirl quick actions.lnk"
+  ; An update runs this too, and must keep the person's choice.
+  ${If} $UpdateMode <> 1
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Filewirl"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Filewirl"
+  ${EndIf}
 !macroend

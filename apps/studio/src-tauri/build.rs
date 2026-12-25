@@ -130,6 +130,9 @@ fn main() {
             "notify_update",
             "integration_status",
             "integration_set",
+            "wirl_subscribe",
+            "wirl_settings_get",
+            "wirl_settings_set",
         ]));
     tauri_build::try_build(attributes).expect("Studio configuration must validate");
 }

@@ -34,7 +34,11 @@ mod settings;
 mod ui_contract;
 mod wirl;
 #[cfg(not(target_os = "macos"))]
-pub(crate) use wirl::show_studio;
+pub(crate) use wirl::{choose as choose_for_wirl, show_studio};
+pub(crate) use wirl::{
+    drag_began as wirl_drag_began, drag_ended as wirl_drag_ended, prepare as wirl_prepare,
+    rest as wirl_rest,
+};
 
 #[derive(Clone, Serialize)]
 struct Selected {
@@ -3078,7 +3082,14 @@ pub fn start() {
     };
     workspace.smoke_image_pdf = args.iter().any(|arg| arg == "--image-pdf");
     let smoke = workspace.smoke_receipt.is_some();
+    let background = !smoke && args.iter().any(|arg| arg == crate::startup::BACKGROUND);
     let mut context = tauri::generate_context!();
+    // Started at sign-in for Wirl: Studio is made when it is first opened.
+    if background {
+        for window in &mut context.config_mut().app.windows {
+            window.create = false;
+        }
+    }
     // Started for Wirl: Studio waits hidden until it is asked for.
     if launch
         .as_ref()
@@ -3159,8 +3170,18 @@ pub fn start() {
             }
             #[cfg(feature = "ui-driver")]
             crate::driver::start(app.handle().clone());
+            app.manage(match app.path().app_data_dir() {
+                Ok(folder) if !smoke => crate::drag::Drag::load(folder.join("wirl.json")),
+                _ => crate::drag::Drag::disabled(),
+            });
             if !smoke {
-                crate::tray::setup(app.handle());
+                crate::tray::setup(app.handle(), background);
+                crate::startup::refresh();
+                crate::drag::apply(app.handle());
+                if background && !crate::tray::reachable(app.handle()) {
+                    // Nothing to wait for and nowhere to show it.
+                    app.handle().exit(0);
+                }
             }
             if let Some(launch) = launch.clone() {
                 wirl::receive(app.handle(), launch);
@@ -3280,7 +3301,10 @@ pub fn start() {
             crate::notify::notification_set,
             crate::notify::notify_update,
             crate::integrate::integration_status,
-            crate::integrate::integration_set
+            crate::integrate::integration_set,
+            wirl::wirl_subscribe,
+            crate::drag::wirl_settings_get,
+            crate::drag::wirl_settings_set
         ])
         // Local previews only: the page asks by id, never by path, and only
         // the Studio window is answered.
@@ -3302,6 +3326,9 @@ pub fn start() {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     wirl::dismiss(window.app_handle());
+                }
+                if let tauri::WindowEvent::DragDrop(event) = event {
+                    wirl::drag_event(window, event);
                 }
                 return;
             }
@@ -3410,7 +3437,12 @@ pub fn start() {
                 updater::apply_on_exit(app);
                 return;
             }
-            if let tauri::RunEvent::ExitRequested { api, .. } = event {
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+                // The last window closed while Filewirl waits in the background.
+                if code.is_none() && crate::tray::holds_studio(app) {
+                    api.prevent_exit();
+                    return;
+                }
                 // A restart-to-update already holds the job slot.
                 if app.state::<Updater>().restarting() {
                     return;

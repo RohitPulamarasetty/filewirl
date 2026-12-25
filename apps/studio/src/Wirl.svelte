@@ -1,6 +1,7 @@
 <script lang="ts">
   // The radial menu for Windows and Linux. The native side picks the six
-  // positions and runs them; this page only names a position.
+  // positions and runs them; this page only names a position. It is made ahead
+  // of time and rests, showing nothing, until files are chosen or dragged.
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { onMount, tick } from "svelte";
   import logo from "../../../assets/brand/filewirl-192.png";
@@ -13,9 +14,11 @@
 
   let slots = $state<Slot[]>([blank, blank, blank, blank, blank, more]);
   let selection = $state("Reading files…");
-  let view = $state<"loading" | "ready" | "running" | "done">("loading");
+  let view = $state<"rest" | "loading" | "ready" | "running" | "done">("rest");
   let focused = $state(5);
   let hovered = $state<number | null>(null);
+  /** Files are being dragged over the wheel, so the pointer sends no events. */
+  let held = $state(false);
   let progress = $state<{ completed: number; total: number } | null>(null);
   let outcome = $state<Done | null>(null);
   let problem = $state("");
@@ -86,7 +89,7 @@
     return [C + r * Math.sin(a), C - r * Math.cos(a)];
   };
   const items = $derived(
-    view === "loading" ? [] : slots.map((slot, slotIndex) => ({ slot, slotIndex })).filter((item) => item.slot.operation),
+    view === "loading" || view === "rest" ? [] : slots.map((slot, slotIndex) => ({ slot, slotIndex })).filter((item) => item.slot.operation),
   );
   const wedge = (j: number, n: number) => {
     if (n === 1) {
@@ -178,25 +181,81 @@
     }
   }
 
-  onMount(async () => {
-    void focus(5);
+  type Point = { x: number; y: number };
+  type PageEvent = { event: "open"; held: boolean } | ({ event: "over" | "drop" } & Point) | { event: "leave" | "rest" };
+
+  /** The position under a point given as fractions of the window, if any. */
+  function under({ x, y }: Point) {
+    const dx = x * 2 * C - C, dy = y * 2 * C - C, n = items.length;
+    const away = Math.hypot(dx, dy);
+    if (view !== "ready" || !n || away < INNER - 12 || away > 206) return null;
+    const turn = ((Math.atan2(dx, -dy) * 180) / Math.PI + 360 + 180 / n) % 360;
+    return items[Math.floor(turn / (360 / n)) % n].slotIndex;
+  }
+  let point: Point | null = null;
+  function native(message: PageEvent) {
+    if (message.event === "open") void open(message.held);
+    else if (message.event === "rest") rest();
+    else if (message.event === "leave") { point = null; hovered = null; }
+    else if (message.event === "over") { held = true; point = message; hovered = under(message); }
+    else if (message.event === "drop") {
+      held = false;
+      // Dropped before the actions appeared: they stay up to be clicked.
+      if (view === "loading") return;
+      const chosen = under(message);
+      hovered = null;
+      if (chosen === null) close();
+      else void choose(chosen);
+    }
+  }
+  function rest() {
+    turn += 1;
+    slots = [blank, blank, blank, blank, blank, more];
+    view = "rest";
+    held = waiting = false;
+    hovered = point = progress = outcome = null;
+    problem = "";
+  }
+
+  /** Counts selections, so a slow answer never replaces a newer one. */
+  let turn = 0;
+  async function open(dragged: boolean) {
+    rest();
+    const mine = turn;
+    held = dragged;
+    selection = "Reading files…";
+    view = "loading";
+    if (!held) void focus(5);
     try {
       const wheel = await invoke<{ names: string[]; count: number; slots: Slot[]; working: boolean }>("wirl_load");
+      if (mine !== turn) return;
+      if (!wheel.count) return rest();
       slots = wheel.slots;
       selection = wheel.count === 1 ? wheel.names[0] : `${wheel.count} files`;
       view = "ready";
       if (wheel.working) {
-        // The native side reloads this page with the new files when it ends.
+        // The native side opens the new files here when it ends.
         view = "running";
         running = "Finishing the last action";
         waiting = true;
         void tick().then(() => panel?.querySelector("button")?.focus());
+      } else if (held) {
+        await tick();
+        if (point) hovered = under(point);
       } else void focus(step(5, 1));
     } catch (e) {
+      if (mine !== turn) return;
       selection = "Files not read";
       problem = message(e);
       view = "ready";
     }
+  }
+  onMount(async () => {
+    const updates = new Channel<PageEvent>();
+    updates.onmessage = native;
+    await invoke("wirl_subscribe", { updates });
+    // Files may have been chosen before this page was listening.
+    if (view === "rest") void open(false);
   });
 </script>
 
@@ -204,7 +263,8 @@
 
 <main>
   <h1 class="sr">Filewirl quick actions</h1>
-  <div class="disc" class:wide={view === "running" || view === "done"}>
+  {#if view !== "rest"}
+  <div class="disc" class:held class:wide={view === "running" || view === "done"}>
     <svg class="ring" viewBox="0 0 420 420" aria-hidden={view === "running" || view === "done" ? "true" : undefined}>
       <circle class="panel" cx="210" cy="210" r="205" />
       <circle class="rim" cx="210" cy="210" r="197" />
@@ -218,6 +278,7 @@
               role="menuitem"
               class="seg"
               class:empty={!slot.operation}
+              class:over={held && hovered === i}
               style={`--i:${i}`}
               tabindex={focused === i ? 0 : -1}
                             aria-label={slot.title}
@@ -265,12 +326,13 @@
         {#if problem}
           <p class="problem" role="alert">{problem}</p>
         {:else}
-          <p class="detail" id="wirl-detail">{described.detail}</p>
+          <p class="detail" id="wirl-detail">{held && hovered === null ? "" : described.detail}</p>
         {/if}
-        <button class="quiet" onclick={close}>Close <kbd>Esc</kbd></button>
+        {#if held}<p class="detail">Drop on an action</p>{:else}<button class="quiet" onclick={close}>Close <kbd>Esc</kbd></button>{/if}
       {/if}
     </div>
   </div>
+  {/if}
 </main>
 
 <style>
@@ -293,9 +355,9 @@
   .glyph { stroke: var(--ink); transition: stroke 0.14s; }
   .label { fill: var(--ink); font-size: 13.5px; font-weight: 500; transition: fill 0.14s; }
   .key { fill: var(--muted); font: 10.5px ui-monospace, "Cascadia Mono", monospace; transition: fill 0.14s; }
-  .seg:not(.empty):hover .shape, .seg:not(.empty):focus-visible .shape { fill: var(--accent); }
-  .seg:not(.empty):hover .label, .seg:not(.empty):focus-visible .label, .seg:not(.empty):hover .key, .seg:not(.empty):focus-visible .key { fill: var(--on); }
-  .seg:not(.empty):hover .glyph, .seg:not(.empty):focus-visible .glyph { stroke: var(--on); }
+  .seg:not(.empty):hover .shape, .seg:not(.empty):focus-visible .shape, .seg.over .shape { fill: var(--accent); }
+  .seg:not(.empty):hover .label, .seg:not(.empty):focus-visible .label, .seg.over .label, .seg:not(.empty):hover .key, .seg:not(.empty):focus-visible .key, .seg.over .key { fill: var(--on); }
+  .seg:not(.empty):hover .glyph, .seg:not(.empty):focus-visible .glyph, .seg.over .glyph { stroke: var(--on); }
   .seg:focus-visible .shape { stroke: var(--panel); }
   .seg.empty { cursor: default; }
   .seg.empty .shape { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; opacity: 0.6; }
@@ -331,7 +393,7 @@
   }
   @media (forced-colors: active) {
     .shape { stroke: CanvasText; fill: Canvas; }
-    .seg:not(.empty):focus-visible .shape, .seg:not(.empty):hover .shape { fill: Highlight; }
+    .seg:not(.empty):focus-visible .shape, .seg.over .shape, .seg:not(.empty):hover .shape { fill: Highlight; }
     .label, .glyph { fill: CanvasText; stroke: CanvasText; }
   }
 </style>
