@@ -1152,6 +1152,21 @@
       "type": "WebPage",
       "sections": [
         {
+          "heading": "Version 1.0.0, 25 December 2026",
+          "list": [
+            "Softer background colours in both themes.",
+            "The notice about finished work leads back to the result.",
+            "Opening Settings or History no longer resets the tool you were using.",
+            "A page range outside the document names the pages the PDF has."
+          ],
+          "links": [
+            [
+              "Release 1.0.0 on GitHub",
+              "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v1.0.0"
+            ]
+          ]
+        },
+        {
           "heading": "Version 0.9.0, 24 December 2026",
           "list": [
             "New Home, Settings and About. Home starts with search and a drop area, then the tools you use most.",

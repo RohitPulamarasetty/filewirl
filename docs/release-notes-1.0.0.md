@@ -1,5 +1,3 @@
-> **Status:** not published.
-
 ## Filewirl 1.0.0
 
 Version 1.0.0 makes Filewirl more reliable and a little calmer to look at. It keeps the design of 0.9.0 and the same 89 tools.
