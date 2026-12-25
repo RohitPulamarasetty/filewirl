@@ -1318,7 +1318,7 @@ dialog.about::backdrop {
   border-radius: var(--r-xl);
   text-align: center;
   background:
-    radial-gradient(ellipse 34% 80% at -4% 45%, color-mix(in srgb, var(--op) 20%, transparent), color-mix(in srgb, var(--op) 7%, transparent) 50%, transparent), radial-gradient(ellipse 34% 80% at 104% 55%, color-mix(in srgb, var(--op) 20%, transparent), color-mix(in srgb, var(--op) 7%, transparent) 50%, transparent), var(--fw-panel);
+    radial-gradient(ellipse 75% 70% at 50% 112%, color-mix(in srgb, var(--op) 24%, transparent), color-mix(in srgb, var(--op) 10%, transparent) 42%, color-mix(in srgb, var(--op) 3%, transparent) 74%, transparent), var(--fw-panel);
   box-shadow: var(--elev-2);
   outline: 1.5px dashed color-mix(in srgb, var(--fw-ink) 14%, transparent);
   outline-offset: -10px;

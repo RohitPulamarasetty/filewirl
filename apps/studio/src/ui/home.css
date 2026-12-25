@@ -6,7 +6,7 @@
 .hm-hero { position: relative; z-index: 2; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); align-items: stretch; gap: clamp(24px, 3vw, 64px); padding: clamp(20px, 2vw, 32px); padding-left: clamp(28px, 3.4vw, 72px); border-radius: 28px; background: var(--fw-panel); box-shadow: var(--elev-1); transition: box-shadow var(--dur-toggle) var(--ease); }
 .hm-hero.hover { box-shadow: inset 0 0 0 2px var(--fw-accent), var(--elev-2); }
 .hm-aurora { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; border-radius: inherit; }
-.hm-aurora::before { content: ""; position: absolute; inset: -8%; background: var(--mesh); }
+.hm-aurora::before { content: ""; position: absolute; inset: -6%; background: var(--light-mix); }
 .hm-search { position: relative; z-index: 5; }
 .hm-eyebrow { margin: 0; display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: var(--r-pill); font-size: var(--t-xs); font-weight: 580; color: var(--fw-ink); background: color-mix(in srgb, var(--fw-panel) 78%, transparent); backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1px var(--hairline); }
 .hm-start { display: grid; align-content: center; justify-items: start; gap: var(--s-3); min-width: 0; padding-block: clamp(12px, 3vh, 36px); }
@@ -30,7 +30,7 @@
 .hm-bento li { display: grid; min-width: 0; }
 .hm-bento .lead { grid-column: span 2; grid-row: span 2; }
 .hm-tile, .hm-lead { position: relative; display: flex; flex-direction: column; align-items: flex-start; text-align: left; width: 100%; border: 0; border-radius: var(--r-xl); color: var(--fw-ink); box-shadow: var(--elev-1); transition: box-shadow var(--dur-hover) var(--ease), transform var(--dur-hover) var(--ease); }
-.hm-tile { gap: 4px; padding: var(--s-4); background: radial-gradient(ellipse 62% 90% at -6% 42%, color-mix(in srgb, var(--op) 17%, transparent), color-mix(in srgb, var(--op) 6%, transparent) 50%, transparent), var(--fw-panel); }
+.hm-tile { gap: 4px; padding: var(--s-4); background: radial-gradient(ellipse 85% 100% at 8% 0%, color-mix(in srgb, var(--op) 17%, transparent), color-mix(in srgb, var(--op) 6%, transparent) 50%, transparent), var(--fw-panel); }
 .hm-tile strong { margin-top: auto; padding-top: var(--s-3); font-size: var(--t-md); font-weight: 640; letter-spacing: -0.01em; }
 .hm-tile small, .hm-lead small { font-size: var(--t-sm); line-height: 1.4; color: var(--fw-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .hm-lead { gap: var(--s-2); padding: var(--s-6); background: radial-gradient(ellipse 78% 80% at 106% 38%, color-mix(in srgb, var(--op) 34%, transparent), color-mix(in srgb, var(--op) 12%, transparent) 50%, transparent), var(--fw-panel); }
@@ -68,7 +68,7 @@
 .text-link { border: 0; background: none; padding: 2px 4px; margin: -2px -4px; color: var(--fw-accent); font-size: var(--t-xs); font-weight: 600; border-radius: var(--r-xs); }
 .text-link:hover:not(:disabled) { text-decoration: underline; }
 
-.hm-last { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--s-3) var(--s-4); padding: var(--s-4); border-radius: var(--r-xl); background: radial-gradient(ellipse 62% 90% at -6% 42%, color-mix(in srgb, var(--op) 17%, transparent), color-mix(in srgb, var(--op) 6%, transparent) 50%, transparent), var(--fw-panel); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--op) 24%, var(--hairline)); }
+.hm-last { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--s-3) var(--s-4); padding: var(--s-4); border-radius: var(--r-xl); background: radial-gradient(ellipse 85% 100% at 8% 0%, color-mix(in srgb, var(--op) 17%, transparent), color-mix(in srgb, var(--op) 6%, transparent) 50%, transparent), var(--fw-panel); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--op) 24%, var(--hairline)); }
 .hm-last-text { display: grid; gap: 2px; min-width: 0; }
 .hm-last-text strong { font-size: var(--t-lg); font-weight: 650; letter-spacing: -0.012em; }
 .hm-last-text p { margin: 0; font-size: var(--t-sm); color: var(--fw-muted); }
