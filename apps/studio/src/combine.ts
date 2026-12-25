@@ -22,14 +22,6 @@ export function arrangeLabel(layout: Layout): [string, string][] {
   return [["start", "Top left"], ["center", "Centre"], ["end", "Bottom right"]];
 }
 
-/** Moves `ids` (in their current order) to just before position `at` of `order`. */
-export function moveIds(order: string[], ids: string[], at: number): string[] {
-  const before = order.slice(0, Math.max(0, at)).filter((id) => !ids.includes(id)).length;
-  const rest = order.filter((id) => !ids.includes(id));
-  const moving = order.filter((id) => ids.includes(id));
-  return [...rest.slice(0, before), ...moving, ...rest.slice(before)];
-}
-
 type Frame = { width: number; height: number; sheetWidth: number; sheetHeight: number };
 /** A sheet smaller than the viewport is centred; a larger one has a 24px margin. */
 function origin(zoom: number, view: number, sheet: number) {

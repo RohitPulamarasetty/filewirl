@@ -42,6 +42,7 @@ jobs:
       - run: node scripts/check-seo.mjs
       - run: node scripts/check-site-domain.mjs
       - run: node website/scripts/seo-validate.mjs
+      - run: node website/scripts/content-audit.mjs
       - run: node website/scripts/claims-check.mjs
       - name: Install browser test tooling
         run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
