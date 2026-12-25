@@ -19,6 +19,8 @@
   --fw-success: #4fd39a;
   --fw-danger: #ff8b8b;
   --fw-warning: #f5c26b;
+  --hue-indigo: #5a66f07a; --hue-violet: #9a55e666; --hue-blue: #2f8bee70;
+  --hue-rose: #dc4f9452; --hue-teal: #17ab9f5c; --hue-amber: #e08a3247;
 }
 :root[data-theme="light"] {
   --fw-page: #f4f4f6;
@@ -36,4 +38,34 @@
   --fw-success: #0b7a4b;
   --fw-danger: #c2272d;
   --fw-warning: #95600b;
+  --hue-indigo: #7685f966; --hue-violet: #b184f75e; --hue-blue: #62aefb6b;
+  --hue-rose: #f58fbd57; --hue-teal: #4fd0c257; --hue-amber: #fbb75f5c;
+}
+/*
+ * Light. Each place picks an arrangement that suits what sits in it, and up to
+ * three hues (--l1 to --l3). A light fades out in steps, so it has no edge, and
+ * is see-through: put it over any surface. Not every section needs one.
+ */
+:root { --l1: var(--hue-indigo); --l2: var(--hue-violet); --l3: var(--hue-blue); }
+:is(main, section, header, footer, dialog, .cta, .lit) {
+  --l1b: color-mix(in srgb, var(--l1) 40%, transparent); --l1c: color-mix(in srgb, var(--l1) 11%, transparent);
+  --l2b: color-mix(in srgb, var(--l2) 40%, transparent); --l2c: color-mix(in srgb, var(--l2) 11%, transparent);
+  --l3b: color-mix(in srgb, var(--l3) 40%, transparent); --l3c: color-mix(in srgb, var(--l3) 11%, transparent);
+  --light-corner: radial-gradient(ellipse 58% 125% at 100% 0%, var(--l1), var(--l1b) 42%, var(--l1c) 74%, transparent),
+    radial-gradient(ellipse 38% 86% at 70% -14%, var(--l2), var(--l2b) 42%, var(--l2c) 74%, transparent);
+  --light-corner-left: radial-gradient(ellipse 58% 125% at 0% 0%, var(--l1), var(--l1b) 42%, var(--l1c) 74%, transparent),
+    radial-gradient(ellipse 38% 86% at 30% -14%, var(--l2), var(--l2b) 42%, var(--l2c) 74%, transparent);
+  --light-diagonal: radial-gradient(ellipse 50% 105% at 0% 0%, var(--l1), var(--l1b) 42%, var(--l1c) 74%, transparent),
+    radial-gradient(ellipse 50% 105% at 100% 100%, var(--l2), var(--l2b) 42%, var(--l2c) 74%, transparent);
+  --light-sides: radial-gradient(ellipse 36% 88% at -5% 42%, var(--l1), var(--l1b) 42%, var(--l1c) 74%, transparent),
+    radial-gradient(ellipse 36% 88% at 105% 58%, var(--l2), var(--l2b) 42%, var(--l2c) 74%, transparent);
+  --light-crown: radial-gradient(ellipse 46% 84% at 50% -16%, var(--l1), var(--l1b) 42%, var(--l1c) 74%, transparent),
+    radial-gradient(ellipse 38% 74% at 18% -22%, var(--l2), var(--l2b) 42%, var(--l2c) 74%, transparent),
+    radial-gradient(ellipse 38% 74% at 82% -22%, var(--l3), var(--l3b) 42%, var(--l3c) 74%, transparent);
+  --light-horizon: radial-gradient(ellipse 46% 84% at 50% 116%, var(--l1), var(--l1b) 42%, var(--l1c) 74%, transparent),
+    radial-gradient(ellipse 38% 74% at 18% 122%, var(--l2), var(--l2b) 42%, var(--l2c) 74%, transparent),
+    radial-gradient(ellipse 38% 74% at 82% 122%, var(--l3), var(--l3b) 42%, var(--l3c) 74%, transparent);
+  --light-mix: radial-gradient(ellipse 48% 108% at 0% 0%, var(--l1), var(--l1b) 42%, var(--l1c) 74%, transparent),
+    radial-gradient(ellipse 40% 62% at 30% 114%, var(--l2), var(--l2b) 42%, var(--l2c) 74%, transparent),
+    radial-gradient(ellipse 36% 84% at 104% 56%, var(--l3), var(--l3b) 42%, var(--l3c) 74%, transparent);
 }

@@ -15,13 +15,12 @@ h1 { font-size: var(--t-2xl); font-weight: 640; }
 h2 { font-size: var(--t-lg); font-weight: 620; }
 h3 { font-size: var(--t-md); font-weight: 600; }
 .heading h1 { font-size: var(--t-2xl); font-weight: 640; letter-spacing: var(--track-title); }
-small, .helper { font-size: var(--t-xs); }
+small { font-size: var(--t-xs); }
 p { text-wrap: pretty; }
 button, input, select, textarea { font: inherit; letter-spacing: inherit; }
 code, kbd, samp, pre, .mono, .hash { font-family: var(--font-mono); font-feature-settings: "calt" 0; letter-spacing: 0; }
-.num, .tabular, time, [data-num] { font-variant-numeric: tabular-nums; }
+.num, time, [data-num] { font-variant-numeric: tabular-nums; }
 kbd { font-size: 0.86em; }
-.studio { background: var(--fw-page); }
 ::selection { background: color-mix(in srgb, var(--fw-accent) 30%, transparent); }
 
 /* Scrollbars: slim, theme aware */
@@ -32,13 +31,8 @@ kbd { font-size: 0.86em; }
 
 /* Focus: one visible ring everywhere */
 .studio :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: none; }
-
-/* The canvas: a quiet cool wash, not a gradient background. */
-.studio > main {
-  background:
-    radial-gradient(1000px 360px at 90% -10%, var(--canvas-glow), transparent 72%),
-    var(--fw-page);
-}
+/* Headings are focused by the app when a page opens, not by the person. */
+.studio :is(h1, h2)[tabindex="-1"]:focus-visible { outline: none; }
 
 /* Disabled controls read as disabled in both themes */
 button:disabled, [aria-disabled="true"] { opacity: 0.5; }

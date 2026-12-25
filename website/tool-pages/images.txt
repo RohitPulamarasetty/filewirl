@@ -2,7 +2,8 @@
 Turn a folder of pictures into the format a website, form or old program will accept. Filewirl reads phone photos (HEIC), vector art (SVG) and modern formats such as AVIF and JPEG XL, and writes new copies beside the originals.
 U: Change iPhone HEIC photos to JPEG before sending them to someone on an older system | Turn PNG screenshots into smaller WebP files for a web page | Give a whole batch one naming pattern while converting it
 S: Choose one or more images | Pick the output format | Adjust quality, background colour, DPI or which metadata to keep | Convert and open the new files
-L: Saving HEIC is only available on macOS | An SVG becomes a flat picture at its pixel size; it is not saved as a vector again | JPEG has no transparency, so transparent areas are filled with the background colour you pick
+O: Format = JPG, PNG, WebP, AVIF, GIF, HEIC, TIFF, BMP, JPEG XL or ICO | Quality = small, balanced, best, or an exact number from 1 to 100 | Set a size limit = keeps lowering quality until each file fits the limit you type | JPEG background = the colour that replaces transparency, white unless you change it | Colour profile = keep the photo's own profile or convert it to sRGB | Custom filenames = build names from the original name, size and a counter
+L: Saving HEIC works on macOS; Windows needs the Microsoft HEIF and HEVC extensions, and Linux needs libheif with an HEVC encoder | An SVG becomes a flat picture at its pixel size; it is not saved as a vector again | JPEG has no transparency, so transparent areas are filled with the background colour you pick
 Q: Is camera and location data carried over? By default it is removed. You can choose to keep authorship, camera details, capture time or GPS separately.
 Q: Does converting a JPEG to PNG restore quality? No. PNG stores the decoded pixels exactly, but detail already lost to JPEG compression does not come back.
 
@@ -10,6 +11,7 @@ Q: Does converting a JPEG to PNG restore quality? No. PNG stores the decoded pix
 Make pictures smaller for email, upload forms and web pages. Choose a quality level, or give a size limit and let Filewirl measure its output until the file fits.
 U: Get a photo under a 200 KB upload limit | Shrink a set of product photos before publishing them | Save lighter WebP copies of large PNG graphics
 S: Choose the images | Set a quality, or a target size with the lowest quality you accept | Optionally allow the picture to be scaled down to reach the target | Compress and compare the reported sizes
+O: Quality = small, balanced, best, or an exact number from 1 to 100 | Common limits = 200 KB, 500 KB, 1 MB or your own size | Allow smaller dimensions = lets Filewirl shrink the picture when quality alone cannot reach the limit | Compression = lossless keeps every pixel; smaller file does not | PNG compression = fast, balanced or high effort, all without loss
 L: A target size cannot always be reached without scaling down; Filewirl reports this and does not pretend | Already well-compressed files may gain little
 Q: Will my original be overwritten? No. Smaller copies are written as new files.
 Q: Which format gives the smallest photo? For most photos lossy WebP is smaller than JPEG at a similar look, but check that the place you are uploading to accepts it.
@@ -18,6 +20,7 @@ Q: Which format gives the smallest photo? For most photos lossy WebP is smaller 
 Change the pixel size of one picture or a batch while keeping the shape, or set an exact width and height.
 U: Make photos 1600 pixels wide for a blog | Halve a set of 4K screenshots | Produce a 300 by 300 square for a profile field
 S: Choose images | Enter a width, a height or a percentage | Turn on exact size or upscaling only if you need them | Resize
+O: Resize method = maximum width, fit within bounds, exact dimensions or percentage | Common sizes = 1920, 1280 and 800 pixels in one click | Allow enlargement = off by default, so a small picture is never blown up by accident | Custom filenames = add the new width and height to each name
 L: Enlarging cannot add detail that was never captured | An exact width and height that differ from the original shape will stretch the picture
 Q: Can it shrink only the files that are too big? Upscaling is off by default, so a picture smaller than the requested size is not enlarged.
 Q: Does resizing keep transparency? Yes, when the output format supports it.
@@ -26,6 +29,7 @@ Q: Does resizing keep transparency? Yes, when the output format supports it.
 Draw a box over the part of a picture you want and save just that area.
 U: Remove a toolbar from a screenshot | Tighten the framing of a product photo | Cut a single person or object out of a wider shot
 S: Choose an image | Drag the crop box, or type its position and size | Save the cropped copy
+O: Crop aspect = free, or fixed to 1:1, 4:3, 3:4, 3:2, 2:3, 16:9 or 9:16 | X and Y = the exact corner of the crop, in pixels | Crop width and height = type a size when dragging is not precise enough
 L: The box is rectangular; this is not a freehand or background-removal tool | Cropping removes pixels from the copy only, so keep the original if you may want them back
 Q: Is cropped content recoverable from the new file? No. The pixels outside the box are not written to it.
 Q: Can I crop several images at once? The same rectangle can be applied to a batch, which suits screenshots taken at one size.
@@ -35,6 +39,7 @@ Fix sideways phone photos, mirrored scans and tilted horizons by turning, flippi
 V: 0.8.0 | Fix sideways phone photos and mirrored scans by turning or flipping them.
 U: Turn portrait photos that open on their side | Mirror a picture taken with a front camera | Straighten a batch of scans fed in the wrong way round
 S: Choose images | Pick a quarter turn, a half turn, a flip or a small angle to straighten | Save the copies
+O: Rotation = 90° either way or 180° | Straighten = up to 45° in either direction for a tilted horizon; the empty corners are filled | Flip = left to right, or top to bottom
 L: Straightening trims the corners a tilt would leave empty | The result is re-encoded, so a JPEG is compressed again
 Q: Why did my photo look rotated in one app but not another? Cameras often store the direction as a tag. Filewirl applies it to the pixels, so the copy looks the same everywhere.
 Q: Are the originals changed? No.
@@ -44,6 +49,7 @@ Correct light, contrast, warmth and colour strength, or start from a ready-made 
 V: 0.8.0 | Correct exposure, contrast and colour strength, or make a picture black and white.
 U: Brighten an underexposed indoor shot | Boost a washed-out scan | Turn a set of photos into matching greyscale
 S: Choose images | Pick a look, or move the light and colour controls | Check the preview | Save
+O: Looks = Vivid, Warm, Cool, Soft, Dramatic, Faded, Black & white or Sepia as a starting point | Exposure and contrast = lighten, darken or separate tones | Highlights and shadows = recover bright or dark parts without moving the rest | Temperature and tint = correct a photo that is too yellow, blue or green | Saturation and vibrance = vibrance lifts pale colours and mostly leaves strong ones alone
 L: Blown highlights and crushed shadows cannot be recovered | This is a global adjustment; it does not paint changes onto part of a picture
 Q: Can I apply one look to many files? Yes. The same values are applied to every image in the batch.
 Q: Is there a preview? Yes, the current picture is shown before you save.
@@ -52,6 +58,7 @@ Q: Is there a preview? Yes, the current picture is shown before you save.
 Sharpen soft pictures, reduce grain and lift flat, dull photos with three controls.
 U: Crisp up a slightly soft product shot | Calm the noise in a dim indoor photo | Stretch the tones of a grey-looking scan
 S: Choose images | Set sharpening and noise reduction, or turn on automatic levels | Preview and save
+O: Auto levels = stretches a flat photo to use the full range from black to white | Sharpen = 0 to 100, for slightly soft photos | Reduce noise = 0 to 100, for grain in dark photos | Looks = the same ready-made styles as Adjust colours
 L: This uses classic image filters, not AI, so it cannot invent missing detail | Strong sharpening exaggerates noise, and strong noise reduction softens edges
 Q: Does it upload photos to an enhancement service? No. The filters run on your computer.
 Q: Will it fix motion blur? No. Sharpening helps mild softness only.
@@ -61,6 +68,7 @@ Put your name, a notice or a logo on a batch of pictures in the same place on ea
 V: 0.8.0 | Put your name, a notice or a logo on a batch of pictures in the same place on each.
 U: Sign photos before posting them | Mark drafts sent to a client | Add a logo to a product catalogue
 S: Choose images | Type the text or pick a logo file | Set size, opacity, angle and position, or repeat it across the picture | Save the watermarked copies
+O: Watermark content = text, an image such as a logo, or both | Text size, opacity and angle = from a faint line to a bold diagonal | Text position = nine places, with a margin from the edge | Repeat text over the picture = covers the whole photo, with the spacing you set
 L: A visible watermark discourages reuse but can be cropped or painted out | Very small pictures may not have room for long text
 Q: Can the logo be semi-transparent? Yes, opacity is adjustable.
 Q: Are unmarked originals kept? Yes. Only the new copies carry the mark.
@@ -69,6 +77,7 @@ Q: Are unmarked originals kept? Yes. Only the new copies carry the mark.
 Add space, a background colour or a border around pictures without scaling them.
 U: Pad a tall photo to a square for a social post | Put a white margin around prints | Give screenshots a thin coloured frame
 S: Choose images | Set the canvas size and where the picture sits | Pick a background and border | Save
+O: Canvas size = the new width and height in pixels | Image position = centre, or any side or corner | Canvas colour = a colour you pick, or transparent for formats that allow it | Add border = a frame of any width and colour around the picture
 L: The canvas cannot be used to cut a picture down; use Crop for that
 Q: Can the padding be transparent? Yes, with an output format that supports transparency such as PNG or WebP.
 Q: Does the picture itself get resized? No. Only the area around it changes.
@@ -77,6 +86,7 @@ Q: Does the picture itself get resized? No. Only the area around it changes.
 See what a photo says about you, such as camera model, date and GPS position, and make copies without it.
 U: Check whether a picture reveals your home address before posting it | Remove camera details from images you sell | Keep the capture time but drop the location
 S: Choose images | Read the listed EXIF and GPS fields | Choose what to keep | Save clean copies
+O: Inspect metadata = lists what the photo carries before you change anything | Keep artist, copyright and description = off by default | Keep camera, lens and exposure = off by default | Keep capture dates = off by default | Keep GPS data = off by default, so a location leaves the copy unless you ask for it
 L: Removing metadata does not hide things visible in the picture, such as a street sign | Some maker-specific data is not listed individually, though it is dropped with the rest
 Q: Does viewing metadata change the file? No. Inspection is read-only.
 Q: Is location removed by default? Yes, new copies drop it unless you choose to keep it.
@@ -85,6 +95,7 @@ Q: Is location removed by default? Yes, new copies drop it unless you choose to 
 Cover faces, number plates and private text with a solid block, blur or pixelation that is written into the pixels of the copy.
 U: Hide account numbers in a screenshot | Blur bystanders' faces | Black out a licence plate before selling a car
 S: Choose an image | Draw a box over each area | Pick fill, blur or pixelate and its strength | Save and check the copy
+O: How to hide = pixelate, blur or a solid box | Strength = how much detail pixelating or blurring removes | Add area = cover as many places as you need on each picture | Clear this image = start again on one picture without touching the others
 L: Light blur or coarse pixelation of text can sometimes be reversed; a solid fill is the safest choice | Areas are chosen by hand; nothing is detected automatically
 Q: Can someone lift the box off the saved file? No. The pixels are replaced, not layered over.
 Q: Is metadata removed too? Metadata is dropped from new copies unless you choose to keep it, which also avoids an old thumbnail showing what you hid.
@@ -93,6 +104,7 @@ Q: Is metadata removed too? Metadata is dropped from new copies unless you choos
 Find the dominant colours of a picture for design work, without changing the file.
 U: Build a colour scheme from a photo | Match a presentation to a product image | Get the hex codes used in a logo
 S: Choose an image | Set how many colours to return | Copy the values
+O: Palette size = 1, 3, 5, 8, 12 or 16 main colours | Palette source = the original picture, or the copy you have just saved | Colour values = each colour comes with its HEX code and its share of the picture
 L: The values summarise areas of similar colour; they are not a list of every colour in the file
 Q: Does it edit the picture? No, it only reads it.
 Q: Are hex codes given? Yes, each colour is shown with its value.
@@ -101,6 +113,7 @@ Q: Are hex codes given? Yes, each colour is shown with its value.
 Build a Windows-style ICO file holding several sizes from one picture.
 U: Make a favicon for a website | Give a desktop shortcut its own icon | Package a logo at 16 to 256 pixels
 S: Choose a square image | Tick the sizes to include | Save the ICO file
+O: Icon sizes = one or several sizes, up to 256 pixels, inside a single ICO file | Allow enlargement = off by default, because an icon larger than its picture looks blurred | Choose output folder = keep a set of icons together
 L: A non-square picture is fitted inside the square | Fine detail disappears at 16 pixels, so simple shapes work best | It creates ICO files, not macOS ICNS
 Q: Can I start from an SVG? Yes, it is rendered to pixels at each size.
 Q: Which sizes should a favicon have? 16, 32 and 48 pixels cover browser tabs and search results.
@@ -109,6 +122,7 @@ Q: Which sizes should a favicon have? 16, 32 and 48 pixels cover browser tabs an
 Join several pictures into one row, column, grid or contact sheet with captions.
 U: Put before and after shots side by side | Stack phone screenshots into one long image | Print a labelled contact sheet of a photo shoot
 S: Choose two or more images and order them | Pick a layout, spacing and background | Add labels if wanted | Save the single picture
+O: Arrangement = a row, a column, a grid or a contact sheet with labels | Image size = make every picture the same height or width | Image fit = show the whole picture, or fill the cell and trim | Spacing and background = the gap between pictures and its colour, or transparent | Save as = PNG, JPEG or WebP
 L: A very large sheet can exceed the 150 megapixel limit | Pictures of different shapes are fitted or cropped according to the sizing option
 Q: Can I change the order? Yes, reorder the list before saving.
 Q: What can the result be saved as? PNG, JPEG or WebP.
@@ -117,6 +131,7 @@ Q: What can the result be saved as? PNG, JPEG or WebP.
 Cut one large picture into a grid or into tiles of a fixed size, saved together in a new folder.
 U: Slice a panorama into carousel posts | Break a sprite sheet into frames | Cut a poster into pages for a home printer
 S: Choose an image | Set columns and rows, or a tile width and height | Pick the tile format | Save the folder
+O: Split by = a number of columns and rows, or tiles of a fixed size | Common grids = 2 × 2, 3 × 3, three across or three down | Save as = PNG, JPEG or WebP | Folder name = every tile goes into one new folder
 L: With fixed-size tiles the last row or column can be smaller | At most 10,000 tiles are produced
 Q: How are tiles named? They are numbered in reading order so they sort correctly.
 Q: Is the source picture changed? No.
@@ -125,6 +140,7 @@ Q: Is the source picture changed? No.
 Turn photos and scans into one PDF, or one PDF per picture, with the paper size and margins you choose.
 U: Send several receipt photos as a single file | Make a printable album | Assemble scanned pages in the right order
 S: Choose images and arrange them | Pick paper, orientation, margins and how many fit on a page | Add page numbers or a title if wanted | Save the PDF
+O: Export = one PDF for all pictures, or one PDF each | Page size = A3, A4, A5, Letter, Legal, a custom size, or the size of the picture | Image fit = show the whole picture, fill the page or stretch | Margins and spacing = in millimetres | Add page numbers = off by default | JPEG compression = makes photo PDFs much smaller
 L: The pages are pictures; no text recognition is performed, so text cannot be searched or selected
 Q: Can I mix JPEG, PNG and HEIC? Yes.
 Q: How do I keep the file small? Lower the JPEG quality or DPI setting before saving.
@@ -133,6 +149,7 @@ Q: How do I keep the file small? Lower the JPEG quality or DPI setting before sa
 Save one frame, or every frame, of an animated GIF as PNG pictures.
 U: Grab a still from a reaction GIF | Collect frames to edit and reassemble elsewhere | Check what a flickering animation contains
 S: Choose a GIF | Pick one frame number or all frames | Save
+O: Frame number = save one frame as you see it, including what earlier frames left on screen | All frames = every frame as a numbered PNG, with a list of how long each one shows
 L: Frame export is capped at 512 MB of decoded pixels | It reads GIF only; for video use Video to pictures
 Q: Are frames complete pictures? Yes, each saved frame shows the image as it appears at that moment.
 Q: Is timing information kept? PNG frames do not carry animation timing.
@@ -141,6 +158,7 @@ Q: Is timing information kept? PNG frames do not carry animation timing.
 Make QR codes for links, Wi-Fi notes or any short text, or a separate code for every line of a list.
 U: Print a code that opens a menu or a form | Label equipment with its inventory number | Produce a sheet of codes from a text file of addresses
 S: Type the text, or choose a list file | Set the size and error correction level | Save as PNG or SVG
+O: Save as = PNG for screens, SVG for print | Size = 512, 1024 or 2048 pixels | Error correction = higher levels still scan with a scratch or a small logo on top
 L: Long text makes a dense code that cameras struggle to read | The code holds the text itself; there is no tracking or redirect service, so it cannot be edited after printing
 Q: Do these codes expire? No. Nothing is hosted, so there is nothing to expire.
 Q: Which error correction level should I use? A higher level survives scratches and logos but makes the pattern denser.
@@ -149,6 +167,7 @@ Q: Which error correction level should I use? A higher level survives scratches 
 Pull the text out of QR codes in photos and screenshots without pointing a phone at your screen.
 U: Read a code someone sent as an image | Collect codes from a set of delivery photos | Check a printed code before publishing it
 S: Choose the pictures | Run the reader | Copy or save the text, CSV or JSON result
+O: Save as = text, CSV or JSON | Pictures = photos and screenshots, with more than one code in each
 L: Blurred, very small or strongly skewed codes may not be read | It reports the text and never opens links for you
 Q: Is it safe to inspect a suspicious code? The content is shown as text only, so you can check an address before visiting it.
 Q: Can one picture hold several codes? Yes, each one found is listed.
@@ -157,6 +176,7 @@ Q: Can one picture hold several codes? Yes, each one found is listed.
 Turn a number or text into a printable barcode, including EAN, UPC, Code 128 and Data Matrix.
 U: Label stock with internal codes | Make an EAN image for packaging proofs | Print asset tags from a list
 S: Enter the value or choose a list | Pick the symbology, size and whether to show the text | Save the image
+O: Barcode type = Code 128, Code 39, EAN-13, EAN-8, UPC-A, ITF, Data Matrix or PDF417; a wrong check digit is refused | Width = 512, 1024 or 2048 pixels | Print the text below = on by default | Save as = PNG for screens, SVG for print
 L: Retail numbers such as EAN and UPC must be issued to you; the tool only draws them | Each symbology accepts only certain characters and lengths, and invalid input is refused
 Q: Will a scanner read it? Print at a sufficient size with a clear margin and test with your own scanner before a print run.
 Q: Is a check digit added? Formats that define one have it validated or calculated.
@@ -165,6 +185,7 @@ Q: Is a check digit added? Formats that define one have it validated or calculat
 Find barcodes in photos and screenshots and save their numbers or text.
 U: Recover a product number from a photo of its box | Log asset tags from inspection pictures | Verify a printed label proof
 S: Choose pictures | Run the reader | Save the results as text, CSV or JSON
+O: Save as = text, CSV or JSON | Pictures = photos and screenshots of printed barcodes
 L: Reading needs a sharp, reasonably straight picture | It does not look up product names; there is no online database
 Q: Which pictures can it read? Common photo and screenshot formats including JPEG, PNG and HEIC.
 Q: Are my pictures sent anywhere? No.

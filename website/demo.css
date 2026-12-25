@@ -433,7 +433,7 @@ html.file-dragging, html.file-dragging * { cursor: grabbing !important; }
   margin-bottom: 38px; }
 .demo-intro h2 { font-size: clamp(30px, 4vw, 48px);
   line-height: 1.15;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.012em;
   font-weight: 550;
   margin: 0 0 15px; }
 .demo-intro > p:last-child { color: var(--muted);

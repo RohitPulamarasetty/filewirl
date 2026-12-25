@@ -1420,6 +1420,9 @@ pub(super) fn join(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
         _ => (joined.clone(), "bin".to_owned()),
     };
     let stem_name = ctx.name_or(stem_name);
+    for part in &parts {
+        super::provenance::carry(part, stage.path());
+    }
     ctx.publish_stage(done, stage, parts[0], &ext, Some(&stem_name))?;
     Ok(())
 }

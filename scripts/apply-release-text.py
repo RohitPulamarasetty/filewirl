@@ -2,7 +2,9 @@
 """Change the website and documents from "not released" to released wording.
 
 scripts/release_text/vX_Y_Z.py holds the changes that become true when X.Y.Z is
-published: exact text replacements and new task pages.
+published: exact text replacements and new task pages. Files that change with it,
+such as screenshots, wait in scripts/release_text/vX_Y_Z/ under the path they
+will have.
 make-downloads-json.py applies them during the release sync, so nothing about a
 version appears before it is published.
 
@@ -82,12 +84,22 @@ def apply(root, previous, version, released, write=True):
                 files["website/guides.json"] = body[:stop] + f', "{new}"' + body[stop:]
         if text.get("RELATED"):
             json.loads(files["website/guides.json"])
+    waiting = {}
+    for path in pending(previous, version):
+        folder = path.with_suffix("")
+        for new in sorted(p for p in folder.rglob("*") if p.is_file()):
+            name = new.relative_to(folder).as_posix()
+            if not (root / name).is_file():
+                missing.append(f"{folder.name}: {name} would replace a file that does not exist")
+            waiting[name] = new
     if missing:
         sys.exit("\n".join(missing))
     if write:
         for name, body in files.items():
             (root / name).write_text(body, encoding="utf-8", newline="\n")
-    return sorted(files)
+        for name, new in waiting.items():
+            (root / name).write_bytes(new.read_bytes())
+    return sorted(files | waiting)
 
 
 if __name__ == "__main__":

@@ -193,9 +193,10 @@
 {/snippet}
 
 {#if count > 1}
+  <div class="pager-row">
   <div class="pager" role="group" aria-label={kind === "slides" ? "Slides" : "Pages"}>
     <button type="button" onclick={() => show(at - 1)} disabled={at <= 0} aria-label={kind === "slides" ? "Previous slide" : "Previous page"}>‹</button>
-    <label>{kind === "slides" ? "Slide" : "Page"}<input type="number" min="1" max={count} value={at + 1} onchange={(e) => { const n = Math.round(e.currentTarget.valueAsNumber); void show(Number.isFinite(n) ? n - 1 : at).then(() => (e.target as HTMLInputElement).value = String(at + 1)); }} /></label>
+    <label><span class="page-word">{kind === "slides" ? "Slide" : "Page"}</span><input type="number" min="1" max={count} value={at + 1} onchange={(e) => { const n = Math.round(e.currentTarget.valueAsNumber); void show(Number.isFinite(n) ? n - 1 : at).then(() => (e.target as HTMLInputElement).value = String(at + 1)); }} /></label>
     <span>of {kind === "slides" ? deck?.total : total}</span>
     <button type="button" onclick={() => show(at + 1)} disabled={at >= count - 1} aria-label={kind === "slides" ? "Next slide" : "Next page"}>›</button>
     {#if kind === "pages" && !overlay}
@@ -204,6 +205,7 @@
       <button type="button" class="wide" onclick={() => (zoom = 1)} aria-label="Fit the page to the width">{Math.round(zoom * 100)}%</button>
       <button type="button" onclick={() => (zoom = Math.min(3, zoom + 0.25))} disabled={zoom >= 3} aria-label="Zoom in">+</button>
     {/if}
+  </div>
   </div>
 {/if}
 <!-- A scrollable preview must be reachable by keyboard. -->
@@ -266,7 +268,19 @@
   .pager button:hover:not(:disabled) { background: var(--hover); }
   .pager button:disabled { opacity: .4; cursor: default; }
   .pager label { display: inline-flex; align-items: center; gap: 6px; }
+  .pager label .page-word { color: inherit; font: inherit; }
   .pager input { width: 54px; height: 30px; padding: 0 6px; box-sizing: border-box; border: 1px solid var(--card-border, var(--hairline)); border-radius: var(--r-sm, 8px); background: var(--fw-panel); color: var(--fw-ink); font: inherit; text-align: center; }
+  /* A narrow panel keeps the page and zoom controls on one line. */
+  .pager-row { container-type: inline-size; }
+  @container (max-width: 350px) {
+    .pager { gap: 1px; }
+    .pager .page-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .pager .gap { flex: 1; width: auto; }
+    .pager button { min-width: 28px; }
+    .pager button.wide { min-width: 44px; }
+    .pager input { width: 42px; }
+    .pager label { margin-right: 4px; }
+  }
   .deck { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: start; gap: 14px; overflow: hidden; }
   .thumbs { display: grid; gap: 10px; align-content: start; height: 100%; max-height: 100%; min-height: 0; overflow-y: auto; padding: 3px 6px 3px 3px; margin: 0; list-style: none; box-sizing: border-box; }
   .thumbs button { display: grid; gap: 4px; width: 100%; padding: 0; border: 0; background: none; color: var(--fw-muted); font: inherit; font-size: var(--t-xs, 12px); text-align: center; cursor: pointer; }

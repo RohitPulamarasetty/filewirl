@@ -3,7 +3,6 @@
   page shown at a time; the original is never changed.
 -->
 <script lang="ts">
-  import { intoView } from "./intoView";
   import { watchSize } from "./watchSize";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";

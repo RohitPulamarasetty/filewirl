@@ -127,10 +127,14 @@ try {
       const cells = await page.locator(".combine-cell").evaluateAll((els) => els.map((e) => [parseFloat(e.style.left), parseFloat(e.style.top), parseFloat(e.style.width), parseFloat(e.style.height)]));
       assert.deepEqual(cells, sheet.cells.map((c) => [c.x, c.y, c.width, c.height]));
       assert.match(await page.locator(".combine-dimensions").textContent(), new RegExp(`${sheet.width.toLocaleString("en-US")} × ${sheet.height.toLocaleString("en-US")}`));
+      // The fitted sheet always has a size, even with the file list open on a short screen.
+      assert.ok(parseInt(await page.locator(".combine-zoom output").textContent()) >= 2, "the sheet shrank to nothing");
       // Keyboard reordering and removal.
       await page.locator('.fm-row[data-id="a"]').focus();
       await page.keyboard.press("Alt+ArrowDown");
       assert.deepEqual(await orderOf(), ["b", "a", "c"]);
+      // Focus follows the moved picture, so the next Alt+arrow moves it again.
+      await page.waitForFunction(() => document.activeElement?.closest("[data-id]")?.dataset.id === "a");
       await page.getByRole("button", { name: "Remove forest.png", exact: true }).click({ force: true });
       assert.equal(await list.count(), 2);
       await page.getByRole("button", { name: /^Restore 1 removed$/ }).click();

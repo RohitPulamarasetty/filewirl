@@ -80,12 +80,13 @@ def main():
         if version not in capabilities:
             capabilities[version] = {"imageFormats": {"heic": ["macOS", "Windows", "Linux"]}}
             capabilities_path.write_text(json.dumps(capabilities, indent=2) + "\n")
-            print(f"Rehearsal only: synthetic HEIC capabilities for {version}")
+            print(f"Before the real release: website/release-capabilities.json has no {version} entry, and the site sync stops "
+                  "without one. Add the systems where the packaged app opened and saved HEIC. This rehearsal made one up.")
         run(sys.executable, "scripts/sync-website-tools.py")
         run("node", "website/scripts/prepare-site.mjs")
         for check in CHECKS:
             run("node", check)
-        run("git", "add", "website", "README.md", "CHANGELOG.md", "docs", "assets/badges")
+        run("git", "add", "website", "README.md", "CHANGELOG.md", "docs", "assets/screenshots")
         left = [line for line in subprocess.run(["git", "status", "--porcelain"], cwd=copy, check=True, capture_output=True,
                                                 text=True).stdout.splitlines() if line[:2] not in ("A ", "M ", "D ", "R ")]
         if left:

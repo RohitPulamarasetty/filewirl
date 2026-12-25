@@ -5,11 +5,11 @@
 
 /* Back layers */
 .studio { background: var(--fw-page); }
-.studio > main {
-  background:
-    radial-gradient(1100px 460px at 88% -12%, var(--canvas-glow), transparent 70%),
-    radial-gradient(900px 420px at 4% -14%, var(--canvas-glow-2), transparent 70%),
-    var(--fw-page);
+/* A category page carries its own colour in one corner; Home and Settings bring
+   their own light, so the page behind them stays plain. */
+.studio > main { background: var(--fw-page); }
+.studio > main[data-cat]:not([data-cat="home"], [data-cat="settings"]) {
+  background: radial-gradient(ellipse 64% 58% at 100% 0%, color-mix(in srgb, var(--family) 15%, transparent), color-mix(in srgb, var(--family) 6%, transparent) 45%, color-mix(in srgb, var(--family) 2%, transparent) 75%, transparent), var(--fw-page);
 }
 .rail { background: var(--chrome); border-right-color: var(--hairline); }
 .topbar { background: color-mix(in srgb, var(--chrome) 88%, transparent); backdrop-filter: blur(14px) saturate(1.2); }
@@ -59,7 +59,7 @@
 .studio dialog:not(.about-sheet), dialog.confirm, .choice-popup, .toast, .tool-search-box.open:not(.palette) [role="listbox"] { background: var(--fw-overlay); }
 
 /* Preview backdrop */
-.tw-body, .tw-body.custom { background: radial-gradient(90% 70% at 40% 0%, color-mix(in srgb, var(--fw-accent) 6%, var(--fw-canvas)), var(--fw-canvas) 72%); }
+.tw-body, .tw-body.custom { background: var(--fw-canvas); }
 
 /* The action bar is part of the frame, not another card */
 .studio .tw .tool-action-bar { background: color-mix(in srgb, var(--fw-overlay) 96%, transparent); }

@@ -74,6 +74,8 @@ export function dismissKey(key: string) {
 
 /** Milliseconds a toast stays, or 0 when it must be dismissed by the user. Long text stays longer. */
 export function lifetime(t: Toast): number {
+  // Finished work offers a way back to it, and is no problem to miss: History keeps it.
+  if (!t.stay && t.kind === "success" && t.actions?.length) return 12000;
   if (t.stay || t.actions?.length || !["success", "info", "warning"].includes(t.kind)) return 0;
   const words = `${t.title} ${t.body ?? ""}`.trim().split(/\s+/).length;
   if (t.kind === "warning") return Math.min(14000, Math.max(9000, 4000 + words * 330));

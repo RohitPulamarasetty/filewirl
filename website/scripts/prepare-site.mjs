@@ -22,7 +22,7 @@ if (siteUrl.protocol !== "https:" && siteUrl.hostname !== "localhost") {
 }
 const origin = siteUrl.origin;
 // Optional Search Console HTML-tag verification token (the content value only).
-// Optional GA4 measurement ID. Production only; the page script asks for consent.
+// Optional GA4 measurement ID. Production only; the page script asks first where the browser asks not to be tracked.
 const gaId = process.env.GA_MEASUREMENT_ID || "";
 if (gaId && !/^G-[A-Z0-9]{6,12}$/.test(gaId)) throw Error("GA_MEASUREMENT_ID must look like G-XXXXXXXXXX.");
 const verification = process.env.GOOGLE_SITE_VERIFICATION || "";
@@ -149,6 +149,8 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
     html.match(/<meta\s+name="description"\s+content="([^"]*)"/)[1],
   );
   const url = origin + path;
+  // The questions page: the markup is read from the visible questions, so the two always agree.
+  const asked = path === "/faq" ? [...html.matchAll(/<details><summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)].map(([, q, a]) => [plain(q), plain(a.replace(/<\/(p|li)>/g, " "))]) : [];
   const person = { "@type": "Person", "@id": `${origin}/about#creator`, name: creator.name, url: `${origin}/about#creator`, sameAs: creator.sameAs, ...(path === "/about" ? { mainEntityOfPage: { "@id": `${url}#webpage` } } : {}) };
   const graph = [
     {
@@ -251,6 +253,17 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
           },
         ]
       : []),
+    ...(asked.length
+      ? [
+          {
+            "@type": "FAQPage",
+            "@id": `${url}#faq`,
+            inLanguage: "en",
+            mainEntityOfPage: { "@id": `${url}#webpage` },
+            mainEntity: asked.map(([name, text]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text } })),
+          },
+        ]
+      : []),
     ...(crumb
       ? [
           {
@@ -315,6 +328,8 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
 const changedRoutes = new Map([
   ...["/", "/compare", "/filewirl-vs-ilovepdf", "/filewirl-vs-iloveimg", "/filewirl-vs-smallpdf", "/filewirl-vs-cloudconvert", "/filewirl-vs-freeconvert", "/filewirl-vs-pdf24", "/download", "/docs", "/faq", "/about", "/features", "/changelog"].map((r) => [r, "2026-12-23"]),
   ["/offline-file-converters", "2026-12-19"],
+  ...tools.map((t) => [t.path, "2026-12-25"]),
+  ...["/sign-pdf", "/fill-pdf-form", "/redact-pdf", "/repair-pdf", "/barcode-generator", "/subtitle-tools", "/scan-to-searchable-pdf", "/pdf-pages-per-sheet", "/filewirl-vs-pdf24"].map((r) => [r, "2026-12-25"]),
 ]);
 await writeFile(
   resolve(output, "sitemap.xml"),

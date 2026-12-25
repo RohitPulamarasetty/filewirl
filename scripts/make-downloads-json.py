@@ -117,8 +117,8 @@ def size_table(root, data):
     file.write_text(text, encoding="utf-8")
 
 
-# Files that state the current version in prose, structured data or the badge.
-VERSION_FILES = ["README.md", "docs/installation.md", "assets/badges/release.svg", "website/features.json", "website/llms.txt"]
+# Files that state the current version in prose or structured data.
+VERSION_FILES = ["README.md", "docs/installation.md", "website/features.json", "website/llms.txt"]
 
 
 def stamp_version(root, version):

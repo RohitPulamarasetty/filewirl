@@ -12,7 +12,17 @@
 .pref-group { display: grid; gap: var(--s-3); padding: 0; margin: 0; background: none; border: 0; box-shadow: none; animation: pref-in var(--dur-tray) var(--ease); }
 .pref-group[hidden] { display: none; }
 @keyframes pref-in { from { opacity: 0; transform: translateY(6px); } }
-.pref-head { position: relative; overflow: hidden; padding: var(--s-6); border-radius: 24px; background: radial-gradient(70% 170% at 0% 0%, color-mix(in srgb, var(--hero-indigo) 30%, transparent), transparent 70%), radial-gradient(60% 170% at 100% 0%, color-mix(in srgb, var(--hero-blue) 30%, transparent), transparent 72%), var(--fw-panel); box-shadow: var(--elev-1); }
+.pref-head { position: relative; overflow: hidden; padding: var(--s-6); border-radius: 24px; background: var(--light-corner), var(--fw-panel); box-shadow: var(--elev-1); }
+/* Every page of Settings has its own light. */
+#pref-general-panel > .pref-head { --l1: var(--hue-blue); --l2: var(--hue-indigo); }
+#pref-appearance-panel > .pref-head { --l1: var(--hue-rose); --l3: var(--hue-blue); background: var(--light-mix), var(--fw-panel); }
+#pref-output-panel > .pref-head { --l1: var(--hue-blue); --l2: var(--hue-teal); background: var(--light-corner-left), var(--fw-panel); }
+#pref-performance-panel > .pref-head { --l1: var(--hue-amber); --l2: var(--hue-rose); }
+#pref-wirl-panel > .pref-head { --l1: var(--hue-violet); --l2: var(--hue-indigo); background: var(--light-horizon), var(--fw-panel); }
+#pref-privacy-panel > .pref-head { --l1: var(--hue-teal); --l2: var(--hue-blue); background: var(--light-diagonal), var(--fw-panel); }
+#pref-updates-panel > .pref-head { --l1: var(--hue-blue); --l2: var(--hue-indigo); --l3: var(--hue-violet); background: var(--light-crown), var(--fw-panel); }
+#pref-shortcuts-panel > .pref-head { --l1: var(--hue-violet); --l2: var(--hue-indigo); background: var(--light-corner-left), var(--fw-panel); }
+#pref-advanced-panel > .pref-head { background: var(--light-sides), var(--fw-panel); }
 .studio .pref-head h2[id^="pref-"] { margin: 0; font-size: var(--t-2xl); font-weight: 680; letter-spacing: -0.03em; padding: 0; border: 0; }
 .pref-head p { margin: var(--s-2) 0 0 48px; font-size: var(--t-md); color: var(--fw-muted); }
 .pref-group > .pref-row, .pref-group > .pref-shortcuts { margin: 0; border: 0; border-radius: var(--r-xl); background: var(--fw-panel); box-shadow: var(--elev-1); }

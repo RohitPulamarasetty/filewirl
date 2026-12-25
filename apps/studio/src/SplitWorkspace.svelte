@@ -9,7 +9,6 @@
   import PanelHead from "./PanelHead.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
-  import type { ManagerItem } from "./FileManager.svelte";
   import DropStart from "./DropStart.svelte";
   import { explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";

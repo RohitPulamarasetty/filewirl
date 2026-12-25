@@ -32,13 +32,17 @@
 
 <dialog
   bind:this={dialog}
-  class="about onboarding"
+  class="onboarding"
   aria-labelledby="welcome-title"
   oncancel={(e) => { e.preventDefault(); done(false); }}
 >
-  <img src={logo} width="56" height="56" alt="" />
-  <h2 id="welcome-title">Welcome to Filewirl</h2>
-  <p class="lede">All your file tools in one app, working on this computer.</p>
+  <header>
+    <img src={logo} width="56" height="56" alt="" />
+    <div>
+      <h2 id="welcome-title">Welcome to Filewirl</h2>
+      <p>All your file tools in one app, working on this computer.</p>
+    </div>
+  </header>
   <ol class="points">
     <li><strong>What it does.</strong> Convert, resize, merge, split and tidy images, PDFs, documents, sheets, data, archives, audio and video. Describe a task, like “heic to jpg”, and Filewirl suggests the tool.</li>
     <li><strong>Private by design.</strong> Files are processed offline and never uploaded. No account, no tracking. The only network use is an update check, which you can turn off below.</li>
@@ -56,14 +60,16 @@
 </dialog>
 
 <style>
-  .onboarding { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; text-align: left; padding: 28px; }
-  .onboarding > img { display: block; margin: 0 0 12px; border-radius: 12px; }
-  .onboarding h2 { margin: 0; font-size: 22px; }
-  .lede { margin: 4px 0 16px; color: var(--muted); font-size: 14px; }
-  .points { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 10px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+  .onboarding { width: min(560px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); margin: auto; padding: 28px; overflow: auto; border: 0; border-radius: var(--r-xl); background: var(--fw-overlay); color: var(--ink); box-shadow: var(--elev-pop); }
+  .onboarding::backdrop { background: rgb(8 9 12 / .45); backdrop-filter: blur(3px); }
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+  header img { flex: none; }
+  h2 { margin: 0; font-size: 22px; line-height: 1.25; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+  .points { margin: 0 0 20px; padding-left: 20px; display: grid; gap: 10px; font-size: 13.5px; line-height: 1.55; color: var(--muted); }
   .points strong { color: var(--ink); }
   kbd { font: inherit; font-size: 12px; padding: 1px 5px; margin-right: 2px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--hairline); }
-  .option { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; font-size: 13px; cursor: pointer; margin-bottom: 18px; }
+  .option { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; font-size: 13px; cursor: pointer; margin-bottom: 22px; }
   .option input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--fw-accent); }
   .option span { display: grid; gap: 2px; text-align: left; }
   .option strong { font-size: 13px; color: var(--ink); }

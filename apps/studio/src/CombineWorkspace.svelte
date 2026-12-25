@@ -14,7 +14,6 @@
   import { explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { untrack, tick } from "svelte";
-  import ImageThumbnail from "./ImageThumbnail.svelte";
   import OperationIcon from "./OperationIcon.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import Toggle from "./controls/Toggle.svelte";
@@ -23,7 +22,7 @@
   import ColorField from "./controls/ColorField.svelte";
   import { requestPreview } from "./previewClient";
   import ToolActionBar from "./ToolActionBar.svelte";
-  import { arrangeLabel, labelInk, moveIds, parseHex, zoomAround, type Layout } from "./combine";
+  import { arrangeLabel, labelInk, parseHex, zoomAround, type Layout } from "./combine";
 
   type FileItem = { id: string; name: string; info: { width: number; height: number; editable: boolean; format: string; bytes?: number } };
   type Cell = { x: number; y: number; width: number; height: number; scaled_width: number; scaled_height: number; offset_x: number; offset_y: number };
@@ -118,21 +117,6 @@
   const ordered: FileItem[] = $derived(order.filter((id) => !removed.includes(id)).map((id) => files.find((f: FileItem) => f.id === id)).filter((f): f is FileItem => !!f));
   const unusable = $derived(ordered.filter((f) => !f.info.editable));
   let status = $state(""), error = $state("");
-  function move(id: string, offset: number) {
-    if (busy) return;
-    const visible = ordered.map((f) => f.id), neighbour = visible[visible.indexOf(id) + offset];
-    if (!neighbour) return;
-    order = moveIds(order, [id], order.indexOf(neighbour) + (offset > 0 ? 1 : 0));
-    status = `${files.find((f: FileItem) => f.id === id)?.name} is now image ${ordered.findIndex((f) => f.id === id) + 1}.`;
-    void tick().then(() => document.querySelector<HTMLElement>(`[data-combine-id="${id}"]`)?.focus());
-  }
-  function remove(id: string) {
-    if (busy) return;
-    const index = ordered.findIndex((f) => f.id === id);
-    removed = [...removed, id];
-    status = `${files.find((f: FileItem) => f.id === id)?.name} removed from this sheet. The file is unchanged.`;
-    void tick().then(() => document.querySelector<HTMLElement>(`[data-combine-id="${ordered[Math.min(index, ordered.length - 1)]?.id}"]`)?.focus());
-  }
   function sortByName(reverse = false) {
     if (busy) return;
     const names = new Map<string, string>(files.map((f: FileItem) => [f.id, f.name] as [string, string]));
@@ -140,47 +124,7 @@
     order = [...order].sort((a, b) => collator.compare(names.get(a) ?? "", names.get(b) ?? "") * (reverse ? -1 : 1));
     status = reverse ? "Sorted by name, Z to A." : "Sorted by name, A to Z.";
   }
-  function itemKey(event: KeyboardEvent, id: string) {
-    if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowLeft")) { event.preventDefault(); move(id, -1); }
-    else if (event.altKey && (event.key === "ArrowDown" || event.key === "ArrowRight")) { event.preventDefault(); move(id, 1); }
-    else if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); remove(id); }
-    else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-      event.preventDefault();
-      const index = ordered.findIndex((f) => f.id === id) + (event.key === "ArrowUp" ? -1 : 1);
-      document.querySelector<HTMLElement>(`[data-combine-id="${ordered[index]?.id}"]`)?.focus();
-    }
-  }
   // Pointer reordering works the same in every system webview.
-  let list = $state<HTMLElement>();
-  let drag = $state<{ id: string; x: number; y: number; moving: boolean; at: number } | null>(null);
-  function pointerDown(event: PointerEvent, id: string) {
-    if (event.button !== 0 || busy || (event.target as Element).closest("button")) return;
-    drag = { id, x: event.clientX, y: event.clientY, moving: false, at: -1 };
-    addEventListener("pointermove", pointerMove);
-    addEventListener("pointerup", pointerUp, { once: true });
-    addEventListener("pointercancel", pointerUp, { once: true });
-  }
-  function pointerMove(event: PointerEvent) {
-    if (!drag || !list) return;
-    if (!drag.moving && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
-    drag.moving = true;
-    let at = ordered.length;
-    for (const row of list.querySelectorAll<HTMLElement>("[data-index]")) {
-      const r = row.getBoundingClientRect();
-      if (event.clientY < r.top + r.height / 2) { at = Number(row.dataset.index); break; }
-    }
-    drag.at = at;
-  }
-  function pointerUp() {
-    removeEventListener("pointermove", pointerMove);
-    removeEventListener("pointercancel", pointerUp);
-    if (drag?.moving && drag.at >= 0) {
-      const id = drag.id, target = ordered[drag.at]?.id;
-      if (target !== id) order = moveIds(order, [id], target ? order.indexOf(target) : order.length);
-      status = `${files.find((f: FileItem) => f.id === id)?.name} moved to position ${ordered.findIndex((f) => f.id === id) + 1}.`;
-    }
-    drag = null;
-  }
 
   // Layout --------------------------------------------------------------------
   let sheet = $state<Sheet | null>(null), planning = $state(false), layoutError = $state(""), planned = $state("");
@@ -207,7 +151,7 @@
   let viewport = $state<HTMLDivElement>();
   let viewWidth = $state(600), viewHeight = $state(420);
   let zoomMode = $state<"fit" | number>("fit");
-  const fitZoom = $derived(sheet ? Math.min(1, (viewWidth - 48) / sheet.width, (viewHeight - 48) / sheet.height) : 1);
+  const fitZoom = $derived(sheet ? Math.max(0.02, Math.min(1, (viewWidth - 48) / sheet.width, (viewHeight - 48) / sheet.height)) : 1);
   const zoom = $derived(zoomMode === "fit" ? fitZoom : zoomMode);
   const zoomPercent = $derived(Math.round(zoom * 100));
   function setZoom(value: number, anchor?: { x: number; y: number }) {

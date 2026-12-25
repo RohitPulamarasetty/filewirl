@@ -111,6 +111,18 @@ try {
     await pager("Pages").getByRole("button", { name: "Zoom in" }).click();
     assert((await page.locator('[data-page="1"]').boundingBox()).width > wide * 1.3);
     await shot("pages");
+    // In a narrow result panel the page and zoom controls stay on one line, and no field shows the browser's arrows.
+    const bar = await page.evaluate(() => {
+      const row = document.querySelector(".pager-row");
+      const lines = (width) => { row.style.width = width; return new Set([...row.querySelectorAll("button")].map((b) => Math.round(b.getBoundingClientRect().top))).size; };
+      const size = (e) => getComputedStyle(e).fontSize;
+      const even = size(row.querySelector("label span")) === size(row.querySelector(".pager > span"));
+      const found = { even, narrow: lines("250px"), past: row.querySelector(".pager").scrollWidth > row.clientWidth, field: getComputedStyle(row.querySelector("input")).appearance };
+      row.style.width = "";
+      return found;
+    });
+    assert.deepEqual(bar, { even: true, narrow: 1, past: false, field: "textfield" });
+    assert.equal(await box.count(), 1, "the page field keeps its name");
     assert.deepEqual(await page.evaluate(() => window.__asked.filter((n, i, all) => all.indexOf(n) !== i)), [], "no page is read twice");
 
     assert.deepEqual(errors, []);

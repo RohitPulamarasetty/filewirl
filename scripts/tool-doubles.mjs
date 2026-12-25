@@ -243,7 +243,7 @@ export function toolDoubles() {
         const column = view.column === undefined ? null : { index: view.column, filled: values.length, empty: 0, distinct: new Set(values).size, numbers: numbers.length, sum: numbers.reduce((a, b) => a + b, 0), least: numbers.length ? Math.min(...numbers) : null, greatest: numbers.length ? Math.max(...numbers) : null };
         return { sheets: ["Sales", "Targets"], sheet, first_row: view.first_row, rows: all.slice(view.first_row, view.first_row + view.max_rows).map((row) => row.slice(0, view.max_columns)), total_rows: all.length, total_columns: 8, delimiter: null, notices: [], matches: matches.slice(0, 2000), match_count: matches.length, column };
       }
-      if (command === "media_preview") return { seconds: 92.5, details: [["Duration", "01:32"], ["Picture", "1920 × 1080"]], frame: scene(640, 360).split(",")[1], peaks: Array.from({ length: 200 }, (_, i) => 30 + ((i * 37) % 220)) };
+      if (command === "media_preview") return { seconds: 92.5, details: [["Duration", "01:32"], ["Picture", "1920 × 1080"]], frame: scene(640, 360).split(",")[1], peaks: args.waveform === false ? [] : Array.from({ length: 200 }, (_, i) => 30 + ((i * 37) % 220)) };
       if (command === "run_file_tool") {
         if (!args.options.preview) native.ran = JSON.parse(JSON.stringify(args));
         const options = args.options ?? {};

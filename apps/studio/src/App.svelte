@@ -6,7 +6,7 @@
   import { tools } from "./tools";
   import ToolCatalog from "./ToolCatalog.svelte";
   import FormatPicker, { type FormatChoice } from "./FormatPicker.svelte";
-  import OperationIcon, { operationHue } from "./OperationIcon.svelte";
+  import OperationIcon from "./OperationIcon.svelte";
   import toolRegistry from "./toolRegistry.json";
   import ImagesPdfWorkspace from "./ImagesPdfWorkspace.svelte";
   import CombineWorkspace from "./CombineWorkspace.svelte";
@@ -47,7 +47,6 @@
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
   import FilesWorkspace, { type FileSaveRecord } from "./FilesWorkspace.svelte";
-  import PanelHead from "./PanelHead.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
@@ -56,7 +55,7 @@
   import ToolActionBar from "./ToolActionBar.svelte";
   import { fileFamilies, familyForCategory, familyForIndex, formatLabel, imageInputs } from "./files";
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
-  import ToolSearch, { type Destination } from "./ToolSearch.svelte";
+  import { type Destination } from "./ToolSearch.svelte";
   import CommandPalette from "./CommandPalette.svelte";
   import { mostUsed, resetToolPrefs, toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
   import { onMount, tick, untrack } from "svelte";
@@ -606,21 +605,6 @@
   let catalogGroup=$state("All"),catalogFilter=$state("All tools"),imageQuery=$state("");
   let markedFiles = $state<string[]>([]);
   let markAnchor = "";
-  let draggedFile = "";
-  function markFile(id: string, checked: boolean, range = false) {
-    const anchor = files.findIndex((file) => file.id === markAnchor);
-    const at = files.findIndex((file) => file.id === id);
-    const ids = range && anchor >= 0
-      ? files.slice(Math.min(at, anchor), Math.max(at, anchor) + 1).map((file) => file.id)
-      : [id];
-    const marks = new Set(markedFiles);
-    for (const target of ids) {
-      if (checked) marks.add(target);
-      else marks.delete(target);
-    }
-    markedFiles = [...marks];
-    if (!range || anchor < 0) markAnchor = id;
-  }
   /** Tells the app about removals and reordering, so adding images keeps them. */
   function keepSelection() {
     void invoke("keep_images", { ids: files.map((f) => f.id) }).catch(() => {});
@@ -667,11 +651,6 @@
     reordered.splice(to, 0, ...reordered.splice(from, 1));
     files = reordered;
     keepSelection();
-  }
-  function moveImage(id: string, offset: number) {
-    const at = files.findIndex((file) => file.id === id);
-    const target = files[at + offset];
-    if (target) reorderFile(id, target.id);
   }
   let allowedTools = $state<string[] | undefined>();
   let checkingTools = $state(false);
@@ -744,7 +723,7 @@
   // Keep the current page's sidebar entry in view on short windows.
   $effect(() => {
     void [home, allTools, settings, activity, utilities, filesIndex];
-    void tick().then(() => document.querySelector('.tool-navigation [aria-current="page"]')?.scrollIntoView({ block: "nearest" }));
+    void tick().then(() => document.querySelector('.rail-nav [aria-current="page"]')?.scrollIntoView({ block: "nearest" }));
   });
   /** Counts resets, so a control with a state of its own, such as an open Custom, starts over too. */
   let imageResets = $state(0);
@@ -814,7 +793,6 @@
   let filesPreset = $state<{ format?: string; preset?: string; start?: number } | undefined>();
   $effect(() => { if (filesView) filesOpened = true; });
   const filesFamily = $derived(familyForIndex(filesIndex) ?? fileFamilies[0]);
-  const filesToolIds = $derived(toolsIn(filesFamily.category));
   function recordFiles(record: FileSaveRecord) {
     void recordHistory({
       operation: record.tool,
@@ -2233,6 +2211,26 @@
   function backToWork() {
     while (visiting && history.length) travel();
   }
+  /** Where the last work was started, so its notice can lead back to the result from anywhere. */
+  let workRoute: Route | undefined;
+  /** Another tool was opened in the same workspace since, which clears the result there. */
+  let workReplaced = false;
+  $effect(() => {
+    if (busy || utilityBusy) untrack(() => { if (!visiting) { workRoute = route(); workReplaced = false; } });
+  });
+  $effect(() => {
+    const tools = { pdf: pdfMode, files: filesTool, images: imageToolId };
+    if (!workRoute || busy || utilityBusy) return;
+    const place = workRoute.index === 6 ? "pdf" : familyForIndex(workRoute.index) ? "files" : "images";
+    if (tools[place] !== workRoute.tool) workReplaced = true;
+  });
+  function showResult() {
+    if (busy || utilityBusy) return backToWork();
+    if (!workRoute) return;
+    if (workReplaced) return navigateTool(1);
+    remember();
+    restore(workRoute);
+  }
   function travel(forward = false) {
     if (choosing || ((busy || utilityBusy) && (forward || !visiting))) return;
     const list = forward ? future : history;
@@ -2254,8 +2252,7 @@
     interfaceScale = clampScale(value);
     interfaceScale = await applyScale(interfaceScale);
   }
-  let toolSearch = $state("");
-  let navigationButton: HTMLButtonElement;
+  let navigationButton: HTMLButtonElement | undefined = $state();
   function navigateTool(index: number, record=true) {
     if (choosing || ((busy || utilityBusy) && record && ![1, 5].includes(index))) return;
     if(record)remember();
@@ -2265,11 +2262,12 @@
     imagePdf = index === 7;
     combineImages = index === 8;
     splitImage = index === 9;
-    if (index === 6 && !pdfTools) pdfMode = "";
+    // Going back names its own tool. Blanking it first would reset that tool's settings and result.
+    if (record && index === 6 && !pdfTools) pdfMode = "";
     pdfTools = index === 6;
     if (pdfTools) waitingPdfs = 0;
     const family = familyForIndex(index);
-    if (family && (!filesView || filesIndex !== index)) filesTool = "";
+    if (record && family && (!filesView || filesIndex !== index)) filesTool = "";
     filesView = !!family;
     if (family) { filesIndex = index; waitingFiles = 0; }
     home = index === 4;
@@ -2279,7 +2277,6 @@
     animations = index === 3;
     utilities = index === 19;
     activity = index === 1;
-    toolSearch = "";
     aboutDialog?.close();
     if (matchMedia("(max-width: 850px)").matches) sidebarCollapsed = true;
     void tick().then(() =>
@@ -2288,7 +2285,6 @@
   }
   function closeSidebar() {
     sidebarCollapsed = true;
-    toolSearch = "";
     try {
       localStorage.setItem("filewirl-sidebar", "compact");
     } catch {}
@@ -2296,7 +2292,6 @@
   }
   function toggleSidebar() {
     sidebarCollapsed = !sidebarCollapsed;
-    if (sidebarCollapsed) toolSearch = "";
     try {
       localStorage.setItem(
         "filewirl-sidebar",
@@ -2655,7 +2650,7 @@
   /* The image workspace shows once images are chosen and a tool is picked. */
   const imageWorkspace = $derived(!needsTool && !activity && files.length > 0);
   $effect(() => {
-    showWork.run = () => (visiting ? backToWork() : undefined);
+    showWork.run = showResult;
   });
   // The image tools' own bar leaves with their page, so a run seen from Settings or History is told here.
   let imagesAway = false;
@@ -2667,9 +2662,9 @@
     } else if (imagesAway) {
       imagesAway = false;
       if (!away || /\b(stopped|cancell?ed)\b/i.test(status)) dismissKey("tool-run");
-      else if (failures.length && results.length) notify("partial", "Finished with some problems", status, "tool-run");
+      else if (failures.length && results.length) notify("partial", "Finished with some problems", status, "tool-run", { actions: [{ label: "Show result", run: showResult }] });
       else if (error || failures.length) notify("error", "That didn’t finish", error || status, "tool-run");
-      else notify("success", `Finished ${what}`, undefined, "tool-run");
+      else notify("success", `Finished ${what}`, undefined, "tool-run", { actions: [{ label: "Show result", run: showResult }] });
     }
   });
   let trayOpen = $state(false);
@@ -3731,7 +3726,7 @@
     </header>
     <div class="about-body">
       <section class="about-hero" aria-label="This version">
-        <div class="about-aurora" aria-hidden="true"><i></i><i></i></div>
+        <div class="about-aurora" aria-hidden="true"></div>
         <img src={logo} width="104" height="104" alt="Filewirl" />
         <p class="about-name">Filewirl <span>Studio</span></p>
         <p class="about-tagline">All your file tools. One app.</p>

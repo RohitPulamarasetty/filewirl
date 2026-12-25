@@ -349,6 +349,8 @@ def job(tool, names, expect_suffix, name=None, prepare=None, verify=None):
     def work(window):
         ready(window)
         if prepare:
+            # Some tools show the same settings on their start page, so wait for the file itself.
+            window.until("the file on screen", f"return {json.dumps(names)}.some(n => document.body.innerText.includes(n))", 60)
             prepare(new_tools.Screen(window))
         button = f"[...document.querySelectorAll('{RUN}')].find(b => b.offsetParent && !b.disabled)"
         try:
@@ -463,6 +465,7 @@ def sidebar_drag(window):
     window.js("const t = document.querySelector('main h1'); const g = getSelection(); g.selectAllChildren(t);")
     if not window.js("return String(getSelection())"):
         raise RuntimeError("normal text selection no longer works")
+    window.js("getSelection().removeAllRanges()")
     window.shot("sidebar-after-drag")
 
 

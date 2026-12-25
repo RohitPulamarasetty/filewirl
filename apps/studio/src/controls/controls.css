@@ -80,9 +80,8 @@
 .studio .segmented label:has(input:disabled) { opacity: 0.45; cursor: default; }
 
 /* Preset cards */
-.studio .preset-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s-2); }
+.studio .preset-cards { display: grid; gap: var(--s-2); }
 .studio .preset-card { display: flex; align-items: flex-start; justify-content: flex-start; gap: var(--s-2); margin: 0; padding: var(--s-2) var(--s-3); border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); cursor: pointer; }
-.studio .preset-card:has(input:checked) { border-color: var(--fw-accent); background: color-mix(in srgb, var(--fw-accent) 10%, transparent); }
 .studio .preset-card input { margin-top: 1px; flex: none; }
 .studio .preset-card span { display: grid; gap: 2px; min-width: 0; }
 .studio .preset-card strong { font-size: var(--t-xs); font-weight: 620; }
@@ -99,7 +98,9 @@
 .studio .stepper-box button:hover:not(:disabled) { background: var(--hover); }
 .studio .stepper-box button:disabled { opacity: 0.3; cursor: default; }
 .studio .stepper-box input[type="number"] { width: 5.5em; max-width: none; min-height: 32px; padding: 4px; border: 0; border-radius: 0; background: transparent; box-shadow: none; text-align: center; font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; }
-.studio .stepper-box input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+/* Every number field has its own buttons or is typed into; no browser arrows. */
+.studio input[type="number"] { appearance: textfield; }
+.studio input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .studio .field-unit { min-width: 1.6em; font-size: var(--t-xs); color: var(--muted); }
 .studio .field:not(.inline) .stepper { justify-content: flex-start; }
 .studio .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 0 var(--s-3); align-items: start; }

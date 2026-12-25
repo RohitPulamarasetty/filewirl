@@ -20,7 +20,7 @@ How to read the numbers:
     uses `footprint` (physical footprint), not RSS.
   * Windows and Linux app measurement is not implemented yet and says so.
 """
-import argparse, hashlib, json, os, platform, re, shutil, statistics, subprocess, sys, tempfile, time
+import argparse, hashlib, json, os, platform, plistlib, re, shutil, statistics, subprocess, sys, tempfile, time
 from pathlib import Path
 
 # Budgets for the target machine class (4 GB, dual core, integrated graphics).
@@ -190,7 +190,8 @@ def app(args):
     if not MAC:
         raise SystemExit("App measurement is implemented for macOS only so far (Windows and Linux are not measured yet).")
     bundle = Path(args.app)
-    binary = next((bundle / "Contents/MacOS").iterdir())
+    info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+    binary = bundle / "Contents/MacOS" / info["CFBundleExecutable"]
     if run(["pgrep", "-f", str(binary)]).stdout.strip():
         raise SystemExit("That app is already running; quit it first so the start is cold for this run.")
     start_epoch = time.time()

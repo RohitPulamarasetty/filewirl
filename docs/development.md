@@ -56,7 +56,7 @@ FILEWIRL_STUDIO_WEB=../filewirl-build/studio/web scripts/build-universal-macos.s
 python3 scripts/package-macos.py ../filewirl-universal/Filewirl.app ../Filewirl.dmg --development
 ```
 
-`FILEWIRL_RELEASE` sets the version the app reports, for example `0.9.0-rc.1`.
+`FILEWIRL_RELEASE` sets the version the app reports, for example `1.0.0-rc.1`.
 
 ## Website
 
@@ -94,3 +94,14 @@ The browser checks need Playwright once: `npm ci --prefix website --ignore-scrip
 To test the real window on a Mac, `scripts/test-studio-real.py` drives every tool through the interface and reads the results with other software. `scripts/test-studio-flows.py` covers cancelling, notices, folders, undo and restarts. Both need a build with the test driver in it; the scripts explain how.
 
 `scripts/docker-verify.sh` runs the engine suites inside Linux containers.
+
+## Other scripts
+
+| Script | Use |
+| --- | --- |
+| `capture-ui-audit.mjs OUT` | Pictures of every Studio page at several sizes and scales, and a list of layout problems |
+| `measure-performance.py` | Start time, memory and conversion speed against fixed budgets |
+| `check-image-pdf.py` | Opens image PDFs with macOS PDFKit as a second opinion |
+| `refresh-desktop-macos.sh` | Builds the Mac app, tests it and installs it for you |
+| `make-installer-art.py` | Redraws the Windows installer pictures and Linux icons from the logo |
+| `capture-website-shots.mjs` | Retakes the screenshots on the website and in the README |

@@ -301,11 +301,13 @@ final class FeedbackPanel: NSPanel {
     let reveal: (String, () -> Void) = ("Show in Finder", {
       NSWorkspace.shared.activateFileViewerSelecting(urls)
     })
+    // An unpacked folder named like an app would start it, so it is only shown.
+    let opens = urls.count == 1 && !(urls[0].hasDirectoryPath && !urls[0].pathExtension.isEmpty)
     switch value.kind {
     case .success:
       configure(
-        primary: urls.count == 1 ? ("Open", { NSWorkspace.shared.open(urls[0]) }) : reveal,
-        secondary: urls.count == 1 ? reveal : nil)
+        primary: opens ? ("Open", { NSWorkspace.shared.open(urls[0]) }) : reveal,
+        secondary: opens ? reveal : nil)
     case .partial:
       configure(primary: reveal, secondary: ("Details", { [weak self] in self?.showDetails() }))
     case .failure:

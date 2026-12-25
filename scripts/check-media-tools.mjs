@@ -95,6 +95,20 @@ try {
     await panel.getByRole("radio", { name: "Equal parts" }).check();
     await page.waitForFunction(() => document.querySelectorAll(".wave-card .mark").length === 1);
     await shot("split-audio");
+    // This window can't play the sample, so a saved recording has no controls and must leave no empty box.
+    await page.evaluate(() => {
+      const native = window.__TAURI_INTERNALS__, answer = native.invoke;
+      native.invoke = async (command, args, options) => {
+        const reply = await answer(command, args, options);
+        if (command === "run_file_tool") reply.outputs = [{ ...reply.outputs[0], name: "harbour-01.m4a" }];
+        return reply;
+      };
+    });
+    await save();
+    await page.locator(".media-preview").nth(1).waitFor();
+    await page.getByText(/can’t play this audio format/).nth(1).waitFor();
+    const boxes = await page.locator(".dock").evaluateAll((all) => all.map((e) => [e.childElementCount, e.getBoundingClientRect().height]));
+    assert.deepEqual(boxes.filter(([parts, height]) => !parts && height), [], "an empty box where the player's controls would be");
 
     await open("video-convert", "Convert video");
     await chooseOption(panel.getByRole("combobox", { name: "Save as", exact: true }), "webm");
@@ -104,6 +118,24 @@ try {
     const fitted = (await save()).options;
     assert.equal(fitted.target_bytes, 10_000_000);
     assert.equal(fitted.quality, undefined);
+
+    // The player also fits the settings panel, where a saved recording is shown.
+    await page.addInitScript(() => {
+      const bytes = new Uint8Array(44 + 16000), view = new DataView(bytes.buffer), text = (at, t) => [...t].forEach((c, i) => (bytes[at + i] = c.charCodeAt(0)));
+      text(0, "RIFF"); view.setUint32(4, 36 + 16000, true); text(8, "WAVEfmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+      view.setUint32(24, 8000, true); view.setUint32(28, 8000, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true); text(36, "data"); view.setUint32(40, 16000, true); bytes.fill(128, 44);
+      const silence = "data:audio/wav;base64," + btoa(String.fromCharCode(...bytes));
+      window.__playable = () => silence;
+    });
+    await open("audio-split", "Split audio");
+    await page.locator(".transport").waitFor();
+    const past = await page.evaluate(() => {
+      document.querySelector(".media-preview").style.width = "250px";
+      const edge = document.querySelector(".dock").getBoundingClientRect().right;
+      return [...document.querySelectorAll(".transport > *")].filter((e) => e.getBoundingClientRect().right > edge).map((e) => e.className);
+    });
+    await shot("narrow-player");
+    assert.deepEqual(past, [], "controls past the edge of a narrow player");
 
     assert.deepEqual(errors, []);
     await page.context().close();

@@ -6,7 +6,7 @@ How Filewirl treats files and updates, and the known advisories we accept. To re
 
 - Jobs run in a separate worker process with a cleared environment. It is not an operating system sandbox.
 - Images, PDFs, archives, XML and spreadsheets have limits on size, nesting and expansion. They are constants next to the code that uses them.
-- Archive entries are rebuilt from plain path components. Absolute paths, `..`, links and devices are never followed. Extraction stops at one million entries or 64 GiB, on extreme compression ratios, or when less than 512 MiB of disk space would be left.
+- Archive entries are rebuilt from plain path components. Absolute paths, `..`, links and devices are never followed. Extraction stops at one million entries or 64 GiB, or when less than 512 MiB of disk space would be left. ZIP extraction also stops on extreme compression ratios.
 - XML is parsed without DTDs or external entities. SVG can't load anything from outside the file.
 - The media engine is built without network support and is given `file:` paths and a protocol allow list, so a playlist can't open a URL.
 - Outputs are created next to the destination, checked, and renamed into place without replacing anything.

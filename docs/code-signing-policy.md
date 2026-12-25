@@ -16,7 +16,7 @@ Every signing request is approved by hand.
 
 ## Privacy
 
-Filewirl does not transfer any information to other systems unless you ask it to. Files are processed on your computer. The only network request is the check for new versions, which goes to GitHub, carries no identifier and can be turned off. See [updates](updates.md) and [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
+Files are processed on your computer and never sent anywhere. Filewirl uses the network only for updates: a daily check for new versions and the download of one. Both go to GitHub and carry no identifier. The daily check is on by default and can be turned off. See [updates](updates.md) and [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## Reporting a problem
 

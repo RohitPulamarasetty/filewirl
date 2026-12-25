@@ -1465,6 +1465,7 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
             ));
         }
         let name = ctx.name_or(stem(input));
+        super::provenance::carry(input, stage.path());
         ctx.publish_stage(done, stage, input, &to, Some(&name))?;
     }
     Ok(())
@@ -1875,6 +1876,46 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut budget = Budget::writing_to(dir.path());
         assert!(budget.room().is_ok());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_app_unpacked_from_a_download_is_still_checked_by_the_system() {
+        use crate::files::provenance::{read, write as mark};
+        let dir = tempfile::tempdir().unwrap();
+        let program = write(dir.path(), "Tool", b"#!/bin/sh");
+        let made = run(&request(
+            "archive-create",
+            vec![program],
+            FileToolOptions {
+                to: Some("zip".into()),
+                name: Some("Tool.app".into()),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let download = made.outputs[0].path.clone();
+        let quarantine = b"0083;00000000;Browser;";
+        mark(&download, quarantine);
+        let out = run(&request(
+            "archive-extract",
+            vec![download.clone()],
+            FileToolOptions::default(),
+        ))
+        .unwrap();
+        assert_eq!(out.outputs[0].path.extension().unwrap(), "app");
+        assert_eq!(read(&out.outputs[0].path).as_deref(), Some(&quarantine[..]));
+        let repacked = run(&request(
+            "archive-convert",
+            vec![download],
+            FileToolOptions {
+                to: Some("7z".into()),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let repacked = &repacked.outputs[0].path;
+        assert_eq!(read(repacked).as_deref(), Some(&quarantine[..]));
     }
 
     #[test]

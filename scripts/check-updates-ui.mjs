@@ -103,6 +103,11 @@ try {
     await welcome.waitFor();
     for (const text of [/What it does/, /Private by design/, /Where results go/, /Opening files/]) await welcome.getByText(text).waitFor();
     await noOverflow(page, `Welcome ${width}`);
+    // The title stands beside the logo, and nothing stretches the rows apart in a tall window.
+    const at = async (part) => (await welcome.locator(part).boundingBox());
+    const [logo, heading, points, option] = [await at("header img"), await at("header div"), await at("ol"), await at("label")];
+    assert(Math.abs(logo.y + logo.height / 2 - heading.y - heading.height / 2) <= 2, `Welcome ${width}: the title is not level with the logo`);
+    assert(points.y - Math.max(logo.y + logo.height, heading.y + heading.height) <= 32 && option.y - points.y - points.height <= 32, `Welcome ${width}: loose spacing`);
     await axe(page, `Welcome ${width}`);
     if (width === 1280) {
       assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-update-mode")), null, "no preference is stored before a choice");

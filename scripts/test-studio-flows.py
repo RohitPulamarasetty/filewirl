@@ -191,9 +191,11 @@ def leave_and_return(tool_id, files, check, setup=None):
         assert not returned(), f"the closed notice came back: {desk.toasts()}"
         begun = time.monotonic()
         assert kinds(desk) == ["success"], desk.toasts()
-        s.until(lambda: not desk.toasts(), "the success notice stayed", 9)
+        # It offers the way back to the result, so it stays long enough to be used.
+        assert s.find("Show result", "toast"), f"no way back to the result: {desk.toasts()}"
+        s.until(lambda: not desk.toasts(), "the success notice stayed", 16)
         stayed = time.monotonic() - begun
-        assert 4 < stayed < 7.5, f"it stayed {stayed:.1f} s"
+        assert 9 < stayed < 15, f"it stayed {stayed:.1f} s"
         assert not s.find("All tools", "sidebar", exact=True)["off"], "the other tools stayed locked"
         return f"{check(t.files())}; the notice followed the work, closing it stopped nothing, and it left after {stayed:.1f} s"
     return test
@@ -719,7 +721,7 @@ def _(desk):
 
 
 # These leave the app: a browser, the system's file window or another program.
-LEAVES = re.compile(r"Choose|Open result|Show in folder|GitHub|coffee|Sponsor|Website|Source code|Report a problem|Release notes|Pulamarasetty|Wirl settings|Check for updates|Copy|Notifications", re.I)
+LEAVES = re.compile(r"Choose|Open result|Show in folder|in its folder|GitHub|coffee|Sponsor|Website|Source code|Report a problem|Release notes|Pulamarasetty|Wirl settings|Check for updates|Copy|Notifications", re.I)
 
 
 def every_button(desk, start, place):

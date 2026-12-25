@@ -4,7 +4,26 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
-The published release is 0.9.0.
+The published release is 0.9.0. Builds of this source are 1.0.0 release candidates until it is published.
+
+### Changed
+- Colour in the background is softer and different from page to page, in the light and the dark theme. The areas where you work stay plain.
+- Home shows one row of tools to try, so the page is shorter.
+- A page range outside the document names the pages the PDF has.
+- The notice about finished work has a **Show result** button that leads back to it.
+
+### Fixed
+- The theme button was empty when the sidebar showed only icons.
+- In the welcome window the title floated beside the logo, and on Linux the lines were spread apart.
+- A saved recording that the window can't play left an empty box on Linux, the page and zoom buttons wrapped in narrow panels, and page fields showed the browser's own arrows.
+- Going to Settings, History or All tools and back reset the tool: its settings returned to the defaults and the list of results was gone.
+- "Preparing the text reader" could appear during a later run of Read text in scans.
+- Folders unpacked from a download keep the system's download mark on the folder itself, and so do converted archives and joined files. A folder that macOS could treat as an app is shown in Finder and not opened.
+- **Clear temporary files** also removes what an interrupted video or sound task left behind.
+- On a short window, the sidebar kept the open page out of view.
+- The player for a saved video or sound was cut off in the settings panel.
+- The preview in Combine images could shrink to nothing in a very small window.
+- The website said Convert archives could add a password. The new archive is never protected.
 
 ## [0.9.0] - 2026-12-24
 

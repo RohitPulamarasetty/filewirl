@@ -58,12 +58,12 @@ for (const [name, path] of [
   assert(!titles.has(title) && !descriptions.has(description), `${name}: title and description must be unique`);
   titles.add(title);
   descriptions.add(description);
-  // No invented ratings or reviews. HowTo and FAQPage appear only on task pages,
-  // where the same steps and questions are visible in the page body.
+  // No invented ratings or reviews. HowTo appears only on task pages and FAQPage
+  // there and on the questions page, where the same text is visible in the body.
   assert(!/AggregateRating|"Review"/.test(scripts[0][1]), name);
   const guide = guides.find((g) => `${g.slug}.html` === name);
   const nodes = schema["@graph"];
-  assert.equal(nodes.some((x) => x["@type"] === "FAQPage"), Boolean(guide), `${name}: FAQPage only on task pages`);
+  assert.equal(nodes.some((x) => x["@type"] === "FAQPage"), Boolean(guide) || name === "faq.html", `${name}: FAQPage only where questions are`);
   assert.equal(nodes.some((x) => x["@type"] === "HowTo"), Boolean(guide), `${name}: HowTo only on task pages`);
   if (guide) {
     const faq = nodes.find((x) => x["@type"] === "FAQPage");

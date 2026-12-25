@@ -119,6 +119,19 @@ for (const name of which) {
     assert.equal(await width(), Math.min(max, k0 + 10));
     await page.keyboard.press("Home");
     assert.equal(await width(), 216);
+
+    // 7. The narrow sidebar shows an icon for every entry, the theme switch included.
+    const mod = process.platform === "darwin" ? "Meta" : "Control";
+    await page.keyboard.press(`${mod}+\\`);
+    await page.locator(".sidebar-collapsed").waitFor();
+    for (const theme of [1, 2]) {
+      const buttons = page.locator(".sidebar-collapsed aside button");
+      assert.ok(await buttons.count() > 12, `${name}: narrow sidebar buttons found`);
+      const missing = await buttons.evaluateAll((all) =>
+        all.filter((b) => b.getClientRects().length && ![...b.querySelectorAll("svg, img")].some((i) => i.getBoundingClientRect().width >= 12)).map((b) => b.getAttribute("aria-label") || b.textContent.trim()));
+      assert.deepEqual(missing, [], `${name}: narrow sidebar buttons without an icon`);
+      if (theme === 1) await page.locator(".theme-toggle").first().click();
+    }
     assert.deepEqual(errors, []);
     console.log(`panel resize: ${name} ok`);
   } catch (e) {
