@@ -196,7 +196,7 @@
   <div class="pager-row">
   <div class="pager" role="group" aria-label={kind === "slides" ? "Slides" : "Pages"}>
     <button type="button" onclick={() => show(at - 1)} disabled={at <= 0} aria-label={kind === "slides" ? "Previous slide" : "Previous page"}>‹</button>
-    <label><span class="unit">{kind === "slides" ? "Slide" : "Page"}</span><input type="number" min="1" max={count} value={at + 1} onchange={(e) => { const n = Math.round(e.currentTarget.valueAsNumber); void show(Number.isFinite(n) ? n - 1 : at).then(() => (e.target as HTMLInputElement).value = String(at + 1)); }} /></label>
+    <label><span class="page-word">{kind === "slides" ? "Slide" : "Page"}</span><input type="number" min="1" max={count} value={at + 1} onchange={(e) => { const n = Math.round(e.currentTarget.valueAsNumber); void show(Number.isFinite(n) ? n - 1 : at).then(() => (e.target as HTMLInputElement).value = String(at + 1)); }} /></label>
     <span>of {kind === "slides" ? deck?.total : total}</span>
     <button type="button" onclick={() => show(at + 1)} disabled={at >= count - 1} aria-label={kind === "slides" ? "Next slide" : "Next page"}>›</button>
     {#if kind === "pages" && !overlay}
@@ -268,12 +268,13 @@
   .pager button:hover:not(:disabled) { background: var(--hover); }
   .pager button:disabled { opacity: .4; cursor: default; }
   .pager label { display: inline-flex; align-items: center; gap: 6px; }
+  .pager label .page-word { color: inherit; font: inherit; }
   .pager input { width: 54px; height: 30px; padding: 0 6px; box-sizing: border-box; border: 1px solid var(--card-border, var(--hairline)); border-radius: var(--r-sm, 8px); background: var(--fw-panel); color: var(--fw-ink); font: inherit; text-align: center; }
   /* A narrow panel keeps the page and zoom controls on one line. */
   .pager-row { container-type: inline-size; }
   @container (max-width: 350px) {
     .pager { gap: 1px; }
-    .pager .unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .pager .page-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .pager .gap { flex: 1; width: auto; }
     .pager button { min-width: 28px; }
     .pager button.wide { min-width: 44px; }

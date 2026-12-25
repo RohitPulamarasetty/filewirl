@@ -115,11 +115,13 @@ try {
     const bar = await page.evaluate(() => {
       const row = document.querySelector(".pager-row");
       const lines = (width) => { row.style.width = width; return new Set([...row.querySelectorAll("button")].map((b) => Math.round(b.getBoundingClientRect().top))).size; };
-      const found = { narrow: lines("250px"), past: row.querySelector(".pager").scrollWidth > row.clientWidth, field: getComputedStyle(row.querySelector("input")).appearance };
+      const size = (e) => getComputedStyle(e).fontSize;
+      const even = size(row.querySelector("label span")) === size(row.querySelector(".pager > span"));
+      const found = { even, narrow: lines("250px"), past: row.querySelector(".pager").scrollWidth > row.clientWidth, field: getComputedStyle(row.querySelector("input")).appearance };
       row.style.width = "";
       return found;
     });
-    assert.deepEqual(bar, { narrow: 1, past: false, field: "textfield" });
+    assert.deepEqual(bar, { even: true, narrow: 1, past: false, field: "textfield" });
     assert.equal(await box.count(), 1, "the page field keeps its name");
     assert.deepEqual(await page.evaluate(() => window.__asked.filter((n, i, all) => all.indexOf(n) !== i)), [], "no page is read twice");
 
