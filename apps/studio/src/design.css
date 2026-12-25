@@ -1268,15 +1268,6 @@ progress {
 }
 
 /* ── Dialogs and popovers ───────────────────────────────────────────────── */
-dialog.about {
-  border: 0;
-  border-radius: var(--r-xl);
-  box-shadow: var(--elev-pop);
-}
-dialog.about::backdrop {
-  background: rgb(8 9 12 / 0.45);
-  backdrop-filter: blur(3px);
-}
 
 /* ── Responsive ─────────────────────────────────────────────────────────── */
 @media (max-width: 640px) {

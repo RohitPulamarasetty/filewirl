@@ -14,6 +14,7 @@ The published release is 0.9.0. Builds of this source are 1.0.0 release candidat
 
 ### Fixed
 - The theme button was empty when the sidebar showed only icons.
+- In the welcome window the title floated beside the logo, and on Linux the lines were spread apart.
 - Going to Settings, History or All tools and back reset the tool: its settings returned to the defaults and the list of results was gone.
 - "Preparing the text reader" could appear during a later run of Read text in scans.
 - Folders unpacked from a download keep the system's download mark on the folder itself, and so do converted archives and joined files. A folder that macOS could treat as an app is shown in Finder and not opened.

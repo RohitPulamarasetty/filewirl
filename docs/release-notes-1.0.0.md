@@ -12,7 +12,7 @@ Version 1.0.0 makes Filewirl more reliable and a little calmer to look at. It ke
 
 ### Fixed
 
-- The theme button was empty when the sidebar showed only icons.
+- The theme button was empty when the sidebar showed only icons, and the welcome window had uneven spacing, most of all on Linux.
 - Opening Settings, History or All tools and coming back reset the tool you were using. Your settings and results now stay.
 - Folders unpacked from a download keep the system's download mark, so macOS checks an unpacked app before it starts. Studio shows such a folder in Finder and doesn't open it.
 - **Clear temporary files** also removes what an interrupted video or sound task left behind.
