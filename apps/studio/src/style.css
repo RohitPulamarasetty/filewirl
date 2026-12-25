@@ -1102,9 +1102,6 @@ textarea.licenses {
   .appearance-controls {
     flex-direction: column;
   }
-  .theme-toggle span {
-    display: none;
-  }
 }
 
 /* Capture a coherent new surface, without intermediate component colours. */
@@ -1523,9 +1520,6 @@ textarea.licenses {
 }
 .sidebar-collapsed .appearance-controls {
   flex-direction: column;
-}
-.sidebar-collapsed .theme-toggle span {
-  display: none;
 }
 .sidebar-collapsed .sidebar .theme-system {
   font-size: 11px;

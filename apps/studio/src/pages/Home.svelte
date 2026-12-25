@@ -119,7 +119,7 @@
   {/if}
 
   <section class="hm-hero" class:hover={dropState === "hover"} aria-labelledby="home-title">
-    <div class="hm-aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="hm-aurora" aria-hidden="true"></div>
     <div class="hm-start">
       <p class="hm-eyebrow"><span class="hm-dot" aria-hidden="true"></span>Offline · Private · Free</p>
       <h1 id="home-title" tabindex="-1">What would you like to do?</h1>

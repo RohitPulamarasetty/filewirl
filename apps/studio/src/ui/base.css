@@ -33,13 +33,6 @@ kbd { font-size: 0.86em; }
 /* Focus: one visible ring everywhere */
 .studio :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: none; }
 
-/* The canvas: a quiet cool wash, not a gradient background. */
-.studio > main {
-  background:
-    radial-gradient(1000px 360px at 90% -10%, var(--canvas-glow), transparent 72%),
-    var(--fw-page);
-}
-
 /* Disabled controls read as disabled in both themes */
 button:disabled, [aria-disabled="true"] { opacity: 0.5; }
 

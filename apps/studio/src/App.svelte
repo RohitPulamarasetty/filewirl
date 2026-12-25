@@ -3726,7 +3726,7 @@
     </header>
     <div class="about-body">
       <section class="about-hero" aria-label="This version">
-        <div class="about-aurora" aria-hidden="true"><i></i><i></i></div>
+        <div class="about-aurora" aria-hidden="true"></div>
         <img src={logo} width="104" height="104" alt="Filewirl" />
         <p class="about-name">Filewirl <span>Studio</span></p>
         <p class="about-tagline">All your file tools. One app.</p>

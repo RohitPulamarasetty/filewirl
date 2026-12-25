@@ -2013,8 +2013,7 @@ dialog.about::backdrop {
   border-radius: var(--r-xl);
   text-align: center;
   background:
-    radial-gradient(80% 70% at 50% 0%, color-mix(in srgb, var(--op) 16%, transparent), transparent 70%),
-    var(--fw-panel);
+    linear-gradient(170deg, color-mix(in srgb, var(--op) 16%, var(--fw-panel)), color-mix(in srgb, var(--op) 8%, var(--fw-panel)) 50%, color-mix(in srgb, var(--op) 3%, var(--fw-panel)));
   box-shadow: var(--elev-2);
   outline: 1.5px dashed color-mix(in srgb, var(--fw-ink) 14%, transparent);
   outline-offset: -10px;

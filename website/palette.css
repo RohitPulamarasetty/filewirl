@@ -19,6 +19,9 @@
   --fw-success: #4fd39a;
   --fw-danger: #ff8b8b;
   --fw-warning: #f5c26b;
+  --mesh-indigo: #5560e673; --mesh-indigo-2: #5560e638; --mesh-indigo-3: #5560e60f;
+  --mesh-violet: #9450dc61; --mesh-violet-2: #9450dc2e; --mesh-violet-3: #9450dc0d;
+  --mesh-blue: #2c86e66b; --mesh-blue-2: #2c86e633; --mesh-blue-3: #2c86e60e;
 }
 :root[data-theme="light"] {
   --fw-page: #f4f4f6;
@@ -36,4 +39,24 @@
   --fw-success: #0b7a4b;
   --fw-danger: #c2272d;
   --fw-warning: #95600b;
+  --mesh-indigo: #7d8bf773; --mesh-indigo-2: #7d8bf73b; --mesh-indigo-3: #7d8bf710;
+  --mesh-violet: #b487f56b; --mesh-violet-2: #b487f533; --mesh-violet-3: #b487f50e;
+  --mesh-blue: #6cb2fa7a; --mesh-blue-2: #6cb2fa3d; --mesh-blue-3: #6cb2fa10;
+}
+/*
+ * The colour field behind heroes and pages. Three wide lights overlap in the
+ * middle and fade in steps, over a thin wash that covers everything, so there
+ * is no edge and no empty centre. It is see-through: put it over any surface.
+ */
+:root {
+  --mesh:
+    radial-gradient(ellipse 105% 150% at 4% -6%, var(--mesh-indigo), var(--mesh-indigo-2) 38%, var(--mesh-indigo-3) 74%, transparent),
+    radial-gradient(ellipse 100% 150% at 100% 4%, var(--mesh-blue), var(--mesh-blue-2) 38%, var(--mesh-blue-3) 74%, transparent),
+    radial-gradient(ellipse 120% 125% at 58% 112%, var(--mesh-violet), var(--mesh-violet-2) 40%, var(--mesh-violet-3) 76%, transparent),
+    linear-gradient(105deg, var(--mesh-indigo-3), var(--mesh-violet-3) 50%, var(--mesh-blue-3));
+  /* The same field, thinner, for whole pages. */
+  --mesh-soft:
+    radial-gradient(ellipse 95% 85% at 0% 0%, var(--mesh-indigo-2), var(--mesh-indigo-3) 45%, transparent),
+    radial-gradient(ellipse 95% 85% at 100% 6%, var(--mesh-blue-2), var(--mesh-blue-3) 45%, transparent),
+    radial-gradient(ellipse 120% 90% at 60% 110%, var(--mesh-violet-2), var(--mesh-violet-3) 48%, transparent);
 }
