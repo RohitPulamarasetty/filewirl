@@ -109,6 +109,8 @@ TOOL_GUIDES = {
 guide_slugs={guide['slug'] for guide in json.loads((root/'website/guides.json').read_text())['guides']}
 if set(TOOL_GUIDES.values())-guide_slugs:
     raise SystemExit('Tool guide links reference an unpublished guide')
+def slug(name):
+    return re.sub(r'[^a-z0-9]+','-',name.lower()).strip('-')
 categories=[]
 for cid,name,fmt,kind,summary,members in CATEGORIES:
     hue=hues.get(kind,hues['convert'])
@@ -117,6 +119,7 @@ for cid,name,fmt,kind,summary,members in CATEGORIES:
             'inputs':t.get('input_formats') or [],'output':output_for(t)}
            for t in everything if t['category'] in members]
     for tool in tools:
+        tool['page']='tools/'+slug(tool['name'])
         if tool['id'] in TOOL_GUIDES:
             tool['guide']=TOOL_GUIDES[tool['id']]
     categories.append({'id':cid,'name':name,'format':fmt,'summary':summary,'tools':tools,'icon':kind,'hue':hue,'icon_svg':svg_for(kind,'category-'+cid)})
@@ -128,8 +131,6 @@ path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
 e=html.escape
 def ready(c):
     return sum(1 for t in c['tools'] if t['status']=='source')
-def slug(name):
-    return re.sub(r'[^a-z0-9]+','-',name.lower()).strip('-')
 def card(tool,category):
     # Uniform cards: icon, name, one short line and a footer with the category
     # and, only when not yet available, a status. The full description stays in
@@ -140,7 +141,7 @@ def card(tool,category):
     if tool.get('guide'):
         content=f'<a class="tool-card-link" href="/{e(tool["guide"])}">{content}</a>'
     else:
-        content=f'<a class="tool-card-link" href="/tools/{slug(tool["name"])}" aria-label="About {e(tool["name"])}">{content}</a>'
+        content=f'<a class="tool-card-link" href="/{tool["page"]}" aria-label="About {e(tool["name"])}">{content}</a>'
     cls='tool-card has-guide' if tool.get('guide') else 'tool-card'
     return (f'<li class="{cls}" data-tool="{tool["id"]}" data-status="{tool["status"]}" title="{e(tool["description"])}">'
             +content

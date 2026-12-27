@@ -173,9 +173,10 @@ function fileRoute(from: string | undefined, to: string | undefined, text: strin
 /** Requests for capabilities that are planned, with the closest tool today. */
 const PLANNED_TASKS: { test: RegExp; notice: string; fallback?: string[]; unless?: RegExp }[] = [
   { test: /\b(upscale|upscaling|super resolution|increase\b.*\bresolution|(higher|more|better) resolution|unblur|deblur|restore)\b/, notice: "AI upscaling and restoration are planned. Enhance images can sharpen, and Resize can enlarge, today.", fallback: ["resize", "enhance"] },
-  { test: /transparent|remove (the )?(white )?background|background remov|cut ?out (the )?(person|subject|background)|erase background|no background/, notice: "Background removal is planned. Canvas and borders can add a transparent canvas today.", fallback: ["canvas"], unless: /canvas|border/ },
+  { test: /transparent|remove (the |a |an |my )?(white )?background|background remov|cut ?out (the )?(person|subject|background)|erase background|no background/, notice: "Background removal is planned. Canvas and borders can add a transparent canvas today.", fallback: ["canvas"], unless: /canvas|border/ },
   { test: /\b(burn(ed|t)?[- ]?in|burn(ing)?\b.*\b(subtitles?|captions?)|hard(coded?)?[- ]?(subs?|subtitles?|captions?))\b/, notice: "Drawing subtitles into the picture isn't available. Add subtitles to video puts them in as a track players can switch on.", fallback: ["subtitle-add"] },
   { test: /\b(aloud|out loud|text to speech|narrat\w*)\b/, notice: "Reading files aloud isn’t available." },
+  { test: /\b(edit|change|correct|fix|replace) (the )?(text|words|wording|spelling)\b.*\b(word|docx?|document|odt)\b/, notice: "Filewirl converts and joins documents; it doesn't edit their text." },
   { test: /\bmemes?\b/, notice: "Meme captions are planned. Watermark images can add text today.", fallback: ["watermark"] },
   { test: /\bpdfs?\b.*\b(to|into|as)\s+(excel|xlsx|powerpoint|pptx)\b/, notice: "Converting PDFs to spreadsheets and slides is planned. Convert documents can save a PDF's text as Word, Markdown or text." },
   { test: /\b(edit|change (the )?(text|words|wording))\b.*\bpdfs?\b|\bpdfs?\b.*\bedit\b/, notice: "Editing PDF content is planned. Filewirl can sign, fill, annotate, redact and arrange PDFs today; it does not rewrite their text.", fallback: ["pdf-watermark", "pdf-number"], unless: /\b(fill|sign\w*|highlight\w*|annotat\w*|header|footer|resize|watermark|stamp|page numbers?|number (the )?pages|title|author|subject|keywords?|metadata|properties)\b/ },
@@ -184,23 +185,23 @@ const PLANNED_TASKS: { test: RegExp; notice: string; fallback?: string[]; unless
 /** Everyday words and their registry meaning; several words can share one tool. */
 const SYNONYMS: Record<string, string[]> = {
   convert: ["change", "save as", "export", "type", "extension", "file type", "transform", "switch", "turn into", "format", "converter", "jpg", "jpeg", "png", "webp"],
-  compress: ["squash", "slow", "slowly", "loading", "page speed", "smaller", "reduce", "shrink", "optimise", "optimize", "lighter", "minify", "squeeze", "compact", "kb", "mb", "big", "heavy", "weight", "tinypng", "file size", "reduce size", "smaller size", "size limit", "photo size", "image size", "email", "upload", "whatsapp", "web", "website", "attachment"],
-  resize: ["downsize", "upsize", "same size", "uniform", "smaller", "small", "bigger", "larger", "enlarge", "scale", "dimensions", "width", "height", "pixels", "downscale", "upscale", "resolution", "shrink", "thumbnail", "px"],
-  crop: ["bars", "black bars", "remove border", "remove borders", "zoom in", "cut", "trim", "cutout", "aspect", "square", "frame"],
+  compress: ["weight", "lighter", "image weight", "bring down", "space", "storage", "disk", "taking too much", "too much space", "squash", "slow", "slowly", "loading", "page speed", "smaller", "reduce", "shrink", "optimise", "optimize", "lighter", "minify", "squeeze", "compact", "kb", "mb", "big", "heavy", "weight", "tinypng", "file size", "reduce size", "smaller size", "size limit", "photo size", "image size", "email", "upload", "whatsapp", "web", "website", "attachment"],
+  resize: ["wallpaper", "stretch", "wider", "taller", "banner", "downsize", "upsize", "same size", "uniform", "smaller", "small", "bigger", "larger", "enlarge", "scale", "dimensions", "width", "height", "pixels", "downscale", "upscale", "resolution", "shrink", "thumbnail", "px"],
+  crop: ["cut away", "cut off", "cut out", "edges", "bars", "black bars", "remove border", "remove borders", "zoom in", "cut", "trim", "cutout", "aspect", "square", "frame"],
   rotate: ["turn", "mirror", "flip", "upside", "sideways", "straighten", "orientation", "degrees", "down"],
   adjust: ["desaturate", "saturate", "dark", "dim", "bright", "sepia", "tone", "warm", "cool", "too dark", "too bright", "brightness", "contrast", "saturation", "exposure", "grayscale", "greyscale", "black and white", "monochrome", "colour", "color", "edit", "enhance", "filter", "brighter", "darker", "vivid", "editor"],
   enhance: ["sharpen", "sharper", "sharp", "crisp", "crisper", "clearer", "clarity", "blurry", "soft", "out of focus", "grain", "grainy", "noise", "noisy", "denoise", "speckles", "night", "low light", "dull", "flat", "washed out", "auto fix", "auto enhance", "enhance", "improve", "better quality", "fix photo", "levels", "auto levels"],
-  watermark: ["name", "corner", "credit", "my name", "logo", "stamp", "copyright", "brand", "overlay", "caption", "text on"],
+  watermark: ["brand my", "name", "corner", "credit", "my name", "logo", "stamp", "copyright", "brand", "overlay", "caption", "text on"],
   canvas: ["border", "padding", "frame", "margin", "background", "extend", "letterbox", "pad"],
   metadata: ["exif", "gps", "location", "camera", "private", "privacy", "information", "info", "geotag", "details", "strip", "taken", "date", "when taken", "date taken", "where taken"],
-  redact: ["blur", "pixelate", "censor", "hide", "anonymise", "anonymize", "mosaic", "face", "faces", "plate", "black out", "mask", "conceal", "someone", "person", "people"],
+  redact: ["cover", "scribble", "blur", "pixelate", "censor", "hide", "anonymise", "anonymize", "mosaic", "face", "faces", "plate", "black out", "mask", "conceal", "someone", "person", "people"],
   palette: ["colours", "colors", "hex", "swatch", "dominant", "scheme", "eyedropper", "picker"],
-  icons: ["favicon", "ico", "app icon", "icon", "website icon"],
-  combine: ["join", "merge", "stitch", "collage", "grid", "side by side", "together", "montage", "contact sheet", "tile", "stack", "panorama", "append", "vertically", "horizontally", "sprite", "sprite sheet", "one image"],
+  icons: ["tab icon", "browser icon", "favicon", "ico", "app icon", "icon", "website icon"],
+  combine: ["one long", "one picture", "join", "merge", "stitch", "collage", "grid", "side by side", "together", "montage", "contact sheet", "tile", "stack", "panorama", "append", "vertically", "horizontally", "sprite", "sprite sheet", "one image"],
   split: ["in half", "halves", "panorama", "slides", "cut", "slice", "divide", "tiles", "pieces", "chop", "instagram grid", "carousel", "cut into", "split image", "split photo", "squares", "parts"],
   "images-pdf": ["photos to pdf", "images to pdf", "jpg to pdf", "png to pdf", "scan", "scans", "document from images", "print", "one pdf"],
   animation: ["frames", "frame", "animated", "gif frames", "extract frames", "stills"],
-  "pdf-organize": ["order", "wrong order", "sequence", "first page", "last page", "front", "reorder", "rearrange", "organise", "organize", "sort pages", "delete pages", "remove pages", "move pages", "arrange", "delete", "remove", "duplicate"],
+  "pdf-organize": ["swap", "switch pages", "order", "wrong order", "sequence", "first page", "last page", "front", "reorder", "rearrange", "organise", "organize", "sort pages", "delete pages", "remove pages", "move pages", "arrange", "delete", "remove", "duplicate"],
   "pdf-merge": ["to the end of", "end of another", "add pdf", "attach", "combine pdf", "join pdf", "merge pdf", "append pdf", "join", "combine", "together"],
   "pdf-split": ["separate", "divide", "break", "split", "each page", "every page"],
   "pdf-images": ["pdf to jpg", "pdf to png", "pdf to image", "page images", "pages as images", "render", "rasterise", "rasterize", "export pages"],
@@ -263,9 +264,9 @@ const SYNONYMS: Record<string, string[]> = {
   "video-frames": ["thumbnail from video", "screenshot from video", "extract frames", "video to images", "video still", "poster frame"],
   "video-convert": ["movie", "clip", "footage", "film", "smaller video", "compress video", "trim video", "cut video", "720p", "1080p", "4k", "hevc", "h265", "prores", "screen recording"],
   "video-audio": ["soundtrack", "sound from video", "audio from video", "music from video", "extract audio", "mp4 to mp3", "video to audio"],
-  checksum: ["identical", "same file", "match", "matches", "equal", "tampered", "corrupt", "corrupted", "hash", "sha256", "sha", "verify", "integrity", "checksum", "fingerprint", "md5", "compare"],
+  checksum: ["modified", "altered", "unchanged", "not changed", "identical", "same file", "match", "matches", "equal", "tampered", "corrupt", "corrupted", "hash", "sha256", "sha", "verify", "integrity", "checksum", "fingerprint", "md5", "compare"],
 };
-const STOP = new Set(["a", "an", "the", "my", "me", "i", "want", "need", "please", "how", "do", "can", "to", "into", "in", "of", "for", "from", "with", "and", "on", "it", "its", "this", "these", "those", "some", "all", "is", "are", "be", "so", "that", "too", "way", "just", "you", "your", "would", "like", "help", "should", "could", "there", "any", "every", "each", "one", "up", "at", "by", "as", "or", "very", "really", "our", "we", "us", "them", "they", "what", "which", "let", "lets", "im", "ive", "dont", "doesnt", "will", "via", "using", "use", "app", "tool", "tools", "online", "free", "quick", "quickly", "easy", "easily", "fast", "best", "good", "only", "number", "no", "was", "were", "been", "has", "have", "had", "when", "see", "show", "know", "if", "then", "than", "got", "does", "did", "batch", "bulk", "multiple", "several", "many", "lots",
+const STOP = new Set(["a", "an", "the", "my", "me", "i", "want", "need", "please", "how", "do", "can", "to", "into", "in", "of", "for", "from", "with", "and", "on", "it", "its", "this", "these", "those", "some", "all", "is", "are", "be", "so", "that", "too", "way", "just", "you", "your", "would", "like", "help", "should", "could", "there", "any", "every", "each", "one", "up", "at", "by", "as", "or", "very", "really", "different", "other", "another", "certain", "main", "long", "sure", "certainly", "such", "something", "anything", "nothing", "our", "we", "us", "them", "they", "what", "which", "let", "lets", "im", "ive", "dont", "doesnt", "will", "via", "using", "use", "app", "tool", "tools", "online", "free", "quick", "quickly", "easy", "easily", "fast", "best", "good", "only", "number", "no", "was", "were", "been", "has", "have", "had", "when", "see", "show", "know", "if", "then", "than", "got", "does", "did", "batch", "bulk", "multiple", "several", "many", "lots",
   "photo", "photos", "image", "images", "picture", "pictures", "pic", "pics", "file", "files", "selfie", "selfies", "screenshot", "screenshots"]);
 /** Verbs that say little on their own; they count only when nothing else matches. */
 const GENERIC = new Set(["make", "change", "convert", "turn", "get", "create", "new", "put", "save", "open", "edit", "do", "fix", "add", "set", "give"]);
@@ -273,9 +274,59 @@ const NUMBERS: Record<string, string> = { two: "2", three: "3", four: "4", five:
 
 const normalise = (text: string) =>
   text.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[’']/g, "").replace(/×/g, "x");
+/** Words the rules below look for. A misspelt request is read as the nearest one. */
+const KEYWORDS = [..."compress convert resize picture photo image video audio sound music merge combine remove delete password protect unlock watermark rotate extract document excel spreadsheet powerpoint presentation subtitles split background transparent signature metadata location duplicate rename archive checksum barcode smaller reduce quality format unzip crop file files word pages mute redact encrypt screenshot change subtitle favicon footage recording corrupt broken".split(" ")];
+/** Common misspellings too short or too far off for the distance rule. */
+const MISSPELT: Record<string, string> = { pfd: "pdf", dpf: "pdf", pdff: "pdf", ppdf: "pdf", jpge: "jpeg", jepg: "jpeg", jgp: "jpg", gpj: "jpg", pgn: "png", foto: "photo", fotos: "photos", poto: "photo", potos: "photos", pix: "pictures", vid: "video", vids: "videos", vdo: "video", vedio: "video", exel: "excel", exell: "excel", xcel: "excel", zipp: "zip", cod: "code", ziped: "zipped", spilt: "split", heci: "heic", hiec: "heic", mp: "mb" };
+/** Real words that look like a misspelt keyword, and must stay as they are. */
+const REAL = new Set("fill fils film films field filed fire five fine life while mile world work wood ward would words lord wide videos phone photon phones mage page paged pager stage images imaged sort spit spot slit split merged remote removed music muse mule minute route rotated crow drop chop crops creep corp unless passage message voice void video found round bound ground pound sounds sent second play plays former formal formats reform convent concert convers inverse adult edit exact extra expect extent cell excess exceed except refuse produce reduced renamed remain reside residue design delate relate picnic feature capture structure texture mixture fixture archived arrive chive place places clear clean clearer smell small mall smaller filter filler tiles title piles smiles miles lines words sword war dates data rate mate gate gates pads achieve archival audit auditor checkout checkup cocaine combat columbine commune compile comprise compass congress concept concern connect consent consort contact content contest context contort convene converge converse convict covert crap crocodile crow deflate deplete delicate duplicity encrust expel extinct filet foremast foreman imagine imagery location legation lobation music musical mere mote mute password passport picturesque posture puncture plicate photon proto portent prefect pretest pretext product products project projects prosect prospect protein protest qualify quantity react redraft refract retract remorse resolve revolve relove reflame restate respite reside resident signatory sampler smarter smaller smelter speller spiller stapler stealer sounder splat splint spilt stable unblock unluck unlucky waterway wordy wore worm worn waterman impose impress process progress profile premium preset recipe rescue review rewrite context".split(" "));
+let vocabulary: Set<string> | undefined;
+/** Every word search knows by itself, which spelling repair leaves alone. */
+function known(word: string) {
+  vocabulary ??= new Set([...KEYWORDS, ...Object.keys(FORMATS), ...Object.entries(SYNONYMS).flatMap(([id, list]) => [...id.split("-"), ...list.flatMap(tokens)]), ...STOP, ...GENERIC, ...Object.keys(NUMBERS)].flatMap((w) => [w, stem(w)]));
+  return vocabulary.has(word) || vocabulary.has(stem(word));
+}
+/** “jpgtopdf” and “compressvideo” are words run together: split only where every piece is known. */
+function apart(word: string): string | undefined {
+  const pair = /^([a-z0-9]+?)(to|into|2)([a-z0-9]+)$/.exec(word);
+  if (pair && FORMATS[pair[1]] && (FORMATS[pair[3]] || /^(text|image|images)$/.test(pair[3]))) return `${pair[1]} to ${pair[3]}`;
+  for (let i = 3; i <= word.length - 3; i++) {
+    const [a, b] = [word.slice(0, i), word.slice(i)];
+    if (FORMATS[a] && b.startsWith("to") && FORMATS[b.slice(2)]) return `${a} to ${b.slice(2)}`;
+    const whole = (w: string) => KEYWORDS.includes(w) || KEYWORDS.includes(stem(w)) || !!FORMATS[w] || GENERIC.has(w);
+    if (whole(a) && whole(b)) return `${a} ${b}`;
+    // One of the two may be misspelt by a letter: “compresimage”.
+    const near = (w: string) => w.length >= 5 && KEYWORDS.find((k) => k[0] === w[0] && distance(w, k, 1) === 1);
+    if (whole(b) && near(a)) return `${near(a)} ${b}`;
+    if (whole(a) && near(b)) return `${a} ${near(b)}`;
+  }
+  return undefined;
+}
+/** Reads one word as it was probably meant. */
+function spelled(word: string): string {
+  if (Object.hasOwn(MISSPELT, word)) return MISSPELT[word];
+  if (word.length < 4 || /^\d/.test(word) || known(word) || REAL.has(word)) return word;
+  const split = word.length >= 6 ? apart(word) : undefined;
+  if (split) return split;
+  if (/\d/.test(word)) return word;
+  let best = word, least = word.length >= 7 ? 3 : 2;
+  for (const key of KEYWORDS) {
+    if (key.length < 4 || key[0] !== word[0]) continue;
+    const d = distance(word, key, least - 1);
+    if (d < least) [best, least] = [key, d];
+  }
+  return best;
+}
 /** Joins names and units written in several words so later rules see one token. */
 function rewrite(text: string) {
   return normalise(text)
+    .replace(/[a-z0-9]+/g, spelled)
+    // “pdf to word do”: the broken-English ending says nothing.
+    .replace(/ (do|please|plz|pls|karo|kijiye|na)$/g, "")
+    // “less mb”, “small kb”, “size do less”: broken ways to ask for a smaller file.
+    .replace(/\b(less|small|smaller|low|lower|fewer|reduced?) (mb|kb|size)\b/g, "smaller file size")
+    .replace(/\b(mb|kb|size) (kam|chhota|chota)\b|\b(kam|chhota|chota) (mb|kb|size)\b/g, "smaller file size")
+    .replace(/\b(mb|kb|size) (do |make |be )?(less|small|smaller|low|lower|fewer)\b/g, "smaller file size")
     .replace(/\bjpe?g\s*xl\b/g, "jpegxl")
     .replace(/\bjpe?g\s*2000\b/g, "jpeg2000")
     .replace(/\btar\.gz\b/g, "tgz")
@@ -406,6 +457,9 @@ function understand(text: string) {
       found.push(pdf ? { id: "pdf-compress", boost: 8 } : { id: "compress", params: { targetKB: kb }, summary: `Target ${kbLabel(kb)}`, boost: 8 });
   }
 
+  if (!pdf && pictures && /\b(change|set|choose|pick|adjust|edit|exact|custom|new|different)\b.*\b(size|dimensions?)\b/.test(text) && !/\b(smaller|file size|kb|mb)\b/.test(text))
+    found.push({ id: "resize", boost: 8 }, { id: "compress", boost: 5 });
+
   // Print resolution: “300 dpi”, “set dpi to 600”, “72 ppi”.
   const dpi = /\b(\d{2,5})\s*(?:dpi|ppi)\b/.exec(text) ?? /\b(?:dpi|ppi|print resolution)\s*(?:to|of|=|at)?\s*(\d{2,5})\b/.exec(text);
   if (dpi) {
@@ -497,6 +551,9 @@ function understand(text: string) {
     }
   }
 
+  if (!pdf && /\b(add|more|extra|empty|white|blank)\b.*\b(space|room|margins?|area)\b.*\b(around|beside|above|below|sides?)\b/.test(text)) found.push({ id: "canvas", boost: 10 });
+  if (/\b(main|dominant|which|what) colou?rs?\b/.test(text)) found.push({ id: "palette", boost: 9 });
+  if (!to && from && !kindOf(from) && !cannotOpen(from) && !PLANNED[from] && from !== "pdf" && /\b(convert|converter|change format|won ?t open|cant open|can ?t open|open)\b/.test(text) && !/\b(crop|compress|smaller|icons?)\b/.test(text) && !found.length) found.push({ id: "convert", boost: 8 });
   // Combine arrangements.
   if (joining && pictures || /\bcollage|contact sheet|sprite\b/.test(text)) {
     const layout = /\bcontact sheet|with (names|labels)\b/.test(text) ? "sheet"
@@ -539,6 +596,12 @@ function understand(text: string) {
     found.push({ id: "pdf-images", params: pageParams, summary: pageSummary, boost: 9 });
   if (documents && !pictures && /\b(rotate|turn|landscape|portrait|sideways|upside)\b/.test(text))
     found.push({ id: "pdf-rotate", boost: 8 });
+  if (pdf && !pictures && /\b(one|1|a single) pdf\b.*\b(from|out of|of)\b.*\bpdfs\b|\b(many|several|multiple|all|\d+) pdfs?\b.*\b(in|into|to|as) (one|1|a single)\b/.test(text))
+    found.push({ id: "pdf-merge", boost: 16 });
+  if (!pdf && !pictures && /\b(plain )?text\b.*\b(out of|from|in)\b.*\b(document|doc|word)\b/.test(text))
+    found.push({ id: "document-convert", params: { format: "txt" }, summary: "To text", boost: 10 });
+  if (/\b(passport|visa|id|profile) (photo|picture|image)\b.*\bsize\b|\bsize\b.*\b(passport|visa|id card) (photo|picture)\b/.test(text))
+    found.push({ id: "resize", boost: 12 }, { id: "crop", boost: 11 });
   if (pdf && !pictures && /\b(join|combine|merge|append|together)\b/.test(text))
     found.push({ id: "pdf-merge", boost: 8 });
   if (/\b(documents?)\b/.test(text) && /\b(join|combine|merge|together)\b/.test(text))
@@ -565,9 +628,9 @@ function understand(text: string) {
   if (pdf && /\b(watermark\w*|stamp\w*)\b/.test(text) && /\b(logo|image|picture|photo)\b/.test(text)) found.push({ id: "pdf-image-watermark", boost: 12 });
   if (pdf && /\b(a4|a5|a3|letter|legal|paper size|page size)\b/.test(text)) found.push({ id: "pdf-resize", boost: 9 });
   if (pdf && /\b(under|below|less than|max\w*|limit)\b.*\d\s*(kb|mb|k|m)\b/.test(text)) found.push({ id: "pdf-target-size", boost: 12 });
-  if (/\b(add|put|mix|replace|overlay)\b.*\b(audio|music|song|sound|soundtrack|voice ?over)\b.*\b(to|into|on|onto|in) (a |the |my )?(video|movie|clip|footage|mp4|mov)\b/.test(text)) found.push({ id: "video-add-audio", boost: 14 });
+  if (/\b(add|put|mix|replace|overlay)\b.*\b(audio|music|song|sound|soundtrack|voice ?over)\b.*\b(to|into|on|onto|in|behind|under|over) (a |the |my )?(video|movie|clip|footage|mp4|mov)\b/.test(text)) found.push({ id: "video-add-audio", boost: 14 });
   if (/\b(remove|strip|delete|clear)\b.*\b(metadata|tags|location|gps)\b/.test(text) && /\b(videos?|audio|mp3s?|mp4s?|movs?|m4as?|songs?|recordings?)\b/.test(text)) found.push({ id: "media-strip", boost: 12 });
-  if (pdf && /\b(watermark\w*|stamp\w*|draft|confidential)\b/.test(text))
+  if (pdf && /\b(watermark\w*|stamp\w*|draft|confidential)\b/.test(text) || documents && !pictures && /\b(watermark\w*|stamp\w*|confidential)\b/.test(text))
     found.push({ id: "pdf-watermark", boost: 10 });
   if (/\b(bar ?codes?|ean(8|13)?|upc|code ?(128|39)|data ?matrix|pdf417)\b/.test(text) && !/\bqr\b/.test(text))
     found.push({ id: /\b(read|scan|decode|from (a |the |my )?(photo|picture|image|screenshot)s?|in (a |the |my )?(photo|picture|image|screenshot)s?)\b/.test(text) ? "barcode-read" : "barcode-create", boost: 10 });
@@ -607,7 +670,7 @@ function understand(text: string) {
     if (video || !media) found.push({ id: "video-convert", params: { start }, summary, boost: video ? 10 : 8 });
     if (media || !video) found.push({ id: "audio-convert", params: { start }, summary, boost: media ? 10 : 8 });
   }
-  if (video && /\b(sound|audio|soundtrack|music|voice)\b/.test(text) && /\b(remove|mute|silence|without|strip)\b/.test(text)) {
+  if (video && /\b(sound|audio|soundtrack|music|voice)\b/.test(text) && /\b(remove|mute|silence|without|strip|delete|no|off|not? want)\b/.test(text)) {
     found.push({ id: "video-mute", boost: 12 });
   } else if ((media || video) && /\b(play|listen|watch|stream|record)\b/.test(text)) {
     notice = "Filewirl converts audio and video files; it doesn't play or record them.";
@@ -624,14 +687,14 @@ function understand(text: string) {
   // A GIF is made from a video; “gif frames” goes the other way, above.
   if (!video && /^(make|create)( (a|an|animated))? gifs?$/.test(text.trim())) found.push({ id: "video-convert", params: { format: "gif" }, summary: "To GIF", boost: 12 });
   if (media && !video) {
-    if (/\b(join|merge|combine|together|concatenate|one after another|back to back)\b/.test(text)) found.push({ id: "audio-merge", boost: 9 });
+    if (/\b(join|merge|combine|together|concatenate|stitch|glue|one after another|back to back)\b/.test(text)) found.push({ id: "audio-merge", boost: 13 });
     else found.push({ id: "audio-convert", boost: 8 });
   }
   // Splitting, joining, tags, GIF edits and archive checks.
   const cutting = !lead && /\b(split|cut|divide|chop|break)\b.*\b(parts?|pieces|segments?|chunks?|every|minutes?|seconds?)\b|\bsplit\b/.test(text);
   if (video && cutting && !/\b(audio|sound)\b/.test(text)) found.push({ id: "video-split", boost: 12 });
   if (media && !video && cutting) found.push({ id: "audio-split", boost: 12 });
-  if (video && /\b(join|merge|combine|concatenate|stitch)\b/.test(text)) found.push({ id: "video-merge", boost: 12 });
+  if (video && /\b(join|merge|combine|concatenate|stitch|glue|attach|together)\b/.test(text)) found.push({ id: "video-merge", boost: 12 });
   if (/\bgifs?\b/.test(text) && !video && /\b(resize|smaller|shrink|compress|optimi[sz]e|speed|faster|slower|slow)\b/.test(text)) found.push({ id: "video-gif-edit", boost: 12 });
   if (/\bid3\b|\b(mp3|song|music|audio|track)\b.*\b(tags?|artist|album)\b|\b(tags?|artist|album)\b.*\b(mp3|song|music|audio|track)\b/.test(text)) found.push({ id: "audio-tags", boost: 11 });
   if (/\b(zip|archive|7z|tar|tgz|rar)\b.*\b(damaged|corrupt(ed)?|broken|intact|integrity)\b|\b(damaged|corrupt(ed)?|broken|test|verify)\b.*\b(zip|archive|7z|tarball)\b/.test(text)) found.push({ id: "archive-test", boost: 11 });
@@ -648,10 +711,10 @@ function understand(text: string) {
   const csv = /\b(csvs?|tsvs?)\b/.test(text);
   if (csv && /\b(merge|combine|join|append|stack|together)\b/.test(text)) found.push({ id: "csv-merge", boost: 9 });
   if (csv && /\b(split|chunks?|break|divide|parts|smaller files)\b/.test(text)) found.push({ id: "csv-split", boost: 9 });
-  if ((csv || /\brows?\b/.test(text)) && /\b(clean|tidy|dedupe|duplicates?|duplicated|trim|whitespace|empty rows?|blank rows?)\b/.test(text)) found.push({ id: "csv-clean", boost: 9 });
+  if ((csv || /\brows?\b/.test(text)) && /\b(clean|tidy|dedupe|duplicates?|duplicated|trim|whitespace|(empty|blank) (rows?|lines?))\b/.test(text)) found.push({ id: "csv-clean", boost: 9 });
   if (/\b(excel|xlsx|workbooks?|spreadsheets?|sheets)\b/.test(text) && /\b(merge|combine|join|together|one workbook)\b/.test(text)) found.push({ id: "sheet-merge", boost: 9 });
-  if (/\b(word|docx|odt|markdown|rtf|text files?)\b/.test(text) && /\b(merge|combine|join|together|into one)\b/.test(text)) found.push({ id: "document-merge", boost: 9 });
-  if (/\b(images?|pictures?|photos?|media|videos?)\b.*\b(from|out of|inside|in)\b.*\b(word|docx|pptx|powerpoint|excel|xlsx|odt|epub|presentation|document|pdf)\b/.test(text)) found.push({ id: "office-media", boost: 10 });
+  if (/\b(word|docx|odt|markdown|rtf|text files?)\b/.test(text) && /\b(merge|combine|join|together|into one|into 1|stitch|append)\b|\b(several|many|all|multiple|\d+)\b.*\b(documents|files|docs)\b.*\b(in|into|as) (a single|one|1)\b/.test(text)) found.push({ id: "document-merge", boost: 11 });
+  if (/\b(images?|pictures?|photos?|media|videos?)\b.*\b(from|out of|inside|in)\b.*\b(word|docx|pptx|powerpoint|excel|xlsx|odt|epub|presentation|document|pdf)\b/.test(text)) found.push({ id: "office-media", boost: /\b(out of|inside)\b/.test(text) ? 14 : 10 });
   if (/\b(encoding|utf ?8|utf ?16|mojibake|garbled|weird characters|strange characters|latin ?1|windows ?1252|line endings?|crlf)\b/.test(text)) found.push({ id: "text-encoding", boost: 9 });
   if (/\bbase ?64\b/.test(text)) found.push({ id: "base64", boost: 10 });
   // File utilities: names, copies, checksums and parts.
@@ -666,10 +729,24 @@ function understand(text: string) {
   else if (hashWords) found.push({ id: "checksum", boost: 7 });
   if (/\b(split|cut|break|chop|divide)\b.*\b(large|big|huge)?\s*files?\b.*\b(parts?|pieces|chunks?|smaller)\b|\bfile into (parts|pieces|chunks)\b/.test(text) && !tabular && !PICTURES.test(text)) found.push({ id: "file-split", boost: 9 });
   if (/\b(join|reassemble|combine|merge|put)\b.*\b(parts?|pieces|chunks?|\.?00\d)\b/.test(text) && !tabular) found.push({ id: "file-join", boost: 9 });
+  if (/\b(recover|restore|rebuild|rejoin|reassemble|reunite|undo|put back|get back|join|combine|merge)\b.*\b(split|cut|divided|chopped)\b/.test(text) && /\b(files?|parts?|pieces)\b/.test(text) && !tabular && !pdf && !video && !media) found.push({ id: "file-join", boost: 14 });
+  if (/\b(big|large|huge|one)\b.*\bfile\b.*\b(many|several|small|smaller)\b.*\bfiles?\b|\bfile\b.*\binto (many|several|small|smaller)\b/.test(text) && !tabular && !pdf && !PICTURES.test(text)) found.push({ id: "file-split", boost: 9 });
+  if (/\b(which|find|any|are there)\b.*\bfiles?\b.*\bsame\b/.test(text) && !tabular && !/\b2 files?\b/.test(text)) found.push({ id: "duplicates", boost: 10 });
+  if (/\bnumber (my |the |all |these )*(files|photos|pictures|images|songs)\b|\b(files|photos|pictures|images|songs)\b.*\b(proper|better|new|different) names?\b/.test(text)) found.push({ id: "batch-rename", boost: 11 });
+  if (/\b(downloads?|downloaded|copied|arrived?)\b.*\b(correct|correctly|intact|complete|undamaged|damaged|corrupt|corrupted|safe|genuine)\b/.test(text)) found.push({ id: "checksum", boost: 8 }, { id: "hash-verify", boost: 6 });
+  if (/\b(crooked|tilted|slanted|skewed|not straight|straighten)\b/.test(text) && !pdf) found.push({ id: "rotate", boost: 8 });
   if (/\b(file (info|information|details)|what (kind|type) of file is|wrong extension|real (file )?type)\b/.test(text)) found.push({ id: "file-report", boost: 8 });
   if (/\b(presentations?|slide ?decks?|slideshows?|powerpoints?)\b/.test(text) && !found.some((f) => f.id === "slides-convert")) found.push({ id: "slides-convert", boost: 7 });
   if (/\b(ebooks?|e-books?|epubs?)\b/.test(text) && !found.some((f) => f.id === "ebook-convert")) found.push({ id: "ebook-convert", boost: 7 });
 
+  if (/\b(download|save)\b.*\b(youtube|instagram|tiktok|facebook|spotify|netflix)\b|\b(youtube|tiktok|spotify)\b.*\bdownload/.test(text)) {
+    notice = "Filewirl works on files already on your computer; it doesn't download from websites.";
+    alone = true;
+  }
+  if (/\btranslate\b/.test(text) && !/\bsubtitles?\b/.test(text)) {
+    notice = "Filewirl doesn't translate between languages.";
+    alone = true;
+  }
   // A specific planned task (“pdf to word”) explains more than its file family.
   for (const task of PLANNED_TASKS)
     if (task.test.test(text) && !(task.unless?.test(text))) {

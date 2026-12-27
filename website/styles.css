@@ -1481,6 +1481,29 @@ h3 {
 .empty-search[hidden] {
   display: none;
 }
+.search-notice {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--editorial-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  line-height: 1.5;
+}
+.search-notice[hidden] {
+  display: none;
+}
+.search-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.tool-card mark {
+  background: none;
+  color: inherit;
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 3px;
+}
 .empty-search p {
   color: var(--muted);
 }

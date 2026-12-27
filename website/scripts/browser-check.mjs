@@ -73,14 +73,19 @@ const ready = async (page) => {
     );
   });
 };
-try {
+// The whole check is long. FILEWIRL_SITE_PART=light, dark or behaviour runs one
+// part, so the three can run side by side; without it everything runs.
+const part = process.env.FILEWIRL_SITE_PART;
+assert(!part || ["light", "dark", "behaviour"].includes(part), `Unknown part: ${part}`);
+const themes = part === "behaviour" ? [] : part ? [part] : ["light", "dark"];
+try { parts: {
   browser = await chromium.launch({
     headless: true,
     ...(process.env.FILEWIRL_CHROMIUM
       ? { executablePath: process.env.FILEWIRL_CHROMIUM }
       : {}),
   });
-  for (const theme of ["light", "dark"])
+  for (const theme of themes)
     for (const [width, height] of [
       [1680, 1000],
       [1280, 900],
@@ -139,7 +144,7 @@ try {
     }
   // Documentation and comparison pages on a small phone, a tablet and a laptop.
   const contentSlugs = JSON.parse(await readFile(resolve(web, "pages.json"), "utf8")).pages.map((g) => g.slug);
-  for (const theme of ["light", "dark"])
+  for (const theme of themes)
     for (const [width, height] of [[320, 700], [820, 1180], [1024, 768]]) {
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce" });
       const page = await context.newPage();
@@ -167,7 +172,7 @@ try {
   // errors or failed requests, no horizontal overflow, no axe violations, one
   // h1, structured data that parses, and a working question disclosure.
   const guideSlugs = JSON.parse(await readFile(resolve(web, "guides.json"), "utf8")).guides.map((g) => g.slug);
-  for (const theme of ["light", "dark"])
+  for (const theme of themes)
     for (const [width, height] of [[375, 812], [1280, 900]]) {
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce" });
       const page = await context.newPage();
@@ -195,6 +200,11 @@ try {
       await context.close();
       checks.push(`${theme}: ${guideSlugs.length} task pages at ${width}px, no console errors, no overflow, accessible, structured data`);
     }
+  if (themes.length === 1) {
+    assert.deepEqual(errors, []);
+    console.log(checks.map((s) => `✓ ${s}`).join("\n"));
+    break parts;
+  }
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1100 },
     colorScheme: "light",
@@ -353,6 +363,23 @@ try {
   await page.locator("#tool-search").fill("zzzz-no-such-tool");
   assert.equal(await page.locator(".tool-card").count(), 0);
   assert(await page.locator("#empty-search").isVisible());
+  assert((await page.locator(".search-suggestions button").count()) >= 2, "An empty search offers places to look");
+  // The site finds what the app finds: the same engine, wording and order.
+  const firstTool = async (q) => {
+    await page.locator("#tool-search").fill(q);
+    return page.locator(".tool-card").first().getAttribute("data-tool", { timeout: 5000 });
+  };
+  for (const [q, id] of [["join two pdf files", "pdf-merge"], ["make image less size", "compress"], ["jpgtopdf", "images-pdf"], ["vidio sound remove", "video-mute"], ["exel to csv", "sheet-convert"], ["recover the split files", "file-join"]]) assert.equal(await firstTool(q), id, q);
+  await page.locator("#tool-search").fill("compres pdf");
+  assert.deepEqual(await page.locator(".tool-card").first().locator("mark").allTextContents(), ["Compress", "PDF"]);
+  await page.locator("#tool-search").fill("make background transparent");
+  assert.match(await page.locator(".search-notice").textContent(), /Background removal is planned/);
+  // A match in another category is offered, not hidden.
+  await page.locator('.format-choice[data-category="audio"]').click();
+  await page.locator("#tool-search").fill("merge pdf");
+  await page.getByRole("button", { name: "Search all tools" }).click();
+  assert.equal(await page.locator(".tool-card").first().getAttribute("data-tool"), "pdf-merge");
+  await page.locator("#tool-search").fill("zzzz-no-such-tool");
   assert.notEqual(await page.locator(".directory-bar").evaluate((el) => getComputedStyle(el).position), "sticky", "The search bar is not pinned");
   await page.locator("#clear-filters").click();
   await page.locator('.format-choice[data-category="audio"]').click();
@@ -381,7 +408,7 @@ try {
   const card = page.locator('.tool-card[data-tool="convert"]');
   assert.equal(await card.getAttribute("title"), catalogue.studio_tools.find((t) => t.id === "convert").description);
   assert.equal(await card.locator("a.tool-card-link").getAttribute("href"), "/convert-images");
-  assert.equal(await page.locator(".tool-card-link").count(), catalogue.categories.flatMap(c => c.tools).filter(t => t.guide).length);
+  assert.equal(await page.locator(".tool-card-link").count(), cards, "Every tool links to its guide or its own page");
   assert(await page.locator(".tool-card-link").evaluateAll(links => links.every(link => {
     const icon = link.querySelector(".tool-operation-icon").getBoundingClientRect();
     const heading = link.querySelector("h3").getBoundingClientRect();
@@ -993,7 +1020,7 @@ try {
   assert.deepEqual(errors, []);
   console.log(checks.map((s) => `✓ ${s}`).join("\n"));
   console.log(`Initial resource transfer: ${resourceBytes} bytes.`);
-} finally {
+} } finally {
   await browser?.close();
   await new Promise((r) => server.close(r));
 }

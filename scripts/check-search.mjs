@@ -7,6 +7,7 @@ import { searchTools, heicSearch, distance, highlight, highlightTerms } from "..
 import { corpus } from "./search-corpus.mjs";
 import { heldout } from "./search-heldout.mjs";
 import { heldoutFiles } from "./search-heldout-files.mjs";
+import { heldoutRound5 } from "./search-heldout-round5.mjs";
 import { syntheticCatalogue } from "./search-catalogue.mjs";
 const root = resolve(import.meta.dirname, "..");
 const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
@@ -167,6 +168,17 @@ assert.ok(unseenFiles.top3 / unseenFiles.ranked >= 0.88, "held-out files top-3 f
 assert.ok(unseenFiles.recognised / unseenFiles.unsupported >= 0.6, "held-out files unsupported recognition fell below 60%");
 assert.ok(unseenFiles.incorrect <= 5, "held-out files confidently wrong results rose above 5");
 
+// Held-out everyday requests: broken English, typos and words run together.
+const everyday = evaluate(heldoutRound5, registry);
+report("Held-out round 5", everyday);
+for (const f of everyday.failures) console.log("  · miss:", f);
+// First measurement of this round: top-1 82.1%, top-3 91.1%, 6 confidently
+// wrong, all unsupported recognised. Floors sit just under.
+assert.ok(everyday.top1 / everyday.ranked >= 0.8, "round 5 top-1 fell below 80%");
+assert.ok(everyday.top3 / everyday.ranked >= 0.9, "round 5 top-3 fell below 90%");
+assert.ok(everyday.recognised === everyday.unsupported, "round 5 listed tools for a request Filewirl can't do");
+assert.ok(everyday.incorrect <= 6, "round 5 confidently wrong results rose above 6");
+
 // A larger catalogue of genuinely different capabilities (audio, video,
 // archives, documents, data, fonts and more, each with its own verbs and
 // formats) must keep search fast and must not bury today's tools.
@@ -176,7 +188,7 @@ report(`Corpus over ${big.length} tools`, scaled);
 assert.ok(scaled.p95 < 60, `search over ${big.length} tools took ${scaled.p95.toFixed(1)} ms at p95`);
 assert.ok(scaled.top3 / scaled.ranked >= 0.9, `today's tools left the top 3 too often in a large catalogue: ${pct(scaled.top3, scaled.ranked)}`);
 // Highlighting marks the words that matched, including plurals and prefixes.
-assert.deepEqual(highlight("Compress images", highlightTerms("compres")).filter((p) => p.hit).map((p) => p.text), ["Compres"]);
+assert.deepEqual(highlight("Compress images", highlightTerms("compres")).filter((p) => p.hit).map((p) => p.text), ["Compress"], "a misspelt word marks the word it was read as");
 assert.deepEqual(highlight("Merge PDFs", highlightTerms("merge pdf")).filter((p) => p.hit).map((p) => p.text), ["Merge", "PDF"]);
 assert.equal(distance("compres", "compress"), 1);
 assert.equal(distance("wtaermark", "watermark"), 1);
