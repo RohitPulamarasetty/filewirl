@@ -121,5 +121,4 @@ class Studio:
         self.until(lambda: title in (self.d("text", "main h1") or []), f"{title} did not open")
 
     def errors(self):
-        found = self.js("(() => { const e = window.__errors ?? []; window.__errors = []; return e })()") or []
-        return [e for e in found if "ResizeObserver" not in e]
+        return self.js("(() => { const e = window.__errors ?? []; window.__errors = []; return e })()") or []

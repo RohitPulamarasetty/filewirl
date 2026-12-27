@@ -16,12 +16,14 @@ if (shots) await mkdir(shots, { recursive: true });
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 const server = createServer(async (req, res) => {
   const path = resolve(web, "." + new URL(req.url, "http://localhost").pathname.replace(/^\/$/, "/index.html"));
-  const body = path.startsWith(web + sep) && types[extname(path)] ? await readFile(path).catch(() => null) : null;
+  let body = path.startsWith(web + sep) && types[extname(path)] ? await readFile(path).catch(() => null) : null;
+  // Scrollbars take room, as on Windows: a view then changes size as it fills.
+  if (body && path.endsWith(".css")) body += "\n*{scrollbar-width:auto!important;scrollbar-color:auto!important}::-webkit-scrollbar{width:15px;height:15px}";
   res.writeHead(body ? 200 : 404, { "content-type": types[extname(path)] ?? "text/plain" });
   res.end(body ?? "");
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
-const browser = await (process.env.FILEWIRL_TEST_BROWSER === "webkit" ? webkit : chromium).launch();
+const browser = await (process.env.FILEWIRL_TEST_BROWSER === "webkit" ? webkit.launch() : chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] }));
 
 // The page store alone: replies that hold nothing useful end as failed pages. They
 // used to be asked for again without a pause, which froze the window.
@@ -72,6 +74,8 @@ try {
     page.setDefaultTimeout(8000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    // "ResizeObserver loop" reaches the window only, not Playwright's list.
+    await page.addInitScript(() => { window.__errors = []; addEventListener("error", (e) => window.__errors.push(e.message)); });
     await page.addInitScript(toolDoubles);
     await page.addInitScript(double, count);
     await page.goto(`http://127.0.0.1:${server.address().port}`);
@@ -94,7 +98,7 @@ try {
       await bar.getByRole("button", { name: "Fit page" }).click();
       const [sheet, view] = [await page.locator(".sheet").boundingBox(), await page.locator(".document-preview").boundingBox()];
       assert(sheet.height <= view.height && sheet.y >= view.y, "the whole page fits");
-      assert.deepEqual(errors, []);
+      assert.deepEqual([...errors, ...(await page.evaluate(() => window.__errors))], []);
     })(),
     ...["light", "dark"].map(async (theme) => {
       const { page, errors, view, bar } = await visit(100, theme);
@@ -141,7 +145,7 @@ try {
       await page.keyboard.press("ArrowRight");
       await page.waitForFunction(() => document.querySelector(".pager input").value === "2");
       assert((await page.evaluate(() => window.__v.most)) <= 2, "at most two requests at once");
-      assert.deepEqual(errors, []);
+      assert.deepEqual([...errors, ...(await page.evaluate(() => window.__errors))], []);
     }),
     ...[5000, 50000].map(async (count) => {
       const { page, errors, view, bar } = await visit(count);
@@ -170,7 +174,7 @@ try {
         assert(off < 3, `page ${n} of ${count} is ${off}px off`);
         assert.equal(await box.inputValue(), String(n));
       }
-      assert.deepEqual(errors, []);
+      assert.deepEqual([...errors, ...(await page.evaluate(() => window.__errors))], []);
       console.log(`  ${count.toLocaleString()} pages: ${asked} drawn after a fling, 95% of frames within ${frames.toFixed(0)} ms`);
     }),
     (async () => {
@@ -179,7 +183,7 @@ try {
       await drawn(page, 1);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       if (shots) await page.screenshot({ path: join(shots, "viewer-narrow.png") });
-      assert.deepEqual(errors, []);
+      assert.deepEqual([...errors, ...(await page.evaluate(() => window.__errors))], []);
     })(),
   ]);
   console.log("✓ Page viewer: 1 to 50,000 pages, flung scrolling, zoom, thumbnails, failed pages and keys; axe clean");
