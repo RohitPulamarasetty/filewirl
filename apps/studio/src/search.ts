@@ -83,19 +83,16 @@ const FORMATS: Record<string, string> = {
 };
 /** A format word, allowing plurals such as “jpgs” or “pngs”. */
 const format = (word: string): string | undefined => FORMATS[word] ?? (word.length > 3 && word.endsWith("s") ? FORMATS[word.slice(0, -1)] : undefined);
-/** Formats that need a platform codec, and where Filewirl has one. */
-const PLATFORM_CODEC: Record<string, { mac: boolean; notice: string }> = {
-  heic: { mac: true, notice: "HEIC and HEIF photos open and save on macOS today. Windows and Linux support is planned." },
-};
-let platform = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent) ? "mac" : "other";
-/** For tests: search as a given desktop platform. */
-export function searchPlatform(name: "mac" | "other") {
-  platform = name;
+/** HEIC needs the computer's own codec; heic.svelte.ts says what it can do. */
+let heic = { open: true, save: true };
+export function heicSearch(found: { open: boolean; save: boolean }) {
+  heic = found;
 }
-const platformNotice = (format?: string) => {
-  const codec = format ? PLATFORM_CODEC[format] : undefined;
-  return codec && !(codec.mac && platform === "mac") ? codec.notice : undefined;
-};
+const HEIC_NEEDS = "On Windows that is Microsoft’s HEIF Image Extensions and HEVC Video Extensions; on Linux, libheif with its HEVC plugins.";
+const cannotOpen = (format?: string) =>
+  format === "heic" && !heic.open ? `Opening HEIC photos needs a codec this computer doesn’t have. ${HEIC_NEEDS}` : undefined;
+const cannotSave = (format?: string) =>
+  format === "heic" && !heic.save ? `Saving HEIC photos needs a codec this computer doesn’t have. ${HEIC_NEEDS}` : undefined;
 /** Formats Filewirl opens but cannot save yet. */
 const INPUT_ONLY: Record<string, string> = {
   jp2: "Saving as JPEG 2000 isn't available yet. Filewirl opens JPEG 2000 files and saves them as JPG, PNG, WebP and more.",
@@ -445,9 +442,9 @@ function understand(text: string) {
   } else if (to) {
     const source = from ?? (/^(photos?|images?|pictures?|pics?|scans?|screenshots?|graphics?|logos?|selfies?|it|them|this|file|files)$/.test((pair?.[1] ?? "it")) ? "image" : undefined);
     if (from && PLANNED[from]) notice = PLANNED[from];
-    else if (platformNotice(from)) notice = platformNotice(from);
+    else if (cannotOpen(from)) notice = cannotOpen(from);
     else if (PLANNED[to]) notice = PLANNED[to];
-    else if (platformNotice(to)) notice = platformNotice(to);
+    else if (cannotSave(to)) notice = cannotSave(to);
     else if (INPUT_ONLY[to]) notice = INPUT_ONLY[to];
     else if (source === "pdf" && to !== "pdf")
       found.push(
@@ -463,7 +460,7 @@ function understand(text: string) {
     }
   } else if (from) {
     if (PLANNED[from]) notice = PLANNED[from];
-    else if (platformNotice(from)) notice = platformNotice(from);
+    else if (cannotOpen(from)) notice = cannotOpen(from);
     else if (from === "heic" && /\b(convert|change|open|turn|save)\b/.test(text))
       found.push({ id: "convert", params: { format: "jpeg" }, summary: "To JPG", boost: 8 });
   }

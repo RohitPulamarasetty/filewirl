@@ -710,11 +710,6 @@ textarea.licenses {
 .sidebar-collapsed
   :is(
     .brand > span,
-    .nav-label,
-    .nav-caption,
-    .tool-search,
-    .sidebar-note,
-    .development,
     .count
   ) {
   display: none;
@@ -964,11 +959,11 @@ input[type="checkbox"],input[type="radio"] { accent-color:var(--accent);width:15
 .watermark-modes{margin-bottom:20px}.watermark-modes button{flex:1;border:0;background:transparent;color:var(--muted);border-radius:7px;padding:10px}.watermark-modes button[aria-pressed="true"]{background:var(--fw-raised);color:var(--ink)}
 .preview-zoom>span{width:auto;margin-left:5px;align-self:center}.preview-zoom>input{width:70px}.image-workspace .edit-preview-note{font-size:11px;margin-block:6px}
 /* Readable settings: every option at body size, help text one step smaller. */
-:is(.inspector,.pdf-settings) label,:is(.inspector,.pdf-settings) .check{font-size:13px;color:var(--ink)}
-:is(.inspector,.pdf-settings) .check{gap:10px;min-height:30px;margin:2px 0;cursor:pointer}
-:is(.inspector,.pdf-settings) .check input{flex:none;width:16px;height:16px}
-:is(.inspector,.pdf-settings) .help{font-size:12px;line-height:1.5;margin:4px 0 14px}
-:is(.inspector,.pdf-settings) label>span{font-size:12px}
+.pdf-settings label,.pdf-settings .check{font-size:13px;color:var(--ink)}
+.pdf-settings .check{gap:10px;min-height:30px;margin:2px 0;cursor:pointer}
+.pdf-settings .check input{flex:none;width:16px;height:16px}
+.pdf-settings .help{font-size:12px;line-height:1.5;margin:4px 0 14px}
+.pdf-settings label>span{font-size:12px}
 
 /* Welcome, update notice and About */
 .studio button.primary {

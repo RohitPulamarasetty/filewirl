@@ -4,7 +4,7 @@
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
-  import { isMac } from "./interfaceScale";
+  import { heic } from "./heic.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import PanelHead from "./PanelHead.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
@@ -292,7 +292,7 @@
   </div>
   {#if files.length}<div class="selection-bar"><span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="secondary" onclick={() => onchoose(true)} disabled={busy}>+ Add images</button></div>{/if}
 </section>
-  <DropStart icon="combine" title="Drop two or more images" label="Choose images" {hovering} note={imageInputs(isMac).join(" · ")}>
+  <DropStart icon="combine" title="Drop two or more images" label="Choose images" {hovering} note={imageInputs(heic.open).join(" · ")}>
     {#snippet actions()}<button class="choose" onclick={() => onchoose(false)}>Choose images</button>{/snippet}
   </DropStart>
 {:else}

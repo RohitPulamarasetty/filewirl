@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-heic-support"
+description = "Enables the heic_support command without any pre-configured scope."
+commands.allow = ["heic_support"]
+
+[[permission]]
+identifier = "deny-heic-support"
+description = "Denies the heic_support command without any pre-configured scope."
+commands.deny = ["heic_support"]

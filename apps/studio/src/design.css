@@ -2266,7 +2266,7 @@ h1[tabindex="-1"]:focus,
 .combine-presets svg rect { stroke: none; }
 .combine-presets label.selected svg { color: var(--fw-accent); opacity: 1; }
 .combine-field,
-.combine-field:not(.combine-slider) > :last-child:not(span) { max-width: 160px; }
+.combine-field > :last-child:not(span) { max-width: 160px; }
 .combine-field input[type="number"],
 .combine-field input:not([type]),
 .combine-field input:not([type]) { max-width: 160px; }
@@ -3018,8 +3018,8 @@ body.panel-resizing * {
 .mark-annotation[data-kind="rectangle"] { border: 2px solid var(--mark); }
 .edit-warning { margin: var(--s-2) 0; padding: var(--s-3); border-radius: var(--r-md); background: color-mix(in srgb, #e0820a 14%, transparent); font-size: var(--t-xs); line-height: 1.45; color: var(--ink); }
 .edit-actions, .pad-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-block: var(--s-2); }
-.studio :is(.add-tools, .edit-actions, .pad-actions, .area-list) button:not(.choose) { min-height: 30px; padding: 4px 10px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-xs); cursor: pointer; }
-.studio :is(.add-tools, .area-list) button[aria-pressed="true"] { border-color: var(--accent); background: var(--tint); }
+.studio :is(.edit-actions, .pad-actions, .area-list) button:not(.choose) { min-height: 30px; padding: 4px 10px; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-xs); cursor: pointer; }
+.studio .area-list button[aria-pressed="true"] { border-color: var(--accent); background: var(--tint); }
 .studio button:disabled { cursor: default; }
 .studio .signature-pad canvas { display: block; width: 100%; aspect-ratio: 3; background: #fff; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); touch-action: none; cursor: crosshair; }
 .file-pick, .form-label { display: grid; gap: 6px; margin-block: var(--s-3); font-size: var(--t-sm); font-weight: 560; overflow-wrap: anywhere; }

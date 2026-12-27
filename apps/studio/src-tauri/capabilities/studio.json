@@ -45,6 +45,7 @@
     "allow-open-support-page",
     "allow-app-version",
     "allow-audio-outputs",
+    "allow-heic-support",
     "allow-video-outputs",
     "allow-system-video-outputs",
     "allow-ocr-languages",

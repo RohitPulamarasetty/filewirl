@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { searchTools, searchPlatform, distance, highlight, highlightTerms } from "../apps/studio/src/search.ts";
+import { searchTools, heicSearch, distance, highlight, highlightTerms } from "../apps/studio/src/search.ts";
 import { corpus } from "./search-corpus.mjs";
 import { heldout } from "./search-heldout.mjs";
 import { heldoutFiles } from "./search-heldout-files.mjs";
@@ -12,6 +12,8 @@ const root = resolve(import.meta.dirname, "..");
 const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
 const top = (q, n = 1) => searchTools(q, registry).results.slice(0, n).map((r) => r.tool.id);
 const first = (q) => searchTools(q, registry).results[0];
+// A computer without a HEIC codec, until it is given one below.
+heicSearch({ open: false, save: false });
 const cases = [
   ["HEIC to JPG", null, /HEIC/],
   ["png to jpg", "convert", null, { format: "jpeg" }],
@@ -134,7 +136,7 @@ const report = (name, m) =>
 
 // Corpus: realistic, messy and unsupported requests that search was built
 // against. Every case must pass.
-searchPlatform("mac");
+heicSearch({ open: true, save: true });
 const tuned = evaluate(corpus, registry);
 report("Corpus", tuned);
 for (const f of tuned.failures) {
@@ -181,11 +183,11 @@ assert.equal(distance("wtaermark", "watermark"), 1);
 // Empty searches list everything; nonsense lists nothing.
 assert.equal(searchTools("", registry).results.length, registry.length);
 assert.equal(searchTools("zzqxv", registry).results.length, 0);
-// HEIC needs a platform codec: macOS opens and saves it, other platforms explain.
-searchPlatform("other");
-assert.match(searchTools("HEIC to JPG", registry).notice ?? "", /open and save on macOS today/);
-assert.match(searchTools("png to heic", registry).notice ?? "", /on macOS today/);
-searchPlatform("mac");
+// HEIC needs the computer's codec: where it is missing, search says which one.
+heicSearch({ open: false, save: false });
+assert.match(searchTools("HEIC to JPG", registry).notice ?? "", /Opening HEIC photos needs a codec.*Microsoft.*libheif/);
+assert.match(searchTools("png to heic", registry).notice ?? "", /Saving HEIC photos needs a codec/);
+heicSearch({ open: true, save: true });
 assert.equal(searchTools("HEIC to JPG", registry).notice, undefined);
 assert.deepEqual(first("HEIC to JPG").params, { format: "jpeg" });
 assert.equal(first("heic photos to pdf").tool.id, "images-pdf");

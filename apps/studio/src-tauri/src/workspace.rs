@@ -2755,6 +2755,21 @@ fn history_open(history: State<'_, History>, id: String, index: usize) -> Result
 fn history_reveal(history: State<'_, History>, id: String, index: usize) -> Result<(), String> {
     crate::platform::reveal(&history.output_path(&id, index)?)
 }
+/// Whether this computer's own codec can open and save HEIC photos.
+#[derive(serde::Serialize)]
+struct HeicSupport {
+    open: bool,
+    save: bool,
+}
+#[tauri::command(async)]
+fn heic_support() -> HeicSupport {
+    let has = |formats: Vec<filewirl_core::Format>| formats.contains(&filewirl_core::Format::Heif);
+    HeicSupport {
+        open: has(filewirl_core::Format::inputs()),
+        save: has(filewirl_core::Format::outputs()),
+    }
+}
+
 /// Audio formats this installation can actually write.
 #[tauri::command]
 fn audio_outputs() -> Vec<&'static str> {
@@ -3266,6 +3281,7 @@ pub fn start() {
             open_support_page,
             app_version,
             audio_outputs,
+            heic_support,
             video_outputs,
             system_video_outputs,
             ocr_languages,

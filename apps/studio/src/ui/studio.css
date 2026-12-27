@@ -67,7 +67,7 @@
 .tw-pane-bar { min-height: 52px; padding: 0 var(--pad-x); border-bottom: 0; }
 .tw-pane-bar h2 { font-size: var(--t-sm); font-weight: 650; color: var(--fw-ink); }
 .tw-pane-body { padding: 4px var(--pad-x) var(--s-6); background: transparent; }
-.tw-pane-body > .table-preview, .tw-pane-body > .table-preview > :is(.editor, .document-preview, .sheet-wrap) { border-radius: var(--r-lg); }
+.tw-pane-body > .table-preview, .tw-pane-body > .table-preview > :is(.editor, .document-preview) { border-radius: var(--r-lg); }
 
 .tw-settings { background: var(--fw-panel); box-shadow: inset 1px 0 0 var(--hairline); }
 .tw-panel { border-radius: 0; box-shadow: none; background: transparent; }
@@ -80,7 +80,7 @@
 
 /* Edge-to-edge custom bodies (PDF boards, editors, Verify, GIF frames) follow the same split */
 .tw-body.custom { row-gap: 0; }
-.tw-body.custom > :is(.pdf-board, .pdf-editor-board, .pdf-preview, .combine-preview, .animation-workspace, .checksum-workspace) { border-radius: 0; box-shadow: none; background: transparent; padding: var(--s-5) var(--pad-x); }
+.tw-body.custom > :is(.pdf-board, .pdf-editor-board, .pdf-preview, .combine-preview, .animation-workspace) { border-radius: 0; box-shadow: none; background: transparent; padding: var(--s-5) var(--pad-x); }
 .tw-body.custom > .pdf-settings { border-radius: 0; box-shadow: inset 1px 0 0 var(--hairline); background: var(--fw-panel); padding: 0 var(--s-5) var(--s-5); }
 .tw .panel-head, .tw .settings-head { margin-inline: calc(var(--s-5) * -1); padding-inline: var(--s-5) var(--s-4); min-height: 52px; margin-bottom: var(--s-4); }
 .tw .panel-head .panel-title, .tw .panel-head h2, .tw .settings-head h2, .tw .settings-head .inspector-title { font-size: var(--t-md); font-weight: 650; }

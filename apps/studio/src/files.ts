@@ -187,5 +187,5 @@ export function parseTime(text: string): number | null | "invalid" {
 }
 
 /** Image types the image tools open, for their empty screens. HEIC needs macOS's decoder. */
-export const imageInputs = (mac: boolean) =>
-  ["JPEG", "PNG", "WebP", "AVIF", ...(mac ? ["HEIC"] : []), "JPEG XL", "JPEG 2000", "TIFF", "BMP", "ICO", "GIF", "SVG"];
+export const imageInputs = (heic: boolean) =>
+  ["JPEG", "PNG", "WebP", "AVIF", ...(heic ? ["HEIC"] : []), "JPEG XL", "JPEG 2000", "TIFF", "BMP", "ICO", "GIF", "SVG"];

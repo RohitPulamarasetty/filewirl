@@ -72,6 +72,7 @@ fn main() {
             "open_support_page",
             "app_version",
             "audio_outputs",
+            "heic_support",
             "video_outputs",
             "system_video_outputs",
             "ocr_languages",
