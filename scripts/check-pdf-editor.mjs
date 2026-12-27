@@ -199,6 +199,7 @@ try {
     near(await wide(), (595 * 96) / 72, 1);
     await page.getByRole("button", { name: "Fit page" }).click();
     near(await wide(), fitted, 1);
+    assert.deepEqual(await page.locator(".page-rail").evaluate((el) => { el.scrollLeft = 50; return [el.scrollLeft, el.scrollWidth - el.clientWidth]; }), [0, 0], "the page strip does not scroll sideways");
     await page.locator('.page-rail [data-page="3"]').click();
     assert.equal(await page.locator('.page-rail [aria-current="page"]').getAttribute("data-page"), "3");
     // The page list shows small sheets that fit it, whatever size they were drawn at.
