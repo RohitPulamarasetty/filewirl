@@ -1,7 +1,8 @@
 // Optional Google Analytics 4, off unless the build sets GA_MEASUREMENT_ID.
-// Visits are measured unless the visitor turned analytics off in the footer.
-// A browser that sends Do Not Track or Global Privacy Control is asked first,
-// and nothing is loaded from Google or stored before it gets a yes.
+// Where the law allows it, visits are measured unless the visitor turned
+// analytics off in the footer. Visitors from places that require consent first,
+// and browsers that send Do Not Track or Global Privacy Control, are asked, and
+// nothing is loaded from Google or stored before a yes.
 // Turning analytics off sets Google's own "ga-disable-<ID>" switch so no further
 // hit is sent, tells gtag consent is denied, and deletes the _ga and _ga_<ID>
 // cookies from this site, in every open tab. Cookies Google may have set on
@@ -15,6 +16,7 @@
 //   release_link_click {}           the GitHub releases list or a release page
 //   os_select {os}                  choosing a system on the Download page
 //   tool_search {has_results}       once per page; the typed words are not sent
+//   github_click {placement}        any other link to GitHub
 //   nav_click {area, target}        other header and footer links
 //   install_command_copy {os}
 // Checking the setup: open any page with ?ga_debug=1; hits then
@@ -69,7 +71,21 @@
   // an answer from before the setting was turned on doesn't count.
   const signal = navigator.doNotTrack === "1" || navigator.globalPrivacyControl === true;
   const YES = signal ? "granted-with-signal" : "granted";
-  const allowed = () => preference === YES || (!signal && preference !== "denied");
+  // Consent comes first in the EU and EEA (ePrivacy Directive, article 5(3)),
+  // and in the United Kingdom, Switzerland and Quebec, where an exception for
+  // Google Analytics is doubtful. India's rules start on 13 May 2027. The site
+  // has no server to look up an address, so the time zone decides, and one
+  // that says nothing about the place counts as "ask". Reviewed December 2026.
+  const consentFirst = (() => {
+    let zone = "";
+    try {
+      zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    } catch {}
+    if (/^Asia\/(Kolkata|Calcutta)$/.test(zone)) return Date.now() >= Date.UTC(2027, 4, 13);
+    return !zone.includes("/") || /^(Europe|Etc|Arctic)\//.test(zone) ||
+      /^(Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe|Faeroe|Jan_Mayen)|Africa\/Ceuta|Asia\/(Nicosia|Famagusta)|America\/(Toronto|Montreal|Martinique|Guadeloupe|Cayenne|Marigot|St_Barthelemy|Miquelon)|Indian\/(Reunion|Mayotte))$/.test(zone);
+  })();
+  const allowed = () => preference === YES || (!signal && !consentFirst && preference !== "denied");
 
   const osOf = (text) =>
     /\.(dmg|app\.tar\.gz)\b|macos/i.test(text) ? "macos" : /\.(exe|msi)\b|windows|powershell/i.test(text) ? "windows" : /\.(deb|rpm|appimage)\b|linux/i.test(text) ? "linux" : "other";
@@ -146,6 +162,8 @@
       const format = file.match(/\.(dmg|exe|msi|appimage|deb|rpm)$/i)?.[1].toLowerCase();
       if (format) send("installer_download", { os: osOf(a.href), format });
       else send("release_link_click", {});
+    } else if (url.hostname === "github.com") {
+      send("github_click", { placement: area });
     } else if (url.origin === location.origin && url.pathname === "/download" && location.pathname !== "/download") {
       send("download_click", { placement: area });
     } else if (area !== "body") {
@@ -194,9 +212,9 @@
     reopen?.removeAttribute("aria-controls");
     if (restoreFocus) reopen?.focus();
   }
-  // From the footer the panel opens beside its button and takes the focus. For a
-  // browser that asks not to be tracked it is first a card at the bottom of the
-  // page that leaves focus alone.
+  // From the footer the panel opens beside its button and takes the focus. For
+  // visitors who are asked first it is a card at the bottom of the page that
+  // leaves focus alone.
   const ask = (first = false) => {
     closeChoice();
     panel = document.createElement("section");
@@ -206,7 +224,7 @@
     const p = document.createElement("p");
     const on = allowed();
     p.append(first
-      ? "Your browser asks websites not to track you. May this one count your visit with Google Analytics? Nothing is sent unless you accept. "
+      ? `${signal ? "Your browser asks websites not to track you. May this one" : "May this website"} count your visit with Google Analytics? Nothing is sent unless you accept. `
       : `Website analytics is ${on ? "on" : "off"}. Google Analytics counts page visits and download clicks. `);
     const more = document.createElement("a");
     more.href = "/privacy";
@@ -214,7 +232,7 @@
     p.append(more);
     const yes = document.createElement("button");
     yes.type = "button";
-    yes.className = "button button-primary button-small";
+    yes.className = `button ${first ? "button-secondary" : "button-primary"} button-small`;
     yes.textContent = on ? "Keep analytics on" : "Accept analytics";
     yes.addEventListener("click", () => choose(YES));
     const no = document.createElement("button");
@@ -268,5 +286,5 @@
   window[`ga-disable-${id}`] = true;
   deleteCookies();
   // Asked until there is an answer. An arrival that would not be measured isn't asked.
-  if (signal && preference !== "denied" && safeReferrer && footer) ask(true);
+  if ((signal || consentFirst) && preference !== "denied" && safeReferrer && footer) ask(true);
 })();
