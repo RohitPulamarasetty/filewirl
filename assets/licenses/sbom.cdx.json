@@ -2462,8 +2462,8 @@
   {
    "type": "library",
    "name": "field-offset",
-   "version": "0.3.6",
-   "purl": "pkg:cargo/field-offset@0.3.6",
+   "version": "0.3.8",
+   "purl": "pkg:cargo/field-offset@0.3.8",
    "licenses": [
     {
      "expression": "MIT OR Apache-2.0"

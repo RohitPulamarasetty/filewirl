@@ -30011,7 +30011,7 @@ DEALINGS IN THE SOFTWARE.
 
 
 ========================================================================
-field-offset 0.3.6
+field-offset 0.3.8
 Declared license: MIT OR Apache-2.0
 Source: https://github.com/Diggsey/rust-field-offset
 
