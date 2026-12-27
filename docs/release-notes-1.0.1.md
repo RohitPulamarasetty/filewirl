@@ -1,0 +1,51 @@
+> **Status:** not published.
+
+## Filewirl 1.0.1
+
+Version 1.0.1 corrects 1.0.0 after a check of every tool, and brings Wirl's drag gesture to Windows and Linux. If you have 1.0.0, please update.
+
+### New
+
+- On Windows and Linux, hold Shift while you drag files and Wirl opens at the pointer. Drop the files on an action. You can turn this off, or have it for every drag, in Settings, Wirl and startup.
+
+### Better
+
+- Compress PDF makes smaller files without touching the pictures. If a PDF is already compact it says so and saves nothing.
+- Charts and screenshots in a PDF stay sharp when you compress it.
+- Tool cards have the same height and larger text on every page.
+- HEIC can be chosen for saving on Windows and Linux when the computer has the codec.
+
+### Fixed
+
+- Settings could not be opened again after closing its panel.
+- **More tools** in Wirl opened the tool you used last. It now shows the tools that fit the files you chose.
+- The crop box can be made small, stays where you put it and keeps its settings.
+- Contact sheets show file names in every script. Arabic, Hindi, Japanese and others came out as rows of one symbol.
+- Archives no longer leave files out without saying so.
+- A copy of a password-protected PDF opens without a password. The result now tells you.
+- History, preferences and temporary files: failed changes are reported, and a running job keeps its files.
+
+The [changelog](https://github.com/RohitPulamarasetty/filewirl/blob/main/CHANGELOG.md) has the full list.
+
+### Download
+
+| System | File | Needs |
+| --- | --- | --- |
+| macOS | `Filewirl-1.0.1-macos-universal.dmg` | macOS 13 or later, Apple silicon or Intel |
+| Windows | `Filewirl.Studio_1.0.1_x64-setup.exe` | 64-bit Windows 11 |
+| Linux | `Filewirl.Studio_1.0.1_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86; the DEB and RPM need WebKitGTK 4.1 |
+
+<!-- signing -->The signing status of each installer is written here when it is built.<!-- /signing --> You can check a download against `SHA256SUMS.txt` or with `gh attestation verify <file> -R RohitPulamarasetty/filewirl`.
+
+If you have 0.9.0 or 1.0.0, Studio offers the update by itself on macOS, on Windows and with the AppImage.
+
+### Good to know
+
+- HEIC and phone video depend on your system. On Windows they need Microsoft's HEIF and HEVC extensions; on Linux, libheif and FFmpeg. See [media formats](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/media-formats.md).
+- The drag gesture was tested with real file managers: File Explorer, Thunar, Nautilus, PCManFM-Qt and Dolphin under X11. Native Wayland windows hide a drag from other programs, so there Wirl opens from the file manager's menu.
+- Windows, Linux and Intel Macs are tested automatically but not by hand. If you use one of those, a [quick test](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/testing-guide.md) helps a lot.
+- [Formats and limits](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/capability-matrix.md) has the rest.
+
+Filewirl is Apache-2.0. The media engine is a separate program built from FFmpeg 8.1.4 (LGPL), LAME 3.100 (LGPL), Opus 1.5.2 (BSD) and libvpx 1.15.2 (BSD). Its sources are attached as `media-engine-sources.tar.gz`, and all notices are under Settings, About.
+
+Found a problem? [Report it](https://github.com/RohitPulamarasetty/filewirl/issues/new/choose). Please don't attach private files.

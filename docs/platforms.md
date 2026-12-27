@@ -11,7 +11,7 @@ The engine is the same everywhere. What differs is where some codecs come from a
 | H.264 and HEVC video | AVFoundation and `avconvert` | Media Foundation. HEVC needs Microsoft's extension | An installed FFmpeg |
 | AAC output | `afconvert` | Media Foundation | An installed FFmpeg |
 | Text in scans | Vision | Windows OCR, for the languages you have added | Tesseract |
-| Wirl | Menu bar, Finder service, optional drag gesture | Explorer menu, Send to | Dolphin and Nautilus menus, launcher |
+| Wirl | Menu bar, Finder service, optional drag gesture | Shift and drag, Explorer menu, Send to | Shift and drag (X11), Dolphin and Nautilus menus, launcher |
 
 When something is missing, the tool says what it is and what to install. Windows 10, ARM Linux and Wayland are untested.
 
@@ -29,6 +29,8 @@ Drags that carry file promises, or cloud files that aren't downloaded, don't tri
 
 The installer adds "Quick actions with Filewirl" to the Explorer context menu (under Show more options on Windows 11) and to Send to. The uninstaller removes both. Explorer limits context menu entries like this one to 100 files.
 
+Hold Shift while you drag files to open Wirl at the pointer. Settings â€º Wirl and startup changes this. Filewirl has to be running, in the tray or open. It watches for a drag only while this is on, never reads the keyboard beyond the Shift key, and does not see drags from programs that run as administrator.
+
 Closing the window leaves Filewirl in the tray. Quit from there.
 
 ## Linux
@@ -37,7 +39,9 @@ The DEB and RPM install a Dolphin service menu and a launcher action. Settings â
 
 The tray needs a desktop with a status notifier host. Without one, closing the window quits.
 
-Under Wayland the compositor decides where the Wirl window appears.
+Holding Shift while you drag files opens Wirl on X11, tested with Thunar, Nautilus, PCManFM-Qt and Dolphin. A Wayland desktop shows other programs only the drags of X11 windows, so most drags there cannot open Wirl. Use the file manager's menu instead; Settings says so.
+
+Under Wayland the compositor also decides where the Wirl window appears.
 
 ## Launching with files
 

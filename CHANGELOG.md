@@ -4,7 +4,32 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
-The published release is 1.0.0.
+The published release is 1.0.0. Builds of this source are 1.0.1 release candidates until it is published.
+
+### Added
+- Wirl on Windows and Linux: hold Shift while you drag files and drop them on an action. Settings, Wirl and startup turns it on, off, or on for every drag. Native Wayland windows don't let other programs see a drag, so there Wirl opens from the file manager's menu, and Settings says so.
+
+### Changed
+- Compress PDF packs text, fonts and drawings tighter without touching the pictures, and never saves a copy that isn't smaller: it says the file is already compact.
+- Compress PDF leaves charts, screenshots and line art lossless, because JPEG would blur them.
+- Tool cards have the same height and larger text on every page.
+- The wheel on Linux is drawn at once. The first one could take most of a second.
+- HEIC is offered for saving on Windows and Linux when the computer has the codec, and search says what is missing when it doesn't.
+
+### Fixed
+- Settings could not be opened again after its panel was closed.
+- **More tools** in Wirl opened the tool used last instead of the tools that fit the chosen files.
+- The crop box could not be made small, jumped when it was grabbed near an edge, and lost its settings panel.
+- Contact sheets drew file names in Arabic, Hebrew, Hindi, Thai, Chinese and Japanese as rows of one symbol, and put accents beside their letters.
+- Creating an archive left out very deep folders and some hidden files without saying so. They are now included or named.
+- A TAR file could make Filewirl read far more than its limit through entries it skips.
+- Joining parts without their manifest could save a shortened file. A rename that failed half way could leave some files with their new names.
+- New files on macOS and Linux keep the permissions of a private original.
+- The copy of a password-protected PDF opens without a password, and the result now says so.
+- **Clear temporary files** could remove the files of a job that was still running.
+- History: a change that could not be saved looked saved, expired entries could stay on the disk, and repeating a task could drop its image watermark or change its output folder.
+- Hiding Wirl while it worked lost the files dropped in the meantime, and warnings about files left out were not shown.
+- Preferences that could not be saved were shown as saved. Many smaller keyboard, focus and label problems were fixed.
 
 ## [1.0.0] - 2026-12-25
 
