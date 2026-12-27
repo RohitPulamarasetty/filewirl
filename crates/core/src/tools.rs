@@ -413,7 +413,7 @@ pub fn tool_capabilities() -> Vec<ToolCapability> {
         (
             "sheet-edit",
             "Edit a table",
-            "Choose and rename columns, filter and sort rows, find and replace, fill gaps, remove duplicates or flip rows and columns. Values stay exactly as written.",
+            "Pick, rename, sort and filter, find and replace, fill gaps or remove duplicates.",
             "Spreadsheets",
             "sheet",
             "edit table csv xlsx columns rename filter sort find replace transpose dedupe clean fill missing rows",
