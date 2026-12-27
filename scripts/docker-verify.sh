@@ -8,6 +8,7 @@
 #
 # A container shares the host kernel and has no desktop: a pass here covers the
 # command-line engine on that distribution's libraries, not Studio or Wirl.
+# FILEWIRL_DOCKER_LIMITS="--cpus 2 --memory 2g --memory-swap 2g" stands in for an older computer.
 # On Apple Silicon the containers are aarch64, not x86_64.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -64,7 +65,7 @@ run)
   esac
   # Distribution-specific bootstrap: Python, venv and the libraries that check the output.
   case "$image" in
-    ubuntu:*|debian:*) boot="apt-get update -qq && apt-get install -y -qq python3 python3-venv python3-pip fonts-noto-core libjxl-tools libavif-bin libheif-examples $extra_pkgs >/dev/null" ;;
+    ubuntu:*|debian:*) boot="apt-get update -qq && apt-get install -y -qq python3 python3-venv python3-pip fonts-noto-core libavif-bin libheif-examples $extra_pkgs >/dev/null && { apt-get install -y -qq libjxl-tools >/dev/null 2>&1 || echo no libjxl-tools here; }" ;;
     fedora:*) boot='dnf install -y -q python3 python3-pip google-noto-sans-fonts util-linux >/dev/null' ;;
     opensuse/*) boot='zypper -q --non-interactive install python3 python3-pip python3-virtualenv >/dev/null' ;;
     *) echo "no bootstrap for $image" >&2; exit 2 ;;
@@ -72,7 +73,8 @@ run)
   quoted=""
   if (( $# > 0 )); then quoted=$(printf ' %q' "$@"); fi
   libs='pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2 pillow-jxl-plugin pillow-heif numpy'
-  docker run --rm -v "$PWD":/src:ro -v "$OUT":/engine:ro \
+  # shellcheck disable=SC2086 # the limits are several words
+  docker run --rm ${FILEWIRL_DOCKER_LIMITS:-} -v "$PWD":/src:ro -v "$OUT":/engine:ro \
     -e FILEWIRL_MEDIA_PROFILE=open -e PYTHONDONTWRITEBYTECODE=1 "$image" bash -ec "
       $boot
       python3 -m venv /tmp/v && /tmp/v/bin/pip install -q $libs

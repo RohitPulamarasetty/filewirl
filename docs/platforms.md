@@ -13,7 +13,17 @@ The engine is the same everywhere. What differs is where some codecs come from a
 | Text in scans | Vision | Windows OCR, for the languages you have added | Included, for English. An installed Tesseract adds its languages |
 | Wirl | Menu bar, Finder service, optional drag gesture | Shift and drag, Explorer menu, Send to | Shift and drag (X11), Dolphin and Nautilus menus, launcher |
 
-When something is missing, the tool says what it is and what to install. Windows 10, ARM Linux and Wayland are untested.
+When something is missing, the tool says what it is and what to install.
+
+## Requirements
+
+| | Supported | Expected to work, not tested | Not supported |
+| --- | --- | --- | --- |
+| macOS | 13 or later, Apple silicon and Intel. Intel is tested only by automated runs | | 12 and older |
+| Windows | 11, x64 | 10, x64 | 32-bit, 8.1 and older |
+| Linux | x86-64 with glibc 2.35 and WebKitGTK 4.1: Ubuntu 22.04, Debian 12, or newer | Other distributions with both, native Wayland windows | ARM packages, musl distributions such as Alpine |
+
+The Mac versions come from the programs themselves, which are built for macOS 13. The Linux version is what the packaged programs ask of the C library.
 
 ## macOS
 

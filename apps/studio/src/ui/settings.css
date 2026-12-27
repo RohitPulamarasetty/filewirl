@@ -32,7 +32,7 @@
 .pref-group > .pref-row > div:first-child { flex: 1 1 260px; min-width: 0; }
 .pref-row strong { font-size: var(--t-md); font-weight: 620; }
 .pref-row p { margin: 3px 0 0; font-size: var(--t-sm); color: var(--fw-muted); line-height: 1.5; max-width: 62ch; }
-.pref-row > :not(:first-child) { flex: none; }
+.pref-row > :not(:first-child) { flex: none; max-width: 100%; }
 .studio .pref-row > .segmented { width: auto; }
 .studio .pref-row > .segmented label { min-width: 84px; }
 .pref-switches { display: grid; grid-template-columns: repeat(2, max-content); gap: var(--s-2) var(--s-5); }

@@ -9,6 +9,8 @@
 <p align="center">
   <a href="https://github.com/RohitPulamarasetty/filewirl/releases/latest"><img src="https://img.shields.io/github/v/release/RohitPulamarasetty/filewirl?label=release&color=4f46e5" alt="Latest release"></a>
   <a href="https://github.com/RohitPulamarasetty/filewirl/actions/workflows/core.yml"><img src="https://github.com/RohitPulamarasetty/filewirl/actions/workflows/core.yml/badge.svg?branch=main" alt="Engine tests"></a>
+  <a href="https://github.com/RohitPulamarasetty/filewirl/releases"><img src="https://img.shields.io/github/downloads/RohitPulamarasetty/filewirl/total?label=GitHub%20downloads&color=4f46e5" alt="Downloads from GitHub releases"></a>
+  <a href="https://github.com/RohitPulamarasetty/filewirl/stargazers"><img src="https://img.shields.io/github/stars/RohitPulamarasetty/filewirl?label=stars&color=4f46e5" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-4f46e5" alt="Apache-2.0 license"></a>
 </p>
 
