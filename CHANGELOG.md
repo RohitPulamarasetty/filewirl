@@ -38,6 +38,9 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - **Clear temporary files** could remove the files of a job that was still running.
 - History: a change that could not be saved looked saved, expired entries could stay on the disk, and repeating a task could drop its image watermark or change its output folder.
 - Hiding Wirl while it worked lost the files dropped in the meantime, and warnings about files left out were not shown.
+- When the computer runs out of memory during a job, Filewirl says so. It used to say the file may be damaged.
+- Quitting Studio removes the copies it made for previews.
+- The Mac menu uses the same words for Wirl as Settings, and Cancel is offered only while something runs.
 - Preferences that could not be saved were shown as saved. Many smaller keyboard, focus and label problems were fixed.
 
 ## [1.0.0] - 2026-12-25
