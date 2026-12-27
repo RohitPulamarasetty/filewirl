@@ -381,7 +381,8 @@ try {
                 return null;
               }
               if (command === "subscribe_pdf_drop" || command === "enable_pdf_drop" || command === "subscribe_interface_zoom") return null;
-              if (command === "pdf_pages") {
+              if (command === "document_layout") return Array.from({ length: 4 }, (_, i) => (i === 1 ? [842, 595] : [595, 842]));
+              if (command === "pdf_pages" || command === "document_pages") {
                 window.__pdfDrawn ??= [];
                 window.__pdfDrawn.push(structuredClone(args));
                 const sheet = (n) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="60" height="85"><rect width="60" height="85" fill="#fff"/><text x="30" y="50" font-size="30" text-anchor="middle">${n}</text></svg>`)}`;
@@ -2726,7 +2727,9 @@ try {
         assert.equal((await lastSave()).options.name, "report-compressed");
         await axe();
         // The stamp preview places its mark with the engine's maths (pdf_stamp.rs).
-        const stamped = page.locator(".pdf-stamp-page svg text");
+        let onPage = 1;
+        const stamped = { waitFor: () => page.locator(`[data-page="${onPage}"] .pdf-marks text`).waitFor(), evaluate: (f) => page.locator(`[data-page="${onPage}"] .pdf-marks text`).evaluate(f), count: () => page.locator(`[data-page="${onPage}"] .pdf-marks text`).count() };
+        const pageField = (n) => page.waitForFunction((n) => document.querySelector(".pager input")?.value === n, String(n));
         const mark = () => stamped.evaluate((t) => {
           const [x, y, angle] = t.getAttribute("transform").match(/-?[\d.]+/g).map(Number);
           const [, , w, h] = t.ownerSVGElement.getAttribute("viewBox").split(" ").map(Number);
@@ -2748,9 +2751,11 @@ try {
         assert.deepEqual([at.x, at.y, at.angle], [28, 28 + at.size * 0.75, 0]);
         await page.getByRole("radio", { name: "Choose pages" }).check();
         await page.getByRole("textbox", { name: "Pages", exact: true }).fill("3");
-        await page.getByText("Page 3 of 4", { exact: true }).waitFor();
-        await page.getByRole("button", { name: "Preview previous page" }).click();
-        await page.getByText("This page isn't watermarked.", { exact: true }).waitFor();
+        await pageField(3);
+        await page.getByRole("button", { name: "Previous page" }).click();
+        await pageField(2);
+        onPage = 2;
+        await page.locator('[data-page="2"]').getByText("This page isn't watermarked.", { exact: true }).waitFor();
         assert.equal(await stamped.count(), 0);
         await axe();
         await noOverflow();
@@ -2760,7 +2765,7 @@ try {
         await page.getByRole("spinbutton", { name: "Start at" }).fill("5");
         await page.getByRole("switch", { name: "Don’t number the first page" }).check();
         // The watermark preview was left on page 2, the first one numbered here.
-        await page.getByText("Page 2 of 4", { exact: true }).waitFor();
+        await pageField(2);
         at = await mark();
         assert.equal(at.text, "Page 5 of 7");
         near(at.x, at.w - 28 - at.width);

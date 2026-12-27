@@ -312,6 +312,7 @@ struct Workspace {
     smoke_crop: Option<Crop>,
     pending_open_paths: Mutex<Option<Vec<PathBuf>>>,
     wirl: wirl::Hub,
+    laid_out: files::LaidOut,
     /// PDFs dropped or opened outside the PDF workspace, waiting for it to open.
     pending_pdf_paths: Mutex<Option<Vec<PathBuf>>>,
     /// Documents, sheets, audio and other files waiting for the Files workspace.
@@ -3327,6 +3328,7 @@ pub fn start() {
             files::preview_table,
             files::preview_text,
             files::preview_bytes,
+            files::document_layout,
             files::document_pages,
             files::media_preview,
             files::subscribe_file_drop,

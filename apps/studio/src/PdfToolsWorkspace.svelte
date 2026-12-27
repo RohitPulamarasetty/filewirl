@@ -26,7 +26,10 @@
   import { onMount, tick, untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
-  import PdfStampPreview from "./PdfStampPreview.svelte";
+  import DocumentPreview from "./DocumentPreview.svelte";
+  import { watchSize } from "./watchSize";
+  import PageViewer, { type ViewPage } from "./PageViewer.svelte";
+  import PdfMarks from "./PdfMarks.svelte";
   import PdfEditor from "./PdfEditor.svelte";
   import {
     MAX_FORMAT,
@@ -183,9 +186,9 @@
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   };
-  const runningSample = (text: string) =>
+  const runningText = (text: string, page: number) =>
     text
-      .replaceAll("{n}", String(skipFirst ? 2 : 1))
+      .replaceAll("{n}", String(page))
       .replaceAll("{total}", String(current?.info.pages ?? 1))
       .replaceAll("{file}", current?.name.replace(/\.pdf$/i, "") ?? "")
       .replaceAll("{date}", runningDate || today());
@@ -741,6 +744,52 @@
 
   // Pointer reordering: works the same in every system webview -------------------
   let list = $state<HTMLElement | null>(null);
+  // A long document keeps only the cards near the view in the window. A short one
+  // keeps them all, so every page can be reached with Tab and find in page.
+  const keepAll = 150;
+  /** What scrolls the pages: the board around them, or the window when it is small. */
+  function scroller(): HTMLElement {
+    for (let e = list; e; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowY)) return e;
+    return document.documentElement;
+  }
+  let grid = $state({ columns: 5, row: 200, top: 0, height: 800 });
+  const windowed = $derived(boardMode && view.length > keepAll);
+  const cards = $derived.by(() => {
+    if (!windowed) return { from: 0, to: view.length, above: 0, below: 0 };
+    const { columns, row, top, height } = grid, rows = Math.ceil(view.length / columns);
+    const first = Math.max(0, Math.min(rows - 1, Math.floor(top / row) - 2)), last = Math.min(rows, Math.ceil((top + height) / row) + 2);
+    return { from: first * columns, to: Math.min(view.length, last * columns), above: first * row, below: Math.max(0, rows - last) * row };
+  });
+  function visiblePart() {
+    const box = list!.getBoundingClientRect(), around = scroller().getBoundingClientRect();
+    const from = Math.max(0, around.top), to = Math.min(window.innerHeight, around.bottom);
+    return { top: Math.max(0, from - box.top), height: Math.max(0, to - Math.max(from, box.top)) };
+  }
+  function measureGrid() {
+    if (!list || !windowed) return;
+    const style = getComputedStyle(list), card = list.querySelector<HTMLElement>(".pdf-page-card");
+    if (!card) return;
+    const next = { columns: style.gridTemplateColumns.split(" ").length, row: card.getBoundingClientRect().height + (parseFloat(style.rowGap) || 0), ...visiblePart() };
+    if ((Object.keys(next) as (keyof typeof next)[]).some((k) => Math.abs(next[k] - grid[k]) > 0.01)) grid = next;
+  }
+  $effect(() => {
+    void [thumbnailBox, view.length];
+    if (!list || !windowed) return;
+    const node = scroller(), stop = watchSize(node, () => measureGrid());
+    // Scrolling doesn't bubble; capturing it here also covers the window itself.
+    window.addEventListener("scroll", measureGrid, { capture: true, passive: true });
+    return () => { stop(); window.removeEventListener("scroll", measureGrid, { capture: true }); };
+  });
+  /** Puts the card of a position in the window and returns it. */
+  async function cardAt(index: number) {
+    if (windowed && list && (index < cards.from || index >= cards.to)) {
+      const node = scroller();
+      node.scrollTop += list.getBoundingClientRect().top + Math.floor(index / grid.columns) * grid.row - Math.max(0, node.getBoundingClientRect().top) - 12;
+      measureGrid();
+      await tick();
+    }
+    return list?.querySelector<HTMLElement>(`.pdf-page-card[data-index="${index}"]`) ?? null;
+  }
   let drag = $state<{ keys: string[]; x: number; y: number; moving: boolean; at: number; pointer: number; clientX: number; clientY: number } | null>(null);
   let dragFrame: number | null = null;
   let suppressClick = false;
@@ -791,13 +840,14 @@
   function scrollWhileDragging() {
     dragFrame = null;
     if (!drag?.moving || !list) return;
-    const { left, right, top, bottom } = list.getBoundingClientRect();
+    const node = scroller(), area = node.getBoundingClientRect();
+    const { left, right } = area, top = Math.max(0, area.top), bottom = Math.min(window.innerHeight, area.bottom);
     const { clientX, clientY } = drag;
     if (clientX >= left && clientX <= right && clientY >= top && clientY <= bottom) {
       const edge = 28;
       const speed = clientY < top + edge ? clientY - top - edge : clientY > bottom - edge ? clientY - bottom + edge : 0;
       if (speed) {
-        list.scrollTop += speed;
+        node.scrollTop += speed;
         updateDrop();
       }
     }
@@ -856,7 +906,7 @@
     if (!page) return;
     // The page opened with a click may not hold the focus (WebKit), so go back to its own button.
     if (!preview) {
-      const card = list?.querySelectorAll<HTMLElement>(".pdf-page-card")[index];
+      const card = await cardAt(index);
       const focused = document.activeElement;
       previewTrigger = card?.contains(focused) ? (focused as HTMLElement) : (card?.querySelector<HTMLElement>("button.pdf-sheet, .pdf-sheet button, button") ?? null);
     }
@@ -963,6 +1013,49 @@
     }
     return best;
   });
+  // The pages on show -----------------------------------------------------------
+  const pagesToView = (doc: PdfDocument): ViewPage[] =>
+    doc.info.sizes.map(([w, h, r], i) => ({ id: doc.id, page: i + 1, width: r % 180 ? h : w, height: r % 180 ? w : h }));
+  /** Merge and split show either the files or the pages they are made of. */
+  let readThrough = $state(false);
+  let partsShown = $state(60);
+  let viewFocus = $state.raw<{ index: number } | undefined>();
+  const viewPages = $derived.by((): ViewPage[] => {
+    if (mode === "pdf-merge") {
+      const all = mergeOrder.flatMap((id) => documents.filter((d) => d.id === id).flatMap((d) => pagesToView(d).map((p) => ({ ...p, name: d.name }))));
+      return all.map(({ name, ...p }, i) => ({ ...p, label: `Page ${i + 1} of ${all.length} · ${name}, page ${p.page}` }));
+    }
+    if (!current) return [];
+    const all = pagesToView(current);
+    if (mode === "pdf-split" && splitMode !== "size")
+      return parts.flatMap(([first, last], i) => all.slice(first - 1, last).map((p) => ({ ...p, label: `File ${i + 1} of ${parts.length} · page ${p.page}` })));
+    if (mode === "pdf-images" && imagePages === "ranges") return imagePageList.map((n) => ({ ...all[n - 1], label: `Page ${n}` }));
+    return all;
+  });
+  function readFrom(index: number) {
+    readThrough = true;
+    viewFocus = { index };
+  }
+  const runningOn = $derived.by(() => {
+    const [size, margin] = [runningSize, runningMargin], texts = $state.snapshot(running);
+    return (page: number) =>
+      skipFirst && page === 1 ? [] : margins.flatMap(([edge]) => sides.flatMap(([side]) => (texts[edge][side].trim() ? [{ edge, side, size, margin, text: runningText(texts[edge][side], page) }] : [])));
+  });
+  // Choosing pages brings the first of them into view.
+  $effect(() => {
+    if (mode !== "pdf-watermark" && mode !== "pdf-number") return;
+    const marked = stampsPage, count = current?.info.pages ?? 0;
+    untrack(() => {
+      if (!count || marked(viewAt + 1)) return;
+      for (let n = 1; n <= count; n++) if (marked(n)) return void (viewFocus = { index: n - 1 });
+    });
+  });
+  let viewAt = $state(0);
+  /** A saved PDF whose pages can be shown in place of the source's. */
+  const savedPages = $derived(saved && saved.files === 1 && !saved.protected && !boardMode && mode !== "pdf-images" && mode !== "pdf-split" ? saved : null);
+  /** Merged pages come from several files, so there is nothing to compare them with. */
+  const savedBefore = $derived(savedPages && mode !== "pdf-merge" && current ? pagesToView(current).map(({ id, page }) => ({ id, page })) : undefined);
+
   const outputPages = $derived(
     mode === "pdf-images"
       ? imagePageList.length
@@ -1251,6 +1344,21 @@
   </span>
 {/snippet}
 
+{#snippet pageSwitch()}
+  <div class="pdf-page-switch" role="group" aria-label="Show">
+    <button type="button" aria-pressed={!readThrough} onclick={() => (readThrough = false)}>Files</button>
+    <button type="button" aria-pressed={readThrough} onclick={() => readFrom(0)}>Pages</button>
+  </div>
+{/snippet}
+{#snippet pageMarks(p: ViewPage)}
+  {@const marked = stampsPage(p.page)}
+  <PdfMarks page={p.page} width={p.width} height={p.height} marks={marked ? previewMark(p.page, p.width, p.height) : []}
+    colour={mode === "pdf-number" ? numberColour : markColour} opacity={mode === "pdf-number" ? 1 : markOpacity / 100} under={mode === "pdf-watermark" && markUnder}
+    note={marked ? "" : mode === "pdf-number" ? "The cover isn't numbered." : "This page isn't watermarked."} />
+{/snippet}
+{#snippet pageRunning(p: ViewPage)}
+  <PdfMarks page={p.page} width={p.width} height={p.height} colour={runningColour} running={runningOn(p.page)} />
+{/snippet}
 {#snippet comparison()}
   {#if saved && change !== null}
     <div class="pdf-compare" aria-label="Size before and after">
@@ -1346,7 +1454,14 @@
     {:else}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the page board scrolls, so it needs a keyboard stop -->
     <section class="pdf-board" tabindex="0" aria-label={mode === "pdf-split" ? "Split preview" : "Pages"}>
-      {#if mode === "pdf-merge"}
+      {#if !savedPages && (mode === "pdf-merge" || (mode === "pdf-split" && parts.length))}{@render pageSwitch()}{/if}
+      {#if savedPages}
+        <PanelHead title="Result" kind="output" meta={savedPages.name} />
+        {#key savedPages.id}<DocumentPreview id={savedPages.id} name={savedPages.name} format="pdf" before={savedBefore} />{/key}
+      {:else if mode === "pdf-merge" && readThrough}
+        <PanelHead title="Merged document" kind="contents" meta={`${plural(outputPages, "page")} · ${plural(documents.length, "file")}`} />
+        <PageViewer pages={viewPages} name="the merged document" focus={viewFocus} />
+      {:else if mode === "pdf-merge"}
         <div class="merge-groups" aria-label="Merged document, in order">
           <PanelHead title="Merged document" kind="contents" meta={`${plural(outputPages, "page")} · ${plural(documents.length, "file")}`} />
           {#each mergeOrder as id, i (id)}
@@ -1360,7 +1475,7 @@
                     {@const [w, h, r] = doc.info.sizes[pg - 1] ?? doc.info.sizes[0]}
                     <li><span class="merge-sheet">{@render sheet(id, pg, r % 180 ? h : w, r % 180 ? w : h, 0, 84)}</span><small>{start + pg}</small></li>
                   {/each}
-                  {#if doc.info.pages > 18}<li class="merge-more">+{doc.info.pages - 18}<small>more pages</small></li>{/if}
+                  {#if doc.info.pages > 18}<li class="merge-more"><button type="button" onclick={() => readFrom(start + 18)}>+{(doc.info.pages - 18).toLocaleString()}<small>more pages</small></button></li>{/if}
                 </ol>
               </section>
             {/if}
@@ -1368,51 +1483,34 @@
         </div>
         <p class="help">To arrange single pages, use Organise PDF pages.</p>
         {#if documents.some((d) => d.info.outlines || d.info.forms || d.info.tagged)}<p class="help">Bookmarks, form fields and accessibility tags come with their pages. Anything that can’t be carried over is listed after saving.</p>{/if}
+      {:else if mode === "pdf-split" && readThrough}
+        <PanelHead title="Files that will be created" kind="contents" meta={splitMode === "size" ? "" : plural(parts.length, "file")} />
+        <PageViewer pages={viewPages} name={current?.name ?? "the PDF"} focus={viewFocus} />
       {:else if mode === "pdf-split"}
+        <PanelHead title="Files that will be created" kind="contents" meta={splitMode === "size" ? "" : plural(parts.length, "file")} />
         <ol class="pdf-parts" aria-label="Files that will be created">
           {#if splitMode === "size" && current}
             <li><span>Files up to {splitMb} MB<small>Whole pages go in until a file is full. How many files that takes is known after saving.</small></span></li>
           {/if}
-          {#each parts.slice(0, 60) as [first, last], i}
+          {#each parts.slice(0, partsShown) as [first, last], i}
             {@const [w, h, r] = current?.info.sizes[first - 1] ?? [595, 842, 0]}
             <li style:--doc={hue(current?.id ?? "")}>
-              {#if current}{@render sheet(current.id, first, r % 180 ? h : w, r % 180 ? w : h, 0, 52)}{/if}
-              <span>{(splitMode === "bookmarks" && current?.info.chapters?.find((c) => c[1] === first)?.[0]) || `File ${i + 1}`}<small>{first === last ? `Page ${first}` : `Pages ${first}–${last}`}</small></span>
+              <button type="button" title="Show its pages" onclick={() => readFrom(parts.slice(0, i).reduce((n, [a, b]) => n + b - a + 1, 0))}>
+                {#if current}{@render sheet(current.id, first, r % 180 ? h : w, r % 180 ? w : h, 0, 52)}{/if}
+                <span>{(splitMode === "bookmarks" && current?.info.chapters?.find((c) => c[1] === first)?.[0]) || `File ${i + 1}`}<small>{first === last ? `Page ${first}` : `Pages ${first}–${last}`}</small></span>
+              </button>
             </li>
           {/each}
         </ol>
-        {#if parts.length > 60}<p class="help">…and {parts.length - 60} more files.</p>{/if}
+        {#if parts.length > partsShown}<button type="button" class="text-link" onclick={() => (partsShown += 200)}>Show more of the {parts.length.toLocaleString()} files</button>{/if}
       {:else if mode === "pdf-header-footer"}
         {#if current}
-          {@const [w, h, r] = current.info.sizes[0] ?? [595, 842, 0]}
-          {@const width = r % 180 ? h : w}
-          {@const height = r % 180 ? w : h}
-          <div class="running-preview" style:--ratio={width / height}>
-            <div class="running-paper">
-              {@render sheet(current.id, 1, width, height, 0, 420)}
-              {#if !skipFirst}
-                {#each margins as [margin] (margin)}
-                  {#each sides as [side] (side)}
-                    <span class="running-text {margin} {side}" style:color={runningColour} style:font-size={`${(runningSize / width) * 100}cqw`} style:--edge={`${(runningMargin / height) * 100}%`} style:--inset={`${(runningMargin / width) * 100}%`}>{runningSample(running[margin][side])}</span>
-                  {/each}
-                {/each}
-              {/if}
-            </div>
-          </div>
-          <p class="help">{skipFirst ? "Page 1 is left bare. Text starts on page 2." : "Preview of page 1. Spacing may differ slightly in the saved PDF."}</p>
+          <PageViewer pages={viewPages} name={current.name} overlay={pageRunning} />
+          <p class="help">{skipFirst ? "Page 1 is left bare. Text starts on page 2." : "Spacing may differ slightly in the saved PDF."}</p>
         {/if}
       {:else if mode === "pdf-number" || mode === "pdf-watermark"}
         {#if current}
-          <PdfStampPreview
-            id={current.id}
-            sizes={current.info.sizes}
-            marked={stampsPage}
-            mark={previewMark}
-            colour={mode === "pdf-number" ? numberColour : markColour}
-            opacity={mode === "pdf-number" ? 1 : markOpacity / 100}
-            under={mode === "pdf-watermark" && markUnder}
-            unmarked={mode === "pdf-number" ? "The cover isn't numbered." : "This page isn't watermarked."}
-          />
+          <PageViewer pages={viewPages} name={current.name} overlay={pageMarks} focus={viewFocus} bind:at={viewAt} />
           <p class="help">
             {#if mode === "pdf-number"}
               Numbers are drawn on every page of a copy{skipFirst ? ", leaving the cover unnumbered" : ""}. Text stays selectable and the original stays as it is.
@@ -1423,9 +1521,7 @@
         {/if}
       {:else if !boardMode}
         {#if current}
-          {@const [w, h, r] = current.info.sizes[0]}
           <div class="pdf-summary">
-            {@render sheet(current.id, 1, r % 180 ? h : w, r % 180 ? w : h, 0, 150)}
             <div>
               <strong>{current.name}</strong>
               <p>{plural(current.info.pages, "page")} · {formatBytes(current.info.bytes)} · PDF {current.info.version}</p>
@@ -1450,6 +1546,7 @@
               {/if}
             </div>
           </div>
+          <PageViewer pages={viewPages} name={current.name} />
         {/if}
       {:else}
         <div class="pdf-board-toolbar" role="group" aria-label="Page tools">
@@ -1491,7 +1588,9 @@
         </div>
         <!-- svelte-ignore a11y_no_noninteractive_tabindex: the scrolling page board needs a keyboard scroll target -->
         <ul class="pdf-pages" style:--box={`${thumbnailBox}px`} class:dragging={drag?.moving} bind:this={list} tabindex="0" aria-label="Pages in output order">
-          {#each view as page, i (page.key)}
+          {#if cards.above}<li class="pdf-pages-space" role="presentation" style:height={`${cards.above}px`}></li>{/if}
+          {#each view.slice(cards.from, cards.to) as page, n (page.key)}
+            {@const i = cards.from + n}
             {@const size = shown(page)}
             {@const picked = selectedKeys.has(page.key)}
             <li
@@ -1503,6 +1602,8 @@
               class:insert-after={drag?.moving && drag.at === view.length && i === view.length - 1}
               style:--doc={hue(page.doc)}
               data-index={i}
+              aria-setsize={windowed ? view.length : undefined}
+              aria-posinset={windowed ? i + 1 : undefined}
               onpointerdown={(e) => pointerDown(e, page.key)}
             >
               <button
@@ -1539,6 +1640,7 @@
               {/if}
             </li>
           {/each}
+          {#if cards.below}<li class="pdf-pages-space" role="presentation" style:height={`${cards.below}px`}></li>{/if}
         </ul>
         <div class="pdf-board-footer">
           <span>Double-click a page to preview.{mode === "pdf-organize" ? " Drag to reorder." : ""}</span>
@@ -1739,46 +1841,6 @@
 </div>
 
 <style>
-  .pdf-tools {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(260px, 312px);
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
-    align-items: stretch;
-    gap: 0;
-    padding: 0;
-    min-width: 0;
-    border-block: 1px solid var(--hairline);
-  }
-  .pdf-file-context, .pdf-action-area { grid-column: 1 / -1; }
-  .pdf-file-context { grid-row: 1; }
-  .pdf-action-area { grid-row: 4; }
-  .pdf-file-context {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--s-3);
-    min-width: 0;
-    min-height: 56px;
-    padding: var(--s-2) var(--s-4);
-    border-bottom: 1px solid var(--hairline);
-    background: var(--surface);
-  }
-  .pdf-file-summary { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; }
-  .pdf-file-summary-count { flex: none; color: var(--ink); font-size: var(--t-sm); font-weight: 700; }
-  .pdf-file-summary-name { overflow: hidden; color: var(--muted); font-size: var(--t-sm); text-overflow: ellipsis; white-space: nowrap; }
-  .pdf-file-summary-pages { flex: none; color: var(--muted); font-size: var(--t-xs); }
-  .pdf-files-toggle { flex: none; min-height: 34px; }
-  .pdf-action-area { position: sticky; bottom: 0; z-index: 6; min-width: 0; }
-  .page-workspace {
-    align-items: stretch;
-    gap: 0;
-    min-width: 0;
-    padding: 0;
-    border-block: 1px solid var(--hairline);
-  }
-  .pdf-document-name {
-    display: block;
-  }
   .pdf-board-toolbar {
     display: grid;
     gap: var(--s-2);
@@ -1868,15 +1930,6 @@
     background: var(--surface);
     color: var(--ink);
   }
-  .workspace-status {
-    min-height: 35px;
-    margin: 0;
-    padding: 8px var(--s-4);
-    background: var(--surface);
-    color: var(--muted);
-    font-size: var(--t-xs);
-    overflow-wrap: anywhere;
-  }
   .pdf-lightbox {
     inset: 0;
     width: fit-content;
@@ -1914,8 +1967,5 @@
   }
 
   @media (max-width: 760px), (max-height: 609px) {
-    .pdf-tools { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
-    .pdf-action-area { grid-row: 5; }
-    .pdf-file-summary-pages { display: none; }
   }
 </style>

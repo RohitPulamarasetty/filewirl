@@ -80,10 +80,46 @@ try {
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     assert.equal(await pages.getByRole("listitem").count(), count);
 
+    // A long document: few cards exist, and a page dragged to the edge scrolls on.
+    await page.addInitScript(() => {
+      const real = window.__TAURI_INTERNALS__.invoke;
+      window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+        const reply = await real(command, args);
+        if (command === "choose_pdfs" && localStorage.getItem("long")) {
+          const [doc] = reply.documents;
+          doc.info.pages = 2000;
+          doc.info.sizes = Array.from({ length: 2000 }, () => [595, 842, 0]);
+          reply.documents = [doc];
+        }
+        return reply;
+      };
+    });
+    await page.evaluate(() => localStorage.setItem("long", "1"));
+    await open("pdf-organize", "Organise PDF pages");
+    await page.waitForFunction(() => document.querySelectorAll(".pdf-page-card").length < 100);
+    const board = page.locator(".pdf-board");
+    const grab = await pages.getByRole("button", { name: /^Page 1:/ }).boundingBox(), around = await board.boundingBox();
+    await page.mouse.move(grab.x + 30, grab.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(grab.x + 60, around.y + around.height - 6, { steps: 6 });
+    await page.waitForFunction(() => document.querySelector(".pdf-board").scrollTop > 1500);
+    await page.mouse.move(grab.x + 60, around.y + around.height / 2, { steps: 3 });
+    await page.mouse.up();
+    await page.getByText(/^1 page moved to position \d+\./).first().waitFor();
+    const [run] = (await save()).pages;
+    assert(run.first === 2 && run.last > 15, "page 1 went past the pages first on screen");
+    await page.getByRole("textbox", { name: "Select pages by number" }).fill("1990");
+    await page.getByRole("textbox", { name: "Select pages by number" }).press("Enter");
+    await page.getByRole("button", { name: "Preview page" }).click();
+    await page.getByRole("dialog", { name: "Page 1990 preview" }).waitFor();
+    await page.keyboard.press("Escape");
+    await pages.getByRole("button", { name: /^Page 1990:/ }).waitFor();
+    await page.evaluate(() => localStorage.removeItem("long"));
+
     await open("pdf-split", "Split PDF");
     await settings.getByRole("radio", { name: "Bookmarks" }).check();
     const files = page.getByRole("list", { name: "Files that will be created" }).getByRole("listitem");
-    assert.deepEqual(await files.evaluateAll((l) => l.map((e) => e.querySelector("span:last-child").innerText.replace(/\s+/g, " "))), ["File 1 Page 1", "Overview Pages 2–5", "Accounts Pages 6–12"]);
+    assert.deepEqual(await files.evaluateAll((l) => l.map((e) => e.querySelector(":scope > button > span:last-of-type").innerText.replace(/\s+/g, " "))), ["File 1 Page 1", "Overview Pages 2–5", "Accounts Pages 6–12"]);
     await shot("split-bookmarks");
     assert.deepEqual((await save()).split, { kind: "bookmarks" });
     await again();
@@ -93,7 +129,7 @@ try {
     assert.deepEqual((await save()).split, { kind: "max_size", bytes: 2621440 });
 
     await open("pdf-watermark", "Watermark PDF");
-    const marks = page.locator(".pdf-stamp-page svg text");
+    const marks = page.locator('[data-page="1"] .pdf-marks text');
     await marks.first().waitFor();
     assert.equal(await marks.count(), 1);
     await settings.getByRole("switch", { name: "Repeat over the page" }).check();
@@ -137,7 +173,7 @@ try {
     assert.equal(await margin("Bottom").inputValue(), "11");
     await shot("crop-frame");
     await panel.getByRole("button", { name: "Trim white edges" }).click();
-    await page.getByText("White edges measured on the 3 pages shown.").first().waitFor();
+    await page.getByText("White edges measured on all 3 pages.").first().waitFor();
     assert(Number(await margin("Left").inputValue()) > 5);
     await shot("crop-white");
 

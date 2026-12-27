@@ -33,12 +33,12 @@
   import DuplicateGroups from "./DuplicateGroups.svelte";
   import DocumentPreview from "./DocumentPreview.svelte";
   import CropFrame, { type Edges } from "./CropFrame.svelte";
-  import { MM, toEdges, toMargins, whiteMargins, type PreviewPage } from "./pageCrop";
+  import { MM, leastWhite, toEdges, toMargins, whiteMargins, type Margins } from "./pageCrop";
   import ArchiveTree from "./ArchiveTree.svelte";
   import type { ManagerItem } from "./FileManager.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
   import registry from "./toolRegistry.json";
-  import { formatBytes } from "./pdfPages";
+  import { formatBytes, parseRanges } from "./pdfPages";
   import { type FileFamily, clockTime, exactTime, extensionsFor, familyForReport, formatLabel, parseTime } from "./files";
 
   type Report = { family: string; format: string; bytes: number; details: [string, string][]; items: string[] };
@@ -231,13 +231,45 @@
   let partFor = "";
   let pageList = $state("");
   let cropMm = $state({ top: 0, right: 0, bottom: 0, left: 0 });
-  let cropPages = $state<PreviewPage[]>([]);
+  /** Every page of the PDF being cropped, in points. */
+  let cropSizes = $state.raw<[number, number][]>([]);
+  let measuring = $state(false);
+  /** Pages measured for white edges; a longer PDF is measured evenly through it. */
+  const MEASURED = 400;
   async function cropWhite() {
-    const found = await whiteMargins(cropPages).catch(() => null);
-    if (found && Object.values(found).some((v) => v > 0)) {
-      cropMm = found;
-      status = `White edges measured on the ${cropPages.length === 1 ? "page" : `${cropPages.length} pages`} shown.`;
-    } else status = "The pages shown have no white edge to trim.";
+    const doc = textFile, sizes = cropSizes, secret = password;
+    if (!doc || measuring || !sizes.length) return;
+    const chosen = pageList.trim() ? parseRanges(pageList, sizes.length) : null;
+    const all = Array.isArray(chosen) ? [...new Set(chosen.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)))] : sizes.map((_, i) => i + 1);
+    const pages = all.length <= MEASURED ? all : Array.from({ length: MEASURED }, (_, i) => all[Math.floor((i * all.length) / MEASURED)]);
+    measuring = true;
+    let least: Margins | null = null;
+    try {
+      for (let i = 0; i < pages.length; ) {
+        if (textFile?.id !== doc.id || !current || tool !== "pdf-crop") return;
+        status = `Measuring white edges, page ${i + 1} of ${pages.length}`;
+        let drawn: { page: number; width: number; height: number; picture: string }[];
+        try {
+          drawn = await invoke("document_pages", { id: doc.id, pages: pages.slice(i, i + 8), maxEdge: 480, password: secret || null });
+        } catch (e) {
+          if (!String(e).includes("still drawing")) throw e;
+          await new Promise((r) => setTimeout(r, 150));
+          continue;
+        }
+        if (!drawn.length) throw new Error("No page was drawn.");
+        least = await leastWhite(drawn.map((p) => ({ ...p, points: sizes[p.page - 1] })), least);
+        i += drawn.length;
+      }
+      const found = least && whiteMargins(least);
+      if (found && Object.values(found).some((v) => v > 0)) {
+        cropMm = found;
+        status = all.length > pages.length ? `White edges measured on ${pages.length} of ${all.length.toLocaleString()} pages. Check the others before saving.` : `White edges measured on ${pages.length === 1 ? "the page" : `all ${pages.length} pages`}.`;
+      } else status = "These pages have no white edge in common to trim.";
+    } catch {
+      status = "The white edges couldn’t be measured. Set the margins by hand.";
+    } finally {
+      measuring = false;
+    }
   }
   let qrText = $state("");
   let qrSize = $state(1024);
@@ -704,8 +736,8 @@
       const m = Object.values(cropMm);
       if (m.some((v) => !Number.isFinite(v) || v < 0 || v > 2000)) return "Margins are 0 to 2000 millimetres.";
       if (m.every((v) => v === 0)) return "Enter a margin to trim from at least one side.";
-      const page = pageList.trim() ? undefined : cropPages.find((p) => p.points[0] - (cropMm.left + cropMm.right) * MM < 14 || p.points[1] - (cropMm.top + cropMm.bottom) * MM < 14);
-      if (page) return `Those margins leave nothing of page ${page.page}. Trim less.`;
+      const page = pageList.trim() ? 0 : cropSizes.findIndex(([w, h]) => w - (cropMm.left + cropMm.right) * MM < 14 || h - (cropMm.top + cropMm.bottom) * MM < 14) + 1;
+      if (page) return `Those margins leave nothing of page ${page}. Trim less.`;
     }
     if (tool === "csv-split" && (!Number.isFinite(rowsPerFile) || rowsPerFile < 1)) return "Choose how many rows each part holds.";
     if (tool === "video-frames" && frameMode === "many" && !(framesPerSecond >= 1 && framesPerSecond <= 30))
@@ -1614,9 +1646,9 @@
   const stageMeta = $derived(resultOnStage ? (saved?.outputs[0].name ?? "") : browsable ? (files[0]?.name ?? "") : realStage ? (mediaFile?.name ?? textFile?.name ?? previewFile?.name ?? "") : "");
 </script>
 
-{#snippet pageFrame(page: PreviewPage)}
-  <CropFrame edges={toEdges(cropMm, page.points)} stepX={MM / page.points[0]} stepY={MM / page.points[1]} describe={(side) => `${cropMm[side] || 0} mm`} disabled={busy}
-    onchange={(next) => (cropMm = toMargins(next, page.points))} />
+{#snippet pageFrame(points: [number, number])}
+  <CropFrame edges={toEdges(cropMm, points)} stepX={MM / points[0]} stepY={MM / points[1]} describe={(side) => `${cropMm[side] || 0} mm`} disabled={busy}
+    onchange={(next) => (cropMm = toMargins(next, points))} />
 {/snippet}
 {#snippet videoFrame(w: number, h: number)}
   <CropFrame edges={videoEdges(w, h)} stepX={1 / w} stepY={1 / h} describe={(side) => `${videoCrop[side] || 0} pixels`} disabled={busy}
@@ -1774,7 +1806,7 @@
               <PicturePreview id={textFile.id} name={textFile.name} />
             {:else if drawn(textFile.report.format)}
               {#key textFile.id}
-                <DocumentPreview id={textFile.id} name={textFile.name} format={textFile.report.format} password={textFile.report.format === "pdf" ? password : ""} overlay={tool === "pdf-crop" ? pageFrame : undefined} onpages={(p) => (cropPages = p)} />
+                <DocumentPreview id={textFile.id} name={textFile.name} format={textFile.report.format} password={textFile.report.format === "pdf" ? password : ""} overlay={tool === "pdf-crop" ? pageFrame : undefined} onlayout={(sizes) => (cropSizes = sizes)} />
               {/key}
             {:else}
               <TextPreview id={textFile.id} name={textFile.name} />
@@ -2162,7 +2194,7 @@
               <Stepper compact label="Left" unit="mm" min={0} max={2000} defaultValue={0} bind:value={cropMm.left} />
               <Stepper compact label="Right" unit="mm" min={0} max={2000} defaultValue={0} bind:value={cropMm.right} />
             </div>
-            <button type="button" class="crop-reset" onclick={cropWhite} disabled={!cropPages.length}>Trim white edges</button>
+            <button type="button" class="crop-reset" onclick={cropWhite} disabled={!cropSizes.length || measuring || busy}>Trim white edges</button>
             <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
             <p class="help">Drag the frame on a page, or type the margins. They are measured on the page as you see it. Cropping hides the trimmed edges but doesn’t delete what’s in them, so don’t use it to remove private content. Protected PDFs need unlocking first.</p>
           {/if}

@@ -2735,6 +2735,52 @@ mod tests {
     }
 
     #[test]
+    fn a_page_full_of_fine_detail_still_has_a_picture() {
+        // Every pixel differs from its neighbours, the worst case for JPEG.
+        let mut seed = 7u32;
+        let noise: Vec<u8> = (0..1200 * 1200 * 3)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 24) as u8
+            })
+            .collect();
+        let mut doc = Document::with_version("1.5");
+        let picture = doc.add_object(Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => 1200, "Height" => 1200, "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8 },
+            noise,
+        ));
+        let content = doc.add_object(Stream::new(
+            dictionary! {},
+            b"600 0 0 600 0 0 cm /P Do".to_vec(),
+        ));
+        let pages = doc.new_object_id();
+        let page = doc.add_object(dictionary! { "Type" => "Page", "Parent" => pages, "MediaBox" => vec![0.into(), 0.into(), 600.into(), 600.into()], "Contents" => content, "Resources" => dictionary! { "XObject" => dictionary! { "P" => picture } } });
+        doc.objects.insert(
+            pages,
+            Object::Dictionary(
+                dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 },
+            ),
+        );
+        let root = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        doc.trailer.set("Root", root);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut draw = request(
+            PdfToolOperation::PdfRender,
+            vec![write(dir.path(), "scan.pdf", &bytes)],
+        );
+        for max_edge in [900, 2048] {
+            draw.render = Some(PdfRenderPages {
+                pages: vec![1],
+                max_edge,
+            });
+            let drawn = crate::render_pdf(&draw, &Cancellation::default()).unwrap();
+            assert_eq!(drawn.pages[0].width, max_edge);
+        }
+    }
+
+    #[test]
     fn pages_render_as_pictures_with_their_rotation() {
         let dir = tempfile::tempdir().unwrap();
         let a = write(dir.path(), "a.pdf", &sample(3, "A"));

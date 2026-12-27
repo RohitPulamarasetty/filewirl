@@ -231,7 +231,8 @@ export function toolDoubles() {
       if (command === "clear_documents") { window.__docList = []; return null; }
       if (command === "choose_documents") return choose(chosen(tool(), args.extensions));
       if (command === "choose_document_folder") return choose(chosen(tool(), args.extensions));
-      if (command === "document_pages") return { total: 3, pages: [1, 2, 3].slice((args.from ?? 1) - 1, (args.from ?? 1) + 1).map((page) => ({ page, width: 595, height: 842, picture: sheetOfPaper(page) })) };
+      if (command === "document_layout") return Array.from({ length: window.__pageCount ?? 3 }, () => [595, 842]);
+      if (command === "document_pages") return args.pages.map((page) => ({ page, width: 595, height: 842, picture: sheetOfPaper(page) }));
       if (command === "preview_bytes") throw "This preview needs the desktop app.";
       if (command === "preview_text") return { text: '{\n  "region": "North",\n  "revenue": 48210,\n  "channels": ["retail", "online", "partners"],\n  "note": "A long line that shows how the preview treats text that is wider than the panel it sits in"\n}', truncated: true };
       if (command === "preview_table") {

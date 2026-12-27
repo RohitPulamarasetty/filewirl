@@ -1480,6 +1480,12 @@ h1[tabindex="-1"]:focus,
   border: 1.5px solid transparent;
   border-radius: var(--r-md);
 }
+/* Stands for the rows of a long document that aren't in the window. The grid's
+   gap below it belongs to the first row shown, so it is taken off here. */
+.pdf-pages-space {
+  grid-column: 1 / -1;
+  margin-block-end: calc(-1 * var(--s-3));
+}
 .pdf-page-card:hover {
   background: var(--hover);
 }
@@ -1583,6 +1589,27 @@ h1[tabindex="-1"]:focus,
   font-size: var(--t-sm);
   font-weight: 600;
 }
+.pdf-parts li:has(> button) {
+  padding: 0;
+}
+.pdf-parts li > button {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pdf-parts li > button:hover {
+  box-shadow: inset 0 0 0 1px var(--fw-accent);
+}
 .pdf-parts small {
   display: block;
   color: var(--muted);
@@ -1602,46 +1629,29 @@ h1[tabindex="-1"]:focus,
   color: var(--muted);
   font-size: var(--t-sm);
 }
-.pdf-stamp-preview {
-  margin: 0 0 var(--s-3);
-}
-.pdf-stamp-page {
-  position: relative;
-  width: 100%;
-  margin: 0 auto;
-  overflow: hidden;
-  border: 1px solid var(--hairline-strong);
-  background: #fff;
-  box-shadow: var(--elev-1);
-}
-.pdf-stamp-page img,
-.pdf-stamp-page svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.pdf-stamp-page text {
-  white-space: pre;
-}
-.pdf-stamp-preview figcaption {
+.pdf-page-switch {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: var(--s-2);
-  margin-top: var(--s-2);
-  font-size: var(--t-sm);
-  font-variant-numeric: tabular-nums;
+  gap: 2px;
+  margin: 10px 0;
 }
-.pdf-stamp-preview figcaption button {
-  min-width: 32px;
-  min-height: 32px;
+.pdf-page-switch button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-sm, 8px);
+  background: transparent;
+  color: var(--fw-muted);
+  font: inherit;
+  font-size: var(--t-xs, 12px);
+  cursor: pointer;
 }
-.pdf-stamp-preview figcaption small {
-  flex-basis: 100%;
-  color: var(--muted);
-  text-align: center;
+.pdf-page-switch button:hover {
+  background: var(--hover);
+}
+.pdf-page-switch button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--fw-accent) 14%, transparent);
+  color: var(--fw-ink);
+  font-weight: 650;
 }
 .pdf-settings fieldset {
   min-width: 0;
@@ -3028,16 +3038,6 @@ body.panel-resizing * {
 .kept-signatures li, .area-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-width: 0; }
 .studio .kept-use { flex: 1; min-width: 0; height: 44px; padding: 4px; background: #fff; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); cursor: pointer; }
 .kept-use img { max-width: 100%; max-height: 100%; }
-.running-preview { display: flex; justify-content: center; }
-.running-paper { position: relative; container-type: inline-size; width: min(100%, 420px, calc(504px * var(--ratio))); aspect-ratio: var(--ratio); }
-.running-paper > .pdf-paper { width: 100% !important; height: 100% !important; }
-.running-paper > .pdf-paper img { width: 100% !important; height: 100% !important; }
-.running-text { position: absolute; white-space: nowrap; color: #000; line-height: 1; }
-.running-text.header { top: var(--edge); }
-.running-text.footer { bottom: var(--edge); }
-.running-text.left { left: var(--inset); }
-.running-text.center { left: 50%; transform: translateX(-50%); }
-.running-text.right { right: var(--inset); }
 .resize-preview .stage-paper { width: min(100%, calc(60vh * var(--ratio))); }
 .pdf-settings .edit-group { margin-top: var(--s-4); }
 
