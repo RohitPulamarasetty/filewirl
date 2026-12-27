@@ -7,7 +7,7 @@
   import logo from "../../../assets/brand/filewirl-192.png";
 
   type Slot = { id: string; title: string; detail: string; operation: { kind: string } | null };
-  type Done = { names: string[]; made: number; failures: { name: string; message: string }[]; cancelled: boolean };
+  type Done = { names: string[]; made: number; failures: { name: string; message: string }[]; notices?: string[]; cancelled: boolean };
 
   const more: Slot = { id: "more", title: "More tools", detail: "Open these files in Studio", operation: { kind: "more_tools" } };
   const blank: Slot = { id: "", title: "", detail: "", operation: null };
@@ -137,7 +137,7 @@
   }
   async function choose(i: number) {
     if (!enabled(i) || view === "running" || view === "done") return;
-    const slot = slots[i];
+    const slot = slots[i], mine = turn;
     problem = "";
     try {
       if (slot.operation!.kind === "studio" || slot.operation!.kind === "more_tools") {
@@ -150,10 +150,14 @@
       const updates = new Channel<{ completed: number; total: number }>();
       updates.onmessage = (p) => (progress = p);
       void tick().then(() => panel?.querySelector("button")?.focus());
-      outcome = await invoke<Done>("wirl_run", { slot: i, progress: updates });
+      const done = await invoke<Done>("wirl_run", { slot: i, progress: updates });
+      // Files that waited have already replaced this selection.
+      if (mine !== turn) return;
+      outcome = done;
       view = "done";
       void tick().then(() => panel?.querySelector("button")?.focus());
     } catch (e) {
+      if (mine !== turn) return;
       problem = message(e);
       view = "ready";
       void focus(i);
@@ -308,7 +312,7 @@
         <button class="small" onclick={() => invoke("wirl_cancel")}>Cancel</button>
         <button class="quiet" onclick={close}>Hide</button>
       {:else if view === "done" && outcome}
-        {#if !outcome.cancelled && !outcome.failures.length}
+        {#if !outcome.cancelled && !outcome.failures.length && !outcome.notices?.length}
           <svg class="tick" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
         {/if}
         <p role="status">
@@ -316,9 +320,11 @@
           {:else if outcome.failures.length}{outcome.made} ready, {outcome.failures.length} failed
           {:else}{outcome.made === 1 ? outcome.names[0] : `${outcome.made} files are ready`}{/if}
         </p>
-        {#if outcome.failures.length}<p class="problem">{outcome.failures[0].message}</p>{/if}
-        {#if outcome.made}<button class="small" onclick={() => invoke("wirl_reveal").catch((e) => (problem = message(e)))}>Show in folder</button>{/if}
-        {#if outcome.failures.length}<button class="small" onclick={() => invoke("wirl_open_studio", { slot: 5 })}>Open in Studio</button>{/if}
+        {#if problem}<p class="problem" role="alert">{problem}</p>
+        {:else if outcome.failures.length}<p class="problem">{outcome.failures[0].message}</p>
+        {:else if outcome.notices?.length}<p class="problem" title={outcome.notices.join("\n")}>{outcome.notices[0]}{outcome.notices.length > 1 ? ` And ${outcome.notices.length - 1} more.` : ""}</p>{/if}
+        {#if outcome.made}<button class="small" onclick={() => (problem = "", invoke("wirl_reveal")).catch((e) => (problem = message(e)))}>Show in folder</button>{/if}
+        {#if outcome.failures.length}<button class="small" onclick={() => invoke("wirl_open_studio", { slot: 5 }).catch((e) => (problem = message(e)))}>Open in Studio</button>{/if}
         <button class="quiet" onclick={close}>Close</button>
       {:else}
         <img class="mark" src={logo} alt="" width="40" height="40" draggable="false" />

@@ -29,6 +29,8 @@
     if (onboarding.open && !dialog.open) {
       notify = updates.mode !== "off";
       if (wirl && onboarding.seen) gesture = wirl.drag !== "off" && wirl.login;
+      // Not promised where the desktop hides most drags; Settings explains it.
+      else if (wirl?.limited) gesture = false;
       dialog.showModal();
     } else if (!onboarding.open && dialog.open) dialog.close();
   });
@@ -75,7 +77,7 @@
   {#if wirl}
     <label class="option">
       <input type="checkbox" bind:checked={gesture} />
-      <span><strong>Hold Shift while dragging files to open Wirl</strong><small>Quick actions appear under the pointer: drop the files on one. Filewirl starts in the background when you sign in, so this always works. Change it in Settings.</small></span>
+      <span><strong>Hold Shift while dragging files to open Wirl</strong><small>Quick actions appear under the pointer: drop the files on one. Filewirl starts in the background when you sign in, {wirl.limited ? "but on Wayland it works only with apps that run through XWayland" : "so this always works"}. Change it in Settings.</small></span>
     </label>
   {/if}
   <label class="option">

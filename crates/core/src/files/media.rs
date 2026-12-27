@@ -1933,7 +1933,6 @@ fn system_export_honours(o: &super::FileToolOptions) -> bool {
         && o.fade_out.is_none_or(|f| f == 0.0)
 }
 
-/// Save a video's soundtrack as audio.
 /// An engine message without its `[reader @ 0x…]` prefix.
 pub(crate) fn plain_reason(line: &str) -> &str {
     let mut rest = line.trim();
@@ -1945,6 +1944,17 @@ pub(crate) fn plain_reason(line: &str) -> &str {
     rest.trim_end_matches('.')
 }
 
+/// Whether a video certainly has no sound; false when that cannot be told.
+fn silent(input: &Path) -> bool {
+    match mp4_info(input) {
+        Ok(info) => info.width > 0 && info.codec.is_empty() && info.sample_rate == 0,
+        Err(_) => super::video::describe(input).is_some_and(|tracks| {
+            !tracks.is_empty() && tracks.iter().all(|(label, _)| label != "Audio")
+        }),
+    }
+}
+
+/// Save a video's soundtrack as audio.
 pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let to = ctx.target().unwrap_or_else(|| "m4a".into());
     // Pure-Rust decoding handles AAC, ALAC, MP3, FLAC and Vorbis tracks; the
@@ -1953,6 +1963,12 @@ pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result
     let engine = media_engine().is_some();
     for input in ctx.inputs() {
         ctx.cancel.check()?;
+        if silent(input) {
+            return Err(Error::InvalidInput(format!(
+                "{} has no sound to save.",
+                display_name(input)
+            )));
+        }
         let plain = system_export_honours(ctx.options());
         if engine || open_audio(input).is_ok() || (plain && to == "m4a" && system_media_available())
         {
@@ -2713,6 +2729,21 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(samples(&done.outputs[0].path), samples(&src));
+    }
+
+    #[test]
+    fn a_video_without_sound_is_not_called_damaged() {
+        let dir = tempfile::tempdir().unwrap();
+        let clips = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codecs");
+        let silent = dir.path().join("silent.mp4");
+        std::fs::copy(clips.join("h264-1080.mp4"), &silent).unwrap();
+        let options = FileToolOptions {
+            to: Some("wav".into()),
+            ..Default::default()
+        };
+        let error = run(&request("video-audio", vec![silent], options)).unwrap_err();
+        assert_eq!(error.to_string(), "silent.mp4 has no sound to save.");
+        assert!(!super::silent(&clips.join("h264-aac.mp4")));
     }
 
     #[test]

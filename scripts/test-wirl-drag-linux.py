@@ -106,7 +106,9 @@ def check(name, function):
 
 
 Image.effect_noise((640, 480), 60).convert("RGB").save(files / "photo.png")
-before = ["photo.png"]
+# Stays when the picture is moved away, so the folder never looks empty.
+(files / "a-note.txt").write_text("Stays here.\n")
+before = ["a-note.txt", "photo.png"]
 original = (files / "photo.png").read_bytes()
 
 try:
@@ -143,12 +145,25 @@ try:
         turn = math.radians(360 * j / n)
         return round(x + w / 2 + 143 / 420 * w * math.sin(turn)), round(y + h / 2 - 143 / 420 * h * math.cos(turn))
 
+    def drawn(name):
+        """How much of the wheel's square looks different from before."""
+        x, y, w, h = wheel()
+        area = (max(x, 0), max(y, 0), x + w, y + h)
+        a, b = (Image.open(options.shots / f"{options.manager}-{n}.png").convert("RGB").crop(area) for n in ("0-manager", name))
+        r, g, b = ImageChops.difference(a, b).split()
+        most = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 * (v > 3))
+        return most.histogram()[255] / (most.width * most.height)
+
     def drop_runs_the_action():
         drag(icon)
         until("the wheel", wheel, 4)
         time.sleep(1.2)
         shot("1-wheel")
-        move(*segment(0, 6))
+        share = drawn("1-wheel")
+        print(f"     drawn: {share:.0%} of its square")
+        assert share > 0.5, "the wheel is open but was not drawn"
+        # Clockwise from the top: Resize…, WebP, JPEG, Compress…, Make PDF, More tools.
+        move(*segment(1, 6))
         time.sleep(0.3)
         shot("2-over-an-action")
         release()
@@ -187,10 +202,26 @@ try:
         time.sleep(0.5)
         assert len(list(files.iterdir())) == count, "something was made"
 
+    def an_action_with_settings_opens_studio():
+        time.sleep(0.5)
+        count = len(list(files.iterdir()))
+        drag(icon)
+        until("the wheel", wheel, 4)
+        time.sleep(1.2)
+        move(*segment(0, 6))
+        time.sleep(0.3)
+        release()
+        until("Studio", lambda: run("xdotool", "search", "--onlyvisible", "--name", "^Filewirl Studio$", check=False).split(), 15)
+        until("the wheel to close", lambda: not wheel(), 4)
+        time.sleep(2)
+        shot("4-studio")
+        assert len(list(files.iterdir())) == count, "something was made"
+
     check("Shift and drag, drop on an action", drop_runs_the_action)
     check("Shift after the drag began, then let go", shift_can_come_later)
     check("no Shift, no wheel", nothing_without_shift)
     check("dropped in the middle does nothing", dropped_beside_it_closes)
+    check("dropped on Resize, Studio opens", an_action_with_settings_opens_studio)
     assert (files / "photo.png").read_bytes() == original
     print("passed with", options.manager)
 finally:

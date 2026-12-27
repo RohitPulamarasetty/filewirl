@@ -166,7 +166,8 @@ try:
         until("the wheel", wheel, 4)
         time.sleep(1.5)
         shot("1-wheel")
-        move(*segment(0, 6))
+        # Clockwise from the top: Resize…, WebP, JPEG, Compress…, Make PDF, More tools.
+        move(*segment(1, 6))
         time.sleep(0.4)
         shot("2-over-an-action")
         release()
@@ -208,11 +209,32 @@ try:
         time.sleep(0.5)
         assert len(list(files.iterdir())) == count, "something was made"
 
+    def an_action_with_settings_opens_studio():
+        time.sleep(0.6)
+        count = len(list(files.iterdir()))
+        drag(icon)
+        until("the wheel", wheel, 4)
+        time.sleep(1.5)
+        move(*segment(0, 6))
+        time.sleep(0.4)
+        release()
+
+        def studio():
+            window = user.FindWindowW(None, "Filewirl Studio")
+            return window and user.IsWindowVisible(window)
+
+        until("Studio", studio, 20)
+        until("the wheel to close", lambda: not wheel(), 4)
+        time.sleep(3)
+        shot("4-studio")
+        assert len(list(files.iterdir())) == count, "something was made"
+
     check("Shift and drag, drop on an action", drop_runs_the_action)
     check("Escape closes the finished wheel", escape_closes)
     check("Shift after the drag began, then let go", shift_can_come_later)
     check("no Shift, no wheel", nothing_without_shift)
     check("dropped in the middle does nothing", dropped_in_the_middle_closes)
+    check("dropped on Resize, Studio opens", an_action_with_settings_opens_studio)
     assert (files / "photo.png").read_bytes() == original
     print("passed")
 finally:

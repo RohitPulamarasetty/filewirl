@@ -16,6 +16,8 @@ struct ConvertedFile: Decodable, Sendable {
   let outputBytes: UInt64
   let width: Int
   let height: Int
+  /// What the engine left out or changed on the way; on the first output only.
+  var notices: [String]? = nil
 }
 struct WorkerEvent: Decodable, Sendable {
   let event: String?
@@ -203,7 +205,7 @@ struct Engine {
     onEvent: @escaping @Sendable (WorkerEvent) -> Void
   ) async throws -> [ConvertedFile] {
     struct Output: Decodable { let path: String; let bytes: UInt64 }
-    struct Completed: Decodable { let outputs: [Output]; let sourceBytes: UInt64? }
+    struct Completed: Decodable { let outputs: [Output]; let sourceBytes: UInt64?; let notices: [String]? }
     struct Event: Decodable { let event: String?; let result: Completed? }
     var options: [String: Any] = [:]
     if let to { options["to"] = to }
@@ -224,7 +226,8 @@ struct Engine {
         return result.outputs.enumerated().map { index, output in
           ConvertedFile(
             input: inputs[min(index, inputs.count - 1)].path, output: output.path,
-            inputBytes: index == 0 ? source : 0, outputBytes: output.bytes, width: 0, height: 0)
+            inputBytes: index == 0 ? source : 0, outputBytes: output.bytes, width: 0, height: 0,
+            notices: index == 0 ? result.notices : nil)
         }
       }
     }

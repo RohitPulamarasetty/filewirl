@@ -55,6 +55,7 @@ const doubles = ({ handoff, real = 3, loadFails = false, runFails = false, worki
         return { names: ["Ünïcode photo — a very long name that has to wrap inside the hub.png"], count: 1, working, slots };
       }
       if (command === "wirl_run") return runFails ? Promise.reject("The disk is full.") : new Promise((r) => (window.__finish = r));
+      if (command === "wirl_reveal") throw "The file is no longer there.";
       if (command === "wirl_subscribe") { window.__channels.page = args.updates; return null; }
       if (command === "wirl_settings_get") return window.__wirl;
       if (command === "wirl_settings_set") return (window.__wirl = { ...window.__wirl, ...args });
@@ -457,6 +458,55 @@ try {
     await page.getByRole("status").getByText("WebP · 50%", { exact: true }).waitFor();
     await report(3, 3);
     await page.getByRole("status").getByText("WebP · 3 of 3", { exact: true }).waitFor();
+    await context.close();
+  }
+  {
+    const context = await browser.newContext({ viewport: { width: 420, height: 420 }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null });
+    const page = await context.newPage();
+    const ran = () => page.waitForFunction(() => window.__calls.some(([c]) => c === "wirl_run"));
+    const done = { names: ["photo.webp"], made: 1, failures: [], notices: [], cancelled: false };
+
+    // Files that waited replace the wheel before the older action answers.
+    await page.goto(`${base}/wirl.html`);
+    await page.getByRole("menuitem", { name: "WebP" }).click();
+    await ran();
+    await page.evaluate(() => window.__channels.page.onmessage({ event: "open", held: false }));
+    await page.getByRole("menuitem", { name: "WebP" }).waitFor();
+    await page.evaluate((d) => window.__finish(d), done);
+    await page.waitForTimeout(100);
+    assert(await page.getByRole("menuitem", { name: "WebP" }).isVisible(), "the new wheel stays");
+    assert.equal(await page.getByRole("button", { name: "Show in folder" }).count(), 0);
+
+    // A result that can no longer be shown says so.
+    await page.goto(`${base}/wirl.html`);
+    await page.getByRole("menuitem", { name: "WebP" }).click();
+    await ran();
+    await page.evaluate((d) => window.__finish(d), done);
+    await page.getByRole("button", { name: "Show in folder" }).click();
+    await page.getByRole("alert").getByText("The file is no longer there.").waitFor();
+
+    // What was left out is said, without a tick.
+    await page.goto(`${base}/wirl.html`);
+    await page.getByRole("menuitem", { name: "WebP" }).click();
+    await ran();
+    await page.evaluate((d) => window.__finish(d), { ...done, notices: ["2 links were skipped.", "Another."] });
+    await page.getByText("2 links were skipped. And 1 more.").waitFor();
+    assert.equal(await page.locator("svg.tick").count(), 0);
+    await axe(page, "left out");
+    await context.close();
+  }
+  for (const limited of [false, true]) {
+    // Wayland hides most drags, so there the gesture is not promised.
+    const context = await browser.newContext({ viewport: { width: 1200, height: 900 }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null });
+    await context.addInitScript((limited) => { window.__wirl.limited = limited; }, limited);
+    const page = await context.newPage();
+    await page.goto(base);
+    await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+    await page.locator(".settings-tab").filter({ hasText: "Wirl" }).click();
+    await page.getByRole("radiogroup", { name: "Open Wirl when I drag files" }).waitFor();
+    assert.equal(await page.getByText("This desktop runs on Wayland").count(), limited ? 1 : 0);
     await context.close();
   }
   console.log("Wirl checks passed.");

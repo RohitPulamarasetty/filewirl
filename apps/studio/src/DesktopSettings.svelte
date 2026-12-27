@@ -86,7 +86,7 @@
 
 {#if wirl}
   <div class="pref-row">
-    <div><strong>Open Wirl when I drag files</strong><p id="pref-drag-help">{modes.find((m) => m.value === wirl?.drag)?.help}{wirl.drag === "off" ? "" : " Your originals are never moved or changed."}</p></div>
+    <div><strong>Open Wirl when I drag files</strong><p id="pref-drag-help">{modes.find((m) => m.value === wirl?.drag)?.help}{wirl.drag === "off" ? "" : " Your originals are never moved or changed."}</p>{#if wirl.limited}<p class="pref-note">This desktop runs on Wayland, which keeps drags between other apps private. Wirl opens only for apps that run through XWayland. For the others, use Quick actions in the tray icon or Open With in the file manager.</p>{/if}</div>
     <div class="segmented" role="radiogroup" aria-label="Open Wirl when I drag files" aria-describedby="pref-drag-help">
       {#each modes as mode (mode.value)}
         <label><input type="radio" name="wirl-drag" value={mode.value} checked={wirl.drag === mode.value} disabled={saving} onchange={() => changeWirl({ drag: mode.value })} />{mode.label}</label>

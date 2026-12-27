@@ -253,9 +253,53 @@ fn watch(app: &AppHandle) {
     }
 }
 
+/// Whether this desktop can really be asked: `DISPLAY` may name a server that
+/// is gone, or one without the XFixes extension. Asked once.
 #[cfg(target_os = "linux")]
 pub fn supported() -> bool {
-    std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty())
+    static FOUND: OnceLock<bool> = OnceLock::new();
+    *FOUND.get_or_init(|| {
+        let Some(server) = Server::open() else {
+            return false;
+        };
+        unsafe { (server.x.XCloseDisplay)(server.display) };
+        true
+    })
+}
+
+/// A connection to the X server, with the extension that reports drags.
+#[cfg(target_os = "linux")]
+struct Server {
+    x: x11_dl::xlib::Xlib,
+    fixes: x11_dl::xfixes::Xlib,
+    display: *mut x11_dl::xlib::Display,
+    /// Added to the extension's event numbers.
+    base: i32,
+}
+
+#[cfg(target_os = "linux")]
+impl Server {
+    fn open() -> Option<Self> {
+        let x = x11_dl::xlib::Xlib::open().ok()?;
+        let fixes = x11_dl::xfixes::Xlib::open().ok()?;
+        unsafe {
+            let display = (x.XOpenDisplay)(std::ptr::null());
+            if display.is_null() {
+                return None;
+            }
+            let (mut base, mut errors) = (0, 0);
+            if (fixes.XFixesQueryExtension)(display, &mut base, &mut errors) == 0 {
+                (x.XCloseDisplay)(display);
+                return None;
+            }
+            Some(Self {
+                x,
+                fixes,
+                display,
+                base,
+            })
+        }
+    }
 }
 
 /// X11 names the program that is dragging as the owner of the `XdndSelection`.
@@ -267,14 +311,17 @@ fn watch(app: &AppHandle) {
     // From X11/extensions/xfixeswire.h; the binding leaves them out.
     const SELECTION_NOTIFY: i32 = 0;
     const SET_OWNER_MASK: std::ffi::c_ulong = 1;
-    let (Ok(x), Ok(fixes)) = (xlib::Xlib::open(), xfixes::Xlib::open()) else {
+    let Some(Server {
+        x,
+        fixes,
+        display,
+        base,
+    }) = Server::open()
+    else {
+        eprintln!("Wirl cannot watch for drags: the X server did not answer.");
         return;
     };
     unsafe {
-        let display = (x.XOpenDisplay)(std::ptr::null());
-        if display.is_null() {
-            return;
-        }
         let root = (x.XDefaultRootWindow)(display);
         let (mut base, mut errors) = (0, 0);
         if (fixes.XFixesQueryExtension)(display, &mut base, &mut errors) == 0 {
@@ -324,6 +371,13 @@ fn watch(app: &AppHandle) {
 pub fn supported() -> bool {
     false
 }
+
+/// A Wayland desktop keeps a drag between the two programs it concerns. Only
+/// programs that still run through XWayland can be noticed there.
+fn limited() -> bool {
+    cfg!(target_os = "linux")
+        && std::env::var_os("WAYLAND_DISPLAY").is_some_and(|name| !name.is_empty())
+}
 #[cfg(target_os = "macos")]
 fn watch(_: &AppHandle) {}
 
@@ -331,6 +385,8 @@ fn watch(_: &AppHandle) {}
 pub struct WirlSettings {
     /// False on the Mac, whose menu bar app has these settings.
     supported: bool,
+    /// Most drags cannot be noticed on this desktop.
+    limited: bool,
     drag: Mode,
     login: bool,
 }
@@ -339,6 +395,7 @@ pub struct WirlSettings {
 pub fn wirl_settings_get(drag: State<'_, Drag>) -> WirlSettings {
     WirlSettings {
         supported: supported(),
+        limited: limited(),
         drag: drag.mode(),
         login: crate::startup::enabled(),
     }
@@ -353,11 +410,18 @@ pub fn wirl_settings_set(
     if !supported() {
         return Err("Wirl's settings are in the Filewirl menu bar app.".into());
     }
+    let before = crate::startup::enabled();
     if let Some(login) = login {
         crate::startup::set(login)?;
     }
-    if let Some(mode) = drag {
-        set_mode(&app, mode)?;
+    if let Some(mode) = drag
+        && let Err(error) = set_mode(&app, mode)
+    {
+        // Both or neither.
+        if login.is_some_and(|login| login != before) {
+            let _ = crate::startup::set(before);
+        }
+        return Err(error);
     }
     Ok(wirl_settings_get(app.state()))
 }

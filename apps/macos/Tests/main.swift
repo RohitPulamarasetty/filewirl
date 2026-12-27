@@ -472,6 +472,13 @@ let failed = FeedbackOutcome(failures: ["a.png: broken"])
 check(failed.kind == .failure && !failed.autoDismisses, "Errors stay until dismissed")
 let partial = FeedbackOutcome(results: [converted(1, 1)], failures: ["b: bad"])
 check(partial.kind == .partial && !partial.autoDismisses, "Partial failures stay until dismissed")
+var noticed = converted(100, 50)
+noticed.notices = ["2 links were skipped."]
+let leftOut = FeedbackOutcome(results: [noticed])
+check(leftOut.kind == .success && !leftOut.autoDismisses, "A result with something left out stays on screen")
+check(leftOut.report == "2 links were skipped.", "What was left out can be read")
+let many = FeedbackOutcome(failures: (1...40).map { "file-\($0): broken" })
+check(many.report.split(separator: "\n").count == 40, "Every failure is listed")
 check(FeedbackOutcome(cancelled: true).kind == .cancelled, "Cancellation is its own state")
 check(
   FeedbackOutcome(results: [converted(1, 1)], cancelled: true).kind == .cancelled,

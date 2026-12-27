@@ -304,7 +304,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
       } catch {
         guard invocation == ticket else { return }
-        if !dragging { showError(error.localizedDescription) }
+        if !dragging {
+          showError(error.localizedDescription)
+        } else if monitor.mode == .shift, NSEvent.modifierFlags.contains(.shift), !(error is CancellationError) {
+          // Shift was held on purpose, so say why no wheel came. The banner
+          // takes no focus and leaves the drag alone.
+          feedback.finished(FeedbackOutcome(failures: [error.localizedDescription]))
+        }
         if CommandLine.arguments.contains("--smoke") {
           finishSmoke(error: error.localizedDescription)
         }
@@ -794,7 +800,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     view.addSubview(quality)
     let login = NSButton(checkboxWithTitle: "Start Filewirl when I log in", target: nil, action: nil)
     login.frame = NSRect(x: 0, y: 126, width: 340, height: 24)
-    login.state = loginEnabled() ? .on : .off
+    let loginPending = LoginItem.state == .requiresApproval
+    login.state = loginEnabled() || loginPending ? .on : .off
+    let loginShown = login.state
+    if loginPending { login.title = "Start Filewirl when I log in (needs approval)" }
     if !loginSupported {
       login.isEnabled = false
       login.toolTip = "Starting at login needs macOS 13 or newer. Add Filewirl in System Settings → Users & Groups → Login Items."
@@ -849,7 +858,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showError("macOS could not start the drag observer. Use the Finder Service or Choose files.")
       }
       do {
-        if loginSupported { try setLoginEnabled(login.state == .on) }
+        // Only a change is acted on, so saving something else keeps a pending approval.
+        if loginSupported, login.state != loginShown { try setLoginEnabled(login.state == .on) }
       } catch {
         showError("The login setting could not be changed. Install Filewirl in Applications and try again. " + error.localizedDescription)
       }

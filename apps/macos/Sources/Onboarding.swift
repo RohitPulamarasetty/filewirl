@@ -56,7 +56,7 @@ enum ProtectedFolder: String, CaseIterable, Sendable {
     reset.waitUntilExit()
   }
   func wasAsked(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: askedKey) }
-  func markAsked(_ defaults: UserDefaults = .standard) { defaults.set(true, forKey: askedKey) }
+  func markAsked(_ asked: Bool = true, _ defaults: UserDefaults = .standard) { defaults.set(asked, forKey: askedKey) }
 
   /// Reading the folder is what makes macOS show its consent prompt; once the
   /// person has answered, the same read reports the answer without a prompt.
@@ -71,8 +71,8 @@ enum ProtectedFolder: String, CaseIterable, Sendable {
       if error.code == NSFileReadNoPermissionError || posix == Int(EPERM) || posix == Int(EACCES) {
         return .denied
       }
-      // A missing folder needs no consent.
-      return .allowed
+      // Missing, or not readable for another reason: macOS was never asked.
+      return .notAsked
     }
   }
 }
@@ -252,18 +252,20 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
     let asked = ProtectedFolder.allCases.filter { $0.wasAsked() }
     let folderStatus: SetupStatus
     var names: [String] = []
+    var unread: [String] = []
     if asked.isEmpty {
       folderStatus = .notAsked
     } else {
       let results = asked.compactMap { folder in folder.url.map { (folder, ProtectedFolder.probe($0)) } }
       names = results.filter { $0.1 == .denied }.map(\.0.title)
-      folderStatus = names.isEmpty
-        ? (asked.count == ProtectedFolder.allCases.count ? .allowed : .notAsked) : .denied
+      unread = results.filter { $0.1 == .notAsked }.map(\.0.title)
+      let complete = asked.count == ProtectedFolder.allCases.count && unread.isEmpty
+      folderStatus = names.isEmpty ? (complete ? .allowed : .notAsked) : .denied
     }
     rows["folders"]?.set(
       folderStatus,
       note: names.isEmpty
-        ? nil
+        ? (unread.isEmpty ? nil : "Could not be read: \(unread.joined(separator: ", ")).")
         : "Not allowed: \(names.joined(separator: ", ")). Choose Ask Again to see the macOS prompt, or turn Filewirl off and on under Files & Folders in System Settings.")
     rows["folders"]?.primary.isHidden = folderStatus == .allowed
     rows["folders"]?.primary.title = folderStatus == .denied ? "Ask Again" : "Grant Access"
@@ -299,10 +301,13 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
           return asked
         }
         // A folder refused earlier gets a fresh prompt instead of a silent no.
-        if ProtectedFolder.probe(url) == .denied, askedBefore, let id = Bundle.main.bundleIdentifier {
+        var status = ProtectedFolder.probe(url)
+        if status == .denied, askedBefore, let id = Bundle.main.bundleIdentifier {
           ProtectedFolder.askAgain(folder, bundleID: id)
-          _ = ProtectedFolder.probe(url)
+          status = ProtectedFolder.probe(url)
         }
+        // Not there, so not asked: a later look must not cause the prompt.
+        if status == .notAsked { await MainActor.run { folder.markAsked(false) } }
       }
       await MainActor.run { [weak self] in
         self?.rows["folders"]?.primary.isEnabled = true

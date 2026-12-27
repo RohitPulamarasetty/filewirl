@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export type DragMode = "off" | "shift" | "automatic";
-export type WirlSettings = { supported: boolean; drag: DragMode; login: boolean };
+export type WirlSettings = { supported: boolean; /** Wayland: most drags cannot be noticed. */ limited?: boolean; drag: DragMode; login: boolean };
 
 /** Null where this window has no say in it. */
 export async function readWirl(): Promise<WirlSettings | null> {

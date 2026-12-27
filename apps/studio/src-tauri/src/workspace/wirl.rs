@@ -57,7 +57,17 @@ enum DragStage {
     /// known only when it arrives. The number tells one drag from the next.
     Armed(u64),
     /// Files are over the wheel, or were.
-    Held,
+    Held(u64),
+}
+
+impl DragStage {
+    /// Which drag it belongs to, while there is one.
+    fn ticket(self) -> Option<u64> {
+        match self {
+            Self::Idle => None,
+            Self::Armed(ticket) | Self::Held(ticket) => Some(ticket),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -417,31 +427,36 @@ pub(crate) fn drag_began(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(ARRIVE);
-        let state = app.state::<Workspace>();
-        if *state.wirl.drag.lock().unwrap() == DragStage::Armed(ticket) {
-            put_away(&app);
-        }
+        put_away(&app, |stage| stage == DragStage::Armed(ticket));
     });
 }
 
 /// The button or Shift was let go.
 pub(crate) fn drag_ended(app: &AppHandle, button: bool) {
+    let ended = app.state::<Workspace>().wirl.drag.lock().unwrap().ticket();
+    let Some(ended) = ended else {
+        return;
+    };
     let app = app.clone();
     std::thread::spawn(move || {
         if button {
             std::thread::sleep(DROP);
         }
-        // A drop has already made it Idle, and the wheel stays.
-        if *app.state::<Workspace>().wirl.drag.lock().unwrap() != DragStage::Idle {
-            put_away(&app);
-        }
+        // A drop has already made it Idle, and the wheel stays. So does the
+        // wheel of another drag that began in the meantime.
+        put_away(&app, |stage| stage.ticket() == Some(ended));
     });
 }
 
-/// Hides a wheel nothing was dropped on.
-fn put_away(app: &AppHandle) {
+/// Hides a wheel nothing was dropped on, if the drag is still the one meant.
+fn put_away(app: &AppHandle, meant: impl Fn(DragStage) -> bool) {
     let state = app.state::<Workspace>();
-    *state.wirl.drag.lock().unwrap() = DragStage::Idle;
+    // Held to the end, so a drag that begins now shows its wheel afterwards.
+    let mut stage = state.wirl.drag.lock().unwrap();
+    if !meant(*stage) {
+        return;
+    }
+    *stage = DragStage::Idle;
     if let Some(window) = app.get_webview_window(LABEL) {
         conceal(&window);
     }
@@ -456,9 +471,9 @@ pub(super) fn drag_event(window: &tauri::Window, event: &tauri::DragDropEvent) {
     let app = window.app_handle();
     let state = app.state::<Workspace>();
     let mut stage = state.wirl.drag.lock().unwrap();
-    if *stage == DragStage::Idle {
+    let Some(ticket) = stage.ticket() else {
         return;
-    }
+    };
     let size = window.inner_size().unwrap_or_default();
     // Windows counts physical pixels here and GTK logical ones.
     let scale = if cfg!(windows) {
@@ -479,13 +494,13 @@ pub(super) fn drag_event(window: &tauri::Window, event: &tauri::DragDropEvent) {
             }
             let fresh = {
                 let mut session = state.wirl.session.lock().unwrap();
-                let fresh = *stage != DragStage::Held || session.files != *paths;
+                let fresh = *stage != DragStage::Held(ticket) || session.files != *paths;
                 if fresh {
                     session.offer(paths.clone());
                 }
                 fresh
             };
-            *stage = DragStage::Held;
+            *stage = DragStage::Held(ticket);
             if fresh {
                 tell(app, PageEvent::Open { held: true });
             }
@@ -498,7 +513,7 @@ pub(super) fn drag_event(window: &tauri::Window, event: &tauri::DragDropEvent) {
         }
         Drag::Leave => tell(app, PageEvent::Leave),
         Drag::Drop { position, .. } => {
-            if *stage != DragStage::Held {
+            if *stage != DragStage::Held(ticket) {
                 return;
             }
             *stage = DragStage::Idle;
@@ -527,10 +542,9 @@ pub(super) fn dismiss(app: &AppHandle) {
         return;
     };
     {
-        let mut session = state.wirl.session.lock().unwrap();
+        let session = state.wirl.session.lock().unwrap();
         if session.job.is_some() {
-            // Closing also gives up a selection that was waiting its turn.
-            session.next = None;
+            // A selection waiting its turn is kept: the wheel comes back for it.
             drop(session);
             conceal(&window);
             return;
@@ -544,7 +558,7 @@ pub(super) fn dismiss(app: &AppHandle) {
     if studio || waiting || crate::tray::holds_studio(app) {
         if crate::drag::watching(app) {
             // Kept for the next drag.
-            put_away(app);
+            put_away(app, |_| true);
         } else {
             let _ = window.destroy();
         }
@@ -694,12 +708,15 @@ pub(super) struct WirlDone {
     names: Vec<String>,
     made: usize,
     failures: Vec<Failure>,
+    /// What the engine left out or changed on the way.
+    notices: Vec<String>,
     cancelled: bool,
 }
 
 struct Run {
     made: Vec<PathBuf>,
     failures: Vec<Failure>,
+    notices: Vec<String>,
 }
 
 /// Runs one quick action with its safe defaults, writing beside the originals.
@@ -714,7 +731,9 @@ fn perform(
     let mut run = Run {
         made: Vec::new(),
         failures: Vec::new(),
+        notices: Vec::new(),
     };
+    let mut notices = Vec::new();
     let first = match files.first() {
         Some(first) => first,
         None => return run,
@@ -825,13 +844,19 @@ fn perform(
                 }
             },
         )
-        .map(|done| done.outputs.into_iter().map(|o| o.path).collect()),
+        .map(|done| {
+            notices = done.notices;
+            done.outputs.into_iter().map(|o| o.path).collect()
+        }),
         WirlOperation::Studio { .. } | WirlOperation::MoreTools => {
             Err("This action opens Studio.".into())
         }
     };
     match result {
-        Ok(made) => run.made = made,
+        Ok(made) => {
+            run.made = made;
+            run.notices = notices;
+        }
         Err(_) if job.cancelled() => {}
         Err(message) => run.failures.push(Failure {
             input_id: String::new(),
@@ -899,6 +924,11 @@ pub(super) async fn wirl_run(
         .is_some_and(|w| w.is_visible().unwrap_or(false));
     if next {
         tell(&app, PageEvent::Open { held: false });
+        // Hidden while it worked: the files that waited still get their wheel.
+        if hidden && let Some(window) = &window {
+            position(&app, window);
+            reveal(window, true);
+        }
     }
     let run = run.map_err(|_| "The task ended unexpectedly.".to_owned())?;
     let cancelled = job.cancelled();
@@ -907,9 +937,10 @@ pub(super) async fn wirl_run(
         names: run.made.iter().take(3).map(|p| display_name(p)).collect(),
         made: run.made.len(),
         failures: run.failures,
+        notices: run.notices,
         cancelled,
     };
-    if hidden {
+    if hidden && !next {
         // Give the notification time to leave before the app may quit.
         let app = app.clone();
         std::thread::spawn(move || {
@@ -1248,6 +1279,14 @@ mod tests {
         session.job = Some(Arc::new(ActiveJob::default()));
         assert!(!session.finish(paths("/c.webp")));
         assert_eq!(session.made, paths("/c.webp"));
+    }
+
+    #[test]
+    fn a_drag_is_told_from_the_one_before_it() {
+        assert_eq!(DragStage::Idle.ticket(), None);
+        assert_eq!(DragStage::Armed(4).ticket(), Some(4));
+        assert_eq!(DragStage::Held(4).ticket(), Some(4));
+        assert_ne!(DragStage::Armed(5).ticket(), DragStage::Held(4).ticket());
     }
 
     #[test]
