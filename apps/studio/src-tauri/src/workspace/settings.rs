@@ -127,8 +127,9 @@ pub(super) fn default_folder_clear(preference: State<'_, OutputPreference>) -> R
 }
 
 /// Prefixes Filewirl gives what it puts in the system temporary folder.
-const TEMPORARY: [&str; 11] = [
+const TEMPORARY: [&str; 12] = [
     "filewirl-edit-preview-",
+    "filewirl-document-pages-",
     "filewirl-audio-",
     "filewirl-subs-",
     "filewirl-cancel-",

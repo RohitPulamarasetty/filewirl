@@ -287,6 +287,7 @@ pub(super) fn clear_documents(state: State<'_, Workspace>) -> Result<(), String>
         return Err("Finish the current operation first.".into());
     }
     inner.documents.clear();
+    state.laid_out.forget();
     Ok(())
 }
 
@@ -464,6 +465,20 @@ struct LaidOutPdf {
     /// Shared with a drawing in progress, so the file outlives its entry.
     folder: Arc<tempfile::TempDir>,
 }
+impl LaidOut {
+    #[cfg(test)]
+    pub(super) fn keep(&self, folder: tempfile::TempDir) {
+        self.0.lock().unwrap().push(LaidOutPdf {
+            source: PathBuf::new(),
+            stamp: None,
+            pdf: PathBuf::new(),
+            folder: Arc::new(folder),
+        });
+    }
+    pub(super) fn forget(&self) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+}
 /// Layouts kept, so going back to a document doesn't convert it again.
 const LAID_OUT: usize = 3;
 
@@ -493,7 +508,10 @@ fn pages_pdf(
         kept.push(entry);
         return Ok(found);
     }
-    let folder = tempfile::tempdir().map_err(|_| "The preview could not start.".to_owned())?;
+    let folder = tempfile::Builder::new()
+        .prefix(&filewirl_core::scratch::temporary_prefix("document-pages"))
+        .tempdir()
+        .map_err(|_| "The preview could not start.".to_owned())?;
     let request = FileToolRequest {
         protocol: 1,
         operation: "file_tool".into(),

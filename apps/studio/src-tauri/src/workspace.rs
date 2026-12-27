@@ -2938,6 +2938,12 @@ pub fn release_restart(app: &tauri::AppHandle) {
     app.state::<Workspace>().inner.lock().unwrap().active = None;
 }
 impl Workspace {
+    /// Deletes the copies kept for previews. Quitting ends the process without
+    /// dropping its state, so it has to be asked for.
+    fn forget_previews(&self) {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).trial = None;
+        self.laid_out.forget();
+    }
     /// Frees the job slot if `job` still holds it.
     fn release(&self, job: &Arc<ActiveJob>) {
         // This runs while a panic unwinds, so it must not panic on the lock.
@@ -3568,6 +3574,7 @@ pub fn start() {
                 if let Some(place) = app.try_state::<crate::place::Place>() {
                     place.save();
                 }
+                app.state::<Workspace>().forget_previews();
                 updater::apply_on_exit(app);
                 return;
             }
@@ -3623,6 +3630,23 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn quitting_leaves_no_copy_of_a_previewed_file() {
+        let workspace = Workspace::default();
+        let [picture, pages] = [0, 1].map(|_| tempfile::tempdir().unwrap());
+        let folders = [picture.path().to_owned(), pages.path().to_owned()];
+        std::fs::write(folders[0].join("photo.png"), b"x").unwrap();
+        workspace.inner.lock().unwrap().trial = Some(Trial {
+            id: "a".into(),
+            path: folders[0].join("photo.png"),
+            _folder: picture,
+        });
+        workspace.laid_out.keep(pages);
+        assert!(folders.iter().all(|f| f.is_dir()));
+        workspace.forget_previews();
+        assert!(folders.iter().all(|f| !f.exists()));
+    }
 
     #[test]
     fn every_tool_opens_its_own_guide() {
