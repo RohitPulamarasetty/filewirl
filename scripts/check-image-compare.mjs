@@ -80,14 +80,19 @@ try {
     const saving = await page.locator(".comparison figcaption").last().innerText();
     assert.match(saving, /1600 × 1067/);
     assert.match(saving, /% (smaller|larger)|the same size/);
-    const bars = await page.evaluate(() => [".preview-toolbar", ".comparison-controls"].map((s) => { const b = document.querySelector(`.stage-frame > ${s}`).getBoundingClientRect(); return [b.top, b.bottom]; }));
-    assert.ok(bars[0][1] <= bars[1][0], `the two rows of buttons don't cover each other: ${JSON.stringify(bars)}`);
+    const bars = await page.evaluate(() => [".view-bar", ".image-stage"].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.top, b.bottom]; }));
+    assert.ok(bars[0][1] <= bars[1][0], `no button covers the picture: ${JSON.stringify(bars)}`);
     await shot("side-by-side");
-    await button("Before / after slider").click();
+    await button("Divider").click();
     await page.getByText(/Original on the left, edit preview on the right/).waitFor();
     const clip = () => page.locator(".wipe-overlay").evaluate((el) => getComputedStyle(el).clipPath);
-    const reveal = page.getByRole("slider", { name: "Reveal edited image", exact: true });
-    await reveal.fill("25");
+    const reveal = page.getByRole("slider", { name: "Divider", exact: true });
+    const original = async () => Number(await reveal.getAttribute("aria-valuenow"));
+    await reveal.focus();
+    await page.keyboard.press("End");
+    assert.equal(await original(), 100, "End shows only the original");
+    await page.keyboard.press("PageDown"); await page.keyboard.press("PageDown");
+    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
     assert.equal(await clip(), "inset(0px 0px 0px 75%)", "the edit is on the right, where the text says");
     const area = await page.locator(".wipe-overlay").boundingBox();
     const line = await page.locator(".wipe-line").boundingBox();
@@ -96,13 +101,13 @@ try {
     await page.mouse.move(line.x + 1, line.y + line.height / 3);
     await page.mouse.down();
     await page.mouse.move(area.x + area.width * 0.4, line.y + line.height / 3, { steps: 4 });
-    assert.equal(await reveal.inputValue(), "60");
+    assert.equal(await original(), 40);
     await shot("divider");
     await page.mouse.move(area.x + area.width + 300, line.y + 40);
-    assert.equal(await reveal.inputValue(), "0");
+    assert.equal(await original(), 100);
     await page.mouse.move(area.x + area.width / 2, line.y + 40);
     await page.mouse.up();
-    assert.equal(await reveal.inputValue(), "50");
+    assert.equal(await original(), 50);
 
     // 100% is one pixel of the picture, not of its 800-pixel preview.
     await zoom(100);
@@ -140,7 +145,7 @@ try {
     await page.evaluate(() => (window.__trial = { width: 800, height: 534 }));
     await look("Vivid");
     await button("Compare").click();
-    if (await button("Before / after slider").count()) await button("Before / after slider").click();
+    if (await button("Divider").count()) await button("Divider").click();
     await page.getByText(/800 × 534/).first().waitFor();
     await zoom(200);
     const boxes = await page.locator(".preview-canvas > img:not(.detail)").evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().width)));

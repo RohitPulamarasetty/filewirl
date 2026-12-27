@@ -2400,8 +2400,8 @@ try {
       await changeText('71');
       await page.getByText('Preview only. Nothing saved.').waitFor();
       await page.getByRole('button',{name:'Compare',exact:true}).click();
-      await page.getByRole('button',{name:'Before / after slider',exact:true}).click();
-      await page.getByRole('slider',{name:'Reveal edited image',exact:true}).fill('25');
+      await page.getByRole('button',{name:'Divider',exact:true}).click();
+      await page.getByRole('slider',{name:'Divider',exact:true}).press('PageUp');
       assert.equal(await page.locator('.wipe-line').count(),1);
       await page.waitForFunction(()=>document.querySelector('.preview-canvas img')?.getBoundingClientRect().width>1);
       assert.equal(await page.locator('.preview-canvas img').nth(1).evaluate(el=>el.style.clipPath),'inset(0px 0px 0px 75%)');

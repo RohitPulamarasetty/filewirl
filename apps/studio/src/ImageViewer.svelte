@@ -207,10 +207,21 @@
     if (e.type === "pointerdown") {
       if (e.button !== 0) return;
       e.stopPropagation();
+      e.preventDefault();
+      line.focus({ preventScroll: true });
       line.setPointerCapture(e.pointerId);
     } else if (!line.hasPointerCapture(e.pointerId)) return;
     const from = viewport.getBoundingClientRect().left - viewport.scrollLeft + Math.max(0, (width - imageWidth) / 2);
     split = Math.round(100 - Math.max(0, Math.min(100, ((e.clientX - from) / imageWidth) * 100)));
+  }
+  /** From the keyboard it is a slider: how much of the original shows. */
+  function divideKeys(e: KeyboardEvent) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const by: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10, Home: -100, End: 100 };
+    if (!(e.key in by)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    split = Math.max(0, Math.min(100, split - by[e.key] * (e.shiftKey && Math.abs(by[e.key]) === 1 ? 10 : 1)));
   }
   $effect(() => {
     onfit?.(Math.round(fit * 100));
@@ -266,7 +277,14 @@
       <div
         class="wipe-line"
         style={`left:calc(50% + ${(0.5 - split / 100) * imageWidth}px);height:${imageHeight}px`}
-        aria-hidden="true"
+        role="slider"
+        tabindex="0"
+        aria-label="Divider"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow={100 - split}
+        aria-valuetext={`${100 - split}% original, ${split}% edited`}
+        onkeydown={divideKeys}
         onpointerdown={divide}
         onpointermove={divide}
       ></div>{/if}
@@ -316,6 +334,9 @@
     position: absolute;
     inset: 0 -14px;
   }
+  /* The knob shows the focus; a ring around the whole line would hide the edge being compared. */
+  .preview-canvas .wipe-line[role="slider"]:focus-visible { outline: none; }
+  .wipe-line:focus-visible::after { outline: 3px solid var(--accent); outline-offset: 5px; }
   .wipe-line::after {
     content: "";
     position: absolute;

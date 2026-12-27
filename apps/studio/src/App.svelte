@@ -2907,6 +2907,7 @@
           {#snippet wsStage()}
           <section class="preview-area" aria-label="Image preview">
             <div class="stage-frame">
+            <div class="view-bar">
             <div class="preview-toolbar" class:reserved={!(output || currentEdit)} inert={!(output || currentEdit)}>
                 <div
                   class="view-switch"
@@ -2950,7 +2951,11 @@
                     </button>{/if}
                 </div>
             </div>
-            {#if comparing && selected && activeCopy && sameShape}<div class="comparison-controls"><button aria-pressed={!wipeComparison} onclick={()=>wipeComparison=false}>Side by side</button><button aria-pressed={wipeComparison} onclick={()=>wipeComparison=true}>Before / after slider</button>{#if wipeComparison}<label>Reveal edited<input aria-label="Reveal edited image" type="range" min="0" max="100" bind:value={comparisonSplit}/></label>{/if}</div>{/if}
+            {#if comparing && selected && activeCopy && sameShape}<div class="comparison-controls" role="group" aria-label="Comparison"><button aria-pressed={!wipeComparison} onclick={()=>wipeComparison=false}>Side by side</button><button aria-pressed={wipeComparison} onclick={()=>wipeComparison=true}>Divider</button></div>{/if}
+            {#if inputPreview && (!(cropping || redacting) || after || comparing) && !previewLoading}
+              <PreviewZoom bind:zoom={previewZoom} {fitPercent} oncenter={() => { previewPan = { x: 0.5, y: 0.5 }; }} />
+            {/if}
+            </div>
             <div
               class="image-stage"
               class:crop-stage={(cropping || redacting) &&
@@ -3081,9 +3086,6 @@
                   onretry={loadPreview}
                 />{/if}
             </div>
-            {#if inputPreview && (!(cropping || redacting) || after || comparing) && !previewLoading}
-              <PreviewZoom bind:zoom={previewZoom} {fitPercent} oncenter={() => { previewPan = { x: 0.5, y: 0.5 }; }} />
-            {/if}
             </div>
             <div class="image-caption">
               <strong>
