@@ -9664,8 +9664,8 @@
   {
    "type": "library",
    "name": "zbus",
-   "version": "6.6.0",
-   "purl": "pkg:cargo/zbus@6.6.0",
+   "version": "6.9.0",
+   "purl": "pkg:cargo/zbus@6.9.0",
    "licenses": [
     {
      "expression": "MIT"
@@ -9690,8 +9690,8 @@
   {
    "type": "library",
    "name": "zbus_macros",
-   "version": "6.6.0",
-   "purl": "pkg:cargo/zbus_macros@6.6.0",
+   "version": "6.9.0",
+   "purl": "pkg:cargo/zbus_macros@6.9.0",
    "licenses": [
     {
      "expression": "MIT"
@@ -9923,6 +9923,19 @@
   },
   {
    "type": "library",
+   "name": "zocket",
+   "version": "0.2.2",
+   "purl": "pkg:cargo/zocket@0.2.2",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [],
+   "scope": "required"
+  },
+  {
+   "type": "library",
    "name": "zopfli",
    "version": "0.8.4",
    "purl": "pkg:cargo/zopfli@0.8.4",
@@ -9937,8 +9950,8 @@
   {
    "type": "library",
    "name": "zruntime",
-   "version": "0.2.4",
-   "purl": "pkg:cargo/zruntime@0.2.4",
+   "version": "0.2.5",
+   "purl": "pkg:cargo/zruntime@0.2.5",
    "licenses": [
     {
      "expression": "MIT"
