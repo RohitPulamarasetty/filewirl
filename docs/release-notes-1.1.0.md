@@ -33,6 +33,8 @@ Version 1.1.0 adds a page viewer to the PDF tools, a better search and a guide f
 - When only one of a video's sound tracks is kept, the result says so.
 - The spreadsheet editor keeps renamed and hidden columns after the first save.
 - Choosing another sheet in *Edit a table* asks before it drops your changes.
+- A tool opened right after Filewirl starts stays open, with the files chosen in it.
+- A preview of edits that was interrupted is made again by itself.
 - *Edit a table* can save again after Reset in a workbook with several sheets.
 - A PDF opens at once while another Filewirl window is busy converting. It used to wait for that job to end.
 - *Audio tags* saves comments in MP3, FLAC, Ogg and Opus files and composers in M4A files. It used to refuse them.

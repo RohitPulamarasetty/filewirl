@@ -1,4 +1,5 @@
-// A preview that answers after its result was closed must not raise an error.
+// Answers that come late change nothing that has moved on: the one about what the app was
+// opened with, and a preview whose result was closed.
 //
 //   node scripts/check-late-previews.mjs        FILEWIRL_TEST_BROWSER=webkit …
 import assert from "node:assert/strict";
@@ -20,6 +21,42 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const browser = await (process.env.FILEWIRL_TEST_BROWSER === "webkit" ? webkit : chromium).launch();
 const errors = [];
 try {
+  // The window can be used before the app knows whether it was opened with files.
+  {
+    const page = await browser.newPage({ viewport: { width: 1160, height: 780 } });
+    page.on("pageerror", (e) => errors.push(`start: ${e.message}`));
+    await page.addInitScript(toolDoubles);
+    await page.addInitScript(() => {
+      const native = window.__TAURI_INTERNALS__, invoke = native.invoke;
+      native.invoke = async (command, ...rest) => {
+        if (command === "selection") await new Promise((go) => (window.__opened = go));
+        // The first edit preview is still being made when the start goes on, which stops it.
+        if (command === "cancel_job") window.__stop?.();
+        if (command === "preview_edits" && !window.__stop) await new Promise((_, stop) => (window.__stop = () => stop("Cancelled.")));
+        const reply = await invoke(command, ...rest);
+        if (command === "subscribe_handoff") window.__started = true; // the last step of starting
+        return reply;
+      };
+    });
+    await page.goto(`http://127.0.0.1:${server.address().port}`);
+    await page.waitForFunction(() => window.__opened);
+    await page.evaluate(() => (window.__tool = "adjust"));
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Find the right tool" }).last().fill("Adjust colours");
+    await page.keyboard.press("Enter");
+    await page.locator("main button.choose:visible").filter({ hasText: /^Choose/ }).first().click();
+    const looks = page.getByRole("group", { name: "Looks" });
+    await looks.waitFor();
+    await looks.getByRole("button", { name: "Dramatic", exact: true }).click();
+    await page.waitForFunction(() => window.__stop);
+    await page.evaluate(() => window.__opened());
+    await page.waitForFunction(() => window.__started);
+    await page.waitForTimeout(200);
+    assert.ok(await looks.isVisible(), "starting up leaves the open tool and its pictures alone");
+    // The preview that was stopped for it is made again, though no setting changed since.
+    await page.getByText("Preview only. Nothing saved.").waitFor({ timeout: 5000 });
+    await page.close();
+  }
   for (const [id, title, name] of [["document-convert", "Convert documents", "report.docx"], ["ocr", "OCR", "report.pdf"], ["document-convert", "Convert documents", "report.txt"], ["audio-convert", "Convert audio", "song.mp3"]]) {
     for (const answer of ["fails", "arrives"]) {
       const page = await browser.newPage({ viewport: { width: 1160, height: 780 } });
@@ -63,4 +100,4 @@ try {
   server.close();
 }
 assert.deepEqual(errors, []);
-console.log("Late previews: a reply after the result was closed changes nothing and raises no error.");
+console.log("Late answers: starting up changes nothing on screen, a stopped preview is made again, and previews of closed results raise no error.");

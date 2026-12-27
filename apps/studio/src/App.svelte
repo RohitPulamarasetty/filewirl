@@ -1649,11 +1649,15 @@
   }
   /** Commands that run beside a refreshing preview; anything else stops it first. */
   const BESIDE = ["compatible_image_tools", "history_list", "enable_image_drop", "keep_images", "cancel_job", "reveal_result"];
+  /** Counts the previews stopped for other work. The settings are as they were, so each is made again. */
+  let interrupted = $state(0);
   async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-    if (autoRun && !BESIDE.includes(command)) await stopRefresh();
-    return native<T>(command, args);
+    if (!autoRun || BESIDE.includes(command)) return native<T>(command, args);
+    await stopRefresh();
+    try { return await native<T>(command, args); } finally { interrupted++; }
   }
   $effect(() => {
+    void interrupted;
     const signature = editSignature;
     if (!imageWorkspace || !previewsItself || busy || choosing) return;
     // The saved copy already shows these settings.
@@ -2404,13 +2408,15 @@
         hostSettings = !!initial.host_settings;
         imagePdf = !!initial.image_pdf;
         pdfSmoke = !!initial.image_pdf && (initial.smoke || !!initial.drop_smoke);
-        files = initial.files;
-        home = !initial.files.length && !initial.animation && !initial.checksum && !initial.smoke && !initial.drop_smoke && !initial.image_pdf;
-        watermarkImage = initial.watermark ?? null;
+        // This answer comes after the window is in use. With nothing to open it changes nothing:
+        // a tool may be open by now, with pictures in it.
+        if (initial.files.length) files = initial.files;
+        if (initial.files.length || initial.animation || initial.checksum || initial.smoke || initial.drop_smoke || initial.image_pdf) home = false;
+        if (initial.watermark) watermarkImage = initial.watermark;
         await loadOutputDefault();
         outputFolder = initial.destination ?? outputDefault.folder;
         if (outputFolder) outputMode = "folder";
-        selectedId = files[0]?.id ?? "";
+        if (initial.files.length) selectedId = files[0].id;
         if (initial.resize) {
           const value = initial.resize;
           if (value.webp_compression) {
@@ -2537,14 +2543,14 @@
           cropWidth = initial.crop.width;
           cropHeight = initial.crop.height;
         }
-        moreEditsOpen = adjusting || canvasEnabled || borderEnabled || textWatermarkEnabled || imageWatermarkEnabled;
-        exportOptionsOpen = outputMode === "folder" || namingEnabled;
+        moreEditsOpen ||= adjusting || canvasEnabled || borderEnabled || textWatermarkEnabled || imageWatermarkEnabled;
+        exportOptionsOpen ||= outputMode === "folder" || namingEnabled;
         dropReady = true;
         const handoffs = new Channel<null>();
         handoffs.onmessage = () => { handoffWaiting = true; };
         void invoke("subscribe_handoff", { updates: handoffs }).catch(() => {});
         checksumSmoke = initial.checksum;
-        utilities = initial.checksum;
+        if (initial.checksum) utilities = true;
         if (
           initial.smoke &&
           !initial.checksum &&
