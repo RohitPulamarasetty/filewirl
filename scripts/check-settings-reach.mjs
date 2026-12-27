@@ -30,6 +30,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await (process.env.FILEWIRL_TEST_BROWSER === "chromium" ? chromium : webkit).launch();
 const problems = [], reached = [], notes = [];
 let hurried = 0;
+const untried = []; // tools whose button could not be pressed here
 
 const runs = ".tool-action-bar button.primary:visible, button.run:visible, .utility-actions button.choose:visible";
 const fields = 'main :is(input:not([type="file"]), select, textarea, [role="combobox"]):visible';
@@ -224,7 +225,9 @@ try {
         }
         // Pressed three times in a hurry, it starts one job, and says it is working when come back to.
         const button = page.locator(runs).first();
-        if (first && (await button.isEnabled().catch(() => false))) {
+        const ready = first && await button.elementHandle({ timeout: 800 }).then((el) => el.waitForElementState("enabled", { timeout: 2000 })).then(() => true, () => false);
+        if (!ready) untried.push(tool.id);
+        if (ready) {
           await page.evaluate(() => { window.__hold = true; window.__jobs.length = 0; });
           await button.evaluate((el) => { el.click(); el.click(); });
           await page.waitForTimeout(60);
@@ -268,4 +271,6 @@ if (problems.length) {
   console.error(`${problems.length} problems; ${reached.length} settings reach their job.`);
   process.exit(1);
 }
+const unexplained = untried.filter((id) => id !== "pdf-unlock"); // the test page holds no locked PDF
+if (unexplained.length) { console.error(`Not ready to run: ${unexplained.join(", ")}`); process.exit(1); }
 console.log(`✓ Settings: ${reached.length} in ${tools.length} tools change the job they start; ${hurried} tools start one job however often the button is pressed`);
