@@ -16,7 +16,8 @@ PREFIX="$WORK/prefix"
 JOBS=$(nproc)
 
 fetch() { # file sha256 url
-  [[ -f "$CACHE/$1" ]] || curl -sSfL --retry 3 -o "$CACHE/$1" "$3"
+  # A name server that is briefly away is worth about a minute's wait; a part file is never kept.
+  [[ -f "$CACHE/$1" ]] || { curl -sSfL --retry 6 --retry-all-errors -o "$CACHE/$1.part" "$3" && mv "$CACHE/$1.part" "$CACHE/$1"; }
   echo "$2  $CACHE/$1" | sha256sum -c -
 }
 fetch leptonica-1.87.0.tar.gz c73363397f96eb1295602bf44d708a994ad42046c791bf03ea0505d829bdb6a7 \
