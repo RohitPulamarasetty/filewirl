@@ -38,6 +38,7 @@ const doubles = ({ handoff, real = 3, loadFails = false, runFails = false, worki
   window.__channels = {};
   let callbacks = 0, pdfPending = false, filesPending = false;
   window.__handoff = handoff;
+  window.__wirl = { supported: true, drag: "shift", login: false };
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } },
     transformCallback: () => ++callbacks,
@@ -54,6 +55,9 @@ const doubles = ({ handoff, real = 3, loadFails = false, runFails = false, worki
         return { names: ["Ünïcode photo — a very long name that has to wrap inside the hub.png"], count: 1, working, slots };
       }
       if (command === "wirl_run") return runFails ? Promise.reject("The disk is full.") : new Promise((r) => (window.__finish = r));
+      if (command === "wirl_subscribe") { window.__channels.page = args.updates; return null; }
+      if (command === "wirl_settings_get") return window.__wirl;
+      if (command === "wirl_settings_set") return (window.__wirl = { ...window.__wirl, ...args });
       if (command === "subscribe_handoff") { window.__channels.handoff = args.updates; return null; }
       if (command === "accept_handoff") {
         const next = window.__handoff;
@@ -172,6 +176,54 @@ try {
       await context.close();
     }
 
+  // Files held over the wheel: the native side reports the pointer as fractions
+  // of the window, the action under it lights up, and a drop there runs it.
+  for (const size of [420, 630]) {
+    const context = await browser.newContext({ viewport: { width: size, height: size }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null });
+    const page = await context.newPage(), errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`${base}/wirl.html`);
+    await page.getByRole("menuitem", { name: "WebP" }).waitFor();
+    const say = (message) => page.evaluate((m) => window.__channels.page.onmessage(m), message);
+    const last = () => page.evaluate(() => window.__calls.at(-1));
+    await say({ event: "rest" });
+    assert.equal(await page.locator(".disc").count(), 0, "nothing shows at rest");
+    // Dropped before the files were read: the wheel stays up as an ordinary menu.
+    await page.evaluate(() => { window.__channels.page.onmessage({ event: "open", held: true }); window.__channels.page.onmessage({ event: "drop", x: 0.5, y: 0.1 }); });
+    await page.getByRole("button", { name: "Close" }).waitFor();
+    assert.equal((await last())[0], "wirl_load", "an early drop chooses nothing");
+    await say({ event: "open", held: true });
+    await page.getByText("Drop on an action").waitFor();
+    // Four actions: top, right, bottom, left.
+    for (const [x, y, name] of [[0.5, 0.12, "WebP"], [0.88, 0.5, "Compress…"], [0.5, 0.88, "JPEG"], [0.12, 0.5, "More tools"]]) {
+      await say({ event: "over", x, y });
+      assert.deepEqual(await page.locator(".seg.over").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label"))), [name]);
+    }
+    await axe(page, `wirl held ${size}`);
+    for (const [x, y] of [[0.5, 0.5], [0.56, 0.6], [0.01, 0.01]]) {
+      await say({ event: "over", x, y });
+      assert.equal(await page.locator(".seg.over").count(), 0, `nothing at ${x}, ${y}`);
+    }
+    await say({ event: "over", x: 0.5, y: 0.12 });
+    await say({ event: "leave" });
+    assert.equal(await page.locator(".seg.over").count(), 0, "leaving clears it");
+    await say({ event: "drop", x: 0.5, y: 0.5 });
+    assert.equal((await last())[0], "wirl_close", "the middle does nothing");
+    await say({ event: "open", held: true });
+    await page.getByText("Drop on an action").waitFor();
+    await say({ event: "drop", x: 0.88, y: 0.5 });
+    assert.deepEqual(await last(), ["wirl_open_studio", { slot: 1 }]);
+    await say({ event: "open", held: true });
+    await page.getByText("Drop on an action").waitFor();
+    await say({ event: "drop", x: 0.5, y: 0.12 });
+    await page.getByRole("button", { name: "Cancel" }).waitFor();
+    const run = await last();
+    assert.deepEqual([run[0], run[1].slot], ["wirl_run", 0]);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
   // When an action fails the ring comes back with the reason, and the keyboard still works.
   {
     const context = await browser.newContext({ viewport: { width: 420, height: 420 }, reducedMotion: "reduce" });
@@ -269,6 +321,31 @@ try {
         await page.screenshot({ path: `${process.env.FILEWIRL_SHOTS}/settings-${name.split(" ")[0]}-${width}.png` });
       }
     }
+    await context.close();
+  }
+  // When Wirl opens: Settings and the welcome save the same choices, and a
+  // refusal leaves the old one showing.
+  {
+    const context = await browser.newContext({ viewport: { width: 1160, height: 836 }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null });
+    await context.addInitScript(() => localStorage.removeItem("filewirl-welcomed-v1"));
+    const page = await context.newPage();
+    const saved = () => page.evaluate(() => window.__calls.filter(([c]) => c === "wirl_settings_set").map(([, a]) => a));
+    await page.goto(base);
+    const welcome = page.getByRole("dialog", { name: "Welcome to Filewirl" });
+    assert.equal(await welcome.getByRole("checkbox", { name: /Hold Shift while dragging/ }).isChecked(), true);
+    await axe(page, "welcome with Wirl");
+    await welcome.getByRole("button", { name: "Get started" }).click();
+    assert.deepEqual(await saved(), [{ drag: "shift", login: true }]);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.locator(".settings-tab").filter({ hasText: "Wirl" }).click();
+    const drag = page.getByRole("radiogroup", { name: "Open Wirl when I drag files" });
+    await drag.getByText("Automatic").click();
+    await page.getByText("Wirl opens for every file drag").waitFor();
+    await page.getByRole("checkbox", { name: "Start" }).uncheck();
+    await page.waitForFunction(() => window.__wirl.login === false);
+    assert.deepEqual((await saved()).slice(1), [{ drag: "automatic" }, { login: false }]);
+    await axe(page, "Wirl settings");
     await context.close();
   }
   // A PDF and a spreadsheet dropped together on an image page: the PDF page

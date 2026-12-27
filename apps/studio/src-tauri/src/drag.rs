@@ -264,6 +264,9 @@ pub fn supported() -> bool {
 #[cfg(target_os = "linux")]
 fn watch(app: &AppHandle) {
     use x11_dl::{xfixes, xlib};
+    // From X11/extensions/xfixeswire.h; the binding leaves them out.
+    const SELECTION_NOTIFY: i32 = 0;
+    const SET_OWNER_MASK: std::ffi::c_ulong = 1;
     let (Ok(x), Ok(fixes)) = (xlib::Xlib::open(), xfixes::Xlib::open()) else {
         return;
     };
@@ -279,12 +282,7 @@ fn watch(app: &AppHandle) {
             return;
         }
         let selection = (x.XInternAtom)(display, c"XdndSelection".as_ptr(), xlib::False);
-        (fixes.XFixesSelectSelectionInput)(
-            display,
-            root,
-            selection,
-            xfixes::XFixesSetSelectionOwnerNotifyMask,
-        );
+        (fixes.XFixesSelectSelectionInput)(display, root, selection, SET_OWNER_MASK);
         let moment = || {
             let (mut a, mut b) = (0, 0);
             let (mut rx, mut ry, mut wx, mut wy, mut mask) = (0, 0, 0, 0, 0);
@@ -300,7 +298,7 @@ fn watch(app: &AppHandle) {
         loop {
             let mut event = std::mem::zeroed::<xlib::XEvent>();
             (x.XNextEvent)(display, &mut event);
-            if event.get_type() != base + xfixes::XFixesSelectionNotify {
+            if event.get_type() != base + SELECTION_NOTIFY {
                 continue;
             }
             let owner = (*(&raw const event).cast::<xfixes::XFixesSelectionNotifyEvent>()).owner;
