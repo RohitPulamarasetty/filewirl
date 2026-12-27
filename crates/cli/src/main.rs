@@ -477,7 +477,10 @@ fn engine() -> ExitCode {
     let cli = Cli::parse();
     let cancel = Arc::new(Cancellation::default());
     let c = cancel.clone();
-    if let Err(error) = ctrlc::set_handler(move || c.cancel()) {
+    if let Err(error) = ctrlc::set_handler(move || {
+        c.cancel();
+        insist();
+    }) {
         eprintln!(
             "Could not install cancellation handler: {}",
             safe_message(error)
@@ -1114,6 +1117,25 @@ fn watch_cancel_file(cancel: Arc<Cancellation>) {
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         cancel.cancel();
+        insist();
+    });
+}
+/// How long a cancelled job may take to reach a safe point.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(15);
+/// A system decoder can stay inside one damaged picture for good, where no
+/// request reaches it. After [`PATIENCE`] the engine stops anyway. Results are
+/// put in place in one step at the end, so nothing half-made is left behind
+/// under a result's name.
+fn insist() {
+    static ASKED: std::sync::Once = std::sync::Once::new();
+    ASKED.call_once(|| {
+        std::thread::spawn(|| {
+            std::thread::sleep(PATIENCE);
+            emit(
+                &json!({"protocol":1,"event":"failed","error":"cancelled","message":safe_message(&filewirl_core::Error::Cancelled)}),
+            );
+            std::process::exit(130);
+        });
     });
 }
 

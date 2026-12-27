@@ -1342,6 +1342,38 @@ fn resources_command_reports_limits_per_mode() {
     assert!(!bad.status.success());
 }
 
+/// A worker that cannot reach a safe point, here because it waits for a request
+/// that never ends, still stops after it was cancelled.
+#[test]
+fn a_stuck_worker_stops_after_it_is_cancelled() {
+    let dir = tempfile::tempdir().unwrap();
+    let ask = dir.path().join("cancel");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+        .arg("worker")
+        .env("FILEWIRL_CANCEL_FILE", &ask)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Kept open, so the worker goes on waiting.
+    let _open = child.stdin.take().unwrap();
+    std::fs::write(&ask, "").unwrap();
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if started.elapsed().as_secs() > 40 {
+            let _ = child.kill();
+            panic!("the cancelled worker never stopped");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    assert_eq!(status.code(), Some(130));
+    let mut said = String::new();
+    std::io::Read::read_to_string(&mut child.stdout.take().unwrap(), &mut said).unwrap();
+    assert!(said.contains("\"error\":\"cancelled\""), "{said}");
+}
 #[test]
 fn a_cancel_file_stops_the_worker_where_signals_cannot() {
     let folder = tempfile::tempdir().unwrap();
