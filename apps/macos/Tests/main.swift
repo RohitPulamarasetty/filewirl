@@ -348,7 +348,10 @@ check(!fileTitles([file("document", "docx")]).contains("To Word"), "No same-form
 check(fileTitles([file("document", "md"), file("document", "docx")]).prefix(2) == ["To PDF", "Merge"], "Several documents merge into one PDF")
 check(fileTitles([file("presentation", "pptx")], studio: true).last == "More tools…", "Slides keep Studio last")
 check(fileTitles([file("spreadsheet", "xlsx")]).first == "To CSV", "Workbooks offer CSV")
-check(fileTitles([file("data", "csv"), file("data", "csv")]).contains("Combine"), "Several CSV files combine")
+let table = file("spreadsheet", "csv")  // the family the engine reports
+check(fileTitles([table]) == ["To Excel", "To JSON", "To PDF", "ZIP"], "A CSV is not converted to CSV")
+check(fileTitles([table, table]).contains("Combine"), "Several CSV files combine")
+check(!fileTitles([table, file("spreadsheet", "xlsx")]).contains("To CSV"), "Nor one beside a workbook")
 check(fileTitles([file("data", "json")]).first == "Format" && !fileTitles([file("data", "json")]).contains("To JSON"), "JSON formats without a same-format conversion")
 check(fileTitles([file("archive", "7z")]).prefix(2) == ["Extract", "To ZIP"], "A 7z archive extracts first")
 check(!fileTitles([file("archive", "zip")]).contains("ZIP") && !fileTitles([file("archive", "zip")]).contains("To ZIP"), "A ZIP is never zipped again")
