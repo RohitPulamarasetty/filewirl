@@ -2,7 +2,7 @@
 // would, the tool is run, and the request handed to the engine must differ from the
 // one before. A control that changes only the screen is a setting that does nothing.
 // Running again must ask for the same, Reset must bring back the first request, each
-// file chip must show its file, and Clear must empty the tool.
+// file chip must show its file, hurried presses start one job, and Clear must empty the tool.
 //
 //   node scripts/check-settings-reach.mjs
 //   FILEWIRL_ONLY=convert,pdf-watermark FILEWIRL_LIST=1 node scripts/check-settings-reach.mjs
@@ -29,6 +29,7 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await (process.env.FILEWIRL_TEST_BROWSER === "chromium" ? chromium : webkit).launch();
 const problems = [], reached = [], notes = [];
+let hurried = 0;
 
 const runs = ".tool-action-bar button.primary:visible, button.run:visible, .utility-actions button.choose:visible";
 const fields = 'main :is(input:not([type="file"]), select, textarea, [role="combobox"]):visible';
@@ -98,6 +99,7 @@ try {
         if (args?.progress && !args?.options?.preview && command !== "preview_edits") {
           const { progress, ...rest } = args;
           window.__jobs.push(command + JSON.stringify(rest));
+          if (window.__hold) return new Promise(() => {});
           throw "Stopped by the test.";
         }
         return real(command, args);
@@ -172,7 +174,7 @@ try {
         const first = last.job;
         if (last.none) notes.push(`${tool.id}: ${last.none} when loaded`);
         const done = new Set();
-        for (let round = 0; round < 90; round++) {
+        for (let round = 0; round < (process.env.FILEWIRL_SKIP_SETTINGS ? 0 : 90); round++) {
           let next;
           for (const el of await page.locator(fields).all()) {
             const d = await el.evaluate(describe, null, { timeout: 500 }).catch(() => null);
@@ -220,6 +222,29 @@ try {
           await chip.click();
           if ((await chip.getAttribute("aria-pressed")) !== "true") bad(`the file chip "${(await chip.innerText()).trim()}" does nothing`);
         }
+        // Pressed three times in a hurry, it starts one job, and says it is working when come back to.
+        const button = page.locator(runs).first();
+        if (first && (await button.isEnabled().catch(() => false))) {
+          await page.evaluate(() => { window.__hold = true; window.__jobs.length = 0; });
+          await button.evaluate((el) => { el.click(); el.click(); });
+          await page.waitForTimeout(60);
+          await button.click({ timeout: 150, noWaitAfter: true }).catch(() => {});
+          const sure = page.locator("dialog[open]").getByRole("button").last();
+          if (await sure.isVisible().catch(() => false)) await sure.evaluate((el) => { el.click(); el.click(); });
+          await page.waitForTimeout(150);
+          const started = () => page.evaluate(() => window.__jobs.length);
+          hurried += (await started()) === 1;
+          if ((await started()) !== 1) bad(`pressing the button again and again starts ${await started()} jobs`);
+          const stop = page.getByRole("button", { name: /^(Cancel|Stop)/ }).filter({ visible: true });
+          if (!(await stop.count())) bad("nothing to cancel with while it works");
+          await page.getByRole("button", { name: "Home", exact: true }).first().click({ timeout: 800 }).catch(() => {});
+          await page.waitForTimeout(100);
+          await page.getByRole("button", { name: "Go back" }).first().click({ timeout: 800 }).catch(() => {});
+          await page.waitForTimeout(150);
+          if (!(await stop.count())) bad("coming back during a run, nothing shows that it is still working");
+          if ((await started()) !== 1) bad("leaving and coming back starts another job");
+          await load();
+        }
         const clear = page.getByRole("button", { name: "Clear all files" }).first();
         if (await clear.count()) {
           await clear.click();
@@ -243,4 +268,4 @@ if (problems.length) {
   console.error(`${problems.length} problems; ${reached.length} settings reach their job.`);
   process.exit(1);
 }
-console.log(`✓ Settings: ${reached.length} in ${tools.length} tools change the job they start`);
+console.log(`✓ Settings: ${reached.length} in ${tools.length} tools change the job they start; ${hurried} tools start one job however often the button is pressed`);
