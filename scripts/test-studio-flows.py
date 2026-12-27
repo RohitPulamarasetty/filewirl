@@ -278,6 +278,20 @@ def _(desk):
     return f"twice the same reason, and it stays: {said[0]}"
 
 
+@flow("a damaged file in a batch is named and the others are saved")
+def _(desk):
+    files = [desk.fx.file(f"batch {name}.json", lambda p, text=text: p.write_text(text)) for name, text in (("first", '{"a": 1}'), ("broken", '{"a": '), ("last", '{"b": 2}'))]
+    t = desk.tool("data-convert", files)
+    desk.go()
+    desk.finish()
+    made = sorted(p.stem for p in t.files())
+    assert made == ["batch first", "batch last"], f"saved {made}"
+    said = " ".join(desk.s.d("text", "main .tw-result"))
+    assert "2 saved, 1 failed" in said and "batch broken.json" in said, said
+    assert "can't be read" in said, f"no reason given: {said}"
+    return "2 saved, the damaged one named with its reason"
+
+
 @flow("saving twice never replaces a file")
 def _(desk):
     t = desk.tool("pdf-rotate")
@@ -424,6 +438,16 @@ def _(desk):
     return f"fit {fit:g}%, in {closer:g}%, 1:1, 250%, highest {top:g}%"
 
 
+def drag_timeline(s, handle, to):
+    """Presses the timeline, or takes one of its handles, and lets go at a part of its width."""
+    s.js("""(() => {
+        const line = document.querySelector('.timeline'), handle = %s, box = line.getBoundingClientRect();
+        const from = handle ? line.querySelector(`[data-handle=${handle}]`) : line, r = from.getBoundingClientRect();
+        const x = box.x + box.width * %f, y = box.y + box.height / 2, first = handle ? r.x + r.width / 2 : x;
+        const at = (type, px, buttons, on) => on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, button: 0, buttons, pointerId: 1, isPrimary: true, pointerType: 'mouse', clientX: px, clientY: y }));
+        at('pointerdown', first, 1, from); at('pointermove', (first + x) / 2, 1, line); at('pointermove', x, 1, line); at('pointerup', x, 0, line); return true })()""" % (json.dumps(handle), to))
+
+
 @flow("video preview: play, pause, seek, step, mute and trim points")
 def _(desk):
     t = desk.tool("video-convert")
@@ -438,19 +462,31 @@ def _(desk):
     assert abs(at() - held) < 0.1, "Pause did not hold"
     s.press("Next frame", "preview", exact=True)
     s.until(lambda: at() > held, "no next frame", 2)
-    s.fill("Seek", "1", "preview")
-    s.until(lambda: abs(at() - 1) < 0.35, lambda: f"seek went to {at()}", 3)
+    length = s.js("document.querySelector('main video').duration")
+    drag_timeline(s, None, 1 / length)
+    s.until(lambda: abs(at() - 1) < 0.35, lambda: f"a click on the timeline went to {at()}", 3)
+    held = at()
+    s.js("document.querySelector('.timeline [data-handle=head] input').focus()")
+    s.d("key", "ArrowRight")
+    s.until(lambda: at() > held + 0.5, lambda: f"the arrow key left it at {at()}", 3)
+    s.d("key", "ArrowLeft")
+    s.until(lambda: abs(at() - 1) < 0.35, lambda: f"the arrow key back went to {at()}", 3)
     s.press("Mute", "preview", exact=True)
     assert s.js("document.querySelector('main video').muted") is True
     s.press("Start at playhead", "preview", exact=True)
     time.sleep(0.2)
+    kept = lambda end: s.js(f"document.querySelector('.timeline [data-handle={end}] input').valueAsNumber")
+    assert abs(kept("start") - at()) < 0.1, f"the start is at {kept('start')}, the playhead at {at()}"
+    drag_timeline(s, "end", 0.8)
+    s.until(lambda: abs(kept("end") - 0.8 * length) < 0.15, lambda: f"the end handle went to {kept('end')} of {length}", 3)
+    wanted = kept("end") - kept("start")
     desk.go()
     desk.finish(90)
     import av
     with av.open(str(t.files()[0])) as made, av.open(str(desk.fx.clip())) as was:
         a, b = made.duration / 1e6, was.duration / 1e6
-    assert a < b - 0.5, f"{b:.2f} s became {a:.2f} s"
-    return f"played, paused, stepped and sought; trimmed from {b:.1f} s to {a:.1f} s"
+    assert abs(a - wanted) < 0.15, f"{wanted:.2f} s was kept on the timeline, the file has {a:.2f} s"
+    return f"played, paused, stepped, sought by click and key, dragged the end; trimmed from {b:.1f} s to {a:.1f} s"
 
 
 @flow("table preview: search, sort by a heading, totals")
