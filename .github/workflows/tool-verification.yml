@@ -185,14 +185,14 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends ffmpeg libjxl-tools
           ffmpeg -hide_banner -encoders 2>/dev/null | grep -E "libx264|h264" | head -2
-          "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --ffmpeg "$(command -v ffmpeg)" --only "FFmpeg"
-          "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --only "jxl"
+          "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --ffmpeg "$(command -v ffmpeg)" --only "FFmpeg" --json "$RUNNER_TEMP/settings-ffmpeg.json"
+          "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --only "jxl" --json "$RUNNER_TEMP/settings-jxl.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: tool-verification-${{ runner.os }}
           path: |
-            ${{ runner.temp }}/settings-matrix.json
+            ${{ runner.temp }}/settings-*.json
             ${{ runner.temp }}/tool-sweep.md
             ${{ runner.temp }}/defects
           if-no-files-found: ignore
