@@ -58,6 +58,32 @@ for (const engine of engines) {
       await context.close();
       checked++;
     }
+
+    // A window that grows from small, as a new one does on Linux, unfolds the sidebar at
+    // once: while it slid open, the tools passed through another number of columns.
+    const context = await browser.newContext({ viewport: { width: 800, height: 600 }, reducedMotion: "no-preference" });
+    await context.addInitScript(toolDoubles);
+    const page = await context.newPage();
+    await page.goto(base);
+    await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+    await page.keyboard.press("Control+3");
+    await page.getByRole("heading", { level: 1, name: "PDF tools" }).waitFor();
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      window.__columns = [];
+      const look = () => {
+        const grid = [...document.querySelectorAll(".catalog-grid")].find((g) => g.offsetParent);
+        if (innerWidth === 1160) window.__columns.push(getComputedStyle(grid).gridTemplateColumns.split(" ").length);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await page.setViewportSize({ width: 1160, height: 780 });
+    await page.waitForTimeout(700);
+    const columns = await page.evaluate(() => [...new Set(window.__columns)]);
+    assert.equal(columns.length, 1, `${engine}: the tools were drawn in ${columns.join(", then ")} columns while the window grew`);
+    await context.close();
+    checked++;
   } finally { await browser.close(); }
 }
 server.close();

@@ -33,7 +33,11 @@
     onkey?: (event: KeyboardEvent, from: number, set: (value: number) => void) => void;
     disabled?: boolean;
   } = $props();
-  const percent = (n: number) => (max > min ? ((n - min) / (max - min)) * 100 : 0);
+  // The scale ends on a whole step. A native range input never goes past its
+  // last whole step, so an end such as 1.45 could not be reached in tenths.
+  const top = $derived(Number((min + Math.ceil((max - min) / step - 1e-6) * step).toFixed(4)));
+  const shown = (n: number) => (n >= max ? top : n);
+  const percent = (n: number) => (top > min ? ((shown(n) - min) / (top - min)) * 100 : 0);
   const thumb = 16;
   let line: HTMLDivElement;
   /** Which handle is held; "either" until handles that lie together are pulled one way. */
@@ -42,13 +46,13 @@
   function valueAt(x: number) {
     const box = line.getBoundingClientRect();
     const part = Math.max(0, Math.min(1, (x - box.left - thumb / 2) / (box.width - thumb)));
-    return Number(Math.min(max, min + Math.round((part * (max - min)) / step) * step).toFixed(4));
+    return Number(Math.min(max, min + Math.round((part * (top - min)) / step) * step).toFixed(4));
   }
   function down(event: PointerEvent) {
     if (disabled || event.button !== 0) return;
     event.preventDefault();
     line.setPointerCapture(event.pointerId);
-    const at = valueAt(event.clientX), reach = (thumb / Math.max(1, line.clientWidth - thumb)) * (max - min);
+    const at = valueAt(event.clientX), reach = (thumb / Math.max(1, line.clientWidth - thumb)) * (top - min);
     from = event.clientX;
     if (end - start < reach / 2 && Math.abs(at - start) < reach / 2) held = "either";
     else held = Math.abs(at - start) < Math.abs(at - end) || (at < start) ? "start" : "end";
@@ -73,8 +77,8 @@
   <!-- svelte-ignore a11y_no_static_element_interactions: the two inputs in it take the keyboard -->
   <div class="range-track" bind:this={line} onpointerdown={down} onpointermove={drag} onpointerup={() => (held = null)} onpointercancel={() => (held = null)}>
     <span class="range-fill" aria-hidden="true" style:left={`calc(${thumb / 2}px + (100% - ${thumb}px) * ${percent(start) / 100})`} style:right={`calc(${thumb / 2}px + (100% - ${thumb}px) * ${1 - percent(end) / 100})`}></span>
-    <input type="range" {min} {max} {step} value={start} {disabled} aria-label={startLabel} aria-valuetext={format(start)} oninput={(e) => onstart(e.currentTarget.valueAsNumber)} onkeydown={(e) => onkey?.(e, start, onstart)} />
-    <input type="range" {min} {max} {step} value={end} {disabled} aria-label={endLabel} aria-valuetext={format(end)} oninput={(e) => onend(e.currentTarget.valueAsNumber)} onkeydown={(e) => onkey?.(e, end, onend)} />
+    <input type="range" {min} max={top} {step} value={shown(start)} {disabled} aria-label={startLabel} aria-valuetext={format(start)} oninput={(e) => onstart(Math.min(max, e.currentTarget.valueAsNumber))} onkeydown={(e) => onkey?.(e, start, onstart)} />
+    <input type="range" {min} max={top} {step} value={shown(end)} {disabled} aria-label={endLabel} aria-valuetext={format(end)} oninput={(e) => onend(Math.min(max, e.currentTarget.valueAsNumber))} onkeydown={(e) => onkey?.(e, end, onend)} />
   </div>
   <div class="range-values"><span>{format(start)}</span><span>{format(end)}</span></div>
 </div>

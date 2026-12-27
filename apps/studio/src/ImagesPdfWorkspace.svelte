@@ -104,7 +104,6 @@
     {#snippet wsBody()}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the preview scrolls, so it needs a keyboard stop -->
     <section class="pdf-preview" tabindex="0" aria-label="PDF layout preview">
-      <div class="preview-toolbar"><span>LAYOUT PREVIEW</span><span>{pages.length} page{pages.length===1?"":"s"}</span></div>
       {#if page}<div class="pdf-page" style:aspect-ratio={`${page.width}/${page.height}`} style:max-width={`min(520px, calc(65vh * ${page.width/page.height}))`} style:background={background}>
         {#each page.placements as p}{@const file=ordered[p.input_index]}{@const rotate=rotations[file?.id]??0}
           <div class="pdf-clip" style:left={`${p.clip[0]/page.width*100}%`} style:top={`${(page.height-p.clip[1]-p.clip[3])/page.height*100}%`} style:width={`${p.clip[2]/page.width*100}%`} style:height={`${p.clip[3]/page.height*100}%`}>

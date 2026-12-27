@@ -129,6 +129,9 @@ function measure() {
     if (el.tagName === "BUTTON" && el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).textOverflow !== "ellipsis" && getComputedStyle(el).overflow !== "visible")
       found.push(`clipped button text: ${label(el)}`);
   }
+  // A bar drawn for controls that are not there is only an empty strip.
+  for (const bar of document.querySelectorAll(".view-bar, .preview-toolbar"))
+    if (shown(bar) && ![...bar.querySelectorAll("button, input, select")].some(shown)) found.push(`empty bar: ${bar.className}`);
   return [...new Set(found)];
 }
 

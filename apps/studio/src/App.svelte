@@ -2261,6 +2261,11 @@
     const compactWindow = matchMedia("(max-width: 850px)");
     const resizeNavigation = () => {
       // The window's width decides here: the saved choice and the focus stay as they are.
+      // At once, too: a sliding sidebar would move the tools under the pointer,
+      // most of all on Linux, where a new window grows to its size.
+      const page = document.documentElement;
+      page.style.setProperty("--dur-sidebar", "0ms");
+      requestAnimationFrame(() => requestAnimationFrame(() => page.style.removeProperty("--dur-sidebar")));
       if (compactWindow.matches) sidebarCollapsed = true;
       else {
         try {

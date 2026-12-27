@@ -280,7 +280,7 @@
   {/if}
   {#if seconds > 0 && mode === "trim"}
     <fieldset class="trim" {disabled}>
-      <legend>Trim · {exactTime(endAt - startAt)} of {clockTime(round(seconds))}</legend>
+      <legend>Trim · {exactTime(endAt - startAt)} of {exactTime(seconds)}</legend>
       <RangeField min={0} max={seconds} step={0.1} start={startAt} end={endAt} startLabel="Trim start" endLabel="Trim end" format={exactTime} onstart={setStart} onend={setEnd} onkey={jump} {disabled} />
       {#if !unplayable}
         <div class="trim-actions">

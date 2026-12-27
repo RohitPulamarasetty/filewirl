@@ -55,7 +55,7 @@ try {
         // As on macOS, where the system rather than the engine writes MP4.
         if (command === "system_video_outputs") return ["mp4"];
         if (command === "video_codecs") return ["hevc", "prores"];
-        if (command === "media_preview") return { seconds: 90, details: [["Duration", "01:30"]], frame: null, peaks: [10, 200, 90] };
+        if (command === "media_preview") return { seconds: window.__seconds ?? 90, details: [["Duration", "01:30"]], frame: null, peaks: [10, 200, 90] };
         if (command === "clear_documents") return null;
         // Previews list contents or tags without writing, as the engine does.
         if (command === "run_file_tool" && args.options.preview) {
@@ -206,6 +206,31 @@ try {
   await videoRate.fill("4000");
   sent = await run();
   assert.deepEqual([sent.quality, sent.video_bitrate], ["high", 4000]);
+
+  // A length that is not a whole tenth: the end handle still reaches the end,
+  // from the keyboard and by dragging, so nothing is cut off unasked.
+  await page.evaluate(() => (window.__seconds = 1.448));
+  await open("Video to audio", "mp4");
+  const short = page.getByRole("group", { name: "Preview of one.mp4" });
+  await short.getByText("Trim · 0:01.45 of 0:01.45").waitFor();
+  const lastHandle = short.getByRole("slider", { name: "Trim end" });
+  await lastHandle.focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  assert.equal((await run()).end, 1.3);
+  await lastHandle.focus();
+  await page.keyboard.press("End");
+  assert.equal((await run()).end ?? null, null, "End restores the whole length");
+  const line = await short.locator(".range-track").boundingBox();
+  for (const [x, wanted] of [[0.5, "cut"], [1, "whole"]]) {
+    const at = await lastHandle.evaluate((el) => (el.valueAsNumber - +el.min) / (+el.max - +el.min));
+    await page.mouse.move(line.x + 8 + (line.width - 16) * at, line.y + line.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(line.x + 8 + (line.width - 16) * x, line.y + line.height / 2, { steps: 4 });
+    await page.mouse.up();
+    assert.equal((await run()).end == null ? "whole" : "cut", wanted, `dragged to ${x}`);
+  }
+  await page.evaluate(() => delete window.__seconds);
 
   await open("Convert audio", "wav");
   await chooseOption(saveAs, "mp3");

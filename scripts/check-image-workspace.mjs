@@ -1038,6 +1038,7 @@ try {
           });
         },webkitRun);
       };
+      assert.equal(await page.locator(".view-bar").isVisible(), await page.locator(".view-bar button:visible").count() > 0, "No empty bar above a picture being cropped");
       let points = await cropPoints();
       const canvas=await svg.boundingBox();
       assert(canvas.width>=200&&canvas.height>=200,"Short windows retain a usable crop canvas");
