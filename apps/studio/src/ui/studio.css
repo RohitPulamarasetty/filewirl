@@ -474,7 +474,7 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
   .studio .tw-add-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .studio .tw .tool-action-bar .ab-actions { flex-wrap: wrap; width: 100%; }
   .studio .tw .tool-action-bar .ab-actions button { flex: 1 1 auto; min-width: max-content; }
-  .studio .tw-body.custom > .pdf-preview { grid-template-rows: auto minmax(200px, 1fr) auto auto; }
+  .studio .tw-body.custom > .pdf-preview { grid-template-rows: minmax(200px, 1fr) auto auto; }
   .studio .tw-body.custom > .pdf-preview > .help { display: none; }
 }
 @media (max-width: 520px) {

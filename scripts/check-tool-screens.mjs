@@ -132,6 +132,13 @@ function measure() {
   // A bar drawn for controls that are not there is only an empty strip.
   for (const bar of document.querySelectorAll(".view-bar, .preview-toolbar"))
     if (shown(bar) && ![...bar.querySelectorAll("button, input, select")].some(shown)) found.push(`empty bar: ${bar.className}`);
+  // The file being worked on fills its pane: one drawn small in a large empty pane has lost its room.
+  for (const pane of document.querySelectorAll(".pdf-preview, .image-stage, .media-preview .stage, .combine-preview, .split-preview")) {
+    if (!shown(pane)) continue;
+    const room = pane.getBoundingClientRect();
+    const drawn = [...pane.querySelectorAll(".pdf-page, img, canvas, video")].filter(shown).map((el) => el.getBoundingClientRect());
+    if (drawn.length && !drawn.some((r) => r.width > room.width * 0.4 || r.height > room.height * 0.4)) found.push(`preview drawn small in ${pane.className}`);
+  }
   return [...new Set(found)];
 }
 
