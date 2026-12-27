@@ -86,10 +86,15 @@ export class PageStore {
     const keys = pages.map((p) => PageStore.key(id, p));
     keys.forEach((k) => this.#drawing.add(k));
     const tell = () => this.#views.forEach((v) => v.changed());
-    try {
-      const drawn = await this.draw(id, pages, edge, view.password(id));
-      // A short reply is normal; a page that never comes back would be asked for forever.
+    // A short reply is normal. One with none of these pages is a failure: asking
+    // again at once would never end and would freeze the window.
+    const ask = async (list: number[]) => {
+      const drawn = ((await this.draw(id, list, edge, view.password(id))) ?? []).filter((p) => list.includes(p.page));
       if (!drawn.length) throw new Error("No page was drawn.");
+      return drawn;
+    };
+    try {
+      const drawn = await ask(pages);
       for (const { page, picture } of drawn) this.keep(id, page, edge, picture);
     } catch (e) {
       if (String(e).includes("still drawing")) await new Promise((r) => setTimeout(r, this.pause));
@@ -97,7 +102,7 @@ export class PageStore {
         // One bad page must not blank the others.
         for (const page of pages) {
           if (!view.wanted.some((w) => w.id === id && w.page === page)) continue;
-          const one = await this.draw(id, [page], edge, view.password(id)).catch((e) => (String(e).includes("still drawing") ? null : []));
+          const one = await ask([page]).catch((e) => (String(e).includes("still drawing") ? null : []));
           if (one) this.keep(id, page, edge, one[0]?.picture ?? this.peek(id, page)?.picture ?? "");
         }
       } else this.keep(id, pages[0], edge, this.peek(id, pages[0])?.picture ?? "");

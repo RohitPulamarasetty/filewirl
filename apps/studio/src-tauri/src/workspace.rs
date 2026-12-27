@@ -2391,11 +2391,13 @@ enum SupportPlace {
 }
 #[tauri::command]
 async fn open_support_page(place: SupportPlace) -> Result<(), String> {
-    open_fixed_page(match place {
-        SupportPlace::Coffee => COFFEE_PAGE,
-        SupportPlace::Sponsors => SPONSORS_PAGE,
-    }
-    .into())
+    open_fixed_page(
+        match place {
+            SupportPlace::Coffee => COFFEE_PAGE,
+            SupportPlace::Sponsors => SPONSORS_PAGE,
+        }
+        .into(),
+    )
     .await
 }
 /// Opens one of the addresses written here; the page never supplies one.
@@ -3633,7 +3635,10 @@ mod tests {
             .flat_map(|c| c["tools"].as_array().unwrap())
             .map(|t| {
                 let text = |key: &str| t[key].as_str().unwrap().to_owned();
-                (text("name"), format!("https://filewirl.app/{}", text("page")))
+                (
+                    text("name"),
+                    format!("https://filewirl.app/{}", text("page")),
+                )
             })
             .collect();
         for tool in filewirl_core::tool_capabilities() {

@@ -23,6 +23,25 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const browser = await (process.env.FILEWIRL_TEST_BROWSER === "webkit" ? webkit : chromium).launch();
 
+// The page store alone: replies that hold nothing useful end as failed pages. They
+// used to be asked for again without a pause, which froze the window.
+{
+  const { stripTypeScriptTypes } = await import("node:module");
+  const source = (await readFile(resolve(import.meta.dirname, "../apps/studio/src/pagePictures.ts"), "utf8"))
+    .replace(/^import .*$/m, "const invoke = null;").replace("constructor(private readonly draw: Draw, private readonly limit = cacheLimit, private readonly pause = 120) {}", "draw; limit; pause; constructor(draw, limit = cacheLimit, pause = 120) { this.draw = draw; this.limit = limit; this.pause = pause; }")
+    .replace(/constructor\(private readonly store: PageStore, readonly changed: \(\) => void, readonly password: \(id: string\) => string = \(\) => ""\) \{ store\.add\(this\); \}/, 'store; changed; password; constructor(store, changed, password = () => "") { this.store = store; this.changed = changed; this.password = password; store.add(this); }');
+  const { PageStore, PageView } = await import("data:text/javascript," + encodeURIComponent(stripTypeScriptTypes(source)));
+  for (const [what, reply] of [["nothing", () => null], ["no pages", () => []], ["other pages", () => [{ page: 99, picture: "x" }]]]) {
+    let asked = 0;
+    const store = new PageStore(async () => { if (++asked > 50) throw "still drawing (stopped by the test)"; return reply(); }, undefined, 1e6);
+    const view = new PageView(store, () => {});
+    view.want([{ id: "a", page: 1 }], [1, 2, 3, 4, 5].map((page) => ({ id: "a", page, edge: 480 })));
+    await new Promise((r) => setTimeout(r, 30));
+    assert(asked <= 10, `a reply with ${what} is not asked for without end (${asked})`);
+    assert.equal(view.picture("a", 1), "", `a reply with ${what} shows as a page that failed`);
+  }
+}
+
 /** A document of `count` pages: every fourth is landscape, every ninth is small. */
 const double = (count) => {
   const real = window.__TAURI_INTERNALS__.invoke;
