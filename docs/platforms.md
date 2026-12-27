@@ -25,6 +25,8 @@ When something is missing, the tool says what it is and what to install.
 
 The Mac versions come from the programs themselves, which are built for macOS 13. The Linux version is what the packaged programs ask of the C library.
 
+Every tool also passes its check in an Ubuntu 22.04 container limited to two processor cores and 2 GB of memory. That covers the engine, not Studio's window, and small files: joining or converting long videos needs more.
+
 ## macOS
 
 The menu bar app stays running and Studio is a separate process that starts when you open it. Closing Studio's window ends it once any running job has finished. Quit Filewirl in the menu bar quits both.

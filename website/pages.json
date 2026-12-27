@@ -1098,7 +1098,7 @@
           "faq": [
             [
               "Which computers can run it?",
-              "Macs with macOS 13 or later (Apple silicon and Intel), PCs with 64-bit Windows 11, and 64-bit x86 Linux desktops. Windows 10 is not tested, and ARM Linux has no package."
+              "Macs with macOS 13 or later (Apple silicon and Intel), PCs with 64-bit Windows 11, and 64-bit x86 Linux desktops as new as Ubuntu 22.04 or Debian 12. Windows 10 may work but is not tested, and ARM Linux has no package. On Linux every tool is also tested with two processor cores and 2 GB of memory; long videos and very large pictures need more."
             ],
             [
               "Is there a phone or web version?",
