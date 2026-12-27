@@ -110,7 +110,7 @@ jobs:
           echo "tools in registry: $n"
           test "$n" -ge 89
       - name: Every tool, sweep
-        run: '"$PY" scripts/sweep-all-tools.py --engine "$ENGINE"'
+        run: '"$PY" scripts/sweep-all-tools.py --engine "$ENGINE" --markdown "$RUNNER_TEMP/tool-sweep.md"'
       - name: Every setting, default against a different value
         run: '"$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --json "$RUNNER_TEMP/settings-matrix.json"'
       - name: Settings and tool matrix
@@ -193,6 +193,7 @@ jobs:
           name: tool-verification-${{ runner.os }}
           path: |
             ${{ runner.temp }}/settings-matrix.json
+            ${{ runner.temp }}/tool-sweep.md
             ${{ runner.temp }}/defects
           if-no-files-found: ignore
           retention-days: 14
