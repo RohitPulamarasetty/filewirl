@@ -26,6 +26,7 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - The wheel on Linux is drawn at once. The first one could take most of a second.
 - Wirl on the Mac opens sooner for large tables, archives and many files: it looks at what each file is without reading all of it, several at a time.
 - HEIC is offered for saving on Windows and Linux when the computer has the codec, and search says what is missing when it doesn't.
+- The file pickers on Linux no longer use the `zbus` library. Two other parts still do, with a known flaw that can stop notifications until a restart. It is accepted for now and explained in the [security notes](docs/security.md).
 
 ### Fixed
 - Settings could not be opened again after its panel was closed.

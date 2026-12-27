@@ -24,4 +24,9 @@ ignore = [
   "RUSTSEC-2026-0370", # zvariant
   "RUSTSEC-2026-0371", # zbus_names
   "RUSTSEC-2026-0372", # zvariant_derive
+  # zbus 5, Linux only: another program of the same user can cut Filewirl off
+  # from D-Bus until it restarts. Accepted, not fixed: no patched 5.x exists and
+  # two Tauri plugins need it. See docs/security.md. Remove with issue 162;
+  # review by 2027-01-31 and before every release.
+  "RUSTSEC-2026-0724",
 ]

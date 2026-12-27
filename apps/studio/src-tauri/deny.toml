@@ -16,9 +16,11 @@ targets = [
 version = 2
 yanked = "deny"
 unmaintained = "workspace"
-# cargo-deny reports no advisories here beyond yanked crates; cargo audit reports
+# Every entry is explained in docs/security.md. cargo audit reports
 # the informational ones reviewed in docs/security.md (.cargo/audit.toml).
-ignore = []
+ignore = [
+  { id = "RUSTSEC-2026-0724", reason = "zbus 5 on Linux, availability only, no patched 5.x; docs/security.md, issue 162, review by 2027-01-31" },
+]
 
 [licenses]
 version = 2
