@@ -137,7 +137,10 @@ function measure() {
     if (!shown(pane)) continue;
     const room = pane.getBoundingClientRect();
     const drawn = [...pane.querySelectorAll(".pdf-page, img, canvas, video")].filter(shown).map((el) => el.getBoundingClientRect());
-    if (drawn.length && !drawn.some((r) => r.width > room.width * 0.4 || r.height > room.height * 0.4)) found.push(`preview drawn small in ${pane.className}`);
+    // Together: some previews are made of several pictures.
+    const width = Math.max(...drawn.map((r) => r.right)) - Math.min(...drawn.map((r) => r.left));
+    const height = Math.max(...drawn.map((r) => r.bottom)) - Math.min(...drawn.map((r) => r.top));
+    if (drawn.length && width < room.width * 0.4 && height < room.height * 0.4) found.push(`preview drawn small in ${pane.className}`);
   }
   return [...new Set(found)];
 }
