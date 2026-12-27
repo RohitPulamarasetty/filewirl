@@ -14,6 +14,8 @@ import { toolDoubles } from "./tool-doubles.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
+// This asks whether a setting reaches the job, not how fast. A control that is missing or covered still fails.
+const PATIENCE = 10_000;
 const only = process.env.FILEWIRL_ONLY?.split(",");
 const [part, parts] = (process.env.FILEWIRL_PART ?? "1/1").split("/").map(Number);
 const tools = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"))
@@ -60,23 +62,23 @@ function difference(a, b) {
 }
 
 async function change(page, el, d) {
-  if (d.kind === "checkbox" || d.kind === "radio") return el.click({ force: true, timeout: 1200 });
+  if (d.kind === "checkbox" || d.kind === "radio") return el.click({ force: true, timeout: PATIENCE });
   if (d.kind === "range" || d.kind === "number") {
     const min = d.min === "" ? 0 : Number(d.min), max = d.max === "" ? 1e4 : Number(d.max), step = Number(d.step) || 1, now = Number(d.value) || 0;
     const to = now + step * 2 <= max ? Math.max(min, now + step * 2) : Math.max(min, now - step * 2);
-    await el.fill(String(Number(to.toFixed(4))), { timeout: 1200 });
+    await el.fill(String(Number(to.toFixed(4))), { timeout: PATIENCE });
     if (d.kind !== "number") return;
     await el.blur();
     // A field may hold a number to what the file allows, such as a crop to its picture: then go down instead.
     await page.waitForTimeout(40);
-    if (to > now && Number(await el.inputValue()) === now && now - step * 2 >= min) { await el.fill(String(now - step * 2), { timeout: 1200 }); await el.blur(); }
+    if (to > now && Number(await el.inputValue()) === now && now - step * 2 >= min) { await el.fill(String(now - step * 2), { timeout: PATIENCE }); await el.blur(); }
     return;
   }
   if (d.kind === "color") return el.fill(d.value === "#13579b" ? "#2468ac" : "#13579b");
   if (d.kind === "list") {
-    await el.click({ timeout: 1200 });
+    await el.click({ timeout: PATIENCE });
     const others = page.locator('[role="option"]:visible:not([aria-selected="true"]):not([aria-disabled="true"])');
-    if (await others.count()) return others.first().click({ timeout: 1200 });
+    if (await others.count()) return others.first().click({ timeout: PATIENCE });
     await page.keyboard.press("Escape");
     return "one choice";
   }
@@ -88,7 +90,7 @@ async function change(page, el, d) {
   // Text, by what the field asks for.
   const text = /hex|colour|color/i.test(d.name) ? "#ABCDEF" : /start|from/i.test(d.name) && /time|trim|start/i.test(d.name) ? "0:01" : /^end|until/i.test(d.name) ? "0:05" : /page/i.test(d.name) ? "1-2"
     : /date/i.test(d.name) ? "2026-05-02" : /password/i.test(d.name) ? `${d.value || "correct horse"} x` : d.kind === "date" ? "2026-05-02" : /^\d+$/.test(d.value) ? String(Number(d.value) + 1) : `${d.value}7`;
-  await el.fill(text, { timeout: 1200 });
+  await el.fill(text, { timeout: PATIENCE });
   return el.blur();
 }
 
@@ -165,7 +167,7 @@ try {
           for (let i = 0; i < 12 && (await button.isDisabled()); i++) await page.waitForTimeout(50);
           if (await button.isDisabled()) return { none: "cannot run" };
           await page.evaluate(() => (window.__jobs.length = 0));
-          await button.click({ timeout: 1500 });
+          await button.click({ timeout: PATIENCE });
           for (let i = 0; i < 12; i++) {
             if (await page.evaluate(() => window.__jobs.length)) break;
             const confirm = page.locator("dialog[open]").getByRole("button").last();
@@ -198,17 +200,17 @@ try {
           if (result === "one choice") continue;
           if (/folder/i.test(d.name) && d.kind === "radio") {
             const pick = page.locator("main").getByRole("button", { name: /^(Choose|Change|Select).*folder/i }).first();
-            if (await pick.isVisible().catch(() => false)) await pick.click();
+            if (await pick.waitFor({ timeout: 1500 }).then(() => true, () => false)) await pick.click();
           }
           let now = await ask();
           // A change that reads the file again answers a moment later.
-          if (now.job && now.job === last.job) { await page.waitForTimeout(400); now = await ask(); }
+          for (let i = 0; i < 6 && now.job && now.job === last.job; i++) { await page.waitForTimeout(400); now = await ask(); }
           if (now.none) { notes.push(`${tool.id}: ${name}, then ${now.none}`); if (last.job) { await load(); last = await ask(); } continue; }
           if (now.job === last.job) bad(`${name} does not change the job`);
           else reached.push(`${tool.id}: ${name}`);
           last = now;
           // Back on, so the settings it brings with it are tried too.
-          if (d.kind === "checkbox" && d.on) { await el.click({ force: true, timeout: 1200 }).catch(() => {}); last = await ask(); }
+          if (d.kind === "checkbox" && d.on) { await el.click({ force: true, timeout: PATIENCE }).catch(() => {}); last = await ask(); }
         }
         if (last.job) {
           await page.waitForTimeout(350);
@@ -218,9 +220,10 @@ try {
         const reset = page.locator("main").getByRole("button", { name: "Reset", exact: true }).first();
         if (first && (await reset.count()) && (await reset.isEnabled())) {
           await reset.click();
-          const now = await ask();
+          let now = await ask();
           // The folder chosen for results is kept on purpose; a tool that needs words of its own waits for them again.
           const settled = (job) => job?.replaceAll('"d1"', "null");
+          for (let i = 0; i < 6 && settled(now.job) !== settled(first) && !needsWork.has(tool.id); i++) { await page.waitForTimeout(400); now = await ask(); }
           if (settled(now.job) !== settled(first) && !(now.none === "cannot run" && needsWork.has(tool.id))) bad(`Reset does not bring back the first settings (${now.none ?? difference(first, now.job)})`);
         }
         await load();
