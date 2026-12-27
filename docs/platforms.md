@@ -10,7 +10,7 @@ The engine is the same everywhere. What differs is where some codecs come from a
 | HEIC | ImageIO | Windows' codec, with Microsoft's HEIF Image Extensions and HEVC Video Extensions | libheif with an HEVC plugin |
 | H.264 and HEVC video | AVFoundation and `avconvert` | Media Foundation. HEVC needs Microsoft's extension | An installed FFmpeg |
 | AAC output | `afconvert` | Media Foundation | An installed FFmpeg |
-| Text in scans | Vision | Windows OCR, for the languages you have added | Tesseract |
+| Text in scans | Vision | Windows OCR, for the languages you have added | Included, for English. An installed Tesseract adds its languages |
 | Wirl | Menu bar, Finder service, optional drag gesture | Shift and drag, Explorer menu, Send to | Shift and drag (X11), Dolphin and Nautilus menus, launcher |
 
 When something is missing, the tool says what it is and what to install. Windows 10, ARM Linux and Wayland are untested.

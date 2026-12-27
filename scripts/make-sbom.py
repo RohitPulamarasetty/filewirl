@@ -34,6 +34,10 @@ ENGINE = [
     ("LAME", "3.100", "LGPL-2.0-or-later", "https://lame.sourceforge.io/"),
     ("Opus", "1.5.2", "BSD-3-Clause", "https://opus-codec.org/"),
     ("libvpx", "1.15.2", "BSD-3-Clause", "https://github.com/webmproject/libvpx"),
+    # The separate filewirl-ocr program and its model, in the Linux packages.
+    ("Tesseract", "5.5.6", "Apache-2.0", "https://github.com/tesseract-ocr/tesseract"),
+    ("Leptonica", "1.87.0", "BSD-2-Clause", "https://github.com/DanBloomberg/leptonica"),
+    ("tessdata_fast English", "87416418657359cb625c412a48b6e1d6d41c29bd", "Apache-2.0", "https://github.com/tesseract-ocr/tessdata_fast"),
 ]
 FONTS = [
     ("Filewirl Sans", "1.0", "OFL-1.1", "https://github.com/github/mona-sans"),

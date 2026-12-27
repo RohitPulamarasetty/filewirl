@@ -54,7 +54,7 @@ Previews are scaled copies. The saved file is always made from the original.
 
 Redaction replaces each marked page with a picture of it, so the text underneath is gone and not only covered. Password protection uses AES-256.
 
-Reading text in scans asks the system for the words: Vision on macOS, Windows.Media.Ocr on Windows, or an installed Tesseract on Linux. The words are added as an invisible layer over the page.
+Reading text in scans asks the system for the words: Vision on macOS, Windows.Media.Ocr on Windows, and Tesseract on Linux, where the packages carry an English one (`filewirl-ocr`) and an installed one comes first. The words are added as an invisible layer over the page.
 
 ## Documents, sheets and data
 

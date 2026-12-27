@@ -2,6 +2,7 @@
 # Run the tool verification scripts inside Linux containers.
 #
 #   scripts/docker-verify.sh build                 build the engine once (Debian 12)
+#   scripts/docker-verify.sh media | ocr           build the bundled programs once
 #   scripts/docker-verify.sh run ubuntu:24.04 settings-matrix
 #   scripts/docker-verify.sh run fedora:42 sweep
 #
@@ -13,7 +14,7 @@ cd "$(dirname "$0")/.."
 VOL=filewirl-engine-target
 OUT=${FILEWIRL_ENGINE_VOL:-filewirl-engine-bin}   # set to use a private volume
 
-cmd=${1:?build | media | run IMAGE SCRIPT}
+cmd=${1:?build | media | ocr | run IMAGE SCRIPT}
 case "$cmd" in
 build)
   docker volume create "$VOL" >/dev/null
@@ -34,6 +35,16 @@ media)
       apt-get update -qq && apt-get install -y -qq nasm pkg-config zlib1g-dev make xz-utils curl python3 >/dev/null
       scripts/build-media-engine.sh /work/engine /work/sources
       cp /work/engine/filewirl-media /out/ && ls -l /out'
+  ;;
+ocr)
+  # The text recogniser the Linux packages carry (Tesseract with English).
+  docker volume create "$OUT" >/dev/null
+  docker volume create filewirl-media-src >/dev/null
+  docker run --rm -v "$PWD":/src:ro -v "$OUT":/out -v filewirl-media-src:/work -w /src \
+    rust:1-bookworm bash -ec '
+      apt-get update -qq && apt-get install -y -qq cmake curl >/dev/null
+      scripts/build-ocr-engine.sh /work/ocr /work/sources
+      cp /work/ocr/filewirl-ocr /out/ && cp -r /work/ocr/tessdata /out/ && ls -l /out'
   ;;
 run)
   image=${2:?image}
@@ -68,7 +79,10 @@ run)
       cat /etc/os-release | head -2
       # Root writes into locked folders, so the checks run as an ordinary user.
       mkdir -p /tmp/home && chown 1000:1000 /tmp/home && export HOME=/tmp/home
-      cd /src && setpriv --reuid 1000 --regid 1000 --clear-groups /tmp/v/bin/python scripts/$py --engine /engine/filewirl$quoted"
+      # Laid out as in a package: programs in bin, the recogniser's data in lib.
+      app=/tmp/app && mkdir -p \$app/bin '/tmp/app/lib/Filewirl Studio' && cp /engine/filewirl* \$app/bin/
+      [ ! -d /engine/tessdata ] || cp -r /engine/tessdata '/tmp/app/lib/Filewirl Studio/'
+      cd /src && setpriv --reuid 1000 --regid 1000 --clear-groups /tmp/v/bin/python scripts/$py --engine /tmp/app/bin/filewirl$quoted"
   ;;
 *) echo "unknown command $cmd" >&2; exit 2 ;;
 esac

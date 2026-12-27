@@ -174,7 +174,7 @@ Damaged and hostile files are a risk for any converter, so each job runs in its 
 ## Good to know
 
 - HEIC, H.264, HEVC and AAC come from your system. Windows needs Microsoft's extensions for HEIC and HEVC, and Linux needs libheif and FFmpeg. If something is missing, the tool names it.
-- Reading text in scans uses the recogniser on your computer. Linux needs Tesseract installed.
+- Reading text in scans uses the recogniser on your computer. The Linux packages bring their own for English, and use an installed Tesseract for other languages.
 - Document conversion keeps headings, lists, tables, links and pictures, but not the exact page layout.
 - A signature is a picture or typed name on the page, not a certificate.
 - RAR, camera RAW and the old `.doc` and `.ppt` formats aren't supported. The [roadmap](docs/roadmap.md) lists what is wanted next.

@@ -10328,6 +10328,57 @@
    "scope": "required"
   },
   {
+   "type": "application",
+   "name": "Tesseract",
+   "version": "5.5.6",
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tesseract-ocr/tesseract"
+    }
+   ],
+   "scope": "required"
+  },
+  {
+   "type": "application",
+   "name": "Leptonica",
+   "version": "1.87.0",
+   "licenses": [
+    {
+     "expression": "BSD-2-Clause"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/DanBloomberg/leptonica"
+    }
+   ],
+   "scope": "required"
+  },
+  {
+   "type": "application",
+   "name": "tessdata_fast English",
+   "version": "87416418657359cb625c412a48b6e1d6d41c29bd",
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/tesseract-ocr/tessdata_fast"
+    }
+   ],
+   "scope": "required"
+  },
+  {
    "type": "file",
    "name": "Filewirl Sans",
    "version": "1.0",

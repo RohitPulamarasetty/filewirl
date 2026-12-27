@@ -89,6 +89,13 @@ configure line ship in the `licenses` folder beside the engine. See
 `assets/licenses/MEDIA-ENGINE.md`. Corresponding source is published with every
 release that contains the engine.
 
+On Linux, text in scans is read by `filewirl-ocr`, a separate program installed
+beside Filewirl. It is Tesseract 5.5.6 (Apache-2.0) with Leptonica 1.87.0
+(BSD-2-Clause) and the English model from tessdata_fast (Apache-2.0). The
+versions, checksums and recipe are in `scripts/build-ocr-engine.sh`; the licence
+texts are in the package's `ocr-licenses` folder. See
+`assets/licenses/OCR-ENGINE.md`. macOS and Windows use their own recognisers.
+
 A machine-readable bill of materials is in
 [assets/licenses/sbom.cdx.json](assets/licenses/sbom.cdx.json). The rules
 are in [docs/licensing.md](docs/licensing.md).
