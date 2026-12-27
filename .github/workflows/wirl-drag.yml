@@ -6,10 +6,8 @@ name: Wirl drag
 # one monitor, no touch screen, and injected mouse and key events.
 on:
   workflow_dispatch:
-  push:
-    branches: ["wirl/**"]
   pull_request:
-    paths: ["apps/studio/src/Wirl.svelte", "apps/studio/src/wirl.ts", "apps/studio/wirl.html", "apps/studio/src-tauri/src/**", "apps/studio/src-tauri/Cargo.*", "scripts/test-wirl-drag-*.py", ".github/workflows/wirl-drag.yml"]
+    paths: ["apps/studio/src/Wirl.svelte", "apps/studio/src/wirl.ts", "apps/studio/wirl.html", "apps/studio/src-tauri/src/**", "apps/studio/src-tauri/Cargo.*", "scripts/test-wirl-drag-*.py", "scripts/ci-apt.sh", ".github/workflows/wirl-drag.yml"]
 permissions:
   contents: read
 concurrency:
@@ -37,8 +35,7 @@ jobs:
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y nasm pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+          bash scripts/ci-apt.sh --no-install-recommends nasm pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - name: Install NASM (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -119,8 +116,7 @@ jobs:
           name: app-Linux
           path: app
       - run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-0 libayatana-appindicator3-1 xvfb xfwm4 xdotool dbus-x11 imagemagick x11-xserver-utils python3-pil adwaita-icon-theme gvfs ${{ matrix.manager }}
+          bash scripts/ci-apt.sh --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 xvfb xfwm4 xdotool dbus-x11 imagemagick x11-xserver-utils python3-pil adwaita-icon-theme gvfs ${{ matrix.manager }}
           chmod +x app/*
       - name: Hold Shift and drag
         run: |

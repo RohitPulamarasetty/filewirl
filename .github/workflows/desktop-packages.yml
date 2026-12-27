@@ -48,8 +48,7 @@ jobs:
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y nasm yasm zlib1g-dev pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev cmake rpm xvfb xauth dbus-x11 file imagemagick
+          bash scripts/ci-apt.sh --no-install-recommends nasm yasm zlib1g-dev pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev cmake rpm xvfb xauth dbus-x11 file imagemagick
       - name: Install NASM (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -457,8 +456,7 @@ jobs:
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y nasm pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus-x11 file curl libfuse2
+          bash scripts/ci-apt.sh --no-install-recommends nasm pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus-x11 file curl libfuse2
       - name: Install NASM (Windows)
         if: runner.os == 'Windows'
         run: |

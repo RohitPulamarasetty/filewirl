@@ -91,7 +91,7 @@ jobs:
       # Previews of combined, split and marked pages are compared with the engine's own geometry.
       - name: Build the engine
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then brew install nasm; else sudo apt-get install --no-install-recommends -y nasm; fi
+          if [ "$RUNNER_OS" = macOS ]; then brew install nasm; else bash scripts/ci-apt.sh --no-install-recommends nasm; fi
           cargo build --locked -p filewirl-cli
       - name: Every interface check
         env:
@@ -161,8 +161,7 @@ jobs:
       - name: Install Linux system build dependencies
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y nasm libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+          bash scripts/ci-apt.sh --no-install-recommends nasm libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       # The AVIF decoder (rav1d) assembles its x86 code with NASM.
       - name: Install NASM (Windows)
         if: runner.os == 'Windows'
