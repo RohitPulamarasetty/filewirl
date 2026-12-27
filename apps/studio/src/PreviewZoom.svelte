@@ -45,6 +45,6 @@
   </label>
   <button aria-label="Zoom in" disabled={percent >= maxPreviewZoom} onclick={() => setZoom(percent + 10)}>+</button>
   <button class:active={zoom === "fit"} aria-pressed={zoom === "fit"} onclick={() => { setZoom("fit"); oncenter(); }}>Fit</button>
-  <button aria-pressed={zoom === "100"} onclick={() => { setZoom(100); oncenter(); }} title="Actual preview pixels">1:1</button>
-  <span class="sr-only">Previews use up to 2048 pixels. Exports use the original files.</span>
+  <button aria-pressed={zoom === "100"} onclick={() => { setZoom(100); oncenter(); }} title="Actual size: one pixel of the picture for each on screen">1:1</button>
+  <span class="sr-only">Zoomed in, the actual pixels of the file are shown.</span>
 </div>

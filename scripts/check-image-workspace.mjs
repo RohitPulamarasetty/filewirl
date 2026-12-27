@@ -615,6 +615,7 @@ try {
       await chooseOption(webpMode, "lossless");
       assert.equal(await webpQuality.count(), 0);
       const zoom = page.getByRole("spinbutton", { name: "Zoom percentage" });
+      // The percentage counts the file's 512 pixels, whatever size its preview has.
       const panZoom = 8; // far enough that the image overflows even the widest preview
       await zoom.fill(String(panZoom * 100));await zoom.press("Tab");
       const panButton = page.getByRole("button", { name: /^Center Original/ });
@@ -623,7 +624,7 @@ try {
         const image = document.querySelector(".zoom-image");
         return (
           Math.abs(
-            image.getBoundingClientRect().width - image.naturalWidth * factor,
+            image.getBoundingClientRect().width - 512 * factor,
           ) < 1
         );
       }, panZoom);
@@ -1855,14 +1856,14 @@ try {
       assert.equal(await page.locator(".comparison figure").count(), 2);
       await page.getByRole("spinbutton",{name:"Zoom percentage"}).fill("200");
       await page.getByRole("spinbutton",{name:"Zoom percentage"}).press("Tab");
-      await page.waitForFunction(() =>
-        [...document.querySelectorAll(".comparison .zoom-image")].every(
-          (image) =>
-            Math.abs(
-              image.getBoundingClientRect().width - image.naturalWidth * 2,
-            ) < 1,
-        ),
-      );
+      // Twice the size each caption gives. A copy with the original's proportions
+      // is drawn as large as the original, so the same places line up.
+      await page.waitForFunction(() => {
+        const sizes = [...document.querySelectorAll(".comparison figcaption span")].map((el) => el.textContent.match(/(\d+) × (\d+)/).slice(1).map(Number));
+        const [first, second] = sizes, same = Math.abs((first[0] * second[1]) / (first[1] * second[0]) - 1) < 0.01;
+        const expected = [first[0], same ? first[0] : second[0]];
+        return [...document.querySelectorAll(".comparison .zoom-image")].every((image, i) => Math.abs(image.getBoundingClientRect().width - expected[i] * 2) < 1);
+      });
       const zoomCompareAudit = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
         .analyze();
@@ -2403,7 +2404,7 @@ try {
       await page.getByRole('slider',{name:'Reveal edited image',exact:true}).fill('25');
       assert.equal(await page.locator('.wipe-line').count(),1);
       await page.waitForFunction(()=>document.querySelector('.preview-canvas img')?.getBoundingClientRect().width>1);
-      assert.equal(await page.locator('.preview-canvas img').nth(1).evaluate(el=>el.style.clipPath),'inset(0px 75% 0px 0px)');
+      assert.equal(await page.locator('.preview-canvas img').nth(1).evaluate(el=>el.style.clipPath),'inset(0px 0px 0px 75%)');
       await page.getByRole('button',{name:'Side by side',exact:true}).click();
       {
         // Deterministic: the fit value moving (a layout change) while the user is typing must not

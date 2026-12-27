@@ -324,7 +324,8 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .studio .stage-frame > .preview-toolbar, .studio .stage-frame > .comparison-controls { position: absolute; top: 8px; left: 50%; translate: -50% 0; margin: 0; z-index: 3; pointer-events: none; }
 .studio .stage-frame > .preview-toolbar > *, .studio .stage-frame > .comparison-controls > * { pointer-events: auto; }
 .studio .stage-frame > .preview-toolbar:not(:has(button)), .studio .stage-frame > .comparison-controls:not(:has(button)) { display: none; }
-.studio .stage-frame > .comparison-controls { margin-top: calc(var(--s-1) * -1); }
+/* Under the Before / After / Compare switch, never on top of it. */
+.studio .stage-frame > .comparison-controls { top: 60px; }
 
 /* Controls scrolled into view (keyboard focus, find) clear the sticky panel head and the footer dock */
 .tw-settings, .tw-panel, .tw-panel-body, .tw-stage { scroll-padding-block: 64px 120px; }
@@ -366,11 +367,7 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .tw-settings .qr-options { display: grid; gap: var(--s-4); }
 
 /* A preview that cannot be drawn says so plainly, centred, and the file is still processed */
-.studio .document-preview:has(.doc-problem) { display: grid; place-items: center; min-height: 320px; }
-.doc-problem { display: grid; justify-items: center; gap: var(--s-2); max-width: 420px; padding: var(--s-6); text-align: center; color: var(--fw-muted); }
-.doc-problem svg { color: var(--fw-accent); opacity: .8; }
-.doc-problem p { margin: 0; color: var(--fw-ink); font-size: var(--t-sm); }
-.doc-problem small { font-size: var(--t-xs); }
+.studio .document-preview:has(.preview-problem) { display: grid; place-items: center; min-height: 320px; }
 
 /* Video interior when the window cannot play the format: the still frame fills the stage, the scrubber is a control bar beneath it. */
 .studio .tw-pane-body .media-preview:has(> img) { display: flex; flex-direction: column; gap: 10px; }

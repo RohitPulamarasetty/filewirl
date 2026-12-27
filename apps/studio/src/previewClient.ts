@@ -89,6 +89,12 @@ export function requestPreview(
   });
 }
 
+/** A part of a picture at its actual pixels; null when it can't be made. */
+export function requestDetail(id: string, area: { x: number; y: number; width: number; height: number }, signal: AbortSignal) {
+  const { x, y, width, height } = area;
+  return runPreviewOperation(() => invoke<string>("preview_detail", { id, from: { x, y }, width, height }), signal).catch(() => null);
+}
+
 export function clearPreviewCache() {
   generation++;
   cache.clear();

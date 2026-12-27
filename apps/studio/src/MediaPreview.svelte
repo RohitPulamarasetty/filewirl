@@ -57,6 +57,7 @@
   let stillBusy = $state(false);
   /** A still was asked for and answered, so a missing picture is final. */
   let stillTried = $state(false);
+  let attempt = $state(0);
   let playerSeconds = $state(0);
   let position = $state(0);
   let playing = $state(false);
@@ -92,6 +93,7 @@
   // A different file starts over.
   $effect(() => {
     const file = id;
+    void attempt;
     unplayable = false;
     facts = null;
     still = null;
@@ -226,6 +228,7 @@
       {:else if still}This window can’t play this format, so you’re seeing still frames made by Filewirl’s media engine.
       {:else if stillBusy || !stillTried}Making a still frame…
       {:else}No preview: this window can’t play this format, and no still frame could be made. You can still process it.{/if}
+      {#if !stillBusy && !still && (!video || stillTried)}<button type="button" class="again" onclick={() => attempt++}>Try again</button>{/if}
     </p>
   {/if}
 
@@ -305,6 +308,7 @@
 </div>
 
 <style>
+  .again { margin-left: 6px; padding: 4px 12px; border: 1px solid var(--hairline); border-radius: var(--r-sm, 8px); background: var(--fw-panel); color: var(--fw-ink); font: inherit; cursor: pointer; }
   .media-preview { display: flex; flex-direction: column; gap: 12px; min-width: 0; height: 100%; min-height: 0; }
   img { display: block; width: 100%; flex: 1 1 220px; min-height: 160px; max-height: none; object-fit: contain; background: #0b0e17; border-radius: var(--r-lg, 14px); }
   .stage.video { user-select: none; position: relative; flex: 1 1 260px; min-height: 200px; border-radius: var(--r-lg, 14px); overflow: hidden; background: #0b0e17; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), var(--elev-2); }

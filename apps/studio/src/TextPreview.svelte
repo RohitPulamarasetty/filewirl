@@ -1,5 +1,6 @@
 <script lang="ts">
   import { explain } from "./errors";
+  import PreviewProblem from "./PreviewProblem.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { formatBytes } from "./pdfPages";
   import { languageOf, pieces, type Piece } from "./syntax";
@@ -12,7 +13,9 @@
   let shown = $state<Read | null>(null);
   let problem = $state("");
   let copied = $state(false);
+  let attempt = $state(0);
   $effect(() => {
+    void attempt;
     const wanted = id;
     shown = null;
     problem = "";
@@ -101,7 +104,7 @@
 </script>
 
 {#if problem}
-  <p class="help" role="status">{problem}</p>
+  <PreviewProblem text={problem} onretry={() => attempt++} />
 {:else if shown}
   <div class="editor" class:prose>
     <div class="bar">

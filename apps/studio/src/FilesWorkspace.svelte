@@ -28,6 +28,7 @@
   import { type TablePreview, type TableView } from "./sheetGrid";
   import TextPreview from "./TextPreview.svelte";
   import PicturePreview from "./PicturePreview.svelte";
+  import PreviewProblem from "./PreviewProblem.svelte";
   import { requestPreview } from "./previewClient";
   import DiffView from "./DiffView.svelte";
   import DuplicateGroups from "./DuplicateGroups.svelte";
@@ -590,8 +591,9 @@
     return o;
   }
   // The preview reads with the settings on screen, so what is shown is what is converted.
-  let tableTicket = 0;
+  let tableTicket = 0, tableAttempt = $state(0);
   $effect(() => {
+    void tableAttempt;
     if (!previewTools.includes(tool) || !previewFile || busy) {
       if (!previewFile || !previewTools.includes(tool)) { tablePreview = null; tablePreviewError = ""; }
       return;
@@ -724,7 +726,7 @@
     if (tool === "subtitle-add" && subtitleLanguage && !/^[a-z]{3}$/.test(subtitleLanguage))
       return "Write the language as three small letters, such as eng.";
     if (tool === "ocr" && ocrLanguages?.length === 0)
-      return navigator.userAgent.includes("Linux") ? "Reading text needs Tesseract. Install it with your package manager, for example: sudo apt install tesseract-ocr, then reopen Filewirl."
+      return navigator.userAgent.includes("Linux") ? "The text recogniser that comes with Filewirl is missing. Install Filewirl again, or install Tesseract with your package manager, then reopen Filewirl."
         : navigator.userAgent.includes("Windows") ? "Windows has no text recognition for your languages yet. Add it in Settings, Time & language, Language & region, under a language’s options."
         : "Text recognition isn’t available on this computer.";
     if (lockable && protect && !password) return "Enter a password, or turn protection off.";
@@ -1816,7 +1818,7 @@
         {#if previewTools.includes(tool)}
           <div class="table-preview">
             {#if tablePreviewError}
-              <p class="help" role="status">{tablePreviewError}</p>
+              <PreviewProblem text={tablePreviewError} onretry={() => tableAttempt++} />
             {:else if tablePreview}
               {#if tablePreview.sheets.length > 1}
                 <div class="sheet-tabs" role="group" aria-label="Sheets">

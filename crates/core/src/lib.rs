@@ -66,7 +66,9 @@ mod watermark;
 mod webp_lossy;
 pub mod wirl;
 
-pub use codec::{convert, inspect, inspect_metadata, make_preview, palette, tiff_rgb_profile};
+pub use codec::{
+    convert, inspect, inspect_metadata, make_detail, make_preview, palette, tiff_rgb_profile,
+};
 pub use types::*;
 
 use sha2::{Digest, Sha256};

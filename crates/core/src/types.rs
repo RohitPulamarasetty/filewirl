@@ -829,6 +829,9 @@ pub enum FileOperation {
     Preview {
         width: u16,
         height: u16,
+        /// Actual pixels from this point on instead of the whole picture.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<DetailPoint>,
     },
 }
 
@@ -888,6 +891,14 @@ pub struct ExportedAnimationFrames {
     pub height: u32,
     /// Total PNG and manifest bytes; filesystem overhead is excluded.
     pub bytes: u64,
+}
+
+/// The top left pixel of a part of a picture, as the picture is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DetailPoint {
+    pub x: u32,
+    pub y: u32,
 }
 
 #[derive(Debug)]

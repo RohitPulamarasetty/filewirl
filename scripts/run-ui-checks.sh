@@ -6,7 +6,8 @@
 # Without names it runs every app check except the long screen sweep
 # (check-tool-screens.mjs); the website and release checks run on their
 # own, and the two decoder checks need fixtures as arguments. A check that
-# covers three browsers runs as three parts. FILEWIRL_CHECK_JOBS sets how many run at once
+# covers three browsers runs as three parts, and the
+# long image workspace check as four. FILEWIRL_CHECK_JOBS sets how many run at once
 # (default 3, which suits a computer with 8 GB). Exits 1 when any check fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,10 +23,12 @@ fi
 export LOGS
 # shellcheck disable=SC2016 # expanded by the inner shell
 for c in "$@"; do
-  if [[ -z "${FILEWIRL_TEST_BROWSER:-}" ]] && grep -q '\["chromium", "firefox", "webkit"\]' "scripts/$c.mjs"; then printf '%s\n' "$c:chromium" "$c:firefox" "$c:webkit"
+  if [[ $c == check-image-workspace ]]; then printf '%s\n' "$c@1160@light" "$c@1160@dark" "$c@1050@light" "$c@1050@dark"
+  elif [[ -z "${FILEWIRL_TEST_BROWSER:-}" ]] && grep -q '\["chromium", "firefox", "webkit"\]' "scripts/$c.mjs"; then printf '%s\n' "$c:chromium" "$c:firefox" "$c:webkit"
   else echo "$c"; fi
 done | xargs -n 1 -P "${FILEWIRL_CHECK_JOBS:-3}" bash -c '
   began=$SECONDS
   if [[ $1 == *:* ]]; then export FILEWIRL_TEST_BROWSER=${1#*:}; fi
-  if node "scripts/${1%%:*}.mjs" > "$LOGS/$1.log" 2>&1; then echo "pass  $1  $((SECONDS - began))s"
+  if [[ $1 == *@* ]]; then IFS=@ read -r _ FILEWIRL_UI_WIDTHS FILEWIRL_UI_THEMES <<< "$1"; export FILEWIRL_UI_WIDTHS FILEWIRL_UI_THEMES; fi
+  if node "scripts/${1%%[:@]*}.mjs" > "$LOGS/$1.log" 2>&1; then echo "pass  $1  $((SECONDS - began))s"
   else echo "FAIL  $1  $((SECONDS - began))s  $LOGS/$1.log"; exit 1; fi' check

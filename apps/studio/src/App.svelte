@@ -29,6 +29,7 @@
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import PanelHandle from "./PanelHandle.svelte";
   import PreviewZoom from "./PreviewZoom.svelte";
+  import PreviewProblem from "./PreviewProblem.svelte";
   import ImageViewer from "./ImageViewer.svelte";
   import ImageThumbnail from "./ImageThumbnail.svelte";
   import {
@@ -105,6 +106,8 @@
     };
   };
   type EditedPreview = {
+    /** Names the trial file while its actual pixels can be looked at. */
+    detail_id?: string | null;
     webp_compression?: WebpCompression | null;
     quality?: number | null;
     gif_transparency?: GifTransparency | null;
@@ -862,6 +865,16 @@
   const activeCopyPreview = $derived(
     showingEdit && currentEdit ? currentEdit.image : outputPreview,
   );
+  /** Names the copy on show for its actual pixels: the saved file or the last trial. */
+  const activeCopyId = $derived(showingEdit && currentEdit ? currentEdit.detail_id : output?.id);
+  /** The copy has the original's proportions, so both can be drawn over each other. */
+  const sameShape = $derived(!!selected && !!activeCopy && Math.abs((selected.info.width * activeCopy.height) / (selected.info.height * activeCopy.width) - 1) < 0.01);
+  const comparisonFacts = $derived.by(() => {
+    if (!selected || !activeCopy) return "";
+    const change = 1 - activeCopy.bytes / Math.max(1, selected.info.bytes);
+    const words = change > 0.005 ? `${Math.round(change * 100)}% smaller` : change < -0.005 ? `${Math.round(-change * 100)}% larger` : "the same size";
+    return `${activeCopy.width} × ${activeCopy.height} · ${sizes(activeCopy.bytes)}, ${words}`;
+  });
   const colourBlocked = $derived(files.some((f) => !f.info.editable));
   const imageOptions = $derived({
     colour_policy: colourOut,
@@ -2937,7 +2950,7 @@
                     </button>{/if}
                 </div>
             </div>
-            {#if comparing && selected && activeCopy && selected.info.width===activeCopy.width && selected.info.height===activeCopy.height}<div class="comparison-controls"><button aria-pressed={!wipeComparison} onclick={()=>wipeComparison=false}>Side by side</button><button aria-pressed={wipeComparison} onclick={()=>wipeComparison=true}>Before / after slider</button>{#if wipeComparison}<label>Reveal edited<input aria-label="Reveal edited image" type="range" min="0" max="100" bind:value={comparisonSplit}/></label>{/if}</div>{/if}
+            {#if comparing && selected && activeCopy && sameShape}<div class="comparison-controls"><button aria-pressed={!wipeComparison} onclick={()=>wipeComparison=false}>Side by side</button><button aria-pressed={wipeComparison} onclick={()=>wipeComparison=true}>Before / after slider</button>{#if wipeComparison}<label>Reveal edited<input aria-label="Reveal edited image" type="range" min="0" max="100" bind:value={comparisonSplit}/></label>{/if}</div>{/if}
             <div
               class="image-stage"
               class:crop-stage={(cropping || redacting) &&
@@ -2951,8 +2964,14 @@
               {#if previewLoading}<p>
                   Preparing preview…
                 </p>{:else if comparing && inputPreview && activeCopyPreview && selected && activeCopy}
-                {#if wipeComparison && selected.info.width===activeCopy.width && selected.info.height===activeCopy.height}
-                  <ImageViewer source={inputPreview} name={`Original ${selected.name}`} comparisonSource={activeCopyPreview} split={comparisonSplit} bind:zoom={previewZoom} bind:pan={previewPan} onfit={p=>fitPercent=p}/>
+                {#if wipeComparison && sameShape}
+                  <div class="comparison one"><figure>
+                  <ImageViewer source={inputPreview} name={`Original ${selected.name}`} comparisonSource={activeCopyPreview} bind:split={comparisonSplit} id={selected.id} size={selected.info} comparisonId={activeCopyId} comparisonSize={activeCopy} bind:zoom={previewZoom} bind:pan={previewPan} onfit={p=>fitPercent=p}/>
+                    <figcaption>
+                      <strong>Original on the left, {showingEdit ? "edit preview" : "saved copy"} on the right</strong>
+                      <span>{selected.info.width} × {selected.info.height} · {sizes(selected.info.bytes)} → {comparisonFacts}</span>
+                    </figcaption>
+                  </figure></div>
                 {:else}
                 <div
                   class="comparison"
@@ -2963,6 +2982,8 @@
                   <figure>
                     <ImageViewer
                       source={inputPreview}
+                      id={selected.id}
+                      size={selected.info}
                       name={`Original ${selected.name}`}
                       onfit={p=>fitPercent=p}
                       bind:zoom={previewZoom}
@@ -2979,6 +3000,9 @@
                   <figure>
                     <ImageViewer
                       source={activeCopyPreview}
+                      id={activeCopyId}
+                      size={activeCopy}
+                      drawnAs={sameShape ? selected.info : undefined}
                       name={`${showingEdit ? "Preview" : "Saved"} ${activeCopy.name}`}
                       bind:zoom={previewZoom}
                       bind:pan={previewPan}
@@ -2987,15 +3011,15 @@
                       <strong>
                         {showingEdit ? "Edit preview" : "Saved copy"}
                       </strong><span>
-                        {activeCopy.width} × {activeCopy.height} · {sizes(
-                          activeCopy.bytes,
-                        )}
+                        {comparisonFacts}
                       </span>
                     </figcaption>
                   </figure>
                 </div>{/if}
               {:else if after && activeCopyPreview}<ImageViewer
                   source={activeCopyPreview}
+                  id={activeCopyId}
+                  size={activeCopy}
                   name={`${showingEdit ? "Edit preview" : "New copy"} of ${selected?.name}`}
                   onfit={p=>fitPercent=p}
                   bind:zoom={previewZoom}
@@ -3017,6 +3041,8 @@
                   />
                 {:else if !cropping}<ImageViewer
                     source={inputPreview}
+                    id={selected?.id}
+                    size={selected?.info}
                     name={`Original ${selected?.name}`}
                     onfit={p=>fitPercent=p}
                     bind:zoom={previewZoom}
@@ -3049,15 +3075,11 @@
                     }}
                   />
                 {/if}
-              {:else}<div class="no-preview">
-                  <span aria-hidden="true">▧</span>
-                  <p>
-                    {selected?.info.icc
-                      ? "Preview is not available for this colour profile."
-                      : "Preview is not available for this image."}
-                  </p>
-                  <small>Processing validates the actual file.</small>
-                </div>{/if}
+              {:else}<PreviewProblem
+                  text={selected?.info.icc ? "Preview is not available for this colour profile." : "Preview is not available for this image."}
+                  note="Processing validates the actual file."
+                  onretry={loadPreview}
+                />{/if}
             </div>
             {#if inputPreview && (!(cropping || redacting) || after || comparing) && !previewLoading}
               <PreviewZoom bind:zoom={previewZoom} {fitPercent} oncenter={() => { previewPan = { x: 0.5, y: 0.5 }; }} />

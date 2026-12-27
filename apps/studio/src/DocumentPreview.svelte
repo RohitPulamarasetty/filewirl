@@ -3,6 +3,7 @@
   import { watchSize } from "./watchSize";
   import { invoke } from "@tauri-apps/api/core";
   import { explain } from "./errors";
+  import PreviewProblem from "./PreviewProblem.svelte";
   import type { Deck, Slide } from "./slides";
   import { validateOfficePackage } from "./officePackage";
   import PageViewer, { type ViewPage } from "./PageViewer.svelte";
@@ -200,7 +201,7 @@
     </div>
   {/if}
   {#if loading}<p class="help" role="status">Drawing the preview…</p>{/if}
-  {#if problem}<div class="doc-problem" role="status"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 14h6M10 17h4"/></svg><p>{problem}</p><small>The file is still processed normally.</small><button type="button" class="again" onclick={() => attempt++}>Try again</button></div>{/if}
+  {#if problem}<PreviewProblem text={problem} onretry={() => attempt++} />{/if}
 </div>
 {/if}
 {#if !problem && (kind !== "pages" || format !== "pdf")}
@@ -243,7 +244,6 @@
   .notes p { margin: 0; white-space: pre-wrap; }
   @container (max-width: 520px) { .deck { grid-template-columns: 1fr; } }
   @media (max-width: 700px) { .deck { grid-template-columns: minmax(0, 1fr); } .thumbs { display: flex; height: auto; overflow: auto hidden; } .thumbs li { flex: 0 0 110px; } }
-  .again { justify-self: center; padding: 6px 14px; border: 1px solid var(--hairline); border-radius: var(--r-sm, 8px); background: var(--fw-panel); color: var(--fw-ink); font: inherit; font-size: var(--t-sm, 13px); cursor: pointer; }
   .backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .item { position: absolute; display: flex; flex-direction: column; overflow: hidden; }
   .item.text { padding: 0.5cqw 1cqw; }

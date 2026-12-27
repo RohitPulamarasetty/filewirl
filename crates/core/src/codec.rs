@@ -190,6 +190,87 @@ pub fn inspect(path: &Path, cancel: &Cancellation) -> Result<ImageInfo, Error> {
     })
 }
 
+/// The actual pixels of a picture from a point on, up to `width` by `height`, for
+/// comparing fine detail. The part ends where the picture does; the reply says
+/// how large the whole picture is.
+pub fn make_detail(
+    path: &Path,
+    from: crate::DetailPoint,
+    width: u32,
+    height: u32,
+    cancel: &Cancellation,
+) -> Result<crate::ImagePreview, Error> {
+    if !(1..=2048).contains(&width) || !(1..=2048).contains(&height) {
+        return Err(Error::InvalidOptions(
+            "Preview bounds must be between 1 and 2048 pixels.".into(),
+        ));
+    }
+    let input = load(path, cancel)?;
+    let mut source = decoder(&input.bytes, input.format)?;
+    let orientation = source.orientation()?;
+    let icc = profile(&mut source, &input.bytes, input.format)?;
+    let image = raster(source)?;
+    drop(input.bytes);
+    cancel.check()?;
+    let swaps = matches!(
+        orientation,
+        Orientation::Rotate90
+            | Orientation::Rotate270
+            | Orientation::Rotate90FlipH
+            | Orientation::Rotate270FlipH
+    );
+    let (full_width, full_height) = if swaps {
+        (image.height(), image.width())
+    } else {
+        image.dimensions()
+    };
+    let (left, top) = (from.x, from.y);
+    if left >= full_width || top >= full_height {
+        return Err(Error::InvalidOptions(
+            "Choose a point inside the picture.".into(),
+        ));
+    }
+    let (width, height) = (width.min(full_width - left), height.min(full_height - top));
+    // Only the part is turned, so a large photo is never held twice.
+    let (right, bottom) = (full_width - left - width, full_height - top - height);
+    let (x, y) = match orientation {
+        Orientation::NoTransforms => (left, top),
+        Orientation::FlipHorizontal => (right, top),
+        Orientation::FlipVertical => (left, bottom),
+        Orientation::Rotate180 => (right, bottom),
+        Orientation::Rotate90 => (top, right),
+        Orientation::Rotate270 => (bottom, left),
+        Orientation::Rotate90FlipH => (top, left),
+        Orientation::Rotate270FlipH => (bottom, right),
+    };
+    let (w, h) = if swaps {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    let mut part = image.crop_imm(x, y, w, h);
+    drop(image);
+    part.apply_orientation(orientation);
+    if let Some(profile) = &icc {
+        part = crate::colour::to_srgb(part, profile, cancel)?;
+    }
+    let mut bytes = BoundedBytes::with_limit(20 * 1024 * 1024);
+    image::codecs::png::PngEncoder::new(&mut bytes).write_image(
+        part.as_bytes(),
+        width,
+        height,
+        part.color().into(),
+    )?;
+    Ok(crate::ImagePreview {
+        png: bytes.into_inner(),
+        width,
+        height,
+        source_width: full_width,
+        source_height: full_height,
+        has_icc_profile: icc.is_some(),
+    })
+}
+
 /// Bounded, metadata-free display preview; never writes to the filesystem.
 pub fn make_preview(
     path: &Path,

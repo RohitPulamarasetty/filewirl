@@ -1,4 +1,4 @@
-use filewirl_core::{Cancellation, Error, make_preview};
+use filewirl_core::{Cancellation, DetailPoint, Error, make_detail, make_preview};
 use image::{ImageDecoder, ImageEncoder, Rgba, RgbaImage};
 use std::{fs, io::Cursor};
 
@@ -115,4 +115,45 @@ fn every_static_format_has_read_only_bounded_previews() {
         assert_eq!(fs::read(&input).unwrap(), before);
     }
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 5);
+}
+
+#[test]
+fn detail_is_the_same_part_of_the_picture_in_every_orientation() {
+    let dir = tempfile::tempdir().unwrap();
+    // Every pixel differs, so a wrong corner or a mirrored part can't pass.
+    let raster = RgbaImage::from_fn(40, 24, |x, y| Rgba([x as u8 * 6, y as u8 * 10, 77, 255]));
+    for tag in 1..=8u8 {
+        let path = dir.path().join(format!("{tag}.png"));
+        let mut bytes = Vec::new();
+        let mut encoder = image::codecs::png::PngEncoder::new(&mut bytes);
+        encoder
+            .set_exif_metadata(vec![
+                b'I', b'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, tag, 0, 0, 0, 0, 0,
+                0, 0,
+            ])
+            .unwrap();
+        encoder
+            .write_image(raster.as_raw(), 40, 24, image::ExtendedColorType::Rgba8)
+            .unwrap();
+        fs::write(&path, &bytes).unwrap();
+        let cancel = Cancellation::default();
+        let whole = make_preview(&path, 2048, 2048, &cancel).unwrap();
+        let whole = image::load_from_memory(&whole.png).unwrap().into_rgba8();
+        for (x, y) in [(0, 0), (11, 5), (whole.width() - 3, whole.height() - 2)] {
+            let part = make_detail(&path, DetailPoint { x, y }, 9, 7, &cancel).unwrap();
+            assert_eq!((part.source_width, part.source_height), whole.dimensions());
+            let got = image::load_from_memory(&part.png).unwrap().into_rgba8();
+            let (w, h) = (9.min(whole.width() - x), 7.min(whole.height() - y));
+            assert_eq!(got.dimensions(), (w, h));
+            let same = got == image::imageops::crop_imm(&whole, x, y, w, h).to_image();
+            assert!(same, "orientation {tag} at {x},{y}");
+        }
+        assert_eq!(
+            make_detail(&path, DetailPoint { x: 0, y: 0 }, 900, 900, &cancel)
+                .unwrap()
+                .width,
+            whole.width()
+        );
+        assert!(make_detail(&path, DetailPoint { x: 40, y: 40 }, 9, 9, &cancel).is_err());
+    }
 }

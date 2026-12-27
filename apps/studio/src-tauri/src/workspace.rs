@@ -186,8 +186,15 @@ struct FrameExportProgress {
     completed_frames: Option<u16>,
     total_frames: Option<u16>,
 }
+/// The last edit preview's file, deleted with its folder when another replaces it.
+struct Trial {
+    id: String,
+    path: PathBuf,
+    _folder: tempfile::TempDir,
+}
 #[derive(Default)]
 struct Inner {
+    trial: Option<Trial>,
     animation: Option<AnimationSelection>,
     output_order: VecDeque<String>,
     files: Vec<Selected>,
@@ -255,6 +262,10 @@ impl Inner {
                 Some(document.path.clone())
             })
             .or_else(|| self.outputs.get(id).cloned())
+            .or_else(|| {
+                let trial = self.trial.as_ref().filter(|t| t.id == id)?;
+                Some(trial.path.clone())
+            })
             .ok_or_else(|| "This image token expired.".to_owned())
     }
     fn utility_selection(&self, ids: &[String]) -> Result<Vec<UtilityFile>, String> {
@@ -380,6 +391,8 @@ struct Bootstrap {
 }
 #[derive(Serialize)]
 struct EditPreview {
+    /// Names the kept file for `preview_detail`.
+    detail_id: Option<String>,
     webp_compression: Option<filewirl_core::WebpCompression>,
     quality: Option<u8>,
     gif_transparency: Option<filewirl_core::GifTransparency>,
@@ -433,6 +446,7 @@ fn preview(path: &std::path::Path, width: u32, height: u32) -> Option<String> {
             path,
             width.try_into().ok()?,
             height.try_into().ok()?,
+            None,
             &ActiveJob::default(),
         )
         .ok()?;
@@ -1589,6 +1603,37 @@ async fn preview_image(
     }
     result
 }
+/// Actual pixels of a picture from a point on, for comparing fine detail.
+#[tauri::command]
+async fn preview_detail(
+    state: State<'_, Workspace>,
+    id: String,
+    from: filewirl_core::DetailPoint,
+    width: u16,
+    height: u16,
+) -> Result<String, String> {
+    let path = state.inner.lock().unwrap().preview_path(&id)?;
+    let permit = PreviewPermit::acquire(&state.previewing)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        let png = if filewirl_core::decodes_out_of_process(&path) {
+            runner::preview(&path, width, height, Some(from), &ActiveJob::default())?
+        } else {
+            filewirl_core::make_detail(
+                &path,
+                from,
+                width.into(),
+                height.into(),
+                &Cancellation::default(),
+            )
+            .map(|p| STANDARD.encode(p.png))
+            .map_err(|e| e.to_string())?
+        };
+        Ok(format!("data:image/png;base64,{png}"))
+    })
+    .await
+    .map_err(|_| "The preview ended unexpectedly.".to_owned())?
+}
 #[tauri::command]
 fn clear_selection(state: State<'_, Workspace>) -> Result<(), String> {
     let mut inner = state.inner.lock().unwrap();
@@ -1596,6 +1641,7 @@ fn clear_selection(state: State<'_, Workspace>) -> Result<(), String> {
         return Err("Finish the current operation first.".into());
     }
     inner.files.clear();
+    inner.trial = None;
     Ok(())
 }
 /// The page removed or reordered images; later additions start from this list.
@@ -1848,7 +1894,7 @@ async fn preview_edits(
                 let job = ActiveJob::default();
                 Some(format!(
                     "data:image/png;base64,{}",
-                    runner::preview(&done.output, edge as u16, edge as u16, &job)?
+                    runner::preview(&done.output, edge as u16, edge as u16, None, &job)?
                 ))
             } else {
                 match filewirl_core::make_preview(&done.output, edge, edge, worker.cancellation()) {
@@ -1867,7 +1913,8 @@ async fn preview_edits(
                 );
             }
             worker.cancellation().check().map_err(|e| e.to_string())?;
-            Ok(EditPreview {
+            let preview = EditPreview {
+                detail_id: None,
                 webp_compression: done.webp_compression,
                 quality: done.quality,
                 gif_transparency: done.gif_transparency,
@@ -1879,20 +1926,37 @@ async fn preview_edits(
                 bytes: done.output_bytes,
                 image,
                 metadata_retained: done.metadata_retained,
-            })
+            };
+            Ok((preview, done.output))
         })();
-        // Deletion completes before clearing active admission or returning to the renderer.
-        // Explicit close also makes cleanup failures observable instead of silently ignoring them.
-        cache
-            .close()
-            .map_err(|_| "The temporary preview could not be cleaned up.".to_owned())?;
-        observed_cleanup.store(true, Ordering::Release);
-        result
+        // The trial's file is kept until the next one, so its detail can be looked at.
+        // Without a trial to keep, deletion completes before returning to the renderer, and
+        // an explicit close makes a cleanup failure observable.
+        match result {
+            Ok((preview, output)) if !verify => Ok((preview, Some((cache, output)))),
+            other => {
+                cache
+                    .close()
+                    .map_err(|_| "The temporary preview could not be cleaned up.".to_owned())?;
+                observed_cleanup.store(true, Ordering::Release);
+                other.map(|(preview, _)| (preview, None))
+            }
+        }
     })
     .await;
     let mut inner = state.inner.lock().unwrap();
     inner.active = None;
-    let result = computation.map_err(|_| "The edit preview ended unexpectedly.".to_owned())?;
+    let result = computation
+        .map_err(|_| "The edit preview ended unexpectedly.".to_owned())?
+        .map(|(mut preview, kept)| {
+            inner.trial = kept.map(|(folder, path)| Trial {
+                id: Uuid::new_v4().to_string(),
+                path,
+                _folder: folder,
+            });
+            preview.detail_id = inner.trial.as_ref().map(|t| t.id.clone());
+            preview
+        });
     if state.smoke_edit_preview
         && let Some(path) = &state.smoke_receipt
     {
@@ -3256,6 +3320,7 @@ pub fn start() {
             clear_files,
             hash_files,
             preview_image,
+            preview_detail,
             choose_images,
             choose_any_files,
             choose_any_folder,

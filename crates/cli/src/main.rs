@@ -1574,9 +1574,17 @@ fn file_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
             emit(&json!({"protocol":1,"event":"stage","stage":"analysing"}));
             filewirl_core::inspect_metadata(&request.input, cancel).map(|result| json!(result))
         }
-        filewirl_core::FileOperation::Preview { width, height } => {
+        filewirl_core::FileOperation::Preview {
+            width,
+            height,
+            from,
+        } => {
             emit(&json!({"protocol":1,"event":"stage","stage":"decoding"}));
-            filewirl_core::make_preview(&request.input, width.into(), height.into(), cancel).map(|p| {
+            match from {
+                Some(point) => filewirl_core::make_detail(&request.input, point, width.into(), height.into(), cancel),
+                None => filewirl_core::make_preview(&request.input, width.into(), height.into(), cancel),
+            }
+            .map(|p| {
                 use base64::Engine;
                 json!({"png": base64::engine::general_purpose::STANDARD.encode(p.png), "width": p.width, "height": p.height})
             })
