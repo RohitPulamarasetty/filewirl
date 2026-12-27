@@ -1,5 +1,6 @@
 <script lang="ts">
   import { intoView } from "./intoView";
+  import { track } from "./controls/track";
   import { watchSize } from "./watchSize";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
@@ -320,7 +321,7 @@
         <span class="combine-dimensions">{#if sheet}{sheet.width.toLocaleString()} × {sheet.height.toLocaleString()} px{:else}Preview{/if}</span>
         <div class="combine-zoom" role="group" aria-label="Preview zoom">
           <button aria-label="Zoom out" title="Zoom out" disabled={!sheet} onclick={() => setZoom(zoom / 1.25)}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
-          <input type="range" min="2" max="800" step="1" value={zoomPercent} disabled={!sheet} aria-label="Zoom" aria-valuetext={`${zoomPercent}%`} oninput={(e) => setZoom(Number(e.currentTarget.value) / 100)} />
+          <input type="range" min="2" max="800" step="1" value={zoomPercent} style={track(zoomPercent, 2, 800)} disabled={!sheet} aria-label="Zoom" aria-valuetext={`${zoomPercent}%`} oninput={(e) => setZoom(Number(e.currentTarget.value) / 100)} />
           <button aria-label="Zoom in" title="Zoom in" disabled={!sheet} onclick={() => setZoom(zoom * 1.25)}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
           <output>{zoomPercent}%</output>
           <button class="combine-zoom-text" aria-pressed={zoomMode === "fit"} disabled={!sheet} onclick={() => (zoomMode = "fit")}>Fit</button>

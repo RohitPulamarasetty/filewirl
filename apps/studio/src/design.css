@@ -187,7 +187,7 @@
   transform: scale(1);
 }
 
-/* Range sliders: filled track up to the thumb where supported. */
+/* Sliders: one look everywhere, coloured up to the handle (controls/track.ts). */
 .studio input[type="range"] {
   appearance: none;
   -webkit-appearance: none;
@@ -196,21 +196,21 @@
   background: transparent;
   cursor: pointer;
   min-width: 60px;
+  --track: color-mix(in srgb, var(--fw-ink) 16%, transparent);
+}
+.studio :not(.range-track) > input[type="range"]:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .studio input[type="range"]::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--fw-ink) 16%, transparent);
+  background: linear-gradient(to right, var(--track) calc(8px + (100% - 16px) * var(--from, 0)), var(--fill) 0 calc(8px + (100% - 16px) * var(--to, 0)), var(--track) 0);
 }
 .studio input[type="range"]::-moz-range-track {
   height: 4px;
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--fw-ink) 16%, transparent);
-}
-.studio input[type="range"]::-moz-range-progress {
-  height: 4px;
-  border-radius: var(--r-pill);
-  background: var(--fill);
+  background: linear-gradient(to right, var(--track) calc(8px + (100% - 16px) * var(--from, 0)), var(--fill) 0 calc(8px + (100% - 16px) * var(--to, 0)), var(--track) 0);
 }
 .studio input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;

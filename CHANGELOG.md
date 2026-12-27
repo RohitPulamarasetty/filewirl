@@ -8,7 +8,7 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 
 ### Added
 - A page viewer for every PDF tool. It shows every page of a document of any length, with zoom, thumbnails, go to page and keys, and draws only the pages you look at.
-- Compare a picture with its original at actual pixels, with a divider you can drag.
+- Compare a picture with its original at actual pixels, with a divider you can drag or move with the arrow keys.
 - Previews for more kinds of file, and a button to try again when one can't be drawn.
 - A **Guide** button in each tool. It opens that tool's page on the website in your browser.
 - The Linux packages read text in scans without installing anything, for English. An installed Tesseract still comes first and adds its languages.
@@ -18,6 +18,8 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - Search understands misspelt words and words run together. It still works without a connection.
 - Compress PDF packs text, fonts and drawings tighter without touching the pictures, and never saves a copy that isn't smaller: it says the file is already compact.
 - Compress PDF leaves charts, screenshots and line art lossless, because JPEG would blur them.
+- Sliders look the same everywhere and show how far they are set. Those that go both ways colour from zero.
+- The buttons for zoom and comparing sit above the picture. They used to cover part of it.
 - Tool cards have the same height and larger text on every page.
 - The wheel on Linux is drawn at once. The first one could take most of a second.
 - Wirl on the Mac opens sooner for large tables, archives and many files: it looks at what each file is without reading all of it, several at a time.
@@ -38,6 +40,8 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - **Clear temporary files** could remove the files of a job that was still running.
 - History: a change that could not be saved looked saved, expired entries could stay on the disk, and repeating a task could drop its image watermark or change its output folder.
 - Hiding Wirl while it worked lost the files dropped in the meantime, and warnings about files left out were not shown.
+- Clicking the track of the trim slider did nothing, and its two handles could not be pulled apart once they met.
+- On Windows, the first Wirl after starting the computer could stay blank until the pointer moved.
 - When the computer runs out of memory during a job, Filewirl says so. It used to say the file may be damaged.
 - Quitting Studio removes the copies it made for previews.
 - The Mac menu uses the same words for Wirl as Settings, and Cancel is offered only while something runs.

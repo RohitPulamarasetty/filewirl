@@ -1,5 +1,6 @@
 <script lang="ts">
   import { clampPreviewZoom, maxPreviewZoom, minPreviewZoom } from "./previewZoom";
+  import { track } from "./controls/track";
 
   let {
     zoom = $bindable("fit"),
@@ -33,7 +34,7 @@
 
 <div class="preview-zoom" role="group" aria-label="Canvas controls">
   <button aria-label="Zoom out" disabled={percent <= minPreviewZoom} onclick={() => setZoom(percent - 10)}>−</button>
-  <input aria-label="Preview zoom" type="range" min={minPreviewZoom} max={maxPreviewZoom} step="1" value={percent}
+  <input aria-label="Preview zoom" type="range" min={minPreviewZoom} max={maxPreviewZoom} step="1" value={percent} style={track(percent, minPreviewZoom, maxPreviewZoom)}
     oninput={(event) => setZoom(event.currentTarget.valueAsNumber)} />
   <label class="zoom-number">
     <input aria-label="Zoom percentage" type="number" min={minPreviewZoom} max={maxPreviewZoom}

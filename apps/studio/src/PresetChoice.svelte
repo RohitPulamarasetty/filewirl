@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SliderField from "./SliderField.svelte";
   type Preset = { value: number; label: string; note?: string };
 
   /**
@@ -48,18 +49,15 @@
     {#if matched.note}<p class="help">{matched.note}</p>{/if}
   {:else}
     <div class="preset-exact">
-      <input type="range" aria-label={label} {min} {max} step="1" {value} aria-valuetext={`${value}${unit ? ` ${unit}` : ""}`} oninput={(e) => set(e.currentTarget.valueAsNumber)} />
-      <input type="number" aria-label={`Exact ${label.toLowerCase()}`} {min} {max} step="1" {value} oninput={(e) => set(e.currentTarget.valueAsNumber)} />
-      {#if unit}<span>{unit}</span>{/if}
+      <SliderField {label} {min} {max} {unit} bind:value={() => value, set} />
     </div>
-    {#if value < min || value > max}<p class="error">Use {min} to {max}{unit ? ` ${unit}` : ""}.</p>{/if}
   {/if}
 </div>
 
 <style>
   .preset-choice { margin-block: 14px; }
   .preset-label { display: block; font-weight: 600; margin-bottom: 6px; }
-  .preset-exact { display: flex; align-items: center; gap: 10px; margin-block: 10px; }
-  .preset-exact input[type="range"] { flex: 1; min-width: 0; }
-  .preset-exact input[type="number"] { width: 5.5em; padding: 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); font: inherit; }
+  .preset-exact { margin-block: 10px; }
+  /* The group above already shows the name. */
+  .preset-exact :global(.slider-label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

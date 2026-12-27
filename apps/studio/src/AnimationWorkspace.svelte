@@ -1,5 +1,6 @@
 <script lang="ts">
   import { intoView } from "./intoView";
+  import { track } from "./controls/track";
   import Stepper from "./controls/Stepper.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
@@ -239,7 +240,7 @@
       </figcaption>
     </figure>
     <label class="anim-scrub"><span>Frame</span>
-      <input type="range" min="1" max={selected.info.frames.length} step="1" bind:value={frame} disabled={busy} aria-label="Choose a frame" />
+      <input type="range" min="1" max={selected.info.frames.length} step="1" bind:value={frame} style={track(frame, 1, selected.info.frames.length)} disabled={busy} aria-label="Choose a frame" />
       <output>{frame} / {selected.info.frames.length}</output>
     </label>
     {#if saved.length}<section class="anim-saved" aria-label="Extracted frames">

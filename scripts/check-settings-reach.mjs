@@ -1,0 +1,181 @@
+// Every setting of every tool reaches the job: each control is changed as a person
+// would, the tool is run, and the request handed to the engine must differ from the
+// one before. A control that changes only the screen is a setting that does nothing.
+//
+//   node scripts/check-settings-reach.mjs
+//   FILEWIRL_ONLY=convert,pdf-watermark FILEWIRL_LIST=1 node scripts/check-settings-reach.mjs
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, resolve, sep } from "node:path";
+import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
+import { toolDoubles } from "./tool-doubles.mjs";
+
+const root = resolve(import.meta.dirname, "..");
+const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
+const only = process.env.FILEWIRL_ONLY?.split(",");
+const tools = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8")).filter((t) => !only || only.includes(t.id));
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
+const server = createServer(async (req, res) => {
+  const path = resolve(web, "." + new URL(req.url, "http://localhost").pathname.replace(/^\/$/, "/index.html"));
+  const body = path.startsWith(web + sep) && types[extname(path)] ? await readFile(path).catch(() => null) : null;
+  res.writeHead(body ? 200 : 404, { "content-type": types[extname(path)] ?? "text/plain" });
+  res.end(body ?? "");
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const browser = await (process.env.FILEWIRL_TEST_BROWSER === "chromium" ? chromium : webkit).launch();
+const problems = [], reached = [], notes = [];
+
+const runs = ".tool-action-bar button.primary:visible, button.run:visible, .utility-actions button.choose:visible";
+const fields = 'main :is(input:not([type="file"]), select, textarea, [role="combobox"]):visible';
+/** These open other settings, write the same size in another unit, or lead to another tool. */
+const doors = /^(Custom|KB|MB|GB)$|^[\w ]+ tool$/;
+/** Controls of the view, not of the job. */
+const views = /zoom|^page$|^page \d|go to page|seek|volume$|look at|find in|search|filter|choose a frame|reveal|divider|select (all|page)|^sort|rows per|column to|sheet shown/i;
+
+const describe = (el) => {
+  const text = (n) => (n?.textContent ?? "").trim().replace(/\s+/g, " ");
+  const kind = el.getAttribute("role") === "combobox" ? "list" : el.tagName === "INPUT" ? el.type : el.tagName.toLowerCase();
+  const own = el.getAttribute("aria-label") || [...(el.labels ?? [])].map(text).join(" ") || text(document.getElementById(el.getAttribute("aria-labelledby")?.split(" ")[0])) || el.placeholder || "";
+  const group = el.closest("fieldset")?.querySelector("legend") ?? null;
+  const set = el.closest('[role="radiogroup"], [role="group"]')?.getAttribute("aria-label") ?? text(group);
+  return { kind, name: own.slice(0, 70), set: set.slice(0, 40), off: el.disabled || el.readOnly || el.getAttribute("aria-disabled") === "true", on: !!el.checked,
+    value: el.value, min: el.min, max: el.max, step: el.step, view: !!el.closest(".preview-zoom, .combine-zoom, .transport, .pager, .page-viewer, .tw-top, .tool-action-bar") };
+};
+
+async function change(page, el, d) {
+  if (d.kind === "checkbox" || d.kind === "radio") return el.click({ force: true, timeout: 1200 });
+  if (d.kind === "range" || d.kind === "number") {
+    const min = d.min === "" ? 0 : Number(d.min), max = d.max === "" ? 1e4 : Number(d.max), step = Number(d.step) || 1, now = Number(d.value) || 0;
+    const to = now + step * 2 <= max ? Math.max(min, now + step * 2) : Math.max(min, now - step * 2);
+    await el.fill(String(Number(to.toFixed(4))), { timeout: 1200 });
+    return d.kind === "number" && el.blur();
+  }
+  if (d.kind === "color") return el.fill(d.value === "#13579b" ? "#2468ac" : "#13579b");
+  if (d.kind === "list") {
+    await el.click({ timeout: 1200 });
+    const others = page.locator('[role="option"]:visible:not([aria-selected="true"]):not([aria-disabled="true"])');
+    if (await others.count()) return others.first().click({ timeout: 1200 });
+    await page.keyboard.press("Escape");
+    return "one choice";
+  }
+  if (d.kind === "select") {
+    const values = await el.locator("option:enabled").evaluateAll((all) => all.map((o) => o.value));
+    const next = values.find((v) => v !== d.value);
+    return next === undefined ? "one choice" : el.selectOption(next);
+  }
+  // Text, by what the field asks for.
+  const text = /hex|colour|color/i.test(d.name) ? "#ABCDEF" : /start|from/i.test(d.name) && /time|trim|start/i.test(d.name) ? "0:01" : /^end|until/i.test(d.name) ? "0:05" : /page/i.test(d.name) ? "1-2"
+    : /date/i.test(d.name) ? "2026-05-02" : /password/i.test(d.name) ? `${d.value || "correct horse"} x` : d.kind === "date" ? "2026-05-02" : /^\d+$/.test(d.value) ? String(Number(d.value) + 1) : `${d.value}7`;
+  await el.fill(text, { timeout: 1200 });
+  return el.blur();
+}
+
+try {
+  const waiting = [...tools];
+  await Promise.all(Array.from({ length: Number(process.env.FILEWIRL_WORKERS ?? 4) }, async () => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, reducedMotion: "reduce", locale: "en-US" });
+    await context.addInitScript(toolDoubles);
+    await context.addInitScript(() => {
+      // Every request that starts a job, without its channels.
+      window.__jobs = [];
+      const real = window.__TAURI_INTERNALS__.invoke;
+      window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+        if (args?.progress && !args?.options?.preview && command !== "preview_edits") {
+          const { progress, ...rest } = args;
+          window.__jobs.push(command + JSON.stringify(rest));
+          throw "Stopped by the test.";
+        }
+        return real(command, args);
+      };
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    for (let tool; (tool = waiting.shift()); ) {
+      const bad = (what) => problems.push(`${tool.id}: ${what}`);
+      try {
+        const load = async () => {
+          await page.goto(base);
+          await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+          await page.evaluate((id) => (window.__tool = id), tool.id);
+          await page.keyboard.press("Control+k");
+          await page.getByRole("combobox", { name: "Find the right tool" }).last().fill(tool.title);
+          await page.keyboard.press("Enter");
+          await page.getByRole("heading", { level: 1, name: tool.title }).waitFor();
+          const main = page.locator("main"), set = async (label, value) => {
+            const box = main.getByLabel(label).and(page.locator("input:visible, textarea:visible")).first();
+            if (await box.count()) await box.fill(value);
+          };
+          if (tool.id === "qr-create") await set("Text or link", "https://example.com");
+          if (tool.id === "barcode-create") await set("Text or number", "4006381333931");
+          await page.locator("main :is(button.choose, button.text-link):visible").filter({ hasText: /^(Choose (files|images|image|PDFs|PDF|GIF)|Use a list of lines( instead)?)$/ }).first().click();
+          await page.waitForTimeout(450);
+          if (/^pdf-(un)?(protect|lock)/.test(tool.id)) for (const box of await main.locator('input[type="password"]:visible').all()) await box.fill("correct horse");
+          if (["pdf-watermark", "watermark"].includes(tool.id)) await set("Text", "Draft");
+          if (tool.id === "pdf-header-footer") await set("Centre", "Annual report");
+          if (tool.id === "pdf-fill") await set("Full name", "Alex Morgan");
+          if (["pdf-sign", "pdf-redact"].includes(tool.id)) {
+            const add = main.getByRole("button", { name: /^(Date|Add in the middle of the page|Add area|Add a box)$/ }).first();
+            if (await add.count()) await add.click();
+          }
+          for (const closed of await page.locator("main details:not([open]) > summary:visible").all()) await closed.click({ timeout: 800 }).catch(() => {});
+        };
+        /** Runs the tool and returns the request, or why there was none. */
+        const ask = async () => {
+          const button = page.locator(runs).first();
+          if (!(await button.count())) return { none: "no run button" };
+          await page.waitForTimeout(60);
+          if (await button.isDisabled()) return { none: "cannot run" };
+          await page.evaluate(() => (window.__jobs.length = 0));
+          await button.click({ timeout: 1500 });
+          for (let i = 0; i < 12; i++) {
+            if (await page.evaluate(() => window.__jobs.length)) break;
+            const confirm = page.locator("dialog[open]").getByRole("button").last();
+            if (await confirm.isVisible().catch(() => false)) await confirm.click().catch(() => {});
+            await page.waitForTimeout(40);
+          }
+          const job = await page.evaluate(() => window.__jobs.join("\n"));
+          return job ? { job } : { none: "nothing was asked for" };
+        };
+        await load();
+        let last = await ask();
+        if (last.none) notes.push(`${tool.id}: ${last.none} when loaded`);
+        const done = new Set();
+        for (let round = 0; round < 90; round++) {
+          let next;
+          for (const el of await page.locator(fields).all()) {
+            const d = await el.evaluate(describe, null, { timeout: 500 }).catch(() => null);
+            if (!d || d.off || d.view || views.test(d.name) || doors.test(d.name) || (d.kind === "radio" && d.on)) continue;
+            const key = [d.kind, d.set, d.name.replace(/\d+/g, "#")].join("|");
+            if (done.has(key)) continue;
+            done.add(key);
+            next = [el, d];
+            break;
+          }
+          if (!next) break;
+          const [el, d] = next, name = `${d.kind} "${[d.set, d.name].filter(Boolean).join(" / ")}"`;
+          let result;
+          try { result = await change(page, el, d); } catch (e) { bad(`${name} could not be changed: ${e.message.split("\n")[0]}`); continue; }
+          if (result === "one choice") continue;
+          const now = await ask();
+          if (now.none) { notes.push(`${tool.id}: ${name}, then ${now.none}`); if (last.job) { await load(); last = await ask(); } continue; }
+          if (now.job === last.job) bad(`${name} does not change the job`);
+          else reached.push(`${tool.id}: ${name}`);
+          last = now;
+        }
+      } catch (e) {
+        bad(e.message.split("\n").slice(0, 2).join(" "));
+      }
+    }
+  }));
+} finally {
+  await browser.close();
+  server.close();
+}
+if (process.env.FILEWIRL_LIST) console.log([...reached, "--", ...notes].join("\n"));
+if (problems.length) {
+  console.error(problems.sort().join("\n"));
+  console.error(`${problems.length} problems; ${reached.length} settings reach their job.`);
+  process.exit(1);
+}
+console.log(`✓ Settings: ${reached.length} in ${tools.length} tools change the job they start`);

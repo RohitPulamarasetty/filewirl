@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
   import Filmstrip from "./Filmstrip.svelte";
+  import { track } from "./controls/track";
   import type { Snippet } from "svelte";
   import { invoke, convertFileSrc } from "@tauri-apps/api/core";
   import { clockTime, exactTime, parseTime } from "./files";
@@ -261,18 +262,18 @@
       {:else if mode !== "result"}<button type="button" class="skip" onclick={() => step(-1)} aria-label="Previous frame" title="Previous frame"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16 6v12l-8-6zM6 6h2v12H6z"/></svg></button><button type="button" class="skip" onclick={() => step(1)} aria-label="Next frame" title="Next frame"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 6v12l8-6zM16 6h2v12h-2z"/></svg></button>{/if}
       <span class="clock" aria-hidden="true">{clockTime(round(position))} / {clockTime(round(seconds))}</span>
       <input class="seek" type="range" min="0" max={seconds} step="0.1" value={position} aria-label="Seek" aria-valuetext={`${clockTime(round(position))} of ${clockTime(round(seconds))}`} oninput={(e) => seek(e.currentTarget.valueAsNumber)}
-        style={`--from:${mode === "trim" ? percent(startAt) : 0}%;--to:${mode === "trim" ? percent(endAt) : 100}%;--at:${percent(position)}%`} />
+        style={track(position, 0, seconds)} />
       {#if !video}<button type="button" class="skip" onclick={() => skip(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds">+10</button>{/if}
       <button type="button" class="mute" onclick={() => (muted = !muted)} aria-label={muted ? "Unmute" : "Mute"} aria-pressed={muted}>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>{#if muted}<path d="M16 9.5l5 5M21 9.5l-5 5"/>{:else}<path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>{/if}</svg>
       </button>
-      <input class="vol" type="range" min="0" max="1" step="0.05" bind:value={volume} aria-label="Volume" style={`--at:${volume * 100}%`} />
+      <input class="vol" type="range" min="0" max="1" step="0.05" bind:value={volume} aria-label="Volume" style={track(muted ? 0 : volume, 0, 1)} />
       {#if video}<button type="button" class="mute" onclick={fullscreen} aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>{/if}
     </div>
   {/if}
 
   {#if seconds > 0 && unplayable && video && (mode === "play" || mode === "result")}
-    <label class="trim-row">Look at<input type="range" min="0" max={seconds} step="0.1" value={position} aria-valuetext={clockTime(round(position))} oninput={(e) => (position = e.currentTarget.valueAsNumber)} /><span class="value">{clockTime(round(position))}</span></label>
+    <label class="trim-row">Look at<input type="range" min="0" max={seconds} step="0.1" value={position} style={track(position, 0, seconds)} aria-valuetext={clockTime(round(position))} oninput={(e) => (position = e.currentTarget.valueAsNumber)} /><span class="value">{clockTime(round(position))}</span></label>
   {/if}
   {#if seconds > 0 && onmark}
     <div class="trim-actions"><button type="button" onclick={() => onmark?.(exact(position))} {disabled}>Split here</button><span class="help">{marks.length ? `${marks.length + 1} parts` : "Move the playhead, then split."}</span></div>
@@ -292,7 +293,7 @@
     <fieldset class="trim" {disabled}>
       <legend>Frame</legend>
       {#if seconds > 0}
-        <label class="trim-row">At<input type="range" min="0" max={seconds} step="0.1" value={startAt} aria-label="Frame time" aria-valuetext={exactTime(startAt)} oninput={(e) => { pickFrame(e.currentTarget.valueAsNumber); seek(e.currentTarget.valueAsNumber); }} /><span class="value">{exactTime(startAt)}</span></label>
+        <label class="trim-row">At<input type="range" min="0" max={seconds} step="0.1" value={startAt} style={track(startAt, 0, seconds)} aria-label="Frame time" aria-valuetext={exactTime(startAt)} oninput={(e) => { pickFrame(e.currentTarget.valueAsNumber); seek(e.currentTarget.valueAsNumber); }} /><span class="value">{exactTime(startAt)}</span></label>
       {/if}
       {#if !unplayable}<div class="trim-actions"><button type="button" onclick={() => pickFrame(player?.currentTime ?? 0)}>Use the frame on screen</button></div>{/if}
     </fieldset>
@@ -347,11 +348,8 @@
   .transport .play { background: var(--fill); color: var(--on-fill); border-radius: 50%; width: 36px; height: 36px; }
   .transport .play:hover { background: var(--fill); filter: brightness(1.08); }
   .clock { flex: none; font-variant-numeric: tabular-nums; font-size: var(--t-xs, 12px); color: var(--fw-muted); }
-  .seek, .vol { appearance: none; height: 6px; border-radius: 999px; outline-offset: 4px; cursor: pointer; }
-  .seek { flex: 1 1 120px; min-width: 60px; background: linear-gradient(to right, var(--hover) 0 var(--from), color-mix(in srgb, var(--fw-accent) 30%, var(--hover)) var(--from) var(--to), var(--hover) var(--to) 100%); }
-  .vol { flex: 0 0 72px; background: linear-gradient(to right, var(--fw-accent) var(--at), var(--hover) var(--at)); }
-  .seek::-webkit-slider-thumb, .vol::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--fw-panel); background: var(--fill); box-shadow: var(--elev-1); }
-  .seek::-moz-range-thumb, .vol::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--fw-panel); background: var(--fill); }
+  .seek { flex: 1 1 120px; }
+  .vol { flex: 0 0 72px; }
   .trim { border: 0; margin: 0; padding: 0; min-width: 0; }
   .trim legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: var(--t-sm, 13px); }
   .trim-row { display: flex; align-items: center; gap: 8px; }
