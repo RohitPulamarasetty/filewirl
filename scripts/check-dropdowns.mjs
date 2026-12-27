@@ -7,6 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { within } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
@@ -113,9 +114,7 @@ try {
           if (document.documentElement.scrollHeight > innerHeight + 4) { scrollBy(0, 40); return true; }
           return false;
         });
-        await page.waitForTimeout(150);
-        const stillOpen = await popup.count();
-        if (scrolled && stillOpen) problems.push(`${here}: the page scrolled but the open list stayed behind`);
+        if (scrolled && !(await within(2000, async () => !(await popup.count())))) problems.push(`${here}: the page scrolled but the open list stayed behind`);
         if (!scrolled) { if (await popup.count()) await page.keyboard.press("Escape"); }
         if (await popup.count()) await page.keyboard.press("Escape");
         if (await popup.count()) problems.push(`${here}: Escape does not close the list`);
@@ -185,13 +184,12 @@ try {
       const more = await popup.locator("[role=option]:not([aria-disabled=true])").count() > 1;
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
-      await page.waitForTimeout(60);
-      if (await popup.count()) problems.push(`“${name}” opened with the mouse: Return does not choose`);
-      if (more && await trigger.getAttribute("data-value") === before) problems.push(`“${name}” opened with the mouse: the arrow keys do nothing`);
+      if (!(await within(2000, async () => !(await popup.count())))) problems.push(`“${name}” opened with the mouse: Return does not choose`);
+      if (more && !(await within(2000, async () => (await trigger.getAttribute("data-value")) !== before))) problems.push(`“${name}” opened with the mouse: the arrow keys do nothing`);
       if (await popup.count()) await page.mouse.click(5, 845);
       await trigger.click();
       await page.keyboard.press("Escape");
-      if (await popup.count()) problems.push(`“${name}” opened with the mouse: Escape does not close it`);
+      if (!(await within(2000, async () => !(await popup.count())))) problems.push(`“${name}” opened with the mouse: Escape does not close it`);
       tried++;
     }
     assert(tried, "no list was tried with the mouse");

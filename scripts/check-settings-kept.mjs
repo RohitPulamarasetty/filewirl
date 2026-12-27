@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
+import { within } from "./ui-wait.mjs";
 
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(import.meta.dirname, "../apps/studio/dist"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
@@ -77,9 +78,10 @@ try {
         await page.locator('[role="option"]:visible:not([aria-selected="true"])').first().click();
       } else if ((await control.getAttribute("type")) === "range") await control.press("ArrowRight");
       else await control.click({ force: true });
-      await page.waitForTimeout(150);
+      const was = JSON.stringify(before);
+      assert.ok(await within(2000, async () => JSON.stringify(await state(page)) !== was), `${section}: "${name}" does something`);
+      await page.waitForTimeout(150); // what the change brings with it
       const after = await state(page);
-      assert.notDeepEqual(after, before, `${section}: "${name}" does something`);
       await open();
       assert.deepEqual(await state(page), after, `${section}: "${name}" is kept`);
       changed++;

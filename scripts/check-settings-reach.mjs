@@ -11,6 +11,7 @@ import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
+import { within } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -61,17 +62,31 @@ function difference(a, b) {
   return `…${a.slice(Math.max(0, i - 40), i + 30)}… became …${b.slice(Math.max(0, i - 40), i + 30)}…`;
 }
 
+/** The settings are locked while a tool works. Nothing is looked at or changed until they open again. */
+const idle = (page) => page.waitForFunction(() => !document.querySelector(".tool-action-bar.is-busy"), null, { timeout: PATIENCE });
+
+/** Presses a choice and makes sure it took. The input lies under its label, so only that is waived. */
+async function press(el) {
+  const before = await el.isChecked();
+  await el.waitForElementState("enabled", { timeout: PATIENCE });
+  await el.waitForElementState("stable", { timeout: PATIENCE });
+  await el.click({ force: true, timeout: PATIENCE });
+  // A choice that is no longer there was replaced by what it brought.
+  if (!(await within(2000, () => el.isChecked().then((now) => now !== before, () => true)))) throw new Error("the click changed nothing");
+}
+
+/** `el` is the element itself, not its place in a list that a setting may lengthen. */
 async function change(page, el, d) {
-  if (d.kind === "checkbox" || d.kind === "radio") return el.click({ force: true, timeout: PATIENCE });
+  if (d.kind === "checkbox" || d.kind === "radio") return press(el);
   if (d.kind === "range" || d.kind === "number") {
     const min = d.min === "" ? 0 : Number(d.min), max = d.max === "" ? 1e4 : Number(d.max), step = Number(d.step) || 1, now = Number(d.value) || 0;
     const to = now + step * 2 <= max ? Math.max(min, now + step * 2) : Math.max(min, now - step * 2);
     await el.fill(String(Number(to.toFixed(4))), { timeout: PATIENCE });
     if (d.kind !== "number") return;
-    await el.blur();
+    await el.evaluate((n) => n.blur());
     // A field may hold a number to what the file allows, such as a crop to its picture: then go down instead.
     await page.waitForTimeout(40);
-    if (to > now && Number(await el.inputValue()) === now && now - step * 2 >= min) { await el.fill(String(now - step * 2), { timeout: PATIENCE }); await el.blur(); }
+    if (to > now && Number(await el.inputValue()) === now && now - step * 2 >= min) { await el.fill(String(now - step * 2), { timeout: PATIENCE }); await el.evaluate((n) => n.blur()); }
     return;
   }
   if (d.kind === "color") return el.fill(d.value === "#13579b" ? "#2468ac" : "#13579b");
@@ -83,7 +98,7 @@ async function change(page, el, d) {
     return "one choice";
   }
   if (d.kind === "select") {
-    const values = await el.locator("option:enabled").evaluateAll((all) => all.map((o) => o.value));
+    const values = await el.$$eval("option:not(:disabled)", (all) => all.map((o) => o.value));
     const next = values.find((v) => v !== d.value);
     return next === undefined ? "one choice" : el.selectOption(next);
   }
@@ -91,7 +106,7 @@ async function change(page, el, d) {
   const text = /hex|colour|color/i.test(d.name) ? "#ABCDEF" : /start|from/i.test(d.name) && /time|trim|start/i.test(d.name) ? "0:01" : /^end|until/i.test(d.name) ? "0:05" : /page/i.test(d.name) ? "1-2"
     : /date/i.test(d.name) ? "2026-05-02" : /password/i.test(d.name) ? `${d.value || "correct horse"} x` : d.kind === "date" ? "2026-05-02" : /^\d+$/.test(d.value) ? String(Number(d.value) + 1) : `${d.value}7`;
   await el.fill(text, { timeout: PATIENCE });
-  return el.blur();
+  return el.evaluate((n) => n.blur());
 }
 
 try {
@@ -164,16 +179,16 @@ try {
           if (!(await button.count())) return { none: "no run button" };
           await page.waitForTimeout(60);
           // Some work their plan out again before they can run.
-          for (let i = 0; i < 12 && (await button.isDisabled()); i++) await page.waitForTimeout(50);
-          if (await button.isDisabled()) return { none: "cannot run" };
+          if (!(await within(2000, () => button.isEnabled()))) return { none: "cannot run" };
           await page.evaluate(() => (window.__jobs.length = 0));
           await button.click({ timeout: PATIENCE });
-          for (let i = 0; i < 12; i++) {
-            if (await page.evaluate(() => window.__jobs.length)) break;
+          await within(3000, async () => {
+            if (await page.evaluate(() => window.__jobs.length)) return true;
             const confirm = page.locator("dialog[open]").getByRole("button").last();
             if (await confirm.isVisible().catch(() => false)) await confirm.click().catch(() => {});
-            await page.waitForTimeout(40);
-          }
+            return false;
+          });
+          await idle(page);
           const job = await page.evaluate(() => window.__jobs.join("\n"));
           return job ? { job } : { none: "nothing was asked for" };
         };
@@ -184,8 +199,8 @@ try {
         const done = new Set();
         for (let round = 0; round < (process.env.FILEWIRL_SKIP_SETTINGS ? 0 : 90); round++) {
           let next;
-          for (const el of await page.locator(fields).all()) {
-            const d = await el.evaluate(describe, null, { timeout: 500 }).catch(() => null);
+          for (const el of await page.locator(fields).elementHandles()) {
+            const d = await el.evaluate(describe).catch(() => null);
             if (!d || d.off || d.view || views.test(d.name) || d.set === "Find" || (tool.id === "pdf-redact" && /^(Match case|Whole words only|Words to find)$/.test(d.name)) || doors.test(d.name) || (d.kind === "radio" && d.on)) continue;
             const key = [d.kind, d.set, d.name.replace(/\d+/g, "#")].join("|");
             if (done.has(key)) continue;
@@ -210,7 +225,7 @@ try {
           else reached.push(`${tool.id}: ${name}`);
           last = now;
           // Back on, so the settings it brings with it are tried too.
-          if (d.kind === "checkbox" && d.on) { await el.click({ force: true, timeout: PATIENCE }).catch(() => {}); last = await ask(); }
+          if (d.kind === "checkbox" && d.on) { await press(el); last = await ask(); }
         }
         if (last.job) {
           await page.waitForTimeout(350);
@@ -229,7 +244,7 @@ try {
         await load();
         for (const chip of await page.locator(".tw-pick-chip:visible").all()) {
           await chip.click();
-          if ((await chip.getAttribute("aria-pressed")) !== "true") bad(`the file chip "${(await chip.innerText()).trim()}" does nothing`);
+          if (!(await within(2000, async () => (await chip.getAttribute("aria-pressed")) === "true"))) bad(`the file chip "${(await chip.innerText()).trim()}" does nothing`);
         }
         // Pressed three times in a hurry, it starts one job, and says it is working when come back to.
         const button = page.locator(runs).first();
@@ -242,17 +257,18 @@ try {
           await button.click({ timeout: 150, noWaitAfter: true }).catch(() => {});
           const sure = page.locator("dialog[open]").getByRole("button").last();
           if (await sure.isVisible().catch(() => false)) await sure.evaluate((el) => { el.click(); el.click(); });
-          await page.waitForTimeout(150);
           const started = () => page.evaluate(() => window.__jobs.length);
+          await within(3000, started);
+          await page.waitForTimeout(150); // time for a second one, if there is one
           hurried += (await started()) === 1;
           if ((await started()) !== 1) bad(`pressing the button again and again starts ${await started()} jobs`);
           const stop = page.getByRole("button", { name: /^(Cancel|Stop)/ }).filter({ visible: true });
-          if (!(await stop.count())) bad("nothing to cancel with while it works");
+          if (!(await within(2000, () => stop.count()))) bad("nothing to cancel with while it works");
           await page.getByRole("button", { name: "Home", exact: true }).first().click({ timeout: 800 }).catch(() => {});
           await page.waitForTimeout(100);
           await page.getByRole("button", { name: "Go back" }).first().click({ timeout: 800 }).catch(() => {});
           await page.waitForTimeout(150);
-          if (!(await stop.count())) bad("coming back during a run, nothing shows that it is still working");
+          if (!(await within(2000, () => stop.count()))) bad("coming back during a run, nothing shows that it is still working");
           if ((await started()) !== 1) bad("leaving and coming back starts another job");
           await load();
         }
@@ -261,8 +277,7 @@ try {
           await clear.click();
           const sure = page.getByRole("button", { name: "Discard and clear" }).first();
           if (await sure.isVisible().catch(() => false)) await sure.click();
-          await page.waitForTimeout(150);
-          if (await clear.isVisible().catch(() => false)) bad("Clear all files leaves them there");
+          if (!(await within(2000, async () => !(await clear.isVisible().catch(() => false))))) bad("Clear all files leaves them there");
         } else if (await page.locator(".tw-tray").count()) bad("has files but no way to clear them");
       } catch (e) {
         bad(e.message.split("\n").slice(0, 2).join(" "));

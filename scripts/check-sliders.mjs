@@ -11,6 +11,7 @@ import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
+import { within } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -74,7 +75,8 @@ async function tryOne(page, slider, name, where) {
     // A press on the handle itself holds it, and rightly moves nothing.
     if (Math.abs(partOf(b) - part) * (b.w - thumb) < thumb) continue;
     await page.mouse.click(...at(part, b));
-    await page.waitForTimeout(60);
+    if (first.pair) await page.waitForTimeout(60);
+    else await within(2000, async () => near(await now(), part));
     const after = await now();
     if (first.pair) { if (after.value !== b.value) bad("moves when the timeline is clicked"); continue; }
     if (!near(after, part)) { bad(`ignores a click on its track (asked for ${Math.round(part * 100)}%, shows ${Math.round(partOf(after) * 100)}%)`); break; }
@@ -87,13 +89,13 @@ async function tryOne(page, slider, name, where) {
   await page.mouse.down();
   for (let n = 1; n <= 8; n++) await page.mouse.move(...pull(partOf(from) + ((goal - partOf(from)) * n) / 8));
   await page.mouse.up();
-  await page.waitForTimeout(60);
+  await within(2000, async () => near(await now(), goal));
   const dragged = await now();
   if (!near(dragged, goal)) bad(`does not follow a drag (asked for ${Math.round(goal * 100)}%, shows ${Math.round(partOf(dragged) * 100)}%)`);
   if (dragged.number !== null && dragged.number !== undefined && Math.abs(Number(dragged.number) - dragged.value) > dragged.step / 2) bad(`shows ${dragged.value} and the box beside it ${dragged.number}`);
   // Keys, from the middle so both directions have room.
   await slider.focus();
-  const press = async (key) => { const b = await now(); await page.keyboard.press(key); await page.waitForTimeout(50); return [b, await now()]; };
+  const press = async (key) => { const b = await now(); await page.keyboard.press(key); await within(2000, async () => (await now()).value !== b.value); return [b, await now()]; };
   let [a, b] = await press("ArrowRight");
   if (!(b.value > a.value)) bad("does not move with the right arrow");
   [a, b] = await press("ArrowLeft");

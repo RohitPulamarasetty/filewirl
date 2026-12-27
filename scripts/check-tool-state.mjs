@@ -9,6 +9,7 @@ import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 import { chooseOption, chosenOption } from "./choose-option.mjs";
+import { within } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -128,7 +129,7 @@ check("hidden settings panel can be shown again", { width: 1280, height: 800 }, 
   await page.mouse.move(5, 5);
   await page.waitForTimeout(300);
   const show = page.getByRole("button", { name: "Show settings" });
-  assert.ok(await seen(show), "the button that brings the settings back must be visible");
+  assert.ok(await within(2000, () => seen(show)), "the button that brings the settings back must be visible");
   await show.click();
   await width.waitFor();
 });
@@ -389,7 +390,7 @@ check("a long scrolled list keeps a row in the tab order and does not jump", { w
   for (const y of [2000, 2030, 2066, 2140]) {
     await list.evaluate((e, y) => { e.scrollTop = y; }, y);
     await page.waitForTimeout(80);
-    assert.equal(await page.locator('.fm-row[tabindex="0"]').count(), 1, `one row takes Tab at ${y}`);
+    assert.ok(await within(2000, async () => (await page.locator('.fm-row[tabindex="0"]').count()) === 1), `one row takes Tab at ${y}`);
     seenAt.push(await place("p33"));
   }
   assert.ok(seenAt.every((v) => v !== null && Math.abs(v - seenAt[0]) < 1), `row 33 stays in place: ${seenAt}`);

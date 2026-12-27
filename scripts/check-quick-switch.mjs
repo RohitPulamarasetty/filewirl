@@ -9,6 +9,7 @@ import { extname, resolve } from "node:path";
 import { chromium, firefox, webkit } from "../website/node_modules/playwright/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
 import registry from "../apps/studio/src/toolRegistry.json" with { type: "json" };
+import { settled, within } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? `${root}/apps/studio/dist`);
@@ -64,7 +65,7 @@ try {
     const chips = page.locator("main button[aria-pressed].chip, main .chips button[aria-pressed], main [class*=chip] button[aria-pressed], main button[class*=chip][aria-pressed]");
     await chips.nth(1).waitFor();
     const calm = [];
-    for (const i of [0, 1]) { await chips.nth(i).click(); await page.waitForTimeout(900); calm.push(await shown()); }
+    for (const i of [0, 1]) { await chips.nth(i).click(); calm.push(await settled(shown)); }
     if (calm[0] === calm[1]) { problems.push(`${tool.id}: both files look the same, so this proves nothing`); continue; }
     if ((await page.evaluate(() => window.__asked.size)) < 2) { problems.push(`${tool.id}: the preview never asked about the second file`); continue; }
     for (const last of [0, 1]) {
@@ -78,6 +79,7 @@ try {
       await page.waitForTimeout(1500);
       await page.evaluate(() => (window.__hurry = false));
       if ((await chips.nth(last).getAttribute("aria-pressed")) !== "true") problems.push(`${tool.id}: the last chip pressed is not the one marked`);
+      await within(3000, async () => (await shown()) === calm[last]);
       const now = await shown();
       if (now !== calm[last]) {
         const at = [...now].findIndex((c, k) => c !== calm[last][k]);

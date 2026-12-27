@@ -7,6 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { within } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
@@ -60,7 +61,7 @@ try {
       const box = page.getByRole("combobox", { name: "Find the right tool" }).last();
       await box.fill(tool.title);
       await page.keyboard.press("Enter");
-      await page.waitForTimeout(60);
+      await within(5000, async () => (await page.locator("h1:visible").first().textContent().catch(() => ""))?.trim() === tool.title);
       const heading = (await page.locator("h1:visible").first().textContent({ timeout: 5000 }).catch(() => ""))?.trim();
       if (heading !== tool.title) problems.push(`${where}: opened under “${heading}”`);
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) problems.push(`${where}: scrolls sideways`);
