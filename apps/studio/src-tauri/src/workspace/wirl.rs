@@ -533,6 +533,15 @@ fn wake_drag(app: &AppHandle, ticket: u64) {
     }
 }
 
+/// The wheel is up for a drag whose files have not reached it yet.
+#[cfg(target_os = "linux")]
+pub(crate) fn awaits_files(app: &AppHandle) -> bool {
+    matches!(
+        *app.state::<Workspace>().wirl.drag.lock().unwrap(),
+        DragStage::Armed(_)
+    )
+}
+
 /// The button or Shift was let go.
 pub(crate) fn drag_ended(app: &AppHandle, button: bool) {
     let ended = app.state::<Workspace>().wirl.drag.lock().unwrap().ticket();

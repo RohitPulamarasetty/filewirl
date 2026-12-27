@@ -76,6 +76,49 @@ impl Gesture {
     }
 }
 
+/// Finds a pointer that rests while the wheel waits for its files, and says
+/// which way to move it by one pixel. A pointer in motion is left alone.
+#[cfg(any(target_os = "linux", test))]
+#[derive(Default)]
+struct Rest {
+    at: (i32, i32),
+    looks: u32,
+    /// How far it was moved and not yet put back.
+    away: i32,
+}
+
+#[cfg(any(target_os = "linux", test))]
+impl Rest {
+    /// Looks at the same place before the pointer counts as resting.
+    const LOOKS: u32 = 3;
+
+    fn nudge(&mut self, at: (i32, i32), waiting: bool) -> Option<i32> {
+        if at != self.at {
+            // Moved by the hand, so there is nothing to put back.
+            *self = Self {
+                at,
+                ..Self::default()
+            };
+            return None;
+        }
+        self.looks += 1;
+        // Once the files are there, one more move puts the pointer back.
+        if self.looks < Self::LOOKS || !(waiting || self.away != 0) {
+            return None;
+        }
+        self.looks = 0;
+        let by = match self.away {
+            // At the left edge there is no room on the left.
+            0 if at.0 > 0 => -1,
+            0 => 1,
+            away => -away,
+        };
+        self.away += by;
+        self.at.0 += by;
+        Some(by)
+    }
+}
+
 /// The person's choice, kept in `wirl.json`.
 pub struct Drag {
     file: Option<PathBuf>,
@@ -331,11 +374,12 @@ fn watch(app: &AppHandle) {
             (x.XQueryPointer)(
                 display, root, &mut a, &mut b, &mut rx, &mut ry, &mut wx, &mut wy, &mut mask,
             );
-            Moment {
+            let now = Moment {
                 pressed: mask & xlib::Button1Mask != 0,
                 shift: mask & xlib::ShiftMask != 0,
                 dragging: true,
-            }
+            };
+            (now, (rx, ry))
         };
         loop {
             let mut event = std::mem::zeroed::<xlib::XEvent>();
@@ -348,12 +392,21 @@ fn watch(app: &AppHandle) {
                 continue;
             }
             let mut gesture = Gesture::default();
+            let mut rest = Rest::default();
             loop {
                 let mode = app.state::<Drag>().mode();
-                let now = moment();
+                let (now, at) = moment();
                 signal(app, gesture.step(mode, now));
                 if !now.pressed || mode == Mode::Off {
                     break;
+                }
+                // File managers look at what is under a drag only when the
+                // pointer moves. If the hand rests as the wheel appears, the
+                // files never reach it, so the pointer is moved for them: one
+                // pixel, and back.
+                if let Some(by) = rest.nudge(at, crate::workspace::wirl_awaits_files(app)) {
+                    (x.XWarpPointer)(display, 0, 0, 0, 0, 0, 0, by, 0);
+                    (x.XFlush)(display);
                 }
                 std::thread::sleep(FOLLOW);
             }
@@ -460,6 +513,37 @@ mod tests {
             Some(Signal::End(false))
         );
         assert_eq!(gesture.step(Mode::Shift, held), Some(Signal::Begin));
+    }
+
+    #[test]
+    fn a_resting_pointer_is_moved_while_files_are_awaited_and_put_back() {
+        for start in [(300, 200), (0, 200)] {
+            let (mut rest, mut at, mut moves) = (Rest::default(), start, 0);
+            let mut look = |at: &mut (i32, i32), waiting| {
+                if let Some(by) = rest.nudge(*at, waiting) {
+                    at.0 += by;
+                    moves += 1;
+                }
+            };
+            for _ in 0..=Rest::LOOKS {
+                look(&mut at, true);
+            }
+            assert_eq!((at.0 - start.0).abs(), 1, "one pixel away");
+            assert!(at.0 >= 0);
+            for _ in 0..20 {
+                look(&mut at, false);
+            }
+            assert_eq!(at, start, "back where the hand left it");
+            assert_eq!(moves, 2);
+        }
+    }
+
+    #[test]
+    fn a_moving_pointer_is_left_alone() {
+        let mut rest = Rest::default();
+        for x in 0..50 {
+            assert_eq!(rest.nudge((10 + x, 10), true), None);
+        }
     }
 
     #[test]

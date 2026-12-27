@@ -223,6 +223,11 @@ try {
     await say({ event: "over", x: 0.5, y: 0.12 });
     await say({ event: "leave" });
     assert.equal(await page.locator(".seg.over").count(), 0, "leaving clears it");
+    // The page last saw the mouse in an earlier drag. Only the files' place counts now.
+    const old = await page.locator(".seg").nth(1).boundingBox();
+    await page.mouse.move(old.x + old.width / 2, old.y + old.height / 2);
+    await say({ event: "over", x: 0.5, y: 0.5 });
+    assert.deepEqual(await page.locator(".seg").evaluateAll((l) => l.filter((e) => e.matches(":hover, .over")).map((e) => e.getAttribute("aria-label"))), [], "an old mouse position lights nothing");
     await say({ event: "drop", x: 0.5, y: 0.5 });
     assert.equal((await last())[0], "wirl_close", "the middle does nothing");
     await say({ event: "open", held: true });

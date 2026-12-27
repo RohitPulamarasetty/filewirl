@@ -367,6 +367,8 @@
   .glyph { stroke: var(--ink); transition: stroke 0.14s; }
   .label { fill: var(--ink); font-size: 13.5px; font-weight: 500; transition: fill 0.14s; }
   .key { fill: var(--muted); font: 10.5px ui-monospace, "Cascadia Mono", monospace; transition: fill 0.14s; }
+  /* During a drag the page only knows where the mouse was before it. */
+  .held .seg { pointer-events: none; }
   .seg:not(.empty):hover .shape, .seg:not(.empty):focus-visible .shape, .seg.over .shape { fill: var(--accent); }
   .seg:not(.empty):hover .label, .seg:not(.empty):focus-visible .label, .seg.over .label, .seg:not(.empty):hover .key, .seg:not(.empty):focus-visible .key, .seg.over .key { fill: var(--on); }
   .seg:not(.empty):hover .glyph, .seg:not(.empty):focus-visible .glyph, .seg.over .glyph { stroke: var(--on); }

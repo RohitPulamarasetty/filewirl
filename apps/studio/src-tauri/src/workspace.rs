@@ -33,6 +33,8 @@ mod settings;
 #[cfg(all(test, not(windows)))]
 mod ui_contract;
 mod wirl;
+#[cfg(target_os = "linux")]
+pub(crate) use wirl::awaits_files as wirl_awaits_files;
 #[cfg(not(target_os = "macos"))]
 pub(crate) use wirl::{choose as choose_for_wirl, show_studio};
 pub(crate) use wirl::{

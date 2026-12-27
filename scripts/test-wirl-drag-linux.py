@@ -187,7 +187,14 @@ try:
         time.sleep(0.5)
         drag(icon, shift="after")
         until("the wheel", wheel, 4)
-        time.sleep(0.5)
+        # The pointer rests from here on. The files must still reach the wheel.
+        time.sleep(1.2)
+        shot("5-resting")
+        share = drawn("5-resting")
+        print(f"     drawn under a resting pointer: {share:.0%} of its square", flush=True)
+        assert share > 0.5, "the wheel stays blank while the pointer rests"
+        time.sleep(1)
+        assert wheel(), "the wheel left while Shift was still held"
         run("xdotool", "keyup", "shift")
         until("the wheel to close with Shift let go", lambda: not wheel(), 3)
         release()
