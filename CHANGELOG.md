@@ -21,6 +21,7 @@ The published release is 1.0.0. Builds of this source are 1.0.1 release candidat
 - Settings could not be opened again after its panel was closed.
 - **More tools** in Wirl opened the tool used last instead of the tools that fit the chosen files.
 - On the Mac, Wirl offered to turn a CSV file into a CSV. It now offers Excel, JSON and, for several files, Combine.
+- A tip reading "Reading files…" could cover the middle of the Wirl wheel on Windows and Linux.
 - The crop box could not be made small, jumped when it was grabbed near an edge, and lost its settings panel.
 - Contact sheets drew file names in Arabic, Hebrew, Hindi, Thai, Chinese and Japanese as rows of one symbol, and put accents beside their letters.
 - Creating an archive left out very deep folders and some hidden files without saying so. They are now included or named.

@@ -28,6 +28,9 @@
   let waiting = $state(false);
   let buttons: SVGGElement[] = [];
   let panel = $state<HTMLDivElement>();
+  /** The wheel opens with the pointer on the name, where a tip would cover it.
+      So a name has one only if it is cut off, and once the pointer moves on it. */
+  let cut = $state(false);
 
   const enabled = (i: number) => !!slots[i].operation;
 
@@ -229,6 +232,7 @@
     rest();
     const mine = turn;
     held = swift = dragged;
+    cut = false;
     selection = "Reading files…";
     view = "loading";
     if (!held) void focus(5);
@@ -330,7 +334,7 @@
         <button class="quiet" onclick={close}>Close</button>
       {:else}
         <img class="mark" src={logo} alt="" width="40" height="40" draggable="false" />
-        <p class="name" title={selection}>{selection}</p>
+        <p class="name" onpointermove={({ currentTarget: line }) => (cut = line.scrollWidth > line.clientWidth)} title={cut ? selection : undefined}>{selection}</p>
         {#if problem}
           <p class="problem" role="alert">{problem}</p>
         {:else}

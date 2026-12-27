@@ -31,7 +31,7 @@ const axe = async (page, where) => {
   assert.deepEqual(found.map((v) => v.id), [], `${where}: ${JSON.stringify(found.map((v) => v.nodes.map((n) => n.target)))}`);
 };
 
-const doubles = ({ handoff, real = 3, loadFails = false, runFails = false, working = false }) => {
+const doubles = ({ handoff, real = 3, loadFails = false, runFails = false, working = false, name = "Ünïcode photo — a very long name that has to wrap inside the hub.png" }) => {
   const slot = (id, title, kind) => ({ id, title, detail: `${title} detail`, operation: kind ? { kind } : null });
   try { localStorage.setItem("filewirl-welcomed-v1", "yes"); } catch {}
   window.__calls = [];
@@ -52,7 +52,7 @@ const doubles = ({ handoff, real = 3, loadFails = false, runFails = false, worki
         const slots = all.slice(0, real);
         while (slots.length < 5) slots.push(slot("", "", null));
         slots.push(slot("more", "More tools", "more_tools"));
-        return { names: ["Ünïcode photo — a very long name that has to wrap inside the hub.png"], count: 1, working, slots };
+        return { names: [name], count: 1, working, slots };
       }
       if (command === "wirl_run") return runFails ? Promise.reject("The disk is full.") : new Promise((r) => (window.__finish = r));
       if (command === "wirl_reveal") throw "The file is no longer there.";
@@ -140,6 +140,20 @@ try {
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
     assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // The pointer rests on the name when the wheel opens. A tip there would cover
+  // the wheel, so only a name that does not fit has one.
+  for (const [name, tip] of [["photo.png", null], [`${"holiday ".repeat(40)}.png`, `${"holiday ".repeat(40)}.png`]]) {
+    const context = await browser.newContext({ viewport: { width: 420, height: 420 }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    await page.addInitScript(doubles, { name });
+    await page.goto(`${base}/wirl.html`);
+    await page.getByRole("menuitem", { name: "WebP" }).waitFor();
+    assert.equal(await page.locator(".hub .name").getAttribute("title"), null, "no tip before the pointer moves");
+    await page.locator(".hub .name").hover();
+    assert.equal(await page.locator(".hub .name").getAttribute("title"), tip, `the tip of ${name.slice(0, 12)}`);
     await context.close();
   }
 

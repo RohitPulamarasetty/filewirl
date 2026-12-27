@@ -143,6 +143,12 @@ class Window:
     def shot(self, name):
         time.sleep(1)  # a virtual display paints behind the page
         try:
+            if self.js("return window.__TAURI_INTERNALS__.metadata.currentWindow.label") == "wirl":
+                # The driver never answers for this window, which is drawn
+                # without the graphics card. The screen shows what is there.
+                from PIL import ImageGrab
+                ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").save(SHOTS / f"{name}.png")
+                return
             (SHOTS / f"{name}.png").write_bytes(base64.b64decode(call("GET", self.base + "/screenshot")))
         except RuntimeError as error:
             print("no screenshot:", error)
@@ -483,6 +489,11 @@ def wirl():
             time.sleep(1)
         window.watch_errors()
         window.shot("wirl-menu")
+        if not WINDOWS:
+            from PIL import Image
+            colours = Image.open(SHOTS / "wirl-menu.png").getcolors(1 << 24)
+            if len(colours) < 200:
+                raise RuntimeError(f"the wheel was not drawn: the screen has {len(colours)} colours")
         # The wheel's six actions carry the numbers 1 to 6; 3 saves a JPEG.
         window.until("the actions", "return document.body.innerText.includes('JPEG')", 20)
         window.keys("3")
