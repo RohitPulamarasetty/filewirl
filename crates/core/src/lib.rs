@@ -28,6 +28,7 @@ mod gif;
 mod ico;
 mod image_pdf;
 mod isolate;
+mod label;
 pub mod memory;
 pub use isolate::isolate_decoders;
 mod metadata;

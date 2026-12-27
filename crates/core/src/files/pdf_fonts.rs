@@ -100,14 +100,14 @@ struct Embedded {
 /// first for any family a caller names; this one covers what they don't.
 const BUNDLED: &[u8] = include_bytes!("../../../../assets/fonts/filewirl-sans.ttf");
 
-fn system() -> &'static fontdb::Database {
-    static DB: OnceLock<fontdb::Database> = OnceLock::new();
+pub(crate) fn system() -> &'static std::sync::Arc<fontdb::Database> {
+    static DB: OnceLock<std::sync::Arc<fontdb::Database>> = OnceLock::new();
     DB.get_or_init(|| {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
         INSTALLED.set(db.len()).ok();
         db.load_font_data(BUNDLED.to_vec());
-        db
+        std::sync::Arc::new(db)
     })
 }
 

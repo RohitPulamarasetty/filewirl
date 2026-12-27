@@ -3,12 +3,10 @@
 //! oriented sRGB path and composed onto a single bounded canvas; originals are
 //! never modified and the result is published with the usual no-clobber commit.
 use crate::{Cancellation, Error, Format, MAX_DIMENSION, MAX_PIXELS, codec, output};
-use ab_glyph::{Font, FontRef, PxScale, ScaleFont, VariableFont, point};
 use image::{DynamicImage, GenericImageView, Rgba, RgbaImage};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-const FONT: &[u8] = include_bytes!("../../../assets/fonts/filewirl-sans.ttf");
 /// A structural ceiling only. The practical limit is resource-based: the
 /// combined canvas must fit [`MAX_PIXELS`] and every image must keep a
 /// visible cell, and inputs are decoded one at a time.
@@ -481,15 +479,6 @@ pub fn combine_images(
     let [r, g, b, a] = options.background;
     let background = Rgba([r, g, b, if opaque { 255 } else { a }]);
     let mut canvas = RgbaImage::from_pixel(sheet.width, sheet.height, background);
-    let font = if options.labels {
-        let mut font = FontRef::try_from_slice(FONT)
-            .map_err(|_| Error::InvalidOptions("The bundled label font is unavailable.".into()))?;
-        // The bundled font is variable and defaults to its lightest weight.
-        font.set_variation(b"wght", 560.);
-        Some(font)
-    } else {
-        None
-    };
     let ink = match options.label_colour {
         Some([r, g, b, a]) => Rgba([r, g, b, a]),
         None => label_ink(background),
@@ -521,20 +510,21 @@ pub fn combine_images(
         drop(source);
         place(&mut canvas, &resized, cell);
         drop(resized);
-        if let Some(font) = &font {
+        if options.labels {
             let name = input
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            draw_label(
-                &mut canvas,
-                font,
-                &name,
-                cell,
-                sheet.font_px,
-                sheet.label_height,
-                ink,
-            );
+            let size = (cell.width, sheet.label_height);
+            if let Some(label) = crate::label::draw(&name, sheet.font_px, size, ink) {
+                for (x, y, pixel) in label.enumerate_pixels() {
+                    let (x, y) = (cell.x + x, cell.y + cell.height + y);
+                    if x < canvas.width() && y < canvas.height() {
+                        let under = canvas.get_pixel_mut(x, y);
+                        *under = over(*pixel, *under);
+                    }
+                }
+            }
         }
     }
     progress(CombineProgress {
@@ -638,53 +628,6 @@ fn label_ink(background: Rgba<u8>) -> Rgba<u8> {
         Rgba([32, 34, 40, 255])
     } else {
         Rgba([236, 238, 242, 255])
-    }
-}
-
-/// A single centred line under the cell, shortened with an ellipsis to fit.
-fn draw_label(
-    canvas: &mut RgbaImage,
-    font: &FontRef<'_>,
-    text: &str,
-    cell: &CombineCell,
-    font_px: u32,
-    label_height: u32,
-    ink: Rgba<u8>,
-) {
-    let scaled = font.as_scaled(PxScale::from(font_px as f32));
-    let advance = |s: &str| -> f32 { s.chars().map(|c| scaled.h_advance(font.glyph_id(c))).sum() };
-    let room = cell.width as f32 - 4.;
-    let mut line: String = text.chars().filter(|c| !c.is_control()).collect();
-    if advance(&line) > room {
-        while !line.is_empty() && advance(&format!("{line}…")) > room {
-            line.pop();
-        }
-        line.push('…');
-    }
-    let mut x = cell.x as f32 + ((cell.width as f32 - advance(&line)) / 2.).max(0.);
-    let baseline = (cell.y + cell.height) as f32
-        + (label_height as f32 + scaled.ascent() + scaled.descent()) / 2.;
-    for c in line.chars() {
-        let id = font.glyph_id(c);
-        let glyph = id.with_scale_and_position(scaled.scale(), point(x, baseline));
-        x += scaled.h_advance(id);
-        if let Some(outline) = font.outline_glyph(glyph) {
-            let bounds = outline.px_bounds();
-            outline.draw(|gx, gy, coverage| {
-                let px = bounds.min.x as i64 + i64::from(gx);
-                let py = bounds.min.y as i64 + i64::from(gy);
-                if px < 0
-                    || py < 0
-                    || px >= i64::from(canvas.width())
-                    || py >= i64::from(canvas.height())
-                {
-                    return;
-                }
-                let alpha = (coverage.clamp(0., 1.) * 255.).round() as u8;
-                let pixel = canvas.get_pixel_mut(px as u32, py as u32);
-                *pixel = over(Rgba([ink[0], ink[1], ink[2], alpha]), *pixel);
-            });
-        }
     }
 }
 
