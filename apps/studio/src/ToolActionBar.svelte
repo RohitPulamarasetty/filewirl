@@ -103,8 +103,8 @@
       if (stopped) dismissKey(runKey); // a choice, not a failure: the dock says it
       else if (failure && !problem && onScreen()) dismissKey(runKey); // the tool's own message is in view
       else if (failed) notify("error", "That didn’t finish", failed, runKey, primaryDisabled ? {} : { actions: [{ label: "Try again", run: retry }] });
-      else if (partialNote) notify("partial", "Finished with some problems", partialNote, runKey, { actions: [...(onScreen() ? [] : [result]), ...(primaryDisabled ? [] : [{ label: "Run again", run: retry }])] });
-      else if (onScreen()) dismissKey(runKey);
+      else if (onScreen()) dismissKey(runKey); // the page lists what was saved and what failed
+      else if (partialNote) notify("partial", "Finished with some problems", partialNote, runKey, { actions: [result, ...(primaryDisabled ? [] : [{ label: "Run again", run: retry }])] });
       else notify("success", "Finished " + what, undefined, runKey, { actions: [result] });
     }
   });
@@ -130,7 +130,7 @@
       {#if problem}<span class="ab-detail action-problem" role={problemRole} id="files-problem">{problem}</span>
         {#if status && !busy && status !== problem}<span class="ab-detail quiet" role="status">{status}</span>{/if}
       {:else if busy && status}<span class="ab-detail" role="status">{status}</span>
-      {:else if status}<span class="ab-detail action-status" class:quiet={!busy} role="status">{status}</span>
+      {:else if status}<span class="ab-detail action-status" class:quiet={!busy && !stopped} role="status">{status}</span>
       {:else if parts.length > 1}<span class="ab-detail">{parts.slice(1).join(" · ")}</span>{/if}
     </div>
     {#if busy && progressMax > 0}

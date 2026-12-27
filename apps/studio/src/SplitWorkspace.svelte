@@ -10,7 +10,7 @@
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import DropStart from "./DropStart.svelte";
-  import { explain } from "./errors";
+  import { ended, explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
@@ -165,8 +165,7 @@
       onsaved?.(saved, source);
       status = `${saved.tiles} tiles saved in ${saved.name}. Your original is unchanged.`;
     } catch (e) {
-      error = explain(e);
-      status = "No tiles were saved. Your original is unchanged.";
+      [error, status] = ended(e, "No tiles were saved. Your original is unchanged.");
     } finally {
       busy = false;
     }

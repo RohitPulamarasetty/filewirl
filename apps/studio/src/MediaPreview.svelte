@@ -232,7 +232,6 @@
         <!-- A person's own file has no caption track to offer. -->
         <!-- svelte-ignore a11y_media_has_caption, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <video bind:this={player} src={source} preload="metadata" playsinline aria-label={name} onclick={toggle} onloadedmetadata={loaded} ontimeupdate={tick} onplay={() => (playing = true)} onpause={paused} onended={() => (playing = false)} onerror={() => (unplayable = true)}></video>
-        {#if !playing}<button type="button" class="big-play" onclick={toggle} aria-label="Play"><svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></button>{/if}
         {@render over()}
       {:else}
         <audio bind:this={player} src={source} preload="metadata" aria-label={name} onloadedmetadata={loaded} ontimeupdate={tick} onplay={() => (playing = true)} onpause={paused} onended={() => (playing = false)} onerror={() => (unplayable = true)}></audio>
@@ -266,7 +265,7 @@
       <button type="button" class="mute" onclick={() => (muted = !muted)} aria-label={muted ? "Unmute" : "Mute"} aria-pressed={muted}>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>{#if muted}<path d="M16 9.5l5 5M21 9.5l-5 5"/>{:else}<path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>{/if}</svg>
       </button>
-      <input class="vol" type="range" min="0" max="1" step="0.05" bind:value={volume} aria-label="Volume" style={track(muted ? 0 : volume, 0, 1)} />
+      <input class="vol" type="range" min="0" max="1" step="0.05" bind:value={volume} aria-label="Playback volume" style={track(muted ? 0 : volume, 0, 1)} />
       {#if video}<button type="button" class="mute" onclick={fullscreen} aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>{/if}
     </div>
   {/if}
@@ -306,8 +305,6 @@
   .stage:fullscreen video { max-height: 100vh; height: 100%; }
   .dock { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; border-radius: var(--r-lg, 14px); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); flex: none; }
   .dock .transport { border: 0; background: transparent; padding: 0; }
-  .big-play { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(11 14 23 / .6); color: #fff; backdrop-filter: blur(6px); cursor: pointer; transition: transform var(--t-quick, 120ms), background var(--t-quick, 120ms); }
-  .big-play:hover { background: rgb(11 14 23 / .8); transform: scale(1.05); }
   .stage.audio { display: none; }
   .audio-hero { display: flex; align-items: center; gap: 16px; padding: 4px 2px; min-width: 0; }
   .audio-tile { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; color: #fff; background: linear-gradient(145deg, #5b6cf0, #8b5cf6); box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--fw-accent) 70%, transparent); }
@@ -329,7 +326,6 @@
   .kept-time { flex: 1 1 auto; font-size: var(--t-sm, 13px); font-weight: 600; font-variant-numeric: tabular-nums; }
   .trim-actions button { min-height: 32px; padding: 0 12px; border: 1px solid var(--card-border, var(--hairline)); border-radius: var(--r-md, 10px); background: var(--fw-panel); color: var(--fw-ink); font: inherit; font-size: var(--t-sm, 13px); font-weight: 600; cursor: pointer; transition: background var(--t-quick, 120ms); }
   .trim-actions button:hover:not(:disabled) { background: var(--hover); }
-  @media (prefers-reduced-motion: reduce) { .big-play { transition: none; } }
   /* In the settings panel there is no room for the volume. */
   @container (max-width: 420px) {
     .vol { display: none; }

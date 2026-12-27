@@ -22,6 +22,10 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - The start and end boxes, the timeline and the player always show the same times.
 - Sliders look the same everywhere and show how far they are set. Those that go both ways colour from zero.
 - The buttons for zoom and comparing sit above the picture. They used to cover part of it.
+- Each choice is made in one place. Videos have one Play button, Extract GIF frames one frame picker, and Edit a table picks its sheet above the table. Resize, Crop and Canvas no longer have a switch for the only thing they do, and Create icons only makes icons.
+- Extract GIF frames shows the chosen frame at once, without a button to preview it.
+- Every setting's name has the same look, and choosing a picture uses one button instead of the browser's own.
+- A finished run is headed Result in every tool, and a page with one kind of tool no longer has a filter.
 - Tool cards have the same height and larger text on every page.
 - The wheel on Linux is drawn at once. The first one could take most of a second.
 - Wirl on the Mac opens sooner for large tables, archives and many files: it looks at what each file is without reading all of it, several at a time.
@@ -50,6 +54,10 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - The end of a trim could not be moved back to the very end of a recording whose length is not a whole tenth of a second, so the last moment was cut off.
 - Taking hold of a trim handle off its middle moved it.
 - In "Edit a table", choosing another sheet and saving before it had been read could apply the first sheet's removed and renamed columns to it. The columns now wait for the chosen sheet.
+- One damaged file stopped the rest of a batch of documents, sheets, archives, sound, video or text, and the page said nothing was saved although the files before it had been. The others are now finished, and each file that failed is named with the reason. Files finished before you press Cancel are listed too.
+- Pressing Cancel was reported as an error in most tools. Every tool now says "Stopped. Nothing was saved."
+- After a run, a notice could cover the buttons for the new files, and Protect PDF asked for a password again.
+- In "Edit a table", choosing another sheet threw away the cells you had changed without a word. It now asks first.
 - In "Video to pictures", the end of the timeline chose a moment after the last picture.
 - The row with the kept time could sit below the bottom of the window.
 - A saved picture could be called 77% smaller beside a comparison saying 78%. Every place now rounds the same way, and dragging across a comparison no longer selects it.
@@ -60,7 +68,7 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - When the computer runs out of memory during a job, Filewirl says so. It used to say the file may be damaged.
 - Quitting Studio removes the copies it made for previews.
 - The Mac menu uses the same words for Wirl as Settings, and Cancel is offered only while something runs.
-- Preferences that could not be saved were shown as saved. Many smaller keyboard, focus and label problems were fixed.
+- Preferences that could not be saved were shown as saved. Many smaller keyboard, focus and label problems were fixed. Screen readers now hear which file an Open button opens and which page a crop edge is on.
 
 ## [1.0.0] - 2026-12-25
 

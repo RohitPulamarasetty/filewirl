@@ -259,7 +259,7 @@ async function payloads() {
   await open("Image watermark on PDF");
   await settings().locator('input[type="file"]').setInputFiles(logo);
   await page.locator(".pdf-editor-board .mark-picture").waitFor();
-  for (const position of ["Top left", "Top center", "Top right", "Middle left", "Center", "Middle right", "Bottom left", "Bottom center", "Bottom right"]) {
+  for (const position of ["Top left", "Top centre", "Top right", "Middle left", "Centre", "Middle right", "Bottom left", "Bottom centre", "Bottom right"]) {
     await settings().getByRole("radio", { name: position, exact: true }).click();
     await run(`image_watermark: ${position}`, "save_pdf_edit");
   }

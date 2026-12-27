@@ -8,7 +8,6 @@ import { mkdir, readFile } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
-import { chooseOption } from "./choose-option.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
 
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(import.meta.dirname, "../apps/studio/dist"));
@@ -62,7 +61,17 @@ try {
         return answer(command, args, options);
       };
     });
-    await chooseOption(page.getByRole("combobox", { name: "Sheets", exact: true }), "Targets");
+    const sheet = (name) => page.locator(".sheet-tabs").getByRole("button", { name, exact: true });
+    assert.equal(await page.getByRole("combobox", { name: "Sheets", exact: true }).count(), 0, "one place chooses the sheet");
+    // Leaving a sheet with unsaved changes asks first, and Cancel keeps them.
+    await sheet("Targets").click();
+    const question = page.getByRole("dialog", { name: "Leave “Sales” without saving?" });
+    await question.getByText("1 renamed column", { exact: false }).waitFor();
+    await question.getByRole("button", { name: "Cancel" }).click();
+    assert.equal(await rename.inputValue(), "Area");
+    assert.equal(await page.evaluate(() => !!window.__read), false, "nothing was read");
+    await sheet("Targets").click();
+    await question.getByRole("button", { name: "Undo and switch" }).click();
     await page.waitForFunction(() => window.__read);
     assert.equal(await rename.count(), 0, "the last sheet's columns are still offered");
     assert(await save.isDisabled(), "the new sheet could be saved with the last one's columns");
@@ -70,7 +79,7 @@ try {
     await rename.waitFor();
     assert.equal(await rename.inputValue(), "", "a new sheet starts with its own names");
     assert(await save.isEnabled());
-    await chooseOption(page.getByRole("combobox", { name: "Sheets", exact: true }), "Sales");
+    await sheet("Sales").click();
     await page.waitForFunction(() => document.querySelector(".sheet-tabs .on")?.textContent === "Sales");
     await cell(1, 2).getByText("48210").waitFor();
     assert(await page.locator("table.grid tbody tr").count() < 60, "only rows on screen exist");

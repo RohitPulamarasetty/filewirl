@@ -1,6 +1,7 @@
 <script lang="ts">
   import { intoView } from "./intoView";
   import SliderField from "./SliderField.svelte";
+  import { ended } from "./errors";
   import DropStart from "./DropStart.svelte";
   import PresetChoice from "./PresetChoice.svelte";
   import { tools } from "./tools";
@@ -795,8 +796,8 @@
       operation: record.tool,
       title: record.title,
       files: record.files.length,
-      failed: 0,
-      cancelled: false,
+      failed: record.saved.failures?.length ?? 0,
+      cancelled: record.saved.stopped ?? false,
       input_formats: [...new Set(record.files.map((f) => f.report.format))].slice(0, 32),
       input_bytes: record.files.reduce((n, f) => n + f.report.bytes, 0),
       outputs: record.saved.outputs.map((o) => ({ id: o.id, bytes: o.bytes, width: 0, height: 0 })),
@@ -1537,8 +1538,7 @@
       }
       status = `${result.total_fields} metadata fields inspected. No files were changed.`;
     } catch (e) {
-      error = message(e);
-      status = "Your files are unchanged.";
+      [error, status] = ended(e, "Your files are unchanged.", "Stopped.");
     } finally {
       busy = false;
       metadataLoading = false;
@@ -1567,8 +1567,7 @@
       }
       status = `${result.colours.length} palette colours are ready. No files were changed.`;
     } catch (e) {
-      error = message(e);
-      status = "Your files are unchanged.";
+      [error, status] = ended(e, "Your files are unchanged.", "Stopped.");
     } finally {
       busy = false;
       paletteLoading = false;
@@ -1826,8 +1825,7 @@
         : `${results.length} new file${results.length === 1 ? " is" : "s are"} ready${failures.length ? `; ${failures.length} could not be processed` : ""}.`;
       after = !!results.length;
     } catch (e) {
-      error = message(e);
-      status = "Your original files are unchanged.";
+      [error, status] = ended(e, "Your original files are unchanged.");
     } finally {
       busy = false;
     }
@@ -2784,7 +2782,7 @@
     {/snippet}
     {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
       {#if !pdfMode}
-        <section class="heading"><div><h1 tabindex="-1">PDF tools</h1><p>{pdfCatalogSelection.names.length ? "Choose what to do with your selection." : "Arrange, compress and protect documents."}</p></div></section>
+        <section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">PDF tools</h1><p>{pdfCatalogSelection.names.length ? "Choose what to do with your selection." : "Arrange, compress and protect documents."}</p></div></section>
         {#if pdfCatalogSelection.names.length}
           <ul class="opened-file-list" aria-label="Selected PDFs">{#each pdfCatalogSelection.names as name}<li title={name}>{name}</li>{/each}</ul>
         {/if}
@@ -2829,7 +2827,7 @@
       {#if !imageWorkspace}
       <section class="heading" class:tool-identity={!!selectedTool && !needsTool && !activity}>
         <div>
-          {#if selectedTool && !needsTool && !activity}<span class="heading-icon"><OperationIcon kind={selectedTool.icon} size={36} /></span>{/if}
+          {#if selectedTool && !needsTool && !activity}<span class="heading-icon"><OperationIcon kind={selectedTool.icon} size={36} /></span>{:else if needsTool && !activity}<span class="heading-icon"><OperationIcon kind="image" size={36} /></span>{/if}
           <h1 tabindex="-1">{activity ? "History" : needsTool?"Images":selectedTool?.title??"Image tools"}</h1>
           <p>
             {activity
@@ -3179,8 +3177,11 @@
               <!-- The metadata tool shows what it is named for before the output format. -->
               {#if imageToolId === "metadata"}{@render metadataSection()}<hr />{/if}
               <div hidden={!["all","convert","compress","icons","metadata"].includes(imageToolId)}>
-              <h3 class="set-title">Format</h3>
-              <FormatPicker bind:value={format} formats={conversionOutputChoices} describe={false} />
+              <!-- An icon is an ICO file; every other format belongs to Convert images. -->
+              {#if imageToolId !== "icons"}
+                <h3 class="set-title">Format</h3>
+                <FormatPicker bind:value={format} formats={conversionOutputChoices} describe={false} />
+              {/if}
               <p class="help">{formatHelp[format]}</p>
               {#if exportBlocked}<p class="error">{profileProblem}</p>
               {:else if profileLost}<p class="help">{formatLabels[format]} can’t hold a photo’s colour profile, so colours are converted to sRGB. They look the same on most screens.</p>{/if}
@@ -3297,7 +3298,7 @@
               </div>
               <div hidden={!["all","crop"].includes(imageToolId)}>
               <hr />
-              <Toggle label="Crop image" bind:checked={cropping} onchange={toggleCrop} />
+              {#if imageToolId === "all"}<Toggle label="Crop image" bind:checked={cropping} onchange={toggleCrop} />{/if}
               {#if cropping}
                 <AspectPicker label="Crop aspect" bind:value={cropAspect} onchange={applyCropAspect} options={[{ value: "free", label: "Freeform", ratio: null }, ...Object.entries(cropRatios).map(([name, ratio]) => ({ value: name, label: name, ratio: ratio as [number, number], disabled: files.some((f) => f.info.width < ratio[0] || f.info.height < ratio[1]), reason: "An image is smaller than this shape." }))]} />
                 <p class="help">
@@ -3324,7 +3325,7 @@
               {/if}
               </div>
               <div hidden={!["all","resize"].includes(imageToolId)}>
-              <Toggle label="Resize image" bind:checked={resize} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
+              {#if imageToolId === "all" || colourBlocked}<Toggle label="Resize image" bind:checked={resize} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />{/if}
               {#if resize}
                 <div class="input-row resize-method"><span aria-hidden="true">Resize method</span><ChoiceSelect label="Resize method" bind:value={resizeMode} options={[{ value: "width", label: "Maximum width" }, { value: "fit", label: "Fit within bounds" }, { value: "exact", label: "Exact dimensions" }, { value: "percent", label: "Percentage" }]} /></div>
                 {#if resizeMode !== "percent"}
@@ -3401,7 +3402,7 @@
               </div>
               <div hidden={!["all","canvas"].includes(imageToolId)}>
               <hr />
-              <Toggle label="Canvas size" bind:checked={canvasEnabled} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
+              {#if imageToolId === "all" || colourBlocked}<Toggle label="Canvas size" bind:checked={canvasEnabled} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />{/if}
               {#if canvasEnabled}
                 <div class="field-grid">
                   <Stepper compact label="Canvas width" min={1} max={16384} bind:value={canvasWidth} unit="px" />
@@ -3428,7 +3429,7 @@
               <div hidden={imageToolId==='watermark'}><Toggle label="Text watermark" bind:checked={textWatermarkEnabled} disabledReason={colourBlocked ? "This colour profile cannot be edited yet." : ""} /></div>
               {#if textWatermarkEnabled}
                 <label class="input-row">
-                  Watermark text<textarea
+                  <span>Watermark text</span><textarea
                     rows="3"
                     maxlength="2048"
                     placeholder="For example © Your name"

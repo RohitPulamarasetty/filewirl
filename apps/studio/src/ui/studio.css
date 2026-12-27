@@ -89,7 +89,9 @@
 /* ── Inspector controls ────────────────────────────────────────────── */
 .tw-panel-body .set-title, .tw-body.custom > .pdf-settings .set-title { margin: var(--s-6) 0 var(--s-3); font-size: var(--t-sm); font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--fw-ink); }
 .tw-panel-body .set-title:first-child { margin-top: 0; }
-.tw-panel-body .field > .field-label, .tw-panel-body .input-row > span:first-child { font-size: var(--t-sm); font-weight: 620; color: var(--fw-ink); letter-spacing: 0; text-transform: none; }
+/* Every setting's name looks the same, whichever control it belongs to. */
+.studio .tw :is(.tw-panel-body, .pdf-settings) :is(.field > .field-label, .picture-field > .field-label, .input-row > span:first-child, .form-label) { font-size: var(--t-sm); font-weight: 620; color: var(--fw-ink); letter-spacing: 0; text-transform: none; }
+.studio .tw .pdf-settings .input-row { padding: 0; margin: 0; border: 0; }
 .tw-panel-body :is(.field-help, .help) { font-size: var(--t-xs); line-height: 1.5; color: var(--fw-muted); }
 
 /* Segmented controls: one rounded track, a raised selected segment */
@@ -97,6 +99,7 @@
    breaks a word; when they cannot share a row they wrap as whole segments. */
 .studio .segmented { display: flex; flex-wrap: wrap; gap: 2px; box-sizing: border-box; width: 100%; margin: 0; padding: 3px; border: 0; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--hairline); }
 .studio .segmented label { position: relative; flex: 1 1 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: max-content; min-height: 32px; margin: 0; padding: 0 var(--s-2); border-radius: 8px; background: transparent; box-shadow: none; color: var(--fw-muted); font-size: 12.5px; font-weight: 580; text-align: center; white-space: nowrap; cursor: pointer; }
+.studio .segmented.thirds label { flex-basis: 30%; }
 .studio .segmented input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
 .studio .segmented label:hover { color: var(--fw-ink); }
 .studio .segmented label:has(input:checked) { font-weight: 650; }
@@ -254,6 +257,7 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .tw-result-head h2 { font-size: var(--t-lg); font-weight: 680; }
 .tw-result-head p { font-size: var(--t-sm); margin-top: 2px; }
 .tw-check { width: 44px; height: 44px; background: color-mix(in srgb, var(--fw-success) 16%, transparent); color: var(--fw-success); }
+.is-partial .tw-check { background: color-mix(in srgb, var(--fw-warning) 16%, transparent); color: var(--fw-warning); }
 .tw-check .ring { stroke-dasharray: 64; stroke-dashoffset: 64; animation: ab-draw 520ms var(--ease) forwards; }
 .tw-check .tick { stroke-dasharray: 16; stroke-dashoffset: 16; animation: ab-draw 360ms 320ms var(--ease) forwards; }
 .tw-outputs { gap: var(--s-2); max-height: min(44vh, 360px); padding: 2px; margin: -2px; }

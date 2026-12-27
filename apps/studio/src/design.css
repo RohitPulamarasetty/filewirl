@@ -3032,8 +3032,8 @@ body.panel-resizing * {
 .studio .area-list button[aria-pressed="true"] { border-color: var(--accent); background: var(--tint); }
 .studio button:disabled { cursor: default; }
 .studio .signature-pad canvas { display: block; width: 100%; aspect-ratio: 3; background: #fff; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); touch-action: none; cursor: crosshair; }
-.file-pick, .form-label { display: grid; gap: 6px; margin-block: var(--s-3); font-size: var(--t-sm); font-weight: 560; overflow-wrap: anywhere; }
-.studio .file-pick input, .studio .form-label :is(input, textarea, select) { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; font-weight: 400; }
+.form-label { display: grid; gap: 6px; margin-block: var(--s-3); font-size: var(--t-sm); font-weight: 560; overflow-wrap: anywhere; }
+.studio .form-label :is(input, textarea, select) { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; font-weight: 400; }
 .kept-signatures, .area-list { list-style: none; margin: var(--s-2) 0; padding: 0; display: grid; gap: 6px; }
 .kept-signatures li, .area-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-width: 0; }
 .studio .kept-use { flex: 1; min-width: 0; height: 44px; padding: 4px; background: #fff; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); cursor: pointer; }
@@ -3052,7 +3052,6 @@ body.panel-resizing * {
 /* The page's picture and its facts stack when the column is narrow. */
 .pdf-summary { flex-wrap: wrap; }
 .pdf-summary > div { flex: 1 1 150px; overflow-wrap: anywhere; }
-.studio .stage-nav .stepper-box input[type="number"] { width: 3.2em; }
 .studio .stage-nav button { white-space: nowrap; }
 
 /* At the smallest window the chosen files are a short list, not a clipped strip,

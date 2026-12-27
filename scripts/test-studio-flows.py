@@ -574,11 +574,10 @@ def _(desk):
     frames = [f.convert("RGB") for f in ImageSequence.Iterator(Image.open(source))]
     t = handed(desk, "animation", [source])
     s = desk.s
-    s.d("set", s.find("Frame number", "settings")["i"], "4")
+    s.d("set", s.find("Frame number", "main")["i"], "4")
     time.sleep(0.2)
     assert s.find("Choose a frame", "main")["state"] == "4", "the slider did not follow the number"
-    s.press("Preview selected frame", "action")
-    s.until(lambda: s.js("document.querySelector('.anim-stage img')?.alt")or "", "no preview", 5)
+    s.until(lambda: "frame 4" in (s.js("document.querySelector('.anim-stage img')?.alt") or ""), "frame 4 did not draw itself", 5)
     desk.go()
     desk.finish()
     one = desk.saved(t, 5)

@@ -2057,9 +2057,6 @@ try {
       assert(await saveFrame.isDisabled());
       await frameNumber.fill("2");
       await page
-        .getByRole("button", { name: "Preview selected frame", exact: true })
-        .click();
-      await page
         .getByAltText("Composited frame 2 of motion.gif", { exact: true })
         .waitFor();
       assert.deepEqual(
@@ -2068,13 +2065,11 @@ try {
       );
       await frameNumber.fill("3");
       await page
-        .getByText("Showing frame 2. Preview the selected frame to update.", {
-          exact: true,
-        })
+        .getByAltText("Composited frame 3 of motion.gif", { exact: true })
         .waitFor();
       await saveFrame.click();
       const revealFrame = page.getByRole("button", {
-        name: "Reveal motion-frame-003.png",
+        name: "Show motion-frame-003.png in its folder",
         exact: true,
       });
       await revealFrame.waitFor();
@@ -2092,7 +2087,7 @@ try {
       });
       await saveAllFrames.click();
       const revealGroup = page.getByRole("button", {
-        name: "Reveal motion-frames",
+        name: "Show motion-frames in its folder",
         exact: true,
       });
       await revealGroup.waitFor();
@@ -2142,7 +2137,8 @@ try {
       await page
         .getByRole("button", { name: "Cancel operation", exact: true })
         .click();
-      await page.getByRole("alert").filter({ hasText: "Cancelled." }).waitFor();
+      await page.getByText("Stopped. Nothing was saved.", { exact: true }).first().waitFor();
+      assert.equal(await page.getByRole("alert").filter({ hasText: /cancel/i }).count(), 0, "Cancelling is not a failure");
       assert.equal(
         await revealFrame.count(),
         1,
@@ -2170,7 +2166,8 @@ try {
         .getByRole("button", { name: "Cancel operation", exact: true })
         .click();
       await page
-        .getByText("Frame folder extraction stopped.", { exact: true })
+        .getByText("Stopped. Nothing was saved.", { exact: true })
+        .first()
         .waitFor();
       assert.equal(
         await revealGroup.count(),
@@ -2329,7 +2326,7 @@ try {
       await margin.fill("12");
       await page.waitForFunction(()=>!!window.__pdfLayouts?.length && !document.querySelector('.tool-action-bar .primary')?.disabled);
       await page.getByRole("button",{name:"Create PDF",exact:true}).click();
-      await page.getByRole("button",{name:"Open PDF",exact:true}).click();
+      await page.getByRole("button",{name:/^Open PDF: /}).click();
       assert.equal(await page.evaluate(()=>window.__opened),"pdf-token");
       assert.equal(await page.evaluate(()=>window.__pdfSaves.at(-1).items[0].id),"second");
       assert.equal(await page.evaluate(()=>window.__pdfSaves.at(-1).options.margin_mm),12);
@@ -2338,7 +2335,7 @@ try {
       await page.getByRole("button",{name:"Change settings and run again",exact:true}).click();
       assert.equal(await margin.inputValue(),"12");
       await margin.fill("15");
-      assert.equal(await page.getByRole("button",{name:"Open PDF",exact:true}).count(),0);
+      assert.equal(await page.getByRole("button",{name:/^Open PDF: /}).count(),0);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       assert.deepEqual((await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze()).violations.map(v=>v.id),[]);
       // New workspace contracts: history restores settings, intent search, resizing,
@@ -2382,7 +2379,7 @@ try {
       }
       await page.getByRole('radiogroup',{name:'Text position',exact:true}).getByRole('radio',{name:'Top left',exact:true}).click();
       await page.keyboard.press('ArrowRight');
-      assert.equal(await page.getByRole('radiogroup',{name:'Text position',exact:true}).getByRole('radio',{name:'Top center',exact:true}).getAttribute('aria-checked'),'true');
+      assert.equal(await page.getByRole('radiogroup',{name:'Text position',exact:true}).getByRole('radio',{name:'Top centre',exact:true}).getAttribute('aria-checked'),'true');
       const picker=page.getByRole('combobox',{name:'Image tool',exact:true});
       await picker.click();
       await page.getByRole('combobox',{name:'Search image tool',exact:true}).fill('watermark');
@@ -2686,7 +2683,7 @@ try {
         assert.equal(await page.getByRole("list", { name: "Files that will be created" }).getByRole("listitem").count(), 2);
         await axe();
         await page.getByRole("button", { name: "Split PDF", exact: true }).click();
-        await page.getByRole("button", { name: "Open folder", exact: true }).waitFor();
+        await page.getByRole("button", { name: /^Open folder: / }).waitFor();
         assert.deepEqual((await lastSave()).split, { kind: "ranges", ranges: [[1, 2], [3, 4]] });
         // PDF to images: format, resolution and pages become one export request.
         await switchTool("PDF to images");

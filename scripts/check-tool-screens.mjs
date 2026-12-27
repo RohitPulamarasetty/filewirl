@@ -85,6 +85,8 @@ function openList() {
   list.scrollTop = 0;
   return found;
 }
+// Tools that give each of several files a result of its own, in the shared workspace for files.
+const perFile = ["data-convert", "archive-convert", "document-convert", "sheet-convert", "audio-convert", "video-convert", "pdf-text", "ocr", "subtitle-convert"];
 const runs = '.tool-action-bar button.primary:visible, button.run:visible, .utility-actions button.choose:visible';
 const problems = [];
 let browser;
@@ -132,6 +134,23 @@ function measure() {
   // A bar drawn for controls that are not there is only an empty strip.
   for (const bar of document.querySelectorAll(".view-bar, .preview-toolbar"))
     if (shown(bar) && ![...bar.querySelectorAll("button, input, select")].some(shown)) found.push(`empty bar: ${bar.className}`);
+  // One screen, one style for the name of a setting, whichever control it belongs to.
+  const names = [...document.querySelectorAll(":is(.tw-panel-body, .pdf-settings) :is(.field-label, .input-row > span:first-child, label.input-row, .form-label)")].filter((el) => shown(el) && !el.closest(".disabled") && !el.querySelector(":scope > span:first-child"));
+  const styles = Map.groupBy(names, (el) => { const c = getComputedStyle(el); return `${c.fontSize} ${c.fontWeight} ${c.color}`; });
+  if (styles.size > 1) found.push(`setting names in ${styles.size} styles: ${[...styles].map(([style, els]) => `${style} (${els.slice(0, 3).map(label).join(", ")})`).join("; ")}`);
+  // Two controls with one name look like two ways to do one thing, and cannot be told apart by ear.
+  const said = new Map();
+  for (const el of document.querySelectorAll("main :is(button, input, select, textarea, [role=slider], [role=combobox])")) {
+    if (!shown(el) || el.type === "radio" || el.closest("[aria-hidden=true], .fm-row, .tw-tray, .image-file-context")) continue;
+    const name = el.getAttribute("aria-label") || [...(el.labels ?? [])].map((l) => l.textContent.trim()).join(" ") || el.textContent.trim();
+    const key = `${el.type || el.getAttribute("role")} "${name.replace(/\s+/g, " ")}"`;
+    said.set(key, [...(said.get(key) ?? []), el]);
+  }
+  // Repeats by design sit in separate groups whose names say which one they are for.
+  const group = (el) => el.closest("[role=group][aria-label], fieldset[aria-label]");
+  const apart = (a, b) => group(a) && group(b) && !group(a).contains(b) && !group(b).contains(a) && group(a).getAttribute("aria-label") !== group(b).getAttribute("aria-label");
+  for (const [key, els] of said) if (els.some((a, i) => els.slice(i + 1).some((b) => !apart(a, b)))) found.push(`${els.length} controls share one name: ${key.slice(0, 80)}`);
+  for (const el of document.querySelectorAll('main input[type="file"]')) if (shown(el) && getComputedStyle(el).opacity !== "0") found.push("a bare browser file control");
   // The file being worked on fills its pane: one drawn small in a large empty pane has lost its room.
   for (const pane of document.querySelectorAll(".pdf-preview, .image-stage, .media-preview .stage, .combine-preview, .split-preview")) {
     if (!shown(pane)) continue;
@@ -277,8 +296,8 @@ try {
             await page.waitForTimeout(350);
             await shot("filled");
           }
-          if (await button.isDisabled()) continue;
-          for (const mode of theme === "light" ? ["hang", "fail", "ok"] : ["ok"]) {
+          if (await button.isDisabled()) { problems.push(`${where}: still can't be run after its settings are filled in`); continue; }
+          for (const mode of theme === "light" ? ["hang", "fail", ...(perFile.includes(tool.id) ? ["partial"] : []), "ok"] : ["ok"]) {
             if (mode !== "hang" || theme === "dark") {
               await open();
               await load();
@@ -293,7 +312,7 @@ try {
             await page.waitForTimeout(120);
             if (await confirm.isVisible().catch(() => false)) await confirm.click();
             await page.waitForTimeout(280);
-            const state = { hang: "progress", fail: "error", ok: "success" }[mode];
+            const state = { hang: "progress", fail: "error", partial: "partial", ok: "success" }[mode];
             await shot(state);
             if (mode === "fail") {
               const message = page.getByRole("alert").filter({ hasText: "The disk is full" }).first();
@@ -301,7 +320,31 @@ try {
               if (!seen) problems.push(`${where}: the failure message is not in view after running`);
               if (await page.locator(".tool-action-bar .is-done").count()) problems.push(`${where}: a failed run is shown as done`);
             }
+            if (mode === "partial") {
+              const named = page.getByRole("alert").filter({ hasText: "1 file could not be processed" }).filter({ hasText: "a-damaged-file" });
+              const box = await named.boundingBox().catch(() => null);
+              if (!box || box.y + 40 > height) problems.push(`${where}: the file that failed is not named where it can be seen at once`);
+              if (!(await page.locator(".tw-outputs li").count())) problems.push(`${where}: the files that worked are not listed`);
+              if (await page.locator(".tool-action-bar .is-done").count()) problems.push(`${where}: a partial result is shown as done`);
+            }
             await check(state, mode !== "hang" || sizeName === "normal");
+            if (mode === "hang") {
+              // Cancel ends every tool the same way: at once, said plainly, and ready to run again.
+              await page.getByRole("button", { name: /^Cancel/ }).filter({ visible: true }).first().click({ timeout: 3000 });
+              await page.waitForTimeout(280);
+              await shot("stopped");
+              const after = await page.evaluate(() => ({
+                said: [...document.querySelectorAll("main *")].some((el) => !el.children.length && /^(Preview stopped|Stopped)\b/.test(el.textContent.trim()) && el.checkVisibility() && el.getBoundingClientRect().width > 40),
+                alarmed: [...document.querySelectorAll('[role="alert"], .toast')].filter((el) => el.checkVisibility() && /cancel|stopped/i.test(el.textContent)).map((el) => el.textContent.trim().slice(0, 60)),
+                done: !!document.querySelector(".tool-action-bar .is-done"),
+              }));
+              if (!after.said) problems.push(`${where}: nothing says the run was stopped`);
+              if (after.alarmed.length) problems.push(`${where}: cancelling is shown as a failure: ${after.alarmed[0]}`);
+              if (after.done) problems.push(`${where}: a stopped run is shown as done`);
+              if (await page.getByRole("button", { name: /^Cancel/ }).filter({ visible: true }).count()) problems.push(`${where}: Cancel is still offered after stopping`);
+              if (await page.locator(runs).first().isDisabled()) problems.push(`${where}: can't be run again after stopping`);
+              await check("stopped", false);
+            }
             if (mode !== "hang") {
               await page.evaluate(toBottom);
               await page.waitForTimeout(80);
@@ -379,10 +422,28 @@ async function fill(page, id) {
   if (id === "pdf-watermark" || id === "watermark") await set("Text", "Draft");
   if (id === "pdf-header-footer") await set("Centre", "Annual report");
   if (["pdf-sign", "pdf-redact"].includes(id)) {
-    const add = main.getByRole("button", { name: /^(Date|Add in the middle of the page|Add area|Add a box)$/ }).first();
+    const add = main.getByRole("button", { name: /^(Date|Add in the middle of the page|Add an area to this page)$/ }).first();
     if (await add.count()) await add.click();
   }
   if (id === "pdf-fill") await set("Full name", "Alex Morgan");
+  if (id === "audio-tags") await set("Title", "Morning");
+  if (id === "pdf-extract") await main.getByRole("button", { name: "Select all" }).first().click();
+  if (id === "pdf-rotate") {
+    await main.locator(".pdf-page-card").first().hover();
+    await main.getByRole("button", { name: "Rotate page 1 right" }).click();
+  }
+  if (id === "pdf-crop") {
+    const top = main.getByRole("spinbutton", { name: /top/i }).first();
+    await top.fill("10");
+    await top.blur();
+  }
+  if (id === "redact") {
+    const box = await main.locator(".image-stage, .redact-stage, .stage-frame").filter({ visible: true }).first().boundingBox();
+    await page.mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.45);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.6, { steps: 5 });
+    await page.mouse.up();
+  }
   if (id === "pdf-image-watermark") {
     const input = main.locator('input[type="file"]').first();
     if (await input.count()) await input.setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpZcQAAAABJRU5ErkJggg==", "base64") });

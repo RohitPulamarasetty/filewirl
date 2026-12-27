@@ -17,7 +17,7 @@
   import AspectPicker from "./controls/AspectPicker.svelte";
   import Advanced from "./controls/Advanced.svelte";
   import DropStart from "./DropStart.svelte";
-  import { explain } from "./errors";
+  import { ended, explain } from "./errors";
   import { ask } from "./dialog.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -57,6 +57,10 @@
     notices: string[];
     preview?: [string, string][];
     groups?: { identical: boolean; files: number[]; folders?: string[] }[];
+    /** Files of a batch that could not be processed; the others were. */
+    failures?: { file: number; name: string; message: string }[];
+    /** Stopped part way: the results listed were finished before that. */
+    stopped?: boolean;
   };
   export type FileSaveRecord = { tool: string; title: string; files: OpenFile[]; saved: FileSaved };
 
@@ -545,6 +549,15 @@
   $effect(() => {
     if (tool === "sheet-edit" && tablePreview && tablePreview.sheets.length > 1) sheetName = tablePreview.sheet;
   });
+  /** Changes belong to one sheet, so leaving it with some unsaved asks first. */
+  async function chooseSheet(next: string) {
+    const from = tablePreview?.sheet ?? "";
+    if (next === from && !sheetComing) return;
+    const renamed = Object.values(renames).filter((name) => name?.trim()).length;
+    const lost = [changedCells && plural(changedCells, "changed cell"), hiddenCols.length && plural(hiddenCols.length, "removed column"), renamed && plural(renamed, "renamed column")].filter(Boolean);
+    if (tool === "sheet-edit" && lost.length && !(await ask({ title: `Leave “${from}” without saving?`, body: `Each sheet is saved on its own. This undoes ${lost.join(", ")} in “${from}”.`, action: "Undo and switch", danger: true }))) return;
+    previewSheet = next;
+  }
   /** Another part of the table on screen, read the same way. */
   function loadTable(view: TableView) {
     const o: Record<string, unknown> = readsSettings.includes(tool) ? readOptions({}) : {};
@@ -1485,12 +1498,16 @@
         status = `Renamed ${plural(n, "file")}. Their contents are unchanged.`;
         await invoke("clear_documents").catch(() => {});
         opened = [];
-      } else status = `${n === 1 ? saved.outputs[0].name : `${n} results`} ready. Originals unchanged.`;
+      } else {
+        const made = n === 1 ? saved.outputs[0].name : `${n} results`;
+        const left = saved.failures?.length ?? 0;
+        status = saved.stopped ? `Stopped. ${made} saved before that. Originals unchanged.`
+          : `${made} ready${left ? `; ${plural(left, "file")} could not be processed` : ""}. Originals unchanged.`;
+      }
       await tick();
       savedCard?.scrollIntoView({ block: "nearest" });
     } catch (e) {
-      error = explain(e);
-      status = "Nothing was saved. Your originals are unchanged.";
+      [error, status] = ended(e, "Nothing was saved. Your originals are unchanged.");
     } finally {
       clearTimeout(preparing);
       busy = false;
@@ -1656,8 +1673,8 @@
   const stageMeta = $derived(resultOnStage ? (saved?.outputs[0].name ?? "") : browsable ? (files[0]?.name ?? "") : realStage ? (mediaFile?.name ?? textFile?.name ?? previewFile?.name ?? "") : "");
 </script>
 
-{#snippet pageFrame(points: [number, number])}
-  <CropFrame edges={toEdges(cropMm, points)} stepX={MM / points[0]} stepY={MM / points[1]} describe={(side) => `${cropMm[side] || 0} mm`} disabled={busy}
+{#snippet pageFrame(points: [number, number], page?: number)}
+  <CropFrame edges={toEdges(cropMm, points)} stepX={MM / points[0]} stepY={MM / points[1]} describe={(side) => `${cropMm[side] || 0} mm`} of={page ? ` of page ${page}` : ""} disabled={busy}
     onchange={(next) => (cropMm = toMargins(next, points))} />
 {/snippet}
 {#snippet videoFrame(w: number, h: number)}
@@ -1831,7 +1848,7 @@
               {#if tablePreview.sheets.length > 1}
                 <div class="sheet-tabs" role="group" aria-label="Sheets">
                   {#each tablePreview.sheets as s}
-                    <button class:on={s === tablePreview.sheet} aria-pressed={s === tablePreview.sheet} onclick={() => (previewSheet = s)}>{s}</button>
+                    <button class:on={s === tablePreview.sheet} aria-pressed={s === tablePreview.sheet} disabled={busy} onclick={() => chooseSheet(s)}>{s}</button>
                   {/each}
                 </div>
               {/if}
@@ -1893,7 +1910,7 @@
         </PreviewStage>
       {/snippet}
       {#snippet wsSettings()}
-        <SettingsPanel onreset={resetSettings} {busy}>
+        <SettingsPanel title={saved ? "Result" : "Settings"} onreset={saved ? undefined : resetSettings} {busy}>
           <div hidden={!!saved} class="tw-form">
         <fieldset disabled={busy}>
           {#if targets.length && !["base64", "csv-split", "video-gif-edit", "archive-test", "qr-create", "barcode-create"].includes(tool)}
@@ -1902,8 +1919,9 @@
           {#if typedCodes}
             <Segmented label="Save as" bind:value={to} onchange={() => (toTouched = true)} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} />
           {/if}
-          {#if (tool === "sheet-convert" || tool === "sheet-edit") && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}
-            <div class="input-row"><span aria-hidden="true">Sheets</span><ChoiceSelect label="Sheets" bind:value={sheetName} onchange={() => (previewSheet = sheetName)} options={[...(tool === "sheet-edit" ? [] : [{ value: "", label: `All sheets (${tablePreview?.sheets.length})` }]), ...(tablePreview?.sheets ?? []).map((s) => ({ value: s, label: s }))]} /></div>
+          {#if tool === "sheet-edit" && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}<p class="help">Edits and saves the sheet on screen, “{previewSheet || tablePreview?.sheet}”. Choose another above the table.</p>{/if}
+          {#if tool === "sheet-convert" && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}
+            <div class="input-row"><span aria-hidden="true">Sheets</span><ChoiceSelect label="Sheets" bind:value={sheetName} onchange={() => (previewSheet = sheetName)} options={[{ value: "", label: `All sheets (${tablePreview?.sheets.length})` }, ...(tablePreview?.sheets ?? []).map((s) => ({ value: s, label: s }))]} /></div>
             {#if tool === "sheet-convert" && !sheetName && (to === "csv" || to === "tsv")}<p class="help">Each sheet is saved as its own file in a new folder.</p>{/if}
           {/if}
           {#if tool === "sheet-edit"}
@@ -1920,8 +1938,8 @@
               </fieldset>
             {/if}
             <fieldset class="edit-group"><legend>Find and replace</legend>
-              <label class="input-row">Find<input bind:value={edFind} /></label>
-              <label class="input-row">Replace with<input bind:value={edReplace} placeholder="Nothing" /></label>
+              <TextField label="Find" bind:value={edFind} />
+              <TextField label="Replace with" bind:value={edReplace} placeholder="Nothing" />
               {#if edFind}
                 <div class="input-row"><span aria-hidden="true">In</span><ChoiceSelect label="In" bind:value={edFindCol} options={[{ value: "", label: "Every column" }, ...editColumns.map((c, i) => ({ value: `#${i + 1}`, label: c }))]} /></div>
                 <Toggle label="Whole cell only" bind:checked={edWhole} />
@@ -1933,7 +1951,7 @@
               {#if edFilterOn}
                 <div class="input-row"><span aria-hidden="true">Column</span><ChoiceSelect label="Column" bind:value={edFilterCol} options={editColumns.map((c, i) => ({ value: `#${i + 1}`, label: c }))} /></div>
                 <div class="input-row"><span aria-hidden="true">Condition</span><ChoiceSelect label="Condition" bind:value={edFilterOp} options={[{ value: "equals", label: "is" }, { value: "not_equals", label: "is not" }, { value: "contains", label: "contains" }, { value: "not_contains", label: "doesn’t contain" }, { value: "starts_with", label: "starts with" }, { value: "ends_with", label: "ends with" }, { value: "greater", label: "is greater than" }, { value: "greater_or_equal", label: "is at least" }, { value: "less", label: "is less than" }, { value: "less_or_equal", label: "is at most" }, { value: "is_empty", label: "is empty" }, { value: "is_not_empty", label: "isn’t empty" }]} /></div>
-                {#if edFilterOp !== "is_empty" && edFilterOp !== "is_not_empty"}<label class="input-row">Value<input bind:value={edFilterValue} /></label>{/if}
+                {#if edFilterOp !== "is_empty" && edFilterOp !== "is_not_empty"}<TextField label="Value" bind:value={edFilterValue} />{/if}
               {/if}
               <Toggle label="Sort rows" bind:checked={edSortOn} />
               {#if edSortOn}
@@ -1947,7 +1965,7 @@
               <Toggle label="Remove duplicate rows" bind:checked={edDedupe} />
               <Toggle label="Remove empty columns" bind:checked={edEmptyCols} />
               <Toggle label="Fill empty cells with…" bind:checked={edFillOn} />
-              {#if edFillOn}<label class="input-row">Fill with<input bind:value={edFill} /></label>{/if}
+              {#if edFillOn}<TextField label="Fill with" bind:value={edFill} />{/if}
               <Toggle label="Swap rows and columns" bind:checked={edTranspose} />
             </fieldset>
             {#if to === "csv" || to === "tsv"}
@@ -1975,7 +1993,7 @@
             <p class="help">Saves each text subtitle track of the video. Disc subtitles stored as pictures, and words drawn into the picture, can't be turned into text here.</p>
           {/if}
           {#if tool === "pdf-repair"}
-            <TextField label="PDF password" type="password" autocomplete="off" bind:value={password} help="Only for a protected PDF. The copy is saved without protection." />
+            <TextField label="Password" type="password" autocomplete="off" placeholder="If it has one" bind:value={password} help="The copy is saved without protection." />
             <p class="help">Rebuilds the file's index and saves the pages that can still be read as a new PDF. Lost data can't be brought back.</p>
           {/if}
           {#if tool === "media-strip"}
@@ -1995,7 +2013,7 @@
             <Segmented label="Common limits" bind:value={targetKB} options={[{ value: 100, label: "100 KB" }, { value: 200, label: "200 KB" }, { value: 500, label: "500 KB" }, { value: 1000, label: "1 MB" }, { value: 2000, label: "2 MB" }]} />
             {#key resets}<SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={1} max={1000000} help="1 KB is 1,000 bytes." />{/key}
             <SliderField label="Lowest picture quality" min={20} max={95} bind:value={minQuality} defaultValue={30} />
-            <TextField label="PDF password" type="password" autocomplete="off" bind:value={password} help="Only for a protected PDF. The copy is saved without protection." />
+            <TextField label="Password" type="password" autocomplete="off" placeholder="If it has one" bind:value={password} help="The copy is saved without protection." />
             <p class="help">Lossless first, then pictures are reduced step by step. Text is never removed. If the limit can't be met, nothing is saved.</p>
           {/if}
           {#if tool === "file-report" && multi}
@@ -2095,7 +2113,7 @@
             <Segmented label="Speed" bind:value={gifSpeed} options={["0.5", "0.75", "1", "1.5", "2", "3"].map((x) => ({ value: x, label: x === "1" ? "1×" : `${x}×` }))} help="1× leaves the speed unchanged." />
           {/if}
           {#if tool === "audio-tags"}
-            {#each mainTags as key}<label class="input-row">{tagNames[key]}<input bind:value={tags[key]} placeholder={multi ? "Keep" : ""} /></label>{/each}
+            {#each mainTags as key}<TextField label={tagNames[key]} bind:value={() => tags[key] ?? "", (v) => (tags[key] = v)} placeholder={multi ? "Keep" : ""} />{/each}
             <p class="help">{multi ? "Filled fields are set on every file; empty ones are left as they are." : "Empty a field to remove that tag."} Copies are saved and the sound isn’t re-encoded.</p>
           {/if}
           {#if (tool === "audio-convert" && !manyIntoOne) || tool === "video-audio" || tool === "video-convert"}
@@ -2175,13 +2193,13 @@
           {#if tool === "ocr"}
             <div class="input-row"><span aria-hidden="true">Language of the text</span><ChoiceSelect label="Language of the text" bind:value={ocrLanguage} options={ocrChoices} /></div>
             {#if hasPdf}
-              <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
+              <TextField label="Pages" bind:value={pageList} placeholder="All pages, or 1-3, 5" inputmode="numeric" />
               <TextField label="Password" type="password" autocomplete="off" placeholder="If a PDF has one" bind:value={password} />
             {/if}
             <p class="help">{to === "pdf" ? "The copy looks the same, and its words can be searched, selected and copied. Pages that already have text are kept as they are." : "Saves the words in reading order. Pages that already have text are used as they are."} Reading happens on this computer. Sharp, straight scans work best, so check names and numbers.</p>
           {/if}
           {#if tool === "pdf-text"}
-            <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
+            <TextField label="Pages" bind:value={pageList} placeholder="All pages, or 1-3, 5" inputmode="numeric" />
             <TextField label="Password" type="password" autocomplete="off" placeholder="If it has one" bind:value={password} />
             <p class="help">Saves the text that is stored in the PDF. For scanned pages, which hold pictures, use Read text in scans.</p>
           {/if}
@@ -2193,7 +2211,7 @@
             <Segmented label="Paper" bind:value={sheetPaper} options={[{ value: "a4", label: "A4" }, { value: "a3", label: "A3" }, { value: "letter", label: "Letter" }]} />
             <SliderField label="Space between pages" min={0} max={30} bind:value={sheetGap} defaultValue={5} unit="mm" />
             <Toggle label="Line round each page" bind:checked={sheetBorder} />
-            <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
+            <TextField label="Pages" bind:value={pageList} placeholder="All pages, or 1-3, 5" inputmode="numeric" />
             <TextField label="Password" type="password" autocomplete="off" placeholder="If it has one" bind:value={password} />
             <p class="help">{sheetLayout === "booklet" ? "Two pages on each side, ordered so the printed stack folds into a booklet. Print on both sides, flipping on the short edge. Blank places are added when the page count isn’t a multiple of four." : "Pages run left to right, then down, and the sheet turns to show them as large as it can."} Text stays text. Links, bookmarks and form fields are not carried over; what is filled in stays visible.</p>
           {/if}
@@ -2205,7 +2223,7 @@
               <Stepper compact label="Right" unit="mm" min={0} max={2000} defaultValue={0} bind:value={cropMm.right} />
             </div>
             <button type="button" class="crop-reset" onclick={cropWhite} disabled={!cropSizes.length || measuring || busy}>Trim white edges</button>
-            <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
+            <TextField label="Pages" bind:value={pageList} placeholder="All pages, or 1-3, 5" inputmode="numeric" />
             <p class="help">Drag the frame on a page, or type the margins. They are measured on the page as you see it. Cropping hides the trimmed edges but doesn’t delete what’s in them, so don’t use it to remove private content. Protected PDFs need unlocking first.</p>
           {/if}
           {#if tool === "video-mute"}
@@ -2283,7 +2301,7 @@
                 <Segmented label="Colours" bind:value={gifColors} options={[256, 128, 64, 32].map((n) => ({ value: n, label: String(n) }))} />
               {/if}
               {#if tool === "audio-tags"}
-                {#each moreTags as key}<label class="input-row">{tagNames[key]}<input bind:value={tags[key]} placeholder={multi ? "Keep" : ""} /></label>{/each}
+                {#each moreTags as key}<TextField label={tagNames[key]} bind:value={() => tags[key] ?? "", (v) => (tags[key] = v)} placeholder={multi ? "Keep" : ""} />{/each}
               {/if}
               {#if tool === "audio-split" && audioQuality === "custom" && ["m4a", "aac", "mp3", "opus"].includes(to)}
                 <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={bitrate} options={bitrates} /></div>
@@ -2329,7 +2347,7 @@
                 <Segmented label="Letter case" bind:value={letterCase} options={[{ value: "keep", label: "Keep" }, { value: "lower", label: "lower case" }, { value: "upper", label: "UPPER CASE" }, { value: "title", label: "Title Case" }]} />
               {/if}
               {#if nameShown}
-                <label class="input-row">File name<input bind:value={name} placeholder="Automatic" maxlength="200" /></label>
+                <TextField label="File name" bind:value={name} placeholder="Automatic" maxlength={200} />
               {/if}
             </Advanced>
           {/if}
@@ -2342,6 +2360,7 @@
                 size={`${formatBytes(saved.outputs.reduce((s, o) => s + o.bytes, 0))}${saved.outputs.some((o) => o.directory) ? " · folder" : ""}`}
                 change={sizeChange ?? ""}
                 notices={saved.notices}
+                failures={saved.failures}
                 onopen={(id) => access("open_result", id)}
                 onreveal={(id) => access("reveal_result", id)}
                 onagain={() => (saved = null)}
@@ -2365,7 +2384,7 @@
         </SettingsPanel>
       {/snippet}
       {#snippet wsFooter()}
-      <ToolActionBar failure={error} primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={files.length} outputSummary={to ? formatLabel(to) : ""} {status} problem={files.length ? problem : ""} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel={stage === "encoding" && previewKinds.includes(tool) && total === 1000 ? `${Math.floor(completed / 10)}%` : ""} onprimary={confirmRun} oncancel={cancel} />
+      <ToolActionBar failure={error} partialNote={saved?.failures?.length ? status : ""} primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={files.length} outputSummary={to ? formatLabel(to) : ""} {status} problem={files.length ? problem : ""} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel={stage === "encoding" && previewKinds.includes(tool) && total === 1000 ? `${Math.floor(completed / 10)}%` : ""} onprimary={confirmRun} oncancel={cancel} />
       {/snippet}
     </ToolWorkspace>
   {/if}

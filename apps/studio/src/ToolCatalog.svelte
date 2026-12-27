@@ -217,7 +217,7 @@
       </button>
     </div>
   </div>
-  <div class="catalog-groups" aria-label={layout === "all" ? "File types" : "Tool categories"}>
+  {#if groups.length > 2}<div class="catalog-groups" aria-label={layout === "all" ? "File types" : "Tool categories"}>
     {#each groups as value}<button
         aria-pressed={active === value}
         class:active={active === value}
@@ -225,7 +225,7 @@
       >
         {value}
       </button>{/each}
-  </div>
+  </div>{/if}
   {#if recentTools.length && browsing && active === "All"}<div class="catalog-recent" aria-label="Recently used">
       <span>Recent</span>
       {#each recentTools as tool (tool.id)}<button class="recent-chip" {disabled} onclick={() => select(tool.id)}>

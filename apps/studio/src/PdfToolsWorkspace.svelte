@@ -18,7 +18,7 @@
   import AnchorPicker from "./AnchorPicker.svelte";
   import { parseHex } from "./combine";
   import DropStart from "./DropStart.svelte";
-  import { explain } from "./errors";
+  import { ended, explain } from "./errors";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import ResultView from "./workspace/ResultView.svelte";
   import PresetChoice from "./PresetChoice.svelte";
@@ -1288,8 +1288,7 @@
       await tick();
       savedCard?.closest(".pdf-settings")?.scrollTo({ top: 0 });
     } catch (e) {
-      error = explain(e);
-      status = "Nothing was saved. Your originals are unchanged.";
+      [error, status] = ended(e, "Nothing was saved. Your originals are unchanged.");
     } finally {
       busy = false;
       stage = "";
@@ -1656,7 +1655,7 @@
 
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the settings pane scrolls, so it needs a keyboard stop -->
     <section id="pdf-settings-panel" class="pdf-settings" tabindex="0" aria-label="PDF settings" hidden={boardMode && !settingsOpen}>
-      {#if !saved}<PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>{/if}
+      <PanelHead title={saved ? "Result" : "Settings"} kind={saved ? "output" : "settings"}>{#if !saved}<button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button>{/if}</PanelHead>
       <fieldset disabled={busy} hidden={!!saved}>
         {#if mode === "pdf-split"}
           <Segmented label="Split into" bind:value={splitMode} options={[{ value: "every", label: "Every page" }, { value: "chunks", label: "Groups" }, { value: "ranges", label: "Ranges" }, { value: "bookmarks", label: "Bookmarks" }, { value: "size", label: "File size" }]} />
@@ -1752,10 +1751,10 @@
         {#if mode === "pdf-properties"}
           <Segmented label="Document details" bind:value={metadata} options={[{ value: "set", label: "Edit" }, { value: "remove", label: "Remove all" }, { value: "keep", label: "Keep" }]} />
           {#if metadata === "set"}
-            <label class="input-row">Title<input maxlength="1000" bind:value={details.title} /></label>
-            <label class="input-row">Author<input maxlength="1000" bind:value={details.author} /></label>
-            <label class="input-row">Subject<input maxlength="1000" bind:value={details.subject} /></label>
-            <label class="input-row">Keywords<input maxlength="1000" bind:value={details.keywords} /></label>
+            <TextField label="Title" maxlength={1000} bind:value={details.title} />
+            <TextField label="Author" maxlength={1000} bind:value={details.author} />
+            <TextField label="Subject" maxlength={1000} bind:value={details.subject} />
+            <TextField label="Keywords" maxlength={1000} bind:value={details.keywords} />
             <p class="help">Empty fields are left out. Embedded XMP metadata is removed so it can't contradict these details.</p>
           {:else if metadata === "remove"}
             <p class="help">Removes the title, author, dates, software names and XMP metadata.</p>
@@ -1764,7 +1763,7 @@
         <Segmented label="Save to" bind:value={destination} options={[{ value: "originals", label: "Beside the original" }, { value: "folder", label: "A folder you choose" }]} />
         {#if destination === "folder"}<button class="crop-reset" onclick={folder}>{directory ? `Change ${directory.name}` : "Choose output folder"}</button>{/if}
         <Advanced>
-          <label class="input-row">File name<input bind:value={name} placeholder={defaultName ?? (mode === "pdf-split" || mode === "pdf-images" ? "Same as the original" : "Automatic")} maxlength="200" /></label>
+          <TextField label="File name" bind:value={name} placeholder={defaultName ?? (mode === "pdf-split" || mode === "pdf-images" ? "Same as the original" : "Automatic")} maxlength={200} />
           {#if mode === "pdf-images" && imageFormat === "jpeg"}
             <SliderField label="JPEG quality" min={30} max={100} bind:value={imageQuality} defaultValue={90} />
           {/if}
@@ -1805,7 +1804,7 @@
     {/snippet}
     {#snippet wsFooter()}
     {#if !editing}
-        <ToolActionBar failure={error} primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={documents.length} outputSummary={saved?.name ?? (mode === "pdf-merge" ? `${plural(documents.reduce((total, doc) => total + doc.info.pages, 0), "page")} in the result` : "")} {status} {problem} progress={stage === "writing" || stage === "fitting" ? completed : 0} progressMax={(stage === "writing" || stage === "fitting") && total > 1 ? total : 0} progressLabel={stage === "fitting" ? "Pages placed" : "Files written"} onprimary={save} oncancel={cancel} />
+        <ToolActionBar failure={error} primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={documents.length} outputSummary={saved?.name ?? (mode === "pdf-merge" ? `${plural(documents.reduce((total, doc) => total + doc.info.pages, 0), "page")} in the result` : "")} {status} problem={saved ? "" : problem} progress={stage === "writing" || stage === "fitting" ? completed : 0} progressMax={(stage === "writing" || stage === "fitting") && total > 1 ? total : 0} progressLabel={stage === "fitting" ? "Pages placed" : "Files written"} onprimary={save} oncancel={cancel} />
     {/if}
     {/snippet}
   </ToolWorkspace>

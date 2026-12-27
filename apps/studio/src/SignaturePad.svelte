@@ -3,6 +3,7 @@
   a visual mark only; nothing here makes a certificate signature.
 -->
 <script lang="ts">
+  import PictureField from "./controls/PictureField.svelte";
   import Segmented from "./controls/Segmented.svelte";
   import TextField from "./controls/TextField.svelte";
   import Toggle from "./controls/Toggle.svelte";
@@ -128,7 +129,7 @@
       {/each}
     </div>
   {:else}
-    <label class="file-pick">PNG, JPEG or WebP picture<input type="file" accept="image/png,image/jpeg,image/webp" onchange={upload} /></label>
+    <PictureField label="PNG, JPEG or WebP picture" onpick={upload} />
     <p class="help">A photo of a signature on white paper works: its background is removed.</p>
   {/if}
   <Toggle label="Keep it on this computer to use again" bind:checked={keep} />

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TextField from "./controls/TextField.svelte";
   import MarkIcon from "./MarkIcon.svelte";
   import { intoView } from "./intoView";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
@@ -11,7 +12,7 @@
   import FileTray from "./workspace/FileTray.svelte";
   import type { ManagerItem } from "./FileManager.svelte";
   import DropStart from "./DropStart.svelte";
-  import { explain } from "./errors";
+  import { ended, explain } from "./errors";
   import OperationIcon from "./OperationIcon.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import Toggle from "./controls/Toggle.svelte";
@@ -67,7 +68,7 @@
   $effect(()=>{if(smoke&&valid&&!smokeStarted){smokeStarted=true;void tick().then(()=>make());}});
   function resetSettings(){paper="a4";orientation="auto";margin=10;fit="fit";columns=1;rows=1;gap=5;customWidth=210;customHeight=297;dpi=96;alignment="center";background="#ffffff";separate=false;lossy=false;quality=85;pageNumbers=false;title="";author="";mode=startDestination();directory=outputDefault.folder??directory;}
   async function folder(){try{directory=(await invoke<typeof directory>("choose_output_directory"))??directory;}catch(e){error=explain(e);}}
-  async function make(){if(!valid||busy)return;const exportingSignature=signature;busy=true;error="";status="Preparing your PDF…";stage="waiting";completed=0;total=ordered.length;const progress=new Channel<{stage:string;completed?:number;total?:number}>();progress.onmessage=p=>{stage=p.stage;completed=p.completed??completed;total=p.total??total;status=stage==="validating"?"Checking the PDF and its images…":stage==="committing"?"Saving the verified result…":stage==="waiting"?"Waiting for another job…":`Preparing images · ${completed} of ${total}`;};try{saved=await invoke<Saved>("create_image_pdf",{items,options,outputDirectoryId:mode==="folder"?directory?.id:null,progress});savedSignature=exportingSignature;onsaved?.(saved);status=`${saved.pages} page${saved.pages===1?"":"s"} ready. Originals unchanged.`;}catch(e){error=explain(e);status="No new result was published. Your originals are unchanged.";}finally{busy=false;stage="";}}
+  async function make(){if(!valid||busy)return;const exportingSignature=signature;busy=true;error="";status="Preparing your PDF…";stage="waiting";completed=0;total=ordered.length;const progress=new Channel<{stage:string;completed?:number;total?:number}>();progress.onmessage=p=>{stage=p.stage;completed=p.completed??completed;total=p.total??total;status=stage==="validating"?"Checking the PDF and its images…":stage==="committing"?"Saving the verified result…":stage==="waiting"?"Waiting for another job…":`Preparing images · ${completed} of ${total}`;};try{saved=await invoke<Saved>("create_image_pdf",{items,options,outputDirectoryId:mode==="folder"?directory?.id:null,progress});savedSignature=exportingSignature;onsaved?.(saved);status=`${saved.pages} page${saved.pages===1?"":"s"} ready. Originals unchanged.`;}catch(e){[error,status]=ended(e,"Nothing was saved. Your originals are unchanged.");}finally{busy=false;stage="";}}
   async function cancel(){status="Stopping at a safe checkpoint…";await invoke("cancel_job");}
   async function access(action:string){if(!saved)return;try{await invoke(action,{id:saved.id});}catch(e){error=explain(e);}}
   let trayOpen=$state(false);
@@ -134,7 +135,7 @@
         <Toggle label="Add page numbers" bind:checked={pageNumbers}/>
         <Toggle label="Use JPEG compression for smaller PDFs" bind:checked={lossy}/>
         {#if lossy}<SliderField label="JPEG quality" min={1} max={100} bind:value={quality} defaultValue={85}/><p class="help">Image colours may change. Transparency stays lossless.</p>{:else}<p class="help">Lossless image storage keeps the decoded pixels. Images with supported colour profiles are converted to sRGB.</p>{/if}
-        <label class="input-row">PDF title<input maxlength="1000" bind:value={title}/></label><label class="input-row">PDF author<input maxlength="1000" bind:value={author}/></label>
+        <TextField label="PDF title" maxlength={1000} bind:value={title} /><TextField label="PDF author" maxlength={1000} bind:value={author} />
       </Advanced>
       <Segmented label="Save PDF" bind:value={mode} options={[{ value: "originals", label: "Beside the first image" }, { value: "folder", label: "Selected folder" }]} />
       {#if mode==="folder"}<button class="crop-reset" onclick={folder}>{directory?`Change ${directory.name}`:"Choose output folder"}</button>{/if}

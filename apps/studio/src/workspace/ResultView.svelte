@@ -10,6 +10,7 @@
     size,
     change = "",
     notices = [],
+    failures = [],
     preview,
     openLabel = "Open",
     onopen,
@@ -20,6 +21,8 @@
     size: string;
     change?: string;
     notices?: string[];
+    /** Files of the batch that could not be processed, and why. */
+    failures?: { name: string; message: string }[];
     preview?: Snippet;
     openLabel?: string;
     onopen: (id: string) => void;
@@ -34,13 +37,20 @@
 </script>
 
 <div class="tw-result" role="status">
-  <div class="tw-result-head">
-    <span class="tw-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle class="ring" cx="12" cy="12" r="10" /><path class="tick" d="M7 12.5l3.2 3.2L17 8.8" /></svg></span>
+  <div class="tw-result-head" class:is-partial={!!failures.length}>
+    <span class="tw-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle class="ring" cx="12" cy="12" r="10" />{#if failures.length}<path d="M12 7v6M12 16.6v.1" />{:else}<path class="tick" d="M7 12.5l3.2 3.2L17 8.8" />{/if}</svg></span>
     <div>
-      <h2>{one ? "Saved" : `${outputs.length} files saved`}</h2>
+      <h2>{failures.length ? `${outputs.length} saved, ${failures.length} failed` : one ? "Saved" : `${outputs.length} files saved`}</h2>
       <p>{size}{change ? ` · ${change}` : ""}</p>
     </div>
   </div>
+  {#if failures.length}
+    <div class="tw-failures" role="alert">
+      <strong>{failures.length === 1 ? "1 file could not be processed" : `${failures.length} files could not be processed`}</strong>
+      <ul>{#each failures.slice(0, limit) as failure}<li><b title={failure.name}>{failure.name}</b><span>{failure.message}</span></li>{/each}</ul>
+      {#if failures.length > limit}<p>And {failures.length - limit} more.</p>{/if}
+    </div>
+  {/if}
   {#if preview}<div class="tw-result-preview">{@render preview()}</div>{/if}
   {#each notices as notice}<p class="tw-note">{notice}</p>{/each}
   <ul class="tw-outputs">
@@ -49,7 +59,7 @@
         <span class="tw-out-tile" aria-hidden="true">{output.directory ? "DIR" : ext(output.name)}</span>
         <span class="tw-out-text"><strong class="tw-out-name" title={output.name}>{output.name}</strong><small>{output.directory ? "Folder" : sizeOf(output.bytes)}</small></span>
         <span class="tw-out-actions">
-          <button class="tw-btn" onclick={() => onopen(output.id)}>{output.directory ? "Open folder" : openLabel}</button>
+          <button class="tw-btn" onclick={() => onopen(output.id)} aria-label={`${output.directory ? "Open folder" : openLabel}: ${output.name}`}>{output.directory ? "Open folder" : openLabel}</button>
           <button class="tw-btn" onclick={() => onreveal(output.id)} aria-label={`Show ${output.name} in its folder`} title="Show in folder">Show</button>
         </span>
       </li>

@@ -16,7 +16,7 @@
   let { id, name, format, password = "", overlay, onlayout, before }: {
     id: string; name: string; format: string; password?: string;
     /** Drawn over each page. */
-    overlay?: Snippet<[[number, number]]>;
+    overlay?: Snippet<[[number, number], number?]>;
     /** Width and height in points of every page. */
     onlayout?: (sizes: [number, number][]) => void;
     /** The same pages before the change, compared when there are as many. */
@@ -142,7 +142,7 @@
   });
 </script>
 
-{#snippet over(page: ViewPage)}{@render overlay?.([page.width, page.height])}{/snippet}
+{#snippet over(page: ViewPage, i: number)}{@render overlay?.([page.width, page.height], pages.length > 1 ? i + 1 : undefined)}{/snippet}
 {#snippet art(slide: Slide)}
   {#if slide.picture}<img class="backdrop" src={slide.picture} alt="" />{/if}
   {#each slide.items as item}

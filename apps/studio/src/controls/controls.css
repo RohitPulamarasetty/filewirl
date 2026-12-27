@@ -19,7 +19,7 @@
 .studio .field.inline > .field-label { flex: 1 1 auto; }
 .studio .field.inline > .field-control { flex: 0 1 auto; }
 .studio .field.inline > :is(.field-help, .field-error) { flex: 1 0 100%; }
-.studio .field-label { font-size: var(--t-sm); font-weight: 560; color: var(--ink); min-width: 0; }
+.studio .field-label { font-size: var(--t-sm); font-weight: 620; color: var(--fw-ink); min-width: 0; }
 .studio .field-control { min-width: 0; max-width: 100%; }
 .studio .field-help { margin: 0; font-size: var(--t-xs); line-height: 1.45; color: var(--muted); }
 .studio .field-error { margin: 0; font-size: var(--t-xs); line-height: 1.45; color: var(--fw-danger, #c0392b); }
@@ -132,3 +132,11 @@
 .studio .field-grid .stepper { flex-wrap: nowrap; }
 .studio .field-grid .stepper-box { flex: 1 1 auto; min-width: 0; }
 .studio .field-grid .stepper-box input[type="number"] { flex: 1 1 0; width: 100%; min-width: 0; }
+
+/* A picture from disk: one button, with the browser's file control over it. */
+.studio .picture-field { position: relative; display: grid; gap: 6px; margin-block: var(--s-3); }
+.studio .picture-button { display: flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 var(--s-3); box-sizing: border-box; border: 1px solid var(--hairline-strong); border-radius: var(--r-sm); background: var(--fw-panel); color: var(--fw-ink); font-size: var(--t-sm); font-weight: 600; }
+.studio .picture-field input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; margin: 0; opacity: 0; cursor: pointer; }
+.studio .picture-field input[type="file"]::file-selector-button { cursor: pointer; }
+.studio .picture-field:hover .picture-button { background: var(--hover); }
+.studio .picture-field:has(input:focus-visible) .picture-button { outline: 2px solid var(--focus); outline-offset: 2px; }

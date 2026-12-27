@@ -12,7 +12,7 @@
   import FileTray from "./workspace/FileTray.svelte";
   import type { ManagerItem } from "./FileManager.svelte";
   import DropStart from "./DropStart.svelte";
-  import { explain } from "./errors";
+  import { ended, explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { untrack, tick } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
@@ -257,8 +257,7 @@
       onsaved?.(saved, settings);
       status = `${saved.name} is ready. Your originals are unchanged.`;
     } catch (e) {
-      error = explain(e);
-      status = "No new image was saved. Your originals are unchanged.";
+      [error, status] = ended(e, "No new image was saved. Your originals are unchanged.");
     } finally {
       busy = false; stage = "";
     }

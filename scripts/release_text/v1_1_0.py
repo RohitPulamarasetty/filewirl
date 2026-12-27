@@ -32,6 +32,8 @@ EDITS = [
         },
         {
           "heading": "Version 1.0.0, 25 December 2026",'''),
+    ("docs/testing-guide.md", "On Windows, right-click a file and choose Quick actions with Filewirl. On Linux, use the file manager menu.",
+     "On Windows and Linux, hold Shift while you drag a file, and also try Quick actions with Filewirl in the file manager's menu."),
     # Reading scans on Linux stops needing an installed Tesseract.
     (PAGES, "depend on your computer; on Linux it needs Tesseract installed.",
      "depend on your computer; on Linux English is included and an installed Tesseract adds others."),

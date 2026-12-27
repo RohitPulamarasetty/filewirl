@@ -26,13 +26,13 @@
   ];
   const names = [
     "Top left",
-    "Top center",
+    "Top centre",
     "Top right",
     "Middle left",
-    "Center",
+    "Centre",
     "Middle right",
     "Bottom left",
-    "Bottom center",
+    "Bottom centre",
     "Bottom right",
   ];
   const anchors = $derived(ids ?? imageAnchors);

@@ -16,7 +16,7 @@
 .studio .table-scroll tbody tr:nth-child(even) td:not(.rowno) { background: color-mix(in srgb, var(--fw-ink) 2.2%, transparent); }
 .studio .table-scroll tbody tr:hover td:not(.rowno), .studio .table-scroll tbody tr:hover th { background: color-mix(in srgb, var(--fw-accent) 9%, transparent); }
 .studio .table-scroll td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: var(--t-xs); }
-.studio .sheet-tabs { margin: 0; gap: 4px; padding: 3px; align-self: flex-start; border-radius: var(--r-md); background: var(--hover); }
+.studio .sheet-tabs { flex: none; max-height: 112px; overflow-y: auto; margin: 0; gap: 4px; padding: 3px; align-self: flex-start; border-radius: var(--r-md); background: var(--hover); }
 .studio .sheet-tabs button { border: 0; border-radius: var(--r-sm); padding: 5px 14px; background: transparent; color: var(--fw-muted); font-size: var(--t-sm); font-weight: 560; transition: background var(--dur-hover), color var(--dur-hover), box-shadow var(--dur-hover); }
 .studio .sheet-tabs button:hover { color: var(--fw-ink); }
 .studio .sheet-tabs button.on { background: var(--fw-panel); color: var(--fw-accent); box-shadow: var(--elev-1); border: 0; font-weight: 650; }

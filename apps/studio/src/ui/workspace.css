@@ -114,6 +114,13 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
 .tw-outputs { list-style: none; display: grid; overflow: auto; }
 .tw-out-name { flex: 1; min-width: 0; font-size: var(--t-xs); font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; }
 .tw-note { margin: 0; font-size: var(--t-xs); color: var(--fw-muted); }
+/* Files of a batch that were left out, beside the ones that worked. */
+.tw-failures { padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--fw-danger) 30%, var(--fw-line)); border-radius: 12px; background: color-mix(in srgb, var(--fw-danger) 6%, transparent); font-size: var(--t-xs); }
+.tw-failures > strong { display: block; color: var(--fw-danger); }
+.tw-failures ul { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.tw-failures li { display: grid; gap: 2px; min-width: 0; }
+.tw-failures b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.tw-failures p { margin: 8px 0 0; }
 .tw-again { justify-content: center; }
 .tw-result-preview { border-radius: var(--r-md); overflow: hidden; }
 @keyframes tw-tick { to { stroke-dashoffset: 0; } }

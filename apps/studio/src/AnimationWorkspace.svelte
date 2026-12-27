@@ -1,13 +1,12 @@
 <script lang="ts">
   import { intoView } from "./intoView";
   import { track } from "./controls/track";
-  import Stepper from "./controls/Stepper.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import DropStart from "./DropStart.svelte";
-  import { explain } from "./errors";
-  import { onMount, tick } from "svelte";
+  import { ended, explain } from "./errors";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import OperationIcon from "./OperationIcon.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
@@ -53,7 +52,6 @@
     bytes: number;
     delay_ms?: number;
   };
-  let previewRun: Promise<void> | null = null;
   let selected = $state<Selection | null>(null);
   let frame = $state(1);
   let preview = $state("");
@@ -78,7 +76,7 @@
     selected = value;
     frame = 1;
     preview = "";
-    previewIndex = -1;
+    previewIndex = failedIndex = -1;
     saved = [];
   }
   function forget() {
@@ -90,6 +88,7 @@
     if (busy) return;
     busy = true;
     error = "";
+    await drawing;
     try {
       const value = await invoke<Selection | null>("choose_animation");
       if (value?.id !== selected?.id) open(value);
@@ -102,30 +101,42 @@
       busy = false;
     }
   }
-  async function showFrame() {
-    if (busy || !selected || !valid) return;
-    busy = true;
-    error = "";
-    status = "Compositing the selected frame…";
-    const index = frame - 1;
-    try {
-      preview = await invoke<string>("preview_animation", {
-        id: selected.id,
-        index,
-      });
-      previewIndex = index;
-      status = `Frame ${index + 1} preview ready. Nothing saved.`;
-    } catch (e) {
-      error = explain(e);
-      status = "Frame preview stopped.";
-    } finally {
-      busy = false;
+  // The chosen frame draws itself. One picture is made at a time; when the choice has
+  // moved on meanwhile, the newest one is drawn next and those in between are skipped.
+  let failedIndex = $state(-1);
+  let drawError = $state("");
+  let drawing: Promise<void> | null = null;
+  async function draw() {
+    while (selected && valid && !busy && frame - 1 !== previewIndex && frame - 1 !== failedIndex) {
+      const { id } = selected;
+      const index = frame - 1;
+      try {
+        const picture = await invoke<string>("preview_animation", { id, index });
+        if (selected?.id !== id) continue;
+        preview = picture;
+        previewIndex = index;
+        failedIndex = -1;
+      } catch (e) {
+        if (selected?.id !== id) continue;
+        failedIndex = index;
+        drawError = explain(e);
+      }
     }
   }
+  $effect(() => {
+    void [selected, frame, busy, failedIndex];
+    untrack(() => {
+      if (!drawing) drawing = draw().finally(() => (drawing = null));
+    });
+  });
+  onDestroy(() => {
+    if (drawing) void invoke("cancel_job").catch(() => {});
+  });
   async function save() {
     if (busy || !selected || !valid) return;
     busy = true;
     error = "";
+    await drawing;
     status = "Extracting and validating a new PNG…";
     const progress = new Channel<{ stage: string }>();
     progress.onmessage = ({ stage }) => {
@@ -143,8 +154,7 @@
       saved = [result, ...saved].slice(0, 100);
       status = `Saved ${result.name} beside the original.`;
     } catch (e) {
-      error = explain(e);
-      status = "Frame extraction stopped.";
+      [error, status] = ended(e, "Nothing was saved. Your original is unchanged.");
     } finally {
       busy = false;
     }
@@ -153,6 +163,7 @@
     if (busy || !selected) return;
     busy = true;
     error = "";
+    await drawing;
     status = "Extracting and validating all frames…";
     const progress = new Channel<{
       stage: string;
@@ -177,8 +188,7 @@
       saved = [result, ...saved].slice(0, 100);
       status = `Saved ${result.frames} frames and timing manifest in ${result.name}.`;
     } catch (e) {
-      error = explain(e);
-      status = "Frame folder extraction stopped.";
+      [error, status] = ended(e, "Nothing was saved. Your original is unchanged.");
     } finally {
       listening = false;
       busy = false;
@@ -209,8 +219,7 @@
           if (allFramesSmoke) {
             void saveAll();
           } else {
-            previewRun = showFrame();
-            await previewRun;
+            await drawing;
             await tick();
             void save();
           }
@@ -240,26 +249,25 @@
     </div>
     <figure class="animation-preview anim-stage">
       {#if preview}<img src={preview} alt={`Composited frame ${previewIndex + 1} of ${selected.name}`} />
-      {:else}<p>Preview a selected frame to inspect its appearance.</p>{/if}
+      {:else if failedIndex < 0}<p role="status">Drawing the frame…</p>{/if}
       <figcaption>
-        {#if preview && previewIndex !== frame - 1}<span class="anim-stale">Showing frame {previewIndex + 1}. Preview the selected frame to update.</span> {/if}<span>Preview limited to 2048 px. Saved PNGs use the full canvas size.</span>
+        {#if valid && failedIndex === frame - 1}<span class="anim-stale" role="alert">Frame {frame} couldn’t be drawn. {drawError}</span> <button type="button" onclick={() => (failedIndex = -1)}>Try again</button>{:else if preview && valid && previewIndex !== frame - 1}<span class="anim-stale">Drawing frame {frame}…</span>{/if} <span>Preview limited to 2048 px. Saved PNGs use the full canvas size.</span>
       </figcaption>
     </figure>
-    <label class="anim-scrub"><span>Frame</span>
+    <div class="anim-scrub"><span aria-hidden="true">Frame</span>
       <input type="range" min="1" max={selected.info.frames.length} step="1" bind:value={frame} style={track(frame, 1, selected.info.frames.length)} disabled={busy} aria-label="Choose a frame" />
-      <output>{frame} / {selected.info.frames.length}</output>
-    </label>
+      <span class="anim-number"><input type="number" min="1" max={selected.info.frames.length} step="1" bind:value={frame} disabled={busy} aria-label="Frame number" aria-invalid={!valid} /> of {selected.info.frames.length}</span>
+    </div>
     {#if saved.length}<section class="anim-saved" aria-label="Extracted frames">
       <h3>Saved frames</h3>
       {#each saved as result}<div class="animation-result">
           <span>{result.name}<small>{result.frames ? `${result.frames} frames · ` : ""}{result.width} × {result.height} · {size(result.bytes)}</small></span>
-          <button onclick={() => reveal(result.id)}>Reveal {result.name}</button>
+          <button onclick={() => reveal(result.id)} aria-label={`Show ${result.name} in its folder`}>Show</button>
         </div>{/each}
     </section>{/if}
   </section>
   <section class="pdf-settings anim-panel" tabindex="0" aria-label="Frame extraction settings">
-    <header class="panel-head"><h2 class="panel-title">Frame</h2></header>
-    <Stepper label="Frame number" min={1} max={selected.info.frames.length} defaultValue={1} bind:value={frame} disabled={busy} />
+    <header class="panel-head"><h2 class="panel-title">About this frame</h2></header>
     {#if details}
       <dl class="anim-details">
         <div><dt>Delay</dt><dd>{details.delay_ms} ms</dd></div>
@@ -283,14 +291,14 @@
   </DropStart>{/if}
 {@render animationBody()}
 {:else}
-  <ToolWorkspace hasStage={true} settingsTitle="Frame">
+  <ToolWorkspace hasStage={true} settingsTitle="About this frame">
     {#snippet wsHeader()}<ToolHeader icon="frames" title="Extract GIF frames" description="Choose a frame. Keep its composited appearance in a new PNG." actions={headerActions} />{/snippet}
     {#snippet wsTray()}<FileTray items={[{ id: "gif", name: selected!.name, kind: "GIF", meta: `${selected!.info.width} × ${selected!.info.height} · ${selected!.info.frames.length} frames` }]} activeId="gif" total={size(selected!.bytes)} busy={busy} selectable={false} canReplace={false} onmove={() => {}} onremove={forget} onadd={choose} onclear={forget} />{/snippet}
     {#snippet wsBody()}
       {@render animationStage()}
     {/snippet}
     {#snippet wsFooter()}
-  <ToolActionBar failure={error} primaryLabel="Save selected frame as PNG" primaryDisabled={!valid} {busy} count={1} outputSummary={`Frame ${frame} of ${selected!.info.frames.length} · PNG`} {status} problem={error} problemRole="alert" secondaryLabel="Preview selected frame" secondaryDisabled={!valid} onsecondary={() => { previewRun = showFrame(); }} tertiaryLabel="Save all frames as PNG" ontertiary={() => { void saveAll(); }} onprimary={() => { void save(); }} oncancel={() => { void cancel(); }} cancelAriaLabel="Cancel operation" />
+  <ToolActionBar failure={error} primaryLabel="Save selected frame as PNG" primaryDisabled={!valid} {busy} count={1} outputSummary={`Frame ${frame} of ${selected!.info.frames.length} · PNG`} {status} problem={error} problemRole="alert" tertiaryLabel="Save all frames as PNG" ontertiary={() => { void saveAll(); }} onprimary={() => { void save(); }} oncancel={() => { void cancel(); }} cancelAriaLabel="Cancel operation" />
     {/snippet}
   </ToolWorkspace>
 {/if}
@@ -305,8 +313,10 @@
   .anim-stage p { margin: 0; color: var(--fw-muted); }
   .anim-stage figcaption { color: var(--fw-muted); font-size: var(--t-xs); text-align: center; }
   .anim-scrub { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); margin-top: var(--s-3); font-size: var(--t-xs); font-weight: 600; color: var(--fw-muted); }
-  .anim-scrub output { font-variant-numeric: tabular-nums; color: var(--fw-ink); }
-  .anim-scrub input { width: 100%; accent-color: var(--fw-accent); }
+  .anim-number { white-space: nowrap; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+  .anim-scrub > input { width: 100%; accent-color: var(--fw-accent); }
+  .anim-number input { width: 58px; height: 30px; min-height: 30px; padding: 0 6px; box-sizing: border-box; border: 1px solid var(--field-line); border-radius: var(--r-sm); background: var(--fw-panel); color: var(--fw-ink); font: inherit; text-align: center; }
+  .anim-number input[aria-invalid="true"] { border-color: var(--fw-danger, #c0392b); }
   .anim-details { display: grid; gap: 0; margin: var(--s-3) 0; }
   .anim-details > div { display: flex; justify-content: space-between; gap: var(--s-3); padding: 8px 0; border-bottom: 1px solid var(--hairline); font-size: var(--t-sm); }
   .anim-details dt { color: var(--fw-muted); }

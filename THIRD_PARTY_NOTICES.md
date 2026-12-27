@@ -11,7 +11,7 @@ The supplied Filewirl logo and its derivatives are governed by the [branding pol
 
 Platform and GitHub marks belong to their respective owners; their inclusion does not imply endorsement. The CC0 dedication does not grant trademark rights.
 
-The Rust core and CLI dependencies are pinned in `Cargo.lock`. Their complete license texts, copyright notices and Rust runtime notices are retained in [RUST-NOTICES.txt](assets/licenses/RUST-NOTICES.txt). This includes the exact image codecs and their build dependencies. No AI model is distributed; the media engine described below is the only separate program.
+The Rust core and CLI dependencies are pinned in `Cargo.lock`. Their complete license texts, copyright notices and Rust runtime notices are retained in [RUST-NOTICES.txt](assets/licenses/RUST-NOTICES.txt). This includes the exact image codecs and their build dependencies. Two separate programs come with Filewirl, both described below: the media engine and, on Linux, the text reader, whose English model is the only trained model distributed.
 
 The website’s Earth sample uses NASA’s Apollo 17 photograph, with the [public-domain transparent edition by Cody escouade delta](https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png). NASA / Apollo 17 retains the photographic credit. The supplied transparent PNG is used without further retouching; resized and transformed demo outputs were generated with Filewirl. [NASA’s media usage terms](https://www.nasa.gov/nasa-brand-center/images-and-media/) apply without implied endorsement. The image is not claimed as original Filewirl artwork.
 

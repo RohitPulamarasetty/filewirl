@@ -32,6 +32,9 @@ Version 1.1.0 adds a page viewer to the PDF tools, a better search and a guide f
 - Trimming reaches the very end of a recording, and screen recordings whose frame rate changes keep every frame when saved as WebM, or as MP4 on the Mac.
 - When only one of a video's sound tracks is kept, the result says so.
 - The spreadsheet editor keeps renamed and hidden columns after the first save.
+- Choosing another sheet in *Edit a table* asks before it drops your changes.
+- One damaged file no longer stops the rest of a batch. The result names it and says why.
+- Cancel says what happened in the same plain words everywhere, and no longer looks like an error.
 - History, preferences and temporary files: failed changes are reported, and a running job keeps its files.
 
 The [changelog](https://github.com/RohitPulamarasetty/filewirl/blob/main/CHANGELOG.md) has the full list.

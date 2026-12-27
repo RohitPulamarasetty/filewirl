@@ -150,7 +150,8 @@ export function toolDoubles() {
   const run = (args, result) => {
     if (native.mode === "fail") return Promise.reject("The disk is full. Free some space and run this again.");
     emit(args.progress, { stage: "working", completed: 1, total: 3, input_id: "a" });
-    if (native.mode === "hang") return new Promise(() => {});
+    // Stays at work until Cancel, which ends it the way the engine does.
+    if (native.mode === "hang") return new Promise((_, reject) => (native.stop = () => reject("This operation was cancelled.")));
     return result;
   };
   const choose = (result) => (native.choose === "hang" ? new Promise(() => {}) : result);
@@ -168,6 +169,7 @@ export function toolDoubles() {
     convertFileSrc: (id, scheme) => window.__playable?.(id) ?? `${scheme}://localhost/${encodeURIComponent(id)}`,
     invoke: async (command, args) => {
       native.calls.push(command);
+      if (command === "cancel_job") { native.stop?.(); native.stop = null; return null; }
       if (command.startsWith("save_")) native.last = JSON.parse(JSON.stringify(args));
       if (command.startsWith("plugin:webview")) throw Error("no native zoom here");
       if (command === "subscribe_image_drop") native.drops.image = args.updates;
@@ -213,7 +215,7 @@ export function toolDoubles() {
       if (command === "choose_animation") return choose({ id: "g", name: "loading-spinner-animation.gif", bytes: 840_000, info: { width: 480, height: 320, duration_ms: 1200, loop_count: null, frames: Array.from({ length: 12 }, (_, i) => ({ index: i, delay_ms: 100, width: 480, height: 320, left: 0, top: 0, disposal: "keep" })) } });
       if (command === "preview_animation") return scene(480, 320, args.index % 3);
       if (command === "save_animation_frame" || command === "save_animation_frames") return run(args, { id: "o1", name: "loading-spinner-frame-1.png", width: 480, height: 320, bytes: 90_000, index: 0, frames: 12, delay_ms: 100 });
-      if (command === "choose_pdfs") return choose({ documents: ["pdf-merge", "pdf-organize"].includes(tool()) ? pdfs : pdfs.slice(0, 1), rejected: [] });
+      if (command === "choose_pdfs") return choose({ documents: ["pdf-merge", "pdf-organize"].includes(tool()) ? pdfs : tool() === "pdf-unlock" ? [{ ...pdfs[0], info: { ...pdfs[0].info, protected: true } }] : pdfs.slice(0, 1), rejected: [] });
       if (command === "pdf_pages") return args.pages.map((page) => ({ page, width: 595, height: 842, picture: sheetOfPaper(page) }));
       if (command === "pdf_edit_info") return { pages: Array.from({ length: 12 }, () => ({ width: 595, height: 842, rotate: 0 })), digitally_signed: true, protected: false, xfa: "none", fields };
       if (command === "pdf_edit_text") {
@@ -253,6 +255,8 @@ export function toolDoubles() {
           if (args.tool === "archive-extract") return { outputs: [], source_bytes: 0, notices: [], preview: [["photos/harbour.jpg", "2400000"], ["photos/coast-road.webp", "1100000"], ["documents/a-rather-long-folder-name/annual-report-2026-final.pdf", "900000"], ["notes.txt", "2000"]] };
           return { outputs: [], source_bytes: 0, notices: [], preview: args.ids.map((_, i) => [`${stems[i]}.pdf`, `${stems[i]}-01.pdf`]) };
         }
+        // A batch in which one file is damaged: the others are saved, and it is named.
+        if (native.mode === "partial") return run(args, { outputs: [output(1, "quarterly-sales-converted.pdf")], source_bytes: 1_200_000, notices: [], failures: [{ file: 1, name: "a-damaged-file-with-a-rather-long-name-2026-final-v3.docx", message: "This file isn't a readable document package." }] });
         return run(args, { outputs: [output(1, "quarterly-sales-by-region-and-channel-2026-final-v3-converted.pdf"), output(2, "meeting-notes-converted.pdf")], source_bytes: 53_500_000, notices: ["1 embedded font was replaced with a similar one."] });
       }
       if (command === "choose_files") return choose([{ id: "c1", name: "installer-image-2026.dmg", bytes: 812_000_000 }, { id: "c2", name: "annual-report-2026-with-appendices-and-signatures.pdf", bytes: 1_440_000 }]);

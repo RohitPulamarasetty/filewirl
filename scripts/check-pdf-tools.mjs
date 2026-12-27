@@ -157,7 +157,7 @@ try {
     await open("pdf-crop", "Crop PDF", ".tw-settings:visible");
     const panel = page.locator(".tw-settings:visible");
     const margin = (name) => panel.getByRole("spinbutton", { name, exact: true });
-    const frame = page.getByRole("group", { name: "Crop frame" }).first();
+    const frame = page.getByRole("group", { name: /^Crop frame/ }).first();
     await frame.waitFor();
     // The left edge follows the pointer: a tenth of A4's 210 mm.
     const paper = await frame.boundingBox();
@@ -167,7 +167,7 @@ try {
     await page.mouse.up();
     assert.equal(await margin("Left").inputValue(), "21");
     // Arrow keys move an edge a millimetre at a time, Shift ten.
-    await frame.getByRole("slider", { name: "Crop from the bottom" }).focus();
+    await frame.getByRole("slider", { name: /^Crop from the bottom( of page 1)?$/ }).focus();
     await page.keyboard.press("Shift+ArrowUp");
     await page.keyboard.press("ArrowUp");
     assert.equal(await margin("Bottom").inputValue(), "11");
@@ -181,7 +181,7 @@ try {
     await chooseOption(panel.getByRole("combobox", { name: "Save as", exact: true }), "webm");
     await openAdvanced();
     await panel.getByRole("switch", { name: "Crop the picture" }).check();
-    const scene = await page.getByRole("group", { name: "Crop frame" }).boundingBox();
+    const scene = await page.getByRole("group", { name: /^Crop frame/ }).boundingBox();
     assert(Math.abs(scene.width / scene.height - 16 / 9) < 0.01, "the frame covers the letterboxed picture");
     await page.mouse.move(scene.x + scene.width - 4, scene.y + scene.height - 4);
     await page.mouse.down();
@@ -190,12 +190,14 @@ try {
     assert(Math.abs(Number(await margin("Right").inputValue()) - 480) <= 2);
     assert(Math.abs(Number(await margin("Bottom").inputValue()) - 540) <= 2);
     // Dragging inside moves the whole frame and keeps its size.
-    await page.mouse.move(scene.x + scene.width * 0.3, scene.y + scene.height * 0.2);
+    // Whole pixels, as a pointer moves: one of them is several of the video's.
+    const inside = [Math.round(scene.x + scene.width * 0.3), Math.round(scene.y + scene.height * 0.2)], by = Math.round(scene.width * 0.1);
+    await page.mouse.move(...inside);
     await page.mouse.down();
-    await page.mouse.move(scene.x + scene.width * 0.4, scene.y + scene.height * 0.2, { steps: 5 });
+    await page.mouse.move(inside[0] + by, inside[1], { steps: 5 });
     await page.mouse.up();
     const [l, r] = [Number(await margin("Left").inputValue()), Number(await margin("Right").inputValue())];
-    assert(Math.abs(l - 192) <= 2 && Math.abs(l + r - 480) <= 3, `${l} ${r}`);
+    assert(Math.abs(l - (by / scene.width) * 1920) <= 2 && Math.abs(l + r - 480) <= 3, `${l} ${r} after ${by}px of ${scene.width}`);
     await shot("crop-video");
 
     await open("pdf-compress", "Compress PDF");
