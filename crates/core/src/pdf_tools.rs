@@ -1655,7 +1655,15 @@ fn organize(
     verify(&bytes, &sizes, &request.options)?;
     unchanged(&sources)?;
     stage("saving");
-    let output = output::commit(&bytes, first, &directory, "pdf", Some(&stem), cancel)?;
+    let output = output::commit(
+        &bytes,
+        first,
+        &directory,
+        "pdf",
+        Some(&stem),
+        output::Audience::of(&request.inputs),
+        cancel,
+    )?;
     Ok(PdfToolCompleted {
         output,
         files: 1,
@@ -1789,8 +1797,15 @@ fn split(
         };
         if files == 0 && done {
             unchanged(&sources)?;
-            let output =
-                output::commit(&bytes, &source.path, &directory, "pdf", Some(&name), cancel)?;
+            let output = output::commit(
+                &bytes,
+                &source.path,
+                &directory,
+                "pdf",
+                Some(&name),
+                output::Audience::of(&request.inputs),
+                cancel,
+            )?;
             return Ok(PdfToolCompleted {
                 output,
                 files: 1,
@@ -1832,7 +1847,13 @@ fn split(
     unchanged(&sources)?;
     let mut folder = stem;
     folder.push("-split");
-    let output = output::commit_directory(stage, &directory, &folder, cancel)?;
+    let output = output::commit_directory(
+        stage,
+        &directory,
+        &folder,
+        output::Audience::of(&request.inputs),
+        cancel,
+    )?;
     Ok(PdfToolCompleted {
         output,
         files: files as u32,

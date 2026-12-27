@@ -698,6 +698,7 @@ pub fn convert(
         request.output_dir.as_deref().unwrap_or(parent),
         request.to.extension(),
         name.as_deref(),
+        output::Audience::of([&input.path]),
         cancel,
     )?;
     Ok(Completed {

@@ -583,6 +583,7 @@ pub fn combine_images(
         &directory,
         extension,
         Some(stem.as_ref()),
+        output::Audience::of(&request.inputs),
         cancel,
     )?;
     Ok(CombineCompleted {

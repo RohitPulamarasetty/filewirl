@@ -756,7 +756,15 @@ fn create_one(
     }
     cancel.check()?;
     emit("committing", total);
-    let output = output::commit_staged(stage, &inputs[0].input, directory, "pdf", None, cancel)?;
+    let output = output::commit_staged(
+        stage,
+        &inputs[0].input,
+        directory,
+        "pdf",
+        None,
+        output::Audience::of(inputs.iter().map(|i| &i.input)),
+        cancel,
+    )?;
     Ok(ImagePdfCompleted {
         output,
         pages: plan.len() as u32,
@@ -965,7 +973,13 @@ pub fn images_to_pdf(
         .ok_or(Error::InvalidOutput)?
         .to_os_string();
     stem.push("-pdfs");
-    let output = output::commit_directory(stage, &directory, &stem, cancel)?;
+    let output = output::commit_directory(
+        stage,
+        &directory,
+        &stem,
+        output::Audience::of(request.inputs.iter().map(|i| &i.input)),
+        cancel,
+    )?;
     Ok(ImagePdfCompleted {
         output,
         pages: total as u32,

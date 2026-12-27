@@ -293,6 +293,7 @@ pub(crate) fn export_images(
             &directory,
             extension,
             Some(&name(chosen[0])),
+            output::Audience::of([&path]),
             cancel,
         )?;
         return Ok(PdfToolCompleted {
@@ -339,7 +340,13 @@ pub(crate) fn export_images(
     crate::codec::unchanged(&path, &before)?;
     let mut folder = stem;
     folder.push("-images");
-    let output = output::commit_directory(stage, &directory, &folder, cancel)?;
+    let output = output::commit_directory(
+        stage,
+        &directory,
+        &folder,
+        output::Audience::of([&path]),
+        cancel,
+    )?;
     Ok(PdfToolCompleted {
         output,
         files: total as u32,

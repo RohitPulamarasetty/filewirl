@@ -426,7 +426,17 @@ pub fn edit_pdf(
         codec::unchanged(path, before)?;
     }
     stage("saving");
-    let output = output::commit(&bytes, &source.path, &directory, "pdf", Some(&stem), cancel)?;
+    let output = output::commit(
+        &bytes,
+        &source.path,
+        &directory,
+        "pdf",
+        Some(&stem),
+        output::Audience::of(
+            std::iter::once(&source.path).chain(extra_inputs.iter().map(|(p, _)| p)),
+        ),
+        cancel,
+    )?;
     Ok(PdfEditCompleted {
         output,
         pages: actual.len() as u32,

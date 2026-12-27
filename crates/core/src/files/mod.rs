@@ -1041,6 +1041,7 @@ impl Context<'_> {
             &directory,
             extension,
             stem.map(OsStr::new),
+            output::Audience::of(self.inputs()),
             self.cancel,
         )?;
         done.outputs.push(FileToolOutput {
@@ -1085,6 +1086,7 @@ impl Context<'_> {
             &directory,
             extension,
             stem.map(OsStr::new),
+            output::Audience::of(self.inputs()),
             self.cancel,
         )?;
         done.outputs.push(FileToolOutput {
@@ -1110,7 +1112,13 @@ impl Context<'_> {
     ) -> Result<PathBuf, Error> {
         let bytes = directory_bytes(stage.path())?;
         let directory = fs::canonicalize(self.directory(input)?)?;
-        let path = output::commit_directory(stage, &directory, OsStr::new(stem), self.cancel)?;
+        let path = output::commit_directory(
+            stage,
+            &directory,
+            OsStr::new(stem),
+            output::Audience::of(self.inputs()),
+            self.cancel,
+        )?;
         done.outputs.push(FileToolOutput {
             bytes,
             path: path.clone(),
