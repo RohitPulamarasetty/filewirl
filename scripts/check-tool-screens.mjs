@@ -130,6 +130,8 @@ function measure() {
         break;
       }
     }
+    // The system's own button: light in a dark theme on some systems, with the app's light text on it.
+    if (el.tagName === "BUTTON" && getComputedStyle(el).borderTopStyle === "outset") found.push(`button without a style: ${label(el)}`);
     if (el.tagName === "BUTTON" && el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).textOverflow !== "ellipsis" && getComputedStyle(el).overflow !== "visible")
       found.push(`clipped button text: ${label(el)}`);
   }
@@ -220,6 +222,10 @@ try {
       const page = await context.newPage();
       let errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
+      // The first page of a browser just started is not timed: wait until it draws.
+      await page.goto(base);
+      await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
       for (const tool of registry.filter((t) => !only || only.includes(t.id))) {
         const where = `${tool.id} ${sizeName} ${theme}`;
         const shot = (state) => shots && page.screenshot({ path: join(shots, `${tool.id}--${sizeName}-${theme}-${engine}--${state}.png`) });
@@ -335,7 +341,10 @@ try {
             }
             if (mode === "ok" || mode === "partial") {
               // What was saved can be opened from where the person is, at every window size.
-              const reach = await (tool.id === "palette" ? page.locator("main .palette-list input:visible") : page.locator("main button:visible").filter({ hasText: /^(Open|Open PDF|Open folder|Show|Show in folder)$/ })).evaluateAll((all) => all.some((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
+              const look = () => (tool.id === "palette" ? page.locator("main .palette-list input:visible") : page.locator("main button:visible").filter({ hasText: /^(Open|Open PDF|Open folder|Show|Show in folder)$/ })).evaluateAll((all) => all.some((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
+              // A slow computer draws the result later than the pause above; it has two seconds.
+              let reach = await look();
+              for (let i = 0; !reach && i < 20; i++) { await page.waitForTimeout(100); reach = await look(); }
               const covered = await page.evaluate(() => {
                 const close = [...document.querySelectorAll("main .tw-drawer-close")].find((el) => el.checkVisibility()), c = close?.getBoundingClientRect();
                 return c && [...document.querySelectorAll("main :is(.tw-settings, .pdf-settings) button")].filter((el) => el !== close && el.checkVisibility()).filter((el) => { const r = el.getBoundingClientRect(); return r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top; }).map((el) => el.textContent.trim())[0];

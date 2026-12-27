@@ -78,7 +78,7 @@ try {
       const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
       assert.deepEqual(found.map((v) => `${name} ${v.id} ${v.nodes.map((n) => n.target).join(" ")}`), []);
     };
-    const pager = (name) => page.getByRole("group", { name, exact: true });
+    const pager = (name) => page.getByRole("group", { name: new RegExp(`^${name} of `) });
     await open("slides-convert", "Convert presentations", ".document-preview");
     const shown = page.locator(".show .slide");
     await shown.getByText("Coastal survey").waitFor();

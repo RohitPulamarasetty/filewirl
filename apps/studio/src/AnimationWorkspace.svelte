@@ -265,7 +265,7 @@
       <h3>Saved frames</h3>
       {#each saved as result}<div class="animation-result">
           <span>{result.name}<small>{result.frames ? `${result.frames} frames · ` : ""}{result.width} × {result.height} · {size(result.bytes)}</small></span>
-          <button onclick={() => reveal(result.id)} aria-label={`Show ${result.name} in its folder`}>Show</button>
+          <button class="secondary" onclick={() => reveal(result.id)} aria-label={`Show ${result.name} in its folder`}>Show</button>
         </div>{/each}
     </section>{/if}
     <header class="panel-head"><h2 class="panel-title">About this frame</h2></header>

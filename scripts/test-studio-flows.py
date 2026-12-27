@@ -309,6 +309,42 @@ def _(desk):
     return ", ".join(names)
 
 
+@flow("renaming originals asks first, then changes only the names")
+def _(desk):
+    # Files of its own: every other original is checked to be untouched at the end.
+    folder = desk.fx.folder.parent / "to rename"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    files = [folder / f"place {n}.txt" for n in ("one", "two")]
+    for path in files:
+        path.write_text(f"contents of {path.name}\n")
+
+    def there():
+        return {p.name: p.read_text() for p in folder.glob("*place*.txt")}
+
+    before = there()
+    desk.tool("batch-rename", files)
+    desk.s.press("Rename originals")
+    time.sleep(0.3)
+    desk.s.fill("Find", "place", exact=True)
+    desk.s.fill("Replace with", "kept place", exact=True)
+    time.sleep(0.6)
+    desk.go()
+    desk.s.until(lambda: desk.s.find("Rename files", "dialog"), "no question before renaming", 5)
+    desk.s.press("Cancel", "dialog")
+    time.sleep(0.4)
+    assert there() == before, f"Cancel renamed something: {there()}"
+    desk.go()
+    desk.s.until(lambda: desk.s.find("Rename files", "dialog"), "no question the second time", 5)
+    desk.s.press("Rename files", "dialog")
+    desk.s.until(lambda: there() != before, "nothing was renamed", 10)
+    desk.finish()
+    after = there()
+    assert sorted(after) == [n.replace("place", "kept place") for n in sorted(before)], after
+    assert sorted(after.values()) == sorted(before.values()), after
+    return ", ".join(sorted(after))
+
+
 def manage(desk):
     if not desk.s.find(re.compile("^(Hide|Close) files|^Done$"), "files"):
         desk.s.press(re.compile("^Manage files"), "files")
