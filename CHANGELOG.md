@@ -4,12 +4,18 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
-The published release is 1.0.0. Builds of this source are 1.0.1 release candidates until it is published.
+The published release is 1.0.0. Builds of this source are 1.1.0 release candidates until it is published.
 
 ### Added
+- A page viewer for every PDF tool. It shows every page of a document of any length, with zoom, thumbnails, go to page and keys, and draws only the pages you look at.
+- Compare a picture with its original at actual pixels, with a divider you can drag.
+- Previews for more kinds of file, and a button to try again when one can't be drawn.
+- A **Guide** button in each tool. It opens that tool's page on the website in your browser.
+- The Linux packages read text in scans without installing anything, for English. An installed Tesseract still comes first and adds its languages.
 - Wirl on Windows and Linux: hold Shift while you drag files and drop them on an action. Settings, Wirl and startup turns it on, off, or on for every drag. Native Wayland windows don't let other programs see a drag, so there Wirl opens from the file manager's menu, and Settings says so.
 
 ### Changed
+- Search understands misspelt words and words run together. It still works without a connection.
 - Compress PDF packs text, fonts and drawings tighter without touching the pictures, and never saves a copy that isn't smaller: it says the file is already compact.
 - Compress PDF leaves charts, screenshots and line art lossless, because JPEG would blur them.
 - Tool cards have the same height and larger text on every page.

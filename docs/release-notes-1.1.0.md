@@ -1,11 +1,16 @@
 > **Status:** not published.
 
-## Filewirl 1.0.1
+## Filewirl 1.1.0
 
-Version 1.0.1 corrects 1.0.0 after a check of every tool, and brings Wirl's drag gesture to Windows and Linux. If you have 1.0.0, please update.
+Version 1.1.0 adds a page viewer to the PDF tools, a better search and a guide for every tool. It brings Wirl's drag gesture to Windows and Linux, and corrects what a check of every tool in 1.0.0 found. If you have 1.0.0, please update.
 
 ### New
 
+- PDF tools show every page, however long the document is, with zoom, thumbnails and go to page.
+- Compare an edited picture with its original at actual pixels, with a divider you can drag.
+- Search finds the right tool when you misspell a word or run two together.
+- Every tool has a **Guide** button that opens its page on filewirl.app, with an example and fixes for common problems.
+- On Linux, reading text in scans works without installing anything, for English.
 - On Windows and Linux, hold Shift while you drag files and Wirl opens at the pointer. Drop the files on an action. You can turn this off, or have it for every drag, in Settings, Wirl and startup.
 
 ### Better
@@ -31,9 +36,9 @@ The [changelog](https://github.com/RohitPulamarasetty/filewirl/blob/main/CHANGEL
 
 | System | File | Needs |
 | --- | --- | --- |
-| macOS | `Filewirl-1.0.1-macos-universal.dmg` | macOS 13 or later, Apple silicon or Intel |
-| Windows | `Filewirl.Studio_1.0.1_x64-setup.exe` | 64-bit Windows 11 |
-| Linux | `Filewirl.Studio_1.0.1_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86; the DEB and RPM need WebKitGTK 4.1 |
+| macOS | `Filewirl-1.1.0-macos-universal.dmg` | macOS 13 or later, Apple silicon or Intel |
+| Windows | `Filewirl.Studio_1.1.0_x64-setup.exe` | 64-bit Windows 11 |
+| Linux | `Filewirl.Studio_1.1.0_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86; the DEB and RPM need WebKitGTK 4.1 |
 
 <!-- signing -->The signing status of each installer is written here when it is built.<!-- /signing --> You can check a download against `SHA256SUMS.txt` or with `gh attestation verify <file> -R RohitPulamarasetty/filewirl`.
 
