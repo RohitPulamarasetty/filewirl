@@ -505,4 +505,33 @@ check(pdfIDs([lockedPDF], studio: false).isEmpty, "Unlocking needs Studio")
 check(fileTitles([file("audio", "flac")]).contains("Remove metadata"), "Audio metadata can be removed")
 check(!fileTitles([file("video", "mkv")]).contains("Remove metadata"), "MKV needs the media engine")
 
+// A wheel over many files checks a few at once and keeps their order.
+let clock = ContinuousClock()
+let began = clock.now
+let order = try await Engine.each(Array(0..<20)) { item in
+  try await Task.sleep(for: .milliseconds(item % 2 == 0 ? 60 : 20))
+  return item
+}
+check(order == Array(0..<20), "Answers keep the order of the files")
+check(clock.now - began < .milliseconds(700), "Files are checked side by side")
+let nothing = try await Engine.each([Int]()) { $0 }
+check(nothing.isEmpty, "No files give no answers")
+var refused = false
+do { _ = try await Engine.each([1, 2, 3]) { if $0 == 2 { throw EngineFailure.message("no") } } } catch { refused = true }
+check(refused, "A file that cannot be read stops the wheel")
+// Every process of a cancelled selection is stopped, and none starts later.
+let several = ActiveProcess()
+let sleepers = try (0..<3).map { _ in
+  let sleeper = Process()
+  sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+  sleeper.arguments = ["30"]
+  try several.install(sleeper)
+  try sleeper.run()
+  return sleeper
+}
+several.cancel()
+sleepers.forEach { $0.waitUntilExit() }
+check(sleepers.allSatisfy { $0.terminationReason == .uncaughtSignal }, "Cancelling stops every running check")
+check((try? several.install(Process())) == nil, "Nothing starts after cancelling")
+
 print("\(checks) native appearance, geometry, availability, gesture, cancellation, shortcuts and target-size checks passed")

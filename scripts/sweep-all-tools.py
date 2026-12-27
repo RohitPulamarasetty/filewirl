@@ -288,7 +288,7 @@ def _():
     scan = words_picture(work / "letter.png")
     if not can_read(ENGINE):
         done = subprocess.run([ENGINE, "tool", "ocr", str(scan), "--to", "txt"], capture_output=True, text=True, timeout=60)
-        return expect(done.returncode and "nstall" in done.stderr, done.stderr)
+        return expect(done.returncode and "nstall" in done.stdout, done.stdout + done.stderr)
     expect("Invoice number 2041" in text(tool("ocr", [scan], "txt")[0]))
     expect("Invoice number 2041" in PdfReader(tool("ocr", [scan], "pdf")[0]).pages[0].extract_text())
 

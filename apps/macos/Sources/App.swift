@@ -226,33 +226,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var pdfs: [PdfInfo] = []
         var others: [FileInfo] = []
         var imageFormats: [String: String] = [:]
-        for file in files {
-          let ext = file.pathExtension.lowercased()
-          // A first part carries the whole file's signature, so go by the name.
-          if WirlAction.isNumberedPart(ext) {
-            let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            others.append(FileInfo(family: "other", format: "part", bytes: UInt64(bytes)))
-            continue
-          }
-          if ext == "pdf" {
-            pdfs.append(try await Self.pdfInfo(file, active: process, studio: studioURL != nil))
-            continue
-          }
-          // Pictures are inspected by the image engine; anything else is
-          // recognised by the file worker first, so an unknown file gets no actions.
-          var picture = Self.imageExtensions.contains(ext)
-          if !picture {
-            let info = try await Engine.inspectFile(file, active: process)
-            switch info.family {
-            case "image": picture = true
-            case "pdf": pdfs.append(try await Self.pdfInfo(file, active: process, studio: studioURL != nil))
-            default: others.append(info)
-            }
-          }
-          if picture {
-            let info = try await Engine.inspect(file, active: process)
+        let studio = studioURL != nil
+        let facts = try await Engine.each(files) { file in
+          try await Self.recognise(file, active: process, studio: studio)
+        }
+        for (file, fact) in zip(files, facts) {
+          switch fact {
+          case .image(let info):
             infos.append(info)
             imageFormats[file.path] = info.format
+          case .pdf(let info): pdfs.append(info)
+          case .other(let info): others.append(info)
           }
         }
         guard invocation == ticket else { return }
@@ -316,6 +300,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
       }
     }
+  }
+  /// What one chosen file is, as far as its actions need to know.
+  private enum Fact: Sendable {
+    case image(ImageInfo)
+    case pdf(PdfInfo)
+    case other(FileInfo)
+  }
+  private static func recognise(_ file: URL, active: ActiveProcess, studio: Bool) async throws -> Fact {
+    let ext = file.pathExtension.lowercased()
+    // A first part carries the whole file's signature, so go by the name.
+    if WirlAction.isNumberedPart(ext) {
+      let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+      return .other(FileInfo(family: "other", format: "part", bytes: UInt64(bytes)))
+    }
+    if ext == "pdf" { return .pdf(try await pdfInfo(file, active: active, studio: studio)) }
+    // Pictures are inspected by the image engine; anything else is recognised
+    // by the file worker first, so an unknown file gets no actions.
+    if !imageExtensions.contains(ext) {
+      let info = try await Engine.inspectFile(file, active: active)
+      switch info.family {
+      case "image": break
+      case "pdf": return .pdf(try await pdfInfo(file, active: active, studio: studio))
+      default: return .other(info)
+      }
+    }
+    return .image(try await Engine.inspect(file, active: active))
   }
   /// A protected PDF still gets a wheel when Studio can ask for its password.
   private static func pdfInfo(_ file: URL, active: ActiveProcess, studio: Bool) async throws -> PdfInfo {

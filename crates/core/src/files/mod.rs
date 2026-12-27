@@ -640,17 +640,22 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
     Some((reads.to_vec(), writes.to_vec()))
 }
 
-/// Describe a file without writing anything.
-pub fn inspect_file(path: &Path, cancel: &Cancellation) -> Result<FileReport, Error> {
+/// What a file is and its size, without reading its contents.
+pub fn recognise_file(path: &Path) -> Result<FileReport, Error> {
     let format = detect_format(path)?;
-    let bytes = fs::metadata(path)?.len();
-    let mut report = FileReport {
+    Ok(FileReport {
         family: family(&format),
-        format: format.clone(),
-        bytes,
+        format,
+        bytes: fs::metadata(path)?.len(),
         details: Vec::new(),
         items: Vec::new(),
-    };
+    })
+}
+
+/// Describe a file without writing anything.
+pub fn inspect_file(path: &Path, cancel: &Cancellation) -> Result<FileReport, Error> {
+    let mut report = recognise_file(path)?;
+    let format = report.format.clone();
     let details = match report.family {
         FileFamily::Archive => archive::inspect(path, &format, &mut report, cancel),
         FileFamily::Audio | FileFamily::Video => media::inspect(path, &format, &mut report),

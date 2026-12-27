@@ -14,6 +14,7 @@ The published release is 1.0.0. Builds of this source are 1.0.1 release candidat
 - Compress PDF leaves charts, screenshots and line art lossless, because JPEG would blur them.
 - Tool cards have the same height and larger text on every page.
 - The wheel on Linux is drawn at once. The first one could take most of a second.
+- Wirl on the Mac opens sooner for large tables, archives and many files: it looks at what each file is without reading all of it, several at a time.
 - HEIC is offered for saving on Windows and Linux when the computer has the codec, and search says what is missing when it doesn't.
 
 ### Fixed

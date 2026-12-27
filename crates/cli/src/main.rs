@@ -1304,6 +1304,9 @@ struct InspectRequest {
     #[allow(dead_code)]
     operation: String,
     path: std::path::PathBuf,
+    /// Only what the file is, without reading its contents.
+    #[serde(default)]
+    brief: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -1379,7 +1382,12 @@ fn file_inspect_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
     if request.protocol != 1 {
         return fail("protocol_version", "Unsupported worker protocol version.");
     }
-    match filewirl_core::files::inspect_file(&request.path, cancel) {
+    let report = if request.brief {
+        filewirl_core::files::recognise_file(&request.path)
+    } else {
+        filewirl_core::files::inspect_file(&request.path, cancel)
+    };
+    match report {
         Ok(report) => {
             emit(&json!({"protocol":1,"event":"completed","result":report}));
             ExitCode::SUCCESS

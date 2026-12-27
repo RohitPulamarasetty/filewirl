@@ -1505,3 +1505,37 @@ fn a_reader_that_stops_early_is_not_an_error() {
     assert!(out.status.success(), "{:?}", out.status);
     assert!(out.stderr.is_empty());
 }
+
+#[test]
+fn a_brief_look_names_the_file_without_reading_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("table.csv");
+    std::fs::write(&path, "name,city\nAda,London\n").unwrap();
+    let ask = |brief: bool| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+            .arg("worker")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let request = serde_json::json!({
+            "protocol": 1, "operation": "file_inspect", "path": path, "brief": brief,
+        });
+        std::io::Write::write_all(
+            &mut child.stdin.take().unwrap(),
+            request.to_string().as_bytes(),
+        )
+        .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success());
+        let text = String::from_utf8(out.stdout).unwrap();
+        serde_json::from_str::<serde_json::Value>(text.lines().last().unwrap()).unwrap()["result"]
+            .clone()
+    };
+    let (brief, full) = (ask(true), ask(false));
+    for field in ["family", "format", "bytes"] {
+        assert_eq!(brief[field], full[field], "{field}");
+    }
+    assert!(!full["details"].as_array().unwrap().is_empty());
+    assert!(brief["details"].as_array().unwrap().is_empty());
+}

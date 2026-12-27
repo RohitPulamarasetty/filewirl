@@ -41,27 +41,29 @@ enum EngineFailure: LocalizedError {
 /// Protects cancellation/startup races; never exposes process arguments to a shell.
 final class ActiveProcess: @unchecked Sendable {
   private let lock = NSLock()
-  private var process: Process?
+  /// More than one while a selection is recognised.
+  private var processes: [Process] = []
   private var cancelled = false
   func install(_ value: Process) throws {
     lock.lock()
     defer { lock.unlock() }
     if cancelled { throw CancellationError() }
-    process = value
+    processes.append(value)
   }
-  func started() {
+  func started(_ value: Process) {
+    if wasCancelled, value.isRunning { value.interrupt() }
+  }
+  func finished(_ value: Process) {
     lock.lock()
-    let p = process
-    let shouldCancel = cancelled
-    lock.unlock()
-    if shouldCancel, p?.isRunning == true { p?.interrupt() }
+    defer { lock.unlock() }
+    processes.removeAll { $0 === value }
   }
   func cancel() {
     lock.lock()
     cancelled = true
-    let p = process
+    let running = processes
     lock.unlock()
-    if p?.isRunning == true { p?.interrupt() }
+    for process in running where process.isRunning { process.interrupt() }
   }
   var wasCancelled: Bool {
     lock.lock()
@@ -114,6 +116,28 @@ struct Engine {
     return d
   }
 
+  /// Runs `work` for every item, a few at a time, and keeps their order.
+  static func each<Item: Sendable, Value: Sendable>(
+    _ items: [Item], atOnce: Int = 4, work: @escaping @Sendable (Item) async throws -> Value
+  ) async throws -> [Value] {
+    try await withThrowingTaskGroup(of: (Int, Value).self) { group in
+      var found = [Value?](repeating: nil, count: items.count)
+      var next = 0
+      func add() {
+        guard next < items.count else { return }
+        let index = next
+        let item = items[index]
+        next += 1
+        group.addTask { (index, try await work(item)) }
+      }
+      for _ in 0..<atOnce { add() }
+      while let (index, value) = try await group.next() {
+        found[index] = value
+        add()
+      }
+      return found.compactMap { $0 }
+    }
+  }
   static func inspect(_ file: URL, active: ActiveProcess = ActiveProcess()) async throws
     -> ImageInfo
   {
@@ -183,11 +207,11 @@ struct Engine {
     }
     throw EngineFailure.message("This PDF could not be read.")
   }
-  /// Recognises any file through the worker, without changing it.
+  /// Recognises any file through the worker, without reading its contents.
   static func inspectFile(_ file: URL, active: ActiveProcess) async throws -> FileInfo {
     struct Event: Decodable { let event: String?; let result: FileInfo? }
     let request = try JSONSerialization.data(withJSONObject: [
-      "protocol": 1, "operation": "file_inspect", "path": file.path,
+      "protocol": 1, "operation": "file_inspect", "path": file.path, "brief": true,
     ])
     let data = try await run(arguments: ["worker"], input: request, active: active)
     for line in data.split(separator: 10).reversed() {
@@ -294,6 +318,7 @@ struct Engine {
               process.terminate()
               process.waitUntilExit()
             }
+            active.finished(process)
             errors.fileHandleForReading.readabilityHandler = nil
             try? standardInput.fileHandleForWriting.close()
             try? output.fileHandleForReading.close()
@@ -301,7 +326,7 @@ struct Engine {
           }
           try active.install(process)
           try process.run()
-          active.started()
+          active.started(process)
           if let input { try standardInput.fileHandleForWriting.write(contentsOf: input) }
           try standardInput.fileHandleForWriting.close()
           var bytes = Data()
