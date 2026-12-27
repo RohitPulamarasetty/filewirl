@@ -1846,6 +1846,21 @@ def _():
     return "set, clear one tag keeping the others, Unicode round trip", "PyAV metadata"
 
 
+@row("audio-tags", "every tag", "-", "all nine, in MP3, M4A, FLAC and Opus", needs_media=True)
+def _():
+    wav = make_wav("nine.wav", seconds=1)
+    wanted = {"title": "Rain", "artist": "Ana", "album": "Coast", "album_artist": "Various", "genre": "Jazz", "date": "2024", "track": "7", "composer": "C. Søren", "comment": "Zażółć 日本語"}
+    for to in ("mp3", "m4a", "flac", "opus"):
+        copy = one("audio-tags", [one("audio-convert", [wav], to)], tags=wanted)
+        with av.open(str(copy)) as read:
+            kept = {k.lower(): v for tags in (read.metadata, read.streams.audio[0].metadata) for k, v in tags.items()}
+        wrong = {k: kept.get(k) for k, v in wanted.items() if kept.get(k) != v}
+        assert not wrong, f"{to}: {wrong}"
+        if to == "mp3":
+            assert b"COMM" in copy.read_bytes()[:4096], "the comment is not in the frame other players read"
+    return "36 tags kept", "PyAV metadata"
+
+
 # ===================================================================== VIDEO
 @row("video-convert", "preset (size)", "best", "480p on a 1280x720 source", needs_media=True)
 def _():

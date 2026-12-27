@@ -33,6 +33,7 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - The file pickers on Linux no longer use the `zbus` library. Two other parts still do, with a known flaw that can stop notifications until a restart. It is accepted for now and explained in the [security notes](docs/security.md).
 
 ### Fixed
+- *Audio tags*: a comment can be saved in MP3, FLAC, Ogg and Opus files, and a composer in M4A files. Filewirl wrote these tags but did not recognise them when it checked the copy, so it refused to save. An MP3 comment now goes where other players look for it.
 - In a narrow window, or with the settings hidden, a finished result now comes into view. It was left inside the closed settings panel, so only “Done” was visible.
 - The settings panel of the PDF, GIF, *Combine images* and *Split image* tools has a close button in a narrow window.
 - *Extract GIF frames*: the picture no longer covers the frame slider in a small window, and saved frames are listed at the top of the panel.
