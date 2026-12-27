@@ -175,7 +175,9 @@ try:
         time.sleep(1)
         shot("3-done")
         assert (files / "photo.png").read_bytes() == original, "the original changed"
-        print("     made:", [p.name for p in files.iterdir() if p.name != "photo.png"])
+        new = [p.name for p in files.iterdir() if p.name != "photo.png"]
+        print("     made:", new)
+        assert new == ["photo.webp"], "the action under the pointer was WebP"
 
     def escape_closes():
         key(ESCAPE)
@@ -204,6 +206,9 @@ try:
         drag(icon)
         until("the wheel", wheel, 4)
         time.sleep(0.8)
+        x, y, w, h = wheel()
+        move(x + w // 2, y + h // 2)
+        time.sleep(0.3)
         release()
         until("the wheel to close", lambda: not wheel(), 4)
         time.sleep(0.5)

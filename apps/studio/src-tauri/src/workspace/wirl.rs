@@ -261,7 +261,17 @@ fn wheel_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
         .visible(false);
     #[cfg(not(target_os = "macos"))]
     let builder = builder.transparent(true);
-    builder.build()
+    let window = builder.build()?;
+    // Starting WebKit's graphics path took 0.8 s before the first wheel was
+    // drawn, on a computer without a graphics card; drawing it plainly, 20 ms.
+    #[cfg(target_os = "linux")]
+    let _ = window.with_webview(|view| {
+        use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, WebViewExt};
+        if let Some(settings) = view.inner().settings() {
+            settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
+        }
+    });
+    Ok(window)
 }
 
 /// Makes the wheel ahead of the first drag.
@@ -332,8 +342,69 @@ fn reveal(window: &tauri::WebviewWindow, focus: bool) {
     #[cfg(not(windows))]
     let _ = window.show();
     if focus {
-        let _ = window.set_focus();
+        take_focus(window);
     }
+}
+
+/// Gives the window the keyboard. The toolkit does nothing for a window it
+/// thinks hidden, as it does this one on Windows, and names no time on Linux,
+/// so each system is asked directly.
+fn take_focus(window: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::{
+            System::Threading::{AttachThreadInput, GetCurrentThreadId},
+            UI::WindowsAndMessaging::{
+                BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId,
+                SetForegroundWindow,
+            },
+        };
+        let target = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            let Ok(handle) = target.hwnd() else {
+                return;
+            };
+            unsafe {
+                let front = GetForegroundWindow();
+                if front == handle.0 {
+                    return;
+                }
+                // Only the program that had the last input may do this. After
+                // a drop that is the file manager, so its input is joined for
+                // a moment. No key is made up: Shift may still be held.
+                let ours = GetCurrentThreadId();
+                let theirs = GetWindowThreadProcessId(front, std::ptr::null_mut());
+                let joined =
+                    theirs != 0 && theirs != ours && AttachThreadInput(ours, theirs, 1) != 0;
+                BringWindowToTop(handle.0);
+                SetForegroundWindow(handle.0);
+                if joined {
+                    AttachThreadInput(ours, theirs, 0);
+                }
+            }
+        });
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::{gdk, glib::object::Cast, prelude::*};
+        let target = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            let Ok(shown) = target.gtk_window() else {
+                return;
+            };
+            // Without a time, window managers may take this for a window
+            // pushing itself forward, and leave the keyboard where it was.
+            let time = shown
+                .window()
+                .and_then(|w| w.downcast::<gdkx11::X11Window>().ok())
+                .map_or(gdk::ffi::GDK_CURRENT_TIME as u32, |w| {
+                    gdkx11::x11_get_server_time(&w)
+                });
+            shown.present_with_time(time);
+        });
+    }
+    #[cfg(target_os = "macos")]
+    let _ = window.set_focus();
 }
 
 fn conceal(window: &tauri::WebviewWindow) {
@@ -522,7 +593,7 @@ pub(super) fn drag_event(window: &tauri::Window, event: &tauri::DragDropEvent) {
             // From here it is an ordinary window that shows progress.
             if let Some(window) = app.get_webview_window(LABEL) {
                 focusable(&window, true);
-                let _ = window.set_focus();
+                take_focus(&window);
             }
         }
         _ => {}
@@ -810,6 +881,10 @@ fn perform(
                     pages: Vec::new(),
                 });
             } else {
+                if *operation == WirlOperation::PdfCompress {
+                    request.options.repack = true;
+                    request.options.smaller_only = true;
+                }
                 request.pages = pages
                     .iter()
                     .enumerate()

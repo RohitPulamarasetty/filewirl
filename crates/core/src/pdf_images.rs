@@ -124,6 +124,9 @@ fn decode(doc: &Document, stream: &Stream) -> Option<DynamicImage> {
             if raw.len() as u64 != size {
                 return None;
             }
+            if flat(&raw, n) {
+                return None;
+            }
             if n == 1 {
                 DynamicImage::ImageLuma8(GrayImage::from_raw(width, height, raw)?)
             } else {
@@ -133,6 +136,17 @@ fn decode(doc: &Document, stream: &Stream) -> Option<DynamicImage> {
         _ => return None,
     };
     Some(image)
+}
+
+/// Whether a losslessly stored picture has so few shades that it is a chart, a
+/// screenshot or line art. JPEG would smudge its edges and rarely save much.
+fn flat(raw: &[u8], channels: u8) -> bool {
+    let most = if channels == 1 { 16 } else { 256 };
+    let mut shades = std::collections::HashSet::new();
+    raw.chunks_exact(usize::from(channels)).all(|pixel| {
+        shades.insert(pixel);
+        shades.len() <= most
+    })
 }
 
 fn encode(image: DynamicImage, settings: &PdfImageQuality) -> Option<(Vec<u8>, u32, u32)> {

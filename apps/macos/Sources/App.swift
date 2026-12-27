@@ -549,7 +549,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .pdfCompress:
           payload["operation"] = "pdf_organize"
           payload["pages"] = pages
-          payload["options"] = ["compress": true, "images": ["quality": 70, "max_edge": 2000]]
+          payload["options"] = [
+            "compress": true, "repack": true, "smaller_only": true, "images": ["quality": 70, "max_edge": 2000],
+          ]
         default:
           payload["operation"] = "pdf_organize"
           payload["pages"] = pages

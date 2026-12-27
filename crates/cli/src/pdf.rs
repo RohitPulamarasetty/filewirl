@@ -454,6 +454,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
                 Err(code) => return code,
             };
             request.options.compress = true;
+            request.options.repack = true;
             request.options.images = pictures.as_deref().map(|level| match level {
                 "high" => PdfImageQuality {
                     quality: 85,

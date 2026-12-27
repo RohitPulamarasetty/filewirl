@@ -1740,6 +1740,8 @@ dependencies = [
  "base64 0.22.1",
  "block2",
  "filewirl-core",
+ "gdkx11",
+ "gtk",
  "image",
  "libc",
  "lopdf",
@@ -1757,6 +1759,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tempfile",
  "uuid",
+ "webkit2gtk",
  "windows-sys 0.61.2",
  "x11-dl",
 ]

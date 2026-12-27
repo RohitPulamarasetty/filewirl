@@ -63,6 +63,7 @@ pub(crate) fn run(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Err
             request.passwords = passwords.clone();
             request.pages = vec![PdfPageRun(0, 1, pages, 0)];
             request.output_dir = Some(scratch.path().to_path_buf());
+            request.options.repack = true;
             request.options.images = images;
             request.options.name = Some(format!("step{step}"));
             let written = edit_pdfs(&request, ctx.cancel, &|_| {})?;

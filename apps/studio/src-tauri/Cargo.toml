@@ -38,8 +38,12 @@ block2 = "=0.6.2"
 objc2 = "=0.6.5"
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSBundle", "NSError", "NSString"] }
 objc2-user-notifications = { version = "=0.3.2", default-features = false, features = ["std", "block2", "UNNotificationContent", "UNNotificationRequest", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter"] }
-# The gesture in src/drag.rs. Both are already in the tree through Tauri.
+# The gesture in src/drag.rs and the wheel's window. All are already in the
+# tree through Tauri.
 [target.'cfg(target_os = "linux")'.dependencies]
+gdkx11 = "=0.19.0"
+gtk = "=0.19.0"
+webkit2gtk = "=3.0.0"
 x11-dl = "=2.21.0"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", default-features = false, features = ["Win32_Foundation", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }

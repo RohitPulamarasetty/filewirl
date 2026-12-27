@@ -323,11 +323,6 @@ fn watch(app: &AppHandle) {
     };
     unsafe {
         let root = (x.XDefaultRootWindow)(display);
-        let (mut base, mut errors) = (0, 0);
-        if (fixes.XFixesQueryExtension)(display, &mut base, &mut errors) == 0 {
-            (x.XCloseDisplay)(display);
-            return;
-        }
         let selection = (x.XInternAtom)(display, c"XdndSelection".as_ptr(), xlib::False);
         (fixes.XFixesSelectSelectionInput)(display, root, selection, SET_OWNER_MASK);
         let moment = || {

@@ -102,6 +102,11 @@ pub struct PdfWriteOptions {
     /// Lossless: compresses uncompressed streams and packs objects into
     /// object streams. Fonts are never re-encoded.
     pub compress: bool,
+    /// Lossless and slower: keeps identical streams once and deflates again
+    /// what was deflated weakly.
+    pub repack: bool,
+    /// Saves nothing unless the result is smaller than what went in.
+    pub smaller_only: bool,
     /// Lossy: re-saves photos as JPEG at this quality, and reduces very large
     /// ones. `None` leaves every picture exactly as it is.
     pub images: Option<PdfImageQuality>,
@@ -122,6 +127,8 @@ impl Default for PdfWriteOptions {
         Self {
             metadata: PdfMetadataEdit::Keep,
             compress: true,
+            repack: false,
+            smaller_only: false,
             images: None,
             protect: None,
             stamp: None,
@@ -1387,6 +1394,9 @@ fn save(
     if options.compress {
         doc.compress();
     }
+    if options.repack {
+        crate::pdf_repack::repack(&mut doc, cancel)?;
+    }
     let mut bytes = Vec::new();
     if let Some(settings) = &options.protect {
         protect(&mut doc, settings)?;
@@ -1651,6 +1661,18 @@ fn organize(
     cancel.check()?;
     stage("compressing");
     let (bytes, images) = save(doc, &request.options, cancel)?;
+    let before = used_bytes(&sources, &picks);
+    if request.options.smaller_only && bytes.len() as u64 >= before {
+        return Err(Error::InvalidInput(format!(
+            "{} is already compact: packing it again would not make it smaller{}. Nothing was saved.",
+            crate::files::display_name(first),
+            if request.options.images.is_some() {
+                " at this picture quality"
+            } else {
+                " without changing its pictures"
+            }
+        )));
+    }
     stage("validating");
     verify(&bytes, &sizes, &request.options)?;
     unchanged(&sources)?;
@@ -2616,6 +2638,27 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn a_compact_pdf_is_not_saved_again_as_a_larger_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.pdf", &picture_pdf(900));
+        let mut ask = request(PdfToolOperation::PdfOrganize, vec![a]);
+        ask.pages = vec![PdfPageRun(0, 1, 1, 0)];
+        ask.options.repack = true;
+        ask.options.name = Some("once".into());
+        let once = edit_pdfs(&ask, &Cancellation::default(), &quiet).unwrap();
+        ask.inputs = vec![once.output];
+        ask.options.name = Some("twice".into());
+        ask.options.smaller_only = true;
+        let count = fs::read_dir(dir.path()).unwrap().count();
+        let error = edit_pdfs(&ask, &Cancellation::default(), &quiet).unwrap_err();
+        assert!(
+            error.to_string().contains("once.pdf is already compact"),
+            "{error}"
+        );
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), count);
     }
 
     #[test]

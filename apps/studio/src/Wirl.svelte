@@ -19,6 +19,8 @@
   let hovered = $state<number | null>(null);
   /** Files are being dragged over the wheel, so the pointer sends no events. */
   let held = $state(false);
+  /** Opened by a drag, until it closes: no entrance animations. */
+  let swift = $state(false);
   let progress = $state<{ completed: number; total: number } | null>(null);
   let outcome = $state<Done | null>(null);
   let problem = $state("");
@@ -226,7 +228,7 @@
   async function open(dragged: boolean) {
     rest();
     const mine = turn;
-    held = dragged;
+    held = swift = dragged;
     selection = "Reading files…";
     view = "loading";
     if (!held) void focus(5);
@@ -268,7 +270,7 @@
 <main>
   <h1 class="sr">Filewirl quick actions</h1>
   {#if view !== "rest"}
-  <div class="disc" class:held class:wide={view === "running" || view === "done"}>
+  <div class="disc" class:held class:swift class:wide={view === "running" || view === "done"}>
     <svg class="ring" viewBox="0 0 420 420" aria-hidden={view === "running" || view === "done" ? "true" : undefined}>
       <circle class="panel" cx="210" cy="210" r="205" />
       <circle class="rim" cx="210" cy="210" r="197" />
@@ -374,6 +376,9 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: calc(14 * var(--u)); text-align: center; overflow: hidden;
     transition: inset 0.2s ease;
   }
+  /* Under a drag every moment counts, so nothing makes an entrance. */
+  .disc.swift, .disc.swift .seg, .disc.swift .hub :global(*) { animation: none; }
+  .disc.swift .shape, .disc.swift .glyph, .disc.swift .label, .disc.swift .key { transition-duration: 0.06s; }
   .disc.wide .hub { inset: calc(60 * var(--u)); padding: calc(30 * var(--u)); gap: 6px; }
   .hub :global(*) { animation: fade 0.18s ease-out both; }
   @keyframes fade { from { opacity: 0; } }

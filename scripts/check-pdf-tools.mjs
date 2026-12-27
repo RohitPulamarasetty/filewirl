@@ -163,7 +163,8 @@ try {
     await shot("crop-video");
 
     await open("pdf-compress", "Compress PDF");
-    await save();
+    const compressed = await save();
+    assert.deepEqual([compressed.options.repack, compressed.options.smaller_only], [true, true]);
     await page.getByLabel("Size before and after").waitFor();
     await shot("compress-saved");
     assert.deepEqual(errors, []);

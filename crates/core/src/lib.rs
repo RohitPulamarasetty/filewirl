@@ -43,6 +43,7 @@ mod pdf_header;
 mod pdf_images;
 mod pdf_page_labels;
 mod pdf_render;
+mod pdf_repack;
 pub mod pdf_stamp;
 mod pdf_tools;
 mod redact;

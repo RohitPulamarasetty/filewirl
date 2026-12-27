@@ -1171,6 +1171,8 @@
       options: {
         metadata: metadataEdit,
         compress: mode === "pdf-compress" || compress,
+        // Asked for something else as well, the file is worth saving at any size.
+        ...(mode === "pdf-compress" ? { repack: true, smaller_only: !stamp && metadataEdit.kind === "keep" } : {}),
         images,
         protect:
           mode === "pdf-protect" ? { password, owner_password: ownerPassword || null, print: allowPrint, copy: allowCopy, edit: allowEdit } : null,

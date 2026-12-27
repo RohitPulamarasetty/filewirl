@@ -137,6 +137,12 @@ try:
                                     Image.open(home / "without.png").convert("RGB").crop(region)).convert("L").point(lambda v: 255 * (v > 24))
     box = changed.getbbox()
     assert box, "the file is not visible in the file manager"
+    # Other icons can shift a little; the picture is the last one in the row.
+    columns = [any(changed.crop((x, box[1], x + 1, box[3])).getextrema()) for x in range(box[0], box[2])]
+    left = right = len(columns)
+    while left > 0 and any(columns[max(0, left - 14):left]):
+        left -= 1
+    box = (box[0] + left, box[1], box[0] + right, box[3])
     icon = (region[0] + (box[0] + box[2]) // 2, region[1] + box[1] + min(40, (box[3] - box[1]) // 2))
     shot("0-manager")
 
@@ -171,7 +177,9 @@ try:
         time.sleep(0.8)
         shot("3-done")
         assert (files / "photo.png").read_bytes() == original, "the original changed"
-        print("     made:", [p.name for p in files.iterdir() if p.name not in before])
+        new = [p.name for p in files.iterdir() if p.name not in before]
+        print("     made:", new)
+        assert new == ["photo.webp"], "the action under the pointer was WebP"
 
     def shift_can_come_later():
         run("xdotool", "key", "Escape")
@@ -190,6 +198,9 @@ try:
         time.sleep(1)
         assert not wheel(), "the wheel opened without Shift"
         release()
+        # Some file managers now ask whether to copy or move.
+        time.sleep(0.3)
+        run("xdotool", "key", "Escape")
 
     def dropped_beside_it_closes():
         time.sleep(0.5)
@@ -197,6 +208,9 @@ try:
         drag(icon)
         until("the wheel", wheel, 4)
         time.sleep(0.8)
+        x, y, w, h = wheel()
+        move(x + w // 2, y + h // 2)
+        time.sleep(0.3)
         release()  # In the middle: no action.
         until("the wheel to close", lambda: not wheel(), 4)
         time.sleep(0.5)
