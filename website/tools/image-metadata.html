@@ -106,6 +106,16 @@
           </ol>
         </div>
       </section>
+      <section class="section" aria-labelledby="example-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="example-title">Example</h2></div>
+          <dl class="spec-list tool-example">
+            <div><dt>You have</dt><dd>IMG_2041.jpg with a GPS position</dd></div>
+            <div><dt>You choose</dt><dd>Remove everything</dd></div>
+            <div><dt>You get</dt><dd>IMG_2041-1.jpg that shows the same picture and no longer says where it was taken</dd></div>
+          </dl>
+        </div>
+      </section>
       <section class="section" aria-labelledby="options-title">
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="options-title">Settings you can change</h2></div>
@@ -127,6 +137,25 @@
           </ul>
         </div>
       </section>
+      <section class="section" aria-labelledby="problems-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="problems-title">If something goes wrong</h2></div>
+          <dl class="tool-problems">
+            <div><dt>“A selected metadata field is too large or has an unsupported value”</dt><dd>One of the groups you wanted to keep can't be copied safely. Turn that group off.</dd></div>
+            <div><dt>“This JPEG XL file stores its EXIF compressed”</dt><dd>Filewirl can't read that block yet. Convert the picture instead; the copy leaves it out.</dd></div>
+          </dl>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="systems-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="systems-title">On your system</h2></div>
+          <dl class="tool-options">
+            <div><dt>HEIC on macOS</dt><dd>Opens without anything extra.</dd></div>
+            <div><dt>HEIC on Windows</dt><dd>Needs HEIF Image Extensions and HEVC Video Extensions from the Microsoft Store.</dd></div>
+            <div><dt>HEIC on Linux</dt><dd>Needs libheif with its HEVC plugins, such as libheif-plugin-libde265 on Ubuntu and Debian.</dd></div>
+          </dl>
+        </div>
+      </section>
       <section class="section" aria-labelledby="questions-title">
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="questions-title">Questions</h2></div>
@@ -142,10 +171,11 @@
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="related-title">Related tools</h2></div>
           <ul class="tool-list tool-related">
+            <li><a href="/tools/remove-media-metadata">Remove media metadata</a></li>
+            <li><a href="/tools/pdf-properties">PDF properties</a></li>
             <li><a href="/tools/blur-and-redact">Blur and redact</a></li>
             <li><a href="/tools/extract-colours">Extract colours</a></li>
             <li><a href="/tools/create-icons">Create icons</a></li>
-            <li><a href="/tools/combine-images">Combine images</a></li>
           </ul>
         </div>
       </section>

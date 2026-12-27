@@ -105,6 +105,16 @@
           </ol>
         </div>
       </section>
+      <section class="section" aria-labelledby="example-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="example-title">Example</h2></div>
+          <dl class="spec-list tool-example">
+            <div><dt>You have</dt><dd>slideshow.webm and music.wav</dd></div>
+            <div><dt>You choose</dt><dd>Replace the sound</dd></div>
+            <div><dt>You get</dt><dd>slideshow with audio.webm</dd></div>
+          </dl>
+        </div>
+      </section>
       <section class="section" aria-labelledby="options-title">
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="options-title">Settings you can change</h2></div>
@@ -125,6 +135,26 @@
           </ul>
         </div>
       </section>
+      <section class="section" aria-labelledby="problems-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="problems-title">If something goes wrong</h2></div>
+          <dl class="tool-problems">
+            <div><dt>“has no sound of its own, so there was nothing to mix with”</dt><dd>The new sound was added on its own.</dd></div>
+            <div><dt>“The mixed sound reached full scale”</dt><dd>Lower one of the two volumes and run it again.</dd></div>
+            <div><dt>“Choose the video first, then the audio”</dt><dd>Swap the order of the two files.</dd></div>
+          </dl>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="systems-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="systems-title">On your system</h2></div>
+          <dl class="tool-options">
+            <div><dt>MP4 and MOV on macOS</dt><dd>Opened and saved with Apple's own codecs. Exact quality, bitrate or size needs FFmpeg.</dd></div>
+            <div><dt>MP4 and MOV on Windows</dt><dd>Uses Windows' own codecs. HEVC video needs HEVC Video Extensions from the Microsoft Store.</dd></div>
+            <div><dt>MP4 and MOV on Linux</dt><dd>H.264 and HEVC video needs FFmpeg from your distribution. WebM and MKV with open codecs work without it.</dd></div>
+          </dl>
+        </div>
+      </section>
       <section class="section" aria-labelledby="questions-title">
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="questions-title">Questions</h2></div>
@@ -140,10 +170,11 @@
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="related-title">Related tools</h2></div>
           <ul class="tool-list tool-related">
+            <li><a href="/tools/remove-sound-from-video">Remove sound from video</a></li>
+            <li><a href="/tools/convert-audio">Convert audio</a></li>
             <li><a href="/tools/remove-media-metadata">Remove media metadata</a></li>
             <li><a href="/tools/convert-subtitles">Convert subtitles</a></li>
             <li><a href="/tools/extract-subtitles">Extract subtitles</a></li>
-            <li><a href="/tools/add-subtitles-to-video">Add subtitles to video</a></li>
           </ul>
         </div>
       </section>

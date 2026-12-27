@@ -106,6 +106,16 @@
           </ol>
         </div>
       </section>
+      <section class="section" aria-labelledby="example-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="example-title">Example</h2></div>
+          <dl class="spec-list tool-example">
+            <div><dt>You have</dt><dd>IMG_2041.heic from a phone</dd></div>
+            <div><dt>You choose</dt><dd>Format JPG, quality Balanced</dd></div>
+            <div><dt>You get</dt><dd>IMG_2041.jpg next to the original, at the same pixel size, with camera and location data left out</dd></div>
+          </dl>
+        </div>
+      </section>
       <section class="section" aria-labelledby="options-title">
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="options-title">Settings you can change</h2></div>
@@ -129,6 +139,26 @@
           </ul>
         </div>
       </section>
+      <section class="section" aria-labelledby="problems-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="problems-title">If something goes wrong</h2></div>
+          <dl class="tool-problems">
+            <div><dt>“This image stores more than 8 bits per colour”</dt><dd>The chosen format would have to be saved with fewer colours than the file has. Save as JPG, WebP, AVIF or HEIC, which always hold 8 bits.</dd></div>
+            <div><dt>“GIF supports only binary transparency”</dt><dd>GIF has no half-transparent pixels. Pick a background colour, or save as PNG or WebP.</dd></div>
+            <div><dt>“ICO images must fit within 256 pixels”</dt><dd>Choose icon sizes, or use Create icons.</dd></div>
+          </dl>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="systems-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="systems-title">On your system</h2></div>
+          <dl class="tool-options">
+            <div><dt>HEIC on macOS</dt><dd>Opens and saves without anything extra.</dd></div>
+            <div><dt>HEIC on Windows</dt><dd>Needs HEIF Image Extensions and HEVC Video Extensions from the Microsoft Store.</dd></div>
+            <div><dt>HEIC on Linux</dt><dd>Needs libheif with its HEVC plugins, such as libheif-plugin-libde265 (opening) and libheif-plugin-x265 (saving) on Ubuntu and Debian.</dd></div>
+          </dl>
+        </div>
+      </section>
       <section class="section" aria-labelledby="questions-title">
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="questions-title">Questions</h2></div>
@@ -146,8 +176,9 @@
           <ul class="tool-list tool-related">
             <li><a href="/tools/compress-images">Compress images</a></li>
             <li><a href="/tools/resize-images">Resize images</a></li>
+            <li><a href="/tools/create-icons">Create icons</a></li>
+            <li><a href="/tools/images-to-pdf">Images to PDF</a></li>
             <li><a href="/tools/crop-images">Crop images</a></li>
-            <li><a href="/tools/rotate-and-flip">Rotate and flip</a></li>
           </ul>
         </div>
       </section>

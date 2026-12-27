@@ -2360,7 +2360,26 @@ async fn split_image(
 const AUTHOR_PAGE: &str = "https://filewirl.app/about#creator";
 #[tauri::command]
 async fn open_author_page() -> Result<(), String> {
-    open_fixed_page(AUTHOR_PAGE).await
+    open_fixed_page(AUTHOR_PAGE.into()).await
+}
+/// The website's guide to a tool, by the name its screen shows. The address is
+/// built from the app's own list, so the page can't ask for any other.
+fn guide_page(name: &str) -> Option<String> {
+    let tool = filewirl_core::tool_capabilities()
+        .into_iter()
+        .find(|t| t.title == name)?;
+    let words: Vec<String> = tool
+        .title
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(String::from)
+        .collect();
+    Some(format!("https://filewirl.app/tools/{}", words.join("-")))
+}
+#[tauri::command]
+async fn open_tool_guide(name: String) -> Result<(), String> {
+    open_fixed_page(guide_page(&name).ok_or("There is no guide for this tool.")?).await
 }
 const COFFEE_PAGE: &str = "https://www.buymeacoffee.com/rohitpulamarasetty";
 const SPONSORS_PAGE: &str = "https://github.com/sponsors/RohitPulamarasetty/";
@@ -2375,19 +2394,21 @@ async fn open_support_page(place: SupportPlace) -> Result<(), String> {
     open_fixed_page(match place {
         SupportPlace::Coffee => COFFEE_PAGE,
         SupportPlace::Sponsors => SPONSORS_PAGE,
-    })
+    }
+    .into())
     .await
 }
 /// Opens one of the addresses written here; the page never supplies one.
-async fn open_fixed_page(page: &'static str) -> Result<(), String> {
+async fn open_fixed_page(page: String) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let program = "/usr/bin/open";
     #[cfg(target_os = "windows")]
     let program = "explorer";
     #[cfg(all(unix, not(target_os = "macos")))]
     let program = "xdg-open";
+    let address = page.clone();
     let status = tauri::async_runtime::spawn_blocking(move || {
-        std::process::Command::new(program).arg(page).status()
+        std::process::Command::new(program).arg(address).status()
     })
     .await
     .map_err(|_| "The browser task ended unexpectedly.".to_owned())?
@@ -3344,6 +3365,7 @@ pub fn start() {
             open_result,
             open_wirl_settings,
             open_author_page,
+            open_tool_guide,
             open_support_page,
             app_version,
             audio_outputs,
@@ -3599,6 +3621,27 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn every_tool_opens_its_own_guide() {
+        let site: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../website/features.json")).unwrap();
+        let pages: Vec<(String, String)> = site["categories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|c| c["tools"].as_array().unwrap())
+            .map(|t| {
+                let text = |key: &str| t[key].as_str().unwrap().to_owned();
+                (text("name"), format!("https://filewirl.app/{}", text("page")))
+            })
+            .collect();
+        for tool in filewirl_core::tool_capabilities() {
+            let page = guide_page(tool.title).unwrap();
+            assert!(pages.contains(&(tool.title.into(), page)), "{}", tool.id);
+        }
+        assert_eq!(guide_page("https://example.org"), None);
+    }
 
     #[test]
     fn work_that_panics_frees_the_job_slot_and_leaves_a_newer_job() {

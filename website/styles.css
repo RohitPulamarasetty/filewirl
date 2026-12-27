@@ -3473,3 +3473,6 @@ main:has(> .hero) > section { border-block: 0; }
 main:has(> .hero) > section.demo-section { --l1: color-mix(in srgb, var(--hue-violet) 80%, transparent); --l2: color-mix(in srgb, var(--hue-blue) 80%, transparent); background: radial-gradient(ellipse 44% 36% at 22% 62%, var(--l1), var(--l1b) 42%, var(--l1c) 74%, transparent), radial-gradient(ellipse 42% 36% at 80% 58%, var(--l2), var(--l2b) 42%, var(--l2c) 74%, transparent), var(--band-a); }
 main:has(> .hero) > section.local-compare { --l1: color-mix(in srgb, var(--hue-blue) 70%, transparent); --l2: color-mix(in srgb, var(--hue-violet) 70%, transparent); background: radial-gradient(ellipse 40% 43% at 0% 44%, var(--l1), var(--l1b) 42%, var(--l1c) 74%, transparent), radial-gradient(ellipse 34% 41% at 100% 58%, var(--l2), var(--l2b) 42%, var(--l2c) 74%, transparent), var(--band-a); }
 main:has(> .hero) > section[aria-labelledby="faq-title"] { --l1: color-mix(in srgb, var(--hue-teal) 80%, transparent); background: radial-gradient(ellipse 48% 45% at 102% 46%, var(--l1), var(--l1b) 42%, var(--l1c) 74%, transparent), var(--band-a); }
+.tool-problems { display: grid; gap: 18px; margin: 0; }
+.tool-problems dt { font-weight: 650; }
+.tool-problems dd { margin: 4px 0 0; color: var(--muted); line-height: 1.55; }

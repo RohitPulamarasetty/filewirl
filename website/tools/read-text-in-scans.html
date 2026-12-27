@@ -105,6 +105,16 @@
           </ol>
         </div>
       </section>
+      <section class="section" aria-labelledby="example-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="example-title">Example</h2></div>
+          <dl class="spec-list tool-example">
+            <div><dt>You have</dt><dd>letter.png, a scanned page</dd></div>
+            <div><dt>You choose</dt><dd>Searchable PDF, English</dd></div>
+            <div><dt>You get</dt><dd>A PDF that looks the same and lets you search, select and copy the words</dd></div>
+          </dl>
+        </div>
+      </section>
       <section class="section" aria-labelledby="options-title">
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="options-title">Settings you can change</h2></div>
@@ -120,9 +130,33 @@
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="limits-title">Good to know</h2></div>
           <ul class="tool-list">
-              <li>Languages and accuracy come from your system: Vision on macOS, Windows' own recogniser, or an installed Tesseract on Linux</li>
+              <li>Languages and accuracy come from your system: Vision on macOS, Windows' own recogniser, and Tesseract on Linux, which reads English until you install more</li>
               <li>Handwriting, stamps and faint copies are often read wrongly</li>
           </ul>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="problems-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="problems-title">If something goes wrong</h2></div>
+          <dl class="tool-problems">
+            <div><dt>“No text was found in”</dt><dd>Use a sharper, straighter scan, or choose the language.</dd></div>
+            <div><dt>“had text, which was kept”</dt><dd>Those pages already have text you can select.</dd></div>
+            <div><dt>“This computer can't recognise text in”</dt><dd>Add the language in Windows Settings, or install Tesseract's language pack on Linux.</dd></div>
+            <div><dt>“some of this text was hard to read”</dt><dd>Check the words before relying on them.</dd></div>
+          </dl>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="systems-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="systems-title">On your system</h2></div>
+          <dl class="tool-options">
+            <div><dt>macOS</dt><dd>Uses the text recognition built into macOS.</dd></div>
+            <div><dt>Windows</dt><dd>Uses Windows' own, for the languages you have added in Settings.</dd></div>
+            <div><dt>Linux</dt><dd>English is included. Install Tesseract from your distribution for other languages.</dd></div>
+            <div><dt>HEIC on macOS</dt><dd>Opens without anything extra.</dd></div>
+            <div><dt>HEIC on Windows</dt><dd>Needs HEIF Image Extensions and HEVC Video Extensions from the Microsoft Store.</dd></div>
+            <div><dt>HEIC on Linux</dt><dd>Needs libheif with its HEVC plugins, such as libheif-plugin-libde265 on Ubuntu and Debian.</dd></div>
+          </dl>
         </div>
       </section>
       <section class="section" aria-labelledby="questions-title">
@@ -140,10 +174,11 @@
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="related-title">Related tools</h2></div>
           <ul class="tool-list tool-related">
+            <li><a href="/tools/extract-pdf-text">Extract PDF text</a></li>
+            <li><a href="/tools/enhance-images">Enhance images</a></li>
+            <li><a href="/tools/rotate-pdf">Rotate PDF</a></li>
             <li><a href="/tools/crop-pdf">Crop PDF</a></li>
             <li><a href="/tools/compress-pdf-to-a-size">Compress PDF to a size</a></li>
-            <li><a href="/tools/convert-documents">Convert documents</a></li>
-            <li><a href="/tools/combine-documents">Combine documents</a></li>
           </ul>
         </div>
       </section>
