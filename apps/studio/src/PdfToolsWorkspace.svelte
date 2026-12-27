@@ -40,6 +40,7 @@
     textWidth,
     watermarkMarks,
   } from "./pdfStamp";
+  import { percentSmaller } from "./files";
   import registry from "./toolRegistry.json";
   import { modKey } from "./interfaceScale";
   import {
@@ -1367,7 +1368,7 @@
       <span>After<b>{formatBytes(saved.bytes)}</b></span>
     </div>
     <p class="pdf-saving">
-      {change > 0.005 ? `${Math.round(change * 100)}% smaller` : change < -0.005 ? "No smaller: this PDF was already compact" : "About the same size"}
+      {change > 0.005 ? `${percentSmaller(change)}% smaller` : change < -0.005 ? "No smaller: this PDF was already compact" : "About the same size"}
       {saved.images ? ` · ${plural(saved.images, "picture")} re-saved` : ""}
     </p>
   {/if}

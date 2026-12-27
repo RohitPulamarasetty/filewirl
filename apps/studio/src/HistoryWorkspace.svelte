@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { percentSmaller } from "./files";
   export type HistoryOutput = { name: string; bytes: number; width: number; height: number; available: boolean };
   export type HistoryEntry = {
     id: string;
@@ -198,7 +199,7 @@
     if (noSaving.has(entry.operation)) return "";
     if (!entry.input_bytes || !entry.output_bytes || entry.outputs.length !== entry.files) return "";
     const change = 1 - entry.output_bytes / entry.input_bytes;
-    return change > 0.005 ? `${Math.round(change * 100)}% smaller` : "";
+    return change > 0.005 ? `${percentSmaller(change)}% smaller` : "";
   }
 </script>
 

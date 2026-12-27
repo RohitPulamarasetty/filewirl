@@ -579,6 +579,8 @@ textarea.licenses {
   padding: 12px;
 }
 .comparison {
+  /* A drag from the gap between the pictures must not select them. */
+  user-select: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;

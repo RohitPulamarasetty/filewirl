@@ -1876,10 +1876,10 @@ try {
 
       assert.match(await page.locator(".comparison").innerText(), /512 × 512/);
       assert.match(await page.locator(".comparison").innerText(), /320 × 200/);
-      assert.match(
-        await page.locator(".result-note").innerText(),
-        /77% smaller/,
-      );
+      // The comparison and the saved note give the same figure, properly rounded.
+      const said = (text) => text.match(/(\d+)% smaller/)?.[1];
+      assert.equal(said(await page.locator(".result-note").innerText()), "78");
+      assert.equal(said(await page.locator(".comparison").innerText()), "78");
       await page.getByRole("button", { name: "Before", exact: true }).focus();
       await page.keyboard.press("Enter");
       assert.equal(await page.locator(".comparison").count(), 0);

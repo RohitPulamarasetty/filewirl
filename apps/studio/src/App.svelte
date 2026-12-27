@@ -56,7 +56,7 @@
   import SettingsPanel from "./workspace/SettingsPanel.svelte";
   import type { ManagerItem } from "./FileManager.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
-  import { fileFamilies, familyForCategory, familyForIndex, imageInputs } from "./files";
+  import { fileFamilies, familyForCategory, familyForIndex, imageInputs, percentSmaller } from "./files";
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
   import { type Destination } from "./ToolSearch.svelte";
   import CommandPalette from "./CommandPalette.svelte";
@@ -872,7 +872,7 @@
   const comparisonFacts = $derived.by(() => {
     if (!selected || !activeCopy) return "";
     const change = 1 - activeCopy.bytes / Math.max(1, selected.info.bytes);
-    const words = change > 0.005 ? `${Math.round(change * 100)}% smaller` : change < -0.005 ? `${Math.round(-change * 100)}% larger` : "the same size";
+    const words = change > 0.005 ? `${percentSmaller(change)}% smaller` : change < -0.005 ? `${Math.round(-change * 100)}% larger` : "the same size";
     return `${activeCopy.width} × ${activeCopy.height} · ${sizes(activeCopy.bytes)}, ${words}`;
   });
   const colourBlocked = $derived(files.some((f) => !f.info.editable));
@@ -3135,7 +3135,7 @@
                     ? output.bytes < selected.info.bytes
                       ? output.bytes / selected.info.bytes > 0.99
                         ? " · less than 1% smaller"
-                        : ` · ${Math.floor((1 - output.bytes / selected.info.bytes) * 100)}% smaller`
+                        : ` · ${percentSmaller(1 - output.bytes / selected.info.bytes)}% smaller`
                       : output.bytes > selected.info.bytes
                         ? " · larger than the original"
                         : " · same size"

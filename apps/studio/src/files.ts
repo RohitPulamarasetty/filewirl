@@ -189,3 +189,7 @@ export function parseTime(text: string): number | null | "invalid" {
 /** Image types the image tools open, for their empty screens. HEIC needs macOS's decoder. */
 export const imageInputs = (heic: boolean) =>
   ["JPEG", "PNG", "WebP", "AVIF", ...(heic ? ["HEIC"] : []), "JPEG XL", "JPEG 2000", "TIFF", "BMP", "ICO", "GIF", "SVG"];
+
+/** A saving in whole percent, worded the same wherever a size is compared.
+    Never 100: some of the file is always left. */
+export const percentSmaller = (saved: number) => Math.min(99, Math.round(saved * 100));

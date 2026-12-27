@@ -310,10 +310,11 @@
     overscroll-behavior: contain;
     cursor: grab;
     touch-action: none;
+    /* A drag here moves the picture or the divider; it must never select. */
+    user-select: none;
   }
   .preview-viewport.dragging {
     cursor: grabbing;
-    user-select: none;
   }
   .preview-canvas {
     position: relative;

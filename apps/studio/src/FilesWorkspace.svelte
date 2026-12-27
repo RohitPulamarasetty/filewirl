@@ -1577,7 +1577,7 @@
   const sizeChange = $derived.by(() => {
     if (!saved?.source_bytes || !["audio-convert", "audio-merge", "video-convert", "video-mute", "video-merge", "video-gif-edit", "media-strip", "pdf-target-size", "video-add-audio"].includes(tool)) return "";
     const after = saved.outputs.reduce((s, o) => s + o.bytes, 0);
-    const percent = Math.round((after / saved.source_bytes - 1) * 100);
+    const percent = Math.max(-99, Math.round((after / saved.source_bytes - 1) * 100));
     return `${percent === 0 ? "about the same as" : `${Math.abs(percent)}% ${percent < 0 ? "smaller" : "larger"} than`} the original ${formatBytes(saved.source_bytes)}`;
   });
   /** Tools whose outputs are named after their sources. */

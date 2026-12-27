@@ -82,6 +82,13 @@ try {
     assert.match(saving, /% (smaller|larger)|the same size/);
     const bars = await page.evaluate(() => [".view-bar", ".image-stage"].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.top, b.bottom]; }));
     assert.ok(bars[0][1] <= bars[1][0], `no button covers the picture: ${JSON.stringify(bars)}`);
+    // Dragging across the pair, from the gap between them, selects nothing.
+    const pair = await page.locator(".comparison").boundingBox();
+    await page.mouse.move(pair.x + pair.width / 2, pair.y + pair.height * 0.6);
+    await page.mouse.down();
+    await page.mouse.move(pair.x + pair.width * 0.3, pair.y + pair.height * 0.6, { steps: 4 });
+    await page.mouse.up();
+    assert.notEqual(await page.evaluate(() => getSelection().type), "Range", "a drag selects nothing");
     await shot("side-by-side");
     await button("Divider").click();
     await page.getByText(/Original on the left, edit preview on the right/).waitFor();
