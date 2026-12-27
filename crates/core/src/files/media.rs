@@ -960,6 +960,9 @@ fn run_tool(
             if status.success() {
                 return Ok(());
             }
+            if crate::ran_out_of_memory(status) {
+                return Err(Error::OutOfMemory);
+            }
             let err = errors.and_then(|t| t.join().ok()).unwrap_or_default();
             let line = err
                 .lines()
@@ -3309,6 +3312,14 @@ mod system_export_tests {
 #[cfg(all(test, unix))]
 mod pipe_tests {
     use super::*;
+
+    /// The file is fine: nobody should be told it may be damaged.
+    #[test]
+    fn a_tool_ended_for_memory_is_not_blamed_on_the_file() {
+        let args = ["-c", "kill -9 $$"].map(std::ffi::OsStr::new);
+        let error = run_tool("/bin/sh", &args, &Cancellation::default()).unwrap_err();
+        assert!(matches!(error, Error::OutOfMemory), "{error}");
+    }
 
     #[test]
     fn a_tool_that_reports_a_lot_of_errors_still_finishes() {

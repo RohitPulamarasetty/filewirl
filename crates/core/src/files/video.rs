@@ -868,6 +868,9 @@ pub(crate) fn encode(
     if status.success() {
         return Ok(());
     }
+    if crate::ran_out_of_memory(status) {
+        return Err(Error::OutOfMemory);
+    }
     if first.as_deref().is_some_and(missing_decoder) {
         let codec = streams(&header(shown).unwrap_or_default())
             .video

@@ -584,6 +584,9 @@ mod system {
             let started = Instant::now();
             let good = loop {
                 match child.try_wait()? {
+                    Some(status) if crate::ran_out_of_memory(status) => {
+                        return Err(Error::OutOfMemory);
+                    }
                     Some(status) => break status.success(),
                     None if cancel.check().is_err()
                         || started.elapsed() > Duration::from_secs(seconds) =>

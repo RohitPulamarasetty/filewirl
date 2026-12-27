@@ -678,6 +678,9 @@ fn run_worker<T: serde::de::DeserializeOwned>(
                     message: "The file could not be processed.".into(),
                 },
                 None if job.cancelled() => plain("Cancelled.".into()),
+                None if filewirl_core::ran_out_of_memory(status) => {
+                    plain(filewirl_core::Error::OutOfMemory.to_string())
+                }
                 None => plain("The file could not be processed.".into()),
             })
         }

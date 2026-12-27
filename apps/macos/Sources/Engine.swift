@@ -366,6 +366,14 @@ struct Engine {
             let fallback =
               (try? JSONSerialization.jsonObject(with: bytes) as? [String: Any])?["message"]
               as? String
+            // The system ends a program this way to free memory; it can't say so itself.
+            if message == nil, fallback == nil, process.terminationReason == .uncaughtSignal,
+              process.terminationStatus == SIGKILL
+            {
+              throw EngineFailure.message(
+                "This computer ran out of memory. Close other programs or use a smaller file, then try again. Your files are unchanged."
+              )
+            }
             throw EngineFailure.message(
               message ?? fallback
                 ?? (diagnostics.text.isEmpty

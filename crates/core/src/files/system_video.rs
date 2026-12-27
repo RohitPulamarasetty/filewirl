@@ -662,6 +662,9 @@ pub(crate) fn bridge_with_system_decoder(
         return Err(Error::Cancelled);
     }
     let status = child.wait()?;
+    if crate::ran_out_of_memory(status) {
+        return Err(Error::OutOfMemory);
+    }
     let text = errors.and_then(|t| t.join().ok()).unwrap_or_default();
     let reason = text
         .lines()
@@ -774,6 +777,9 @@ fn finishes(command: &mut Command, cancel: &Cancellation) -> Result<bool, Error>
             return Err(Error::Cancelled);
         }
         if let Some(status) = child.try_wait()? {
+            if crate::ran_out_of_memory(status) {
+                return Err(Error::OutOfMemory);
+            }
             return Ok(status.success());
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -1025,6 +1031,9 @@ pub(crate) fn decode_sound_to_wav(
             return Err(Error::Cancelled);
         }
         if let Some(status) = child.try_wait()? {
+            if crate::ran_out_of_memory(status) {
+                return Err(Error::OutOfMemory);
+            }
             return Ok(status.success());
         }
         std::thread::sleep(Duration::from_millis(50));
