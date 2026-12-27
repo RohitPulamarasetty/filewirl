@@ -88,6 +88,10 @@ pub(crate) fn run(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Err
             .filter(|_| total == 1)
             .unwrap_or_else(|| format!("{}-compressed", stem(input)));
         ctx.publish(done, &bytes, input, "pdf", Some(&name))?;
+        for note in &written.notes {
+            done.notices
+                .push(format!("{}: {note}", display_name(input)));
+        }
         done.notices.push(match images {
             None => format!(
                 "{}: {} with every picture unchanged.",

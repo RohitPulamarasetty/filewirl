@@ -1601,6 +1601,23 @@ pub fn edit_pdfs(
     }
 }
 
+/// What a person should know when a file that needed its password becomes a
+/// copy that does not.
+pub const OPENS_WITHOUT_PASSWORD: &str =
+    "The new copy opens without a password. Use Protect PDF to add one.";
+
+fn loses_password(
+    sources: &[Source],
+    used: impl Fn(usize) -> bool,
+    options: &PdfWriteOptions,
+) -> bool {
+    options.protect.is_none()
+        && sources
+            .iter()
+            .enumerate()
+            .any(|(i, s)| s.protected && used(i))
+}
+
 fn organize(
     request: &PdfToolRequest,
     cancel: &Cancellation,
@@ -1657,6 +1674,13 @@ fn organize(
         if notes[..before].contains(notes.last().unwrap_or(&String::new())) {
             notes.truncate(before);
         }
+    }
+    if loses_password(
+        &sources,
+        |i| picks.iter().any(|p| p.0 == i),
+        &request.options,
+    ) {
+        notes.push(OPENS_WITHOUT_PASSWORD.into());
     }
     cancel.check()?;
     stage("compressing");
@@ -1739,6 +1763,9 @@ fn split(
     let stem = output_stem(&request.options, &source.path, "")?;
     let images = std::cell::Cell::new(0);
     let notes = std::cell::RefCell::new(BTreeSet::new());
+    if loses_password(&sources, |_| true, &request.options) {
+        notes.borrow_mut().insert(OPENS_WITHOUT_PASSWORD.into());
+    }
     let build = |(first, last): (usize, usize)| -> Result<(Vec<u8>, u32), Error> {
         cancel.check()?;
         let picks: Vec<Pick> = (first..=last).map(|page| (0, page, 0)).collect();
@@ -2616,6 +2643,11 @@ mod tests {
         let out = edit_pdfs(&edit, &Cancellation::default(), &quiet).unwrap();
         let doc = Document::load_mem(&fs::read(&out.output).unwrap()).unwrap();
         assert!(!doc.is_encrypted());
+        // … and says so, unless the copy gets a password of its own.
+        assert_eq!(out.notes, [OPENS_WITHOUT_PASSWORD]);
+        edit.options.protect = protect.options.protect.clone();
+        let kept = edit_pdfs(&edit, &Cancellation::default(), &quiet).unwrap();
+        assert!(kept.notes.is_empty(), "{:?}", kept.notes);
         let page = *doc.get_pages().values().next().unwrap();
         assert!(text_of(&doc, page).contains("A-PAGE-3"));
         // Pages render with the password too.

@@ -1689,7 +1689,7 @@
             outputs={[saved]}
             openLabel="Open PDF"
             size={`${saved.files > 1 ? `${saved.files} files · ` : ""}${plural(saved.pages, "page")}${mode === "pdf-compress" ? "" : ` · ${formatBytes(saved.bytes)}`}${saved.protected ? " · Password protected" : ""}`}
-            notices={saved.notes ?? []}
+            notices={(saved.notes ?? []).filter((note) => mode !== "pdf-unlock" || !note.includes("without a password"))}
             preview={mode === "pdf-compress" && change !== null ? comparison : undefined}
             onopen={() => access("open_result")}
             onreveal={() => access("reveal_result")}
