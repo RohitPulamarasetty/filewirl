@@ -135,12 +135,6 @@
     } else if (event.key === "ArrowUp" && n) {
       event.preventDefault();
       active = (active - 1 + n) % n;
-    } else if (event.key === "Home" && n && palette) {
-      event.preventDefault();
-      active = 0;
-    } else if (event.key === "End" && n && palette) {
-      event.preventDefault();
-      active = n - 1;
     } else if (event.key === "Enter") {
       if (open && n) {
         event.preventDefault();

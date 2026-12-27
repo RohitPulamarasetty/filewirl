@@ -76,7 +76,9 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
-  const settings = page.getByRole("complementary", { name: "Settings", exact: true });
+  const settings = page.getByRole("complementary", { name: "Settings", exact: true })
+    // Under 980px the drawer is a dialog.
+    .or(page.getByRole("dialog", { name: "Settings", exact: true }));
   const saveAs = settings.getByLabel("Save as");
   const open = async (title, format, query = title) => {
     await page.keyboard.press("Control+k");

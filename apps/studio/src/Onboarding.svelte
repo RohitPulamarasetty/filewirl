@@ -7,7 +7,9 @@
   import { onboarding, welcomeFirstRun, finishWelcome } from "./welcome.svelte";
   import { updates, setUpdateMode } from "./updates.svelte";
   import { modKey, isMac } from "./interfaceScale";
-  import { readWirl, saveWirl, type WirlSettings } from "./wirlSettings";
+  import { readWirl, saveWirl, type DragMode, type WirlSettings } from "./wirlSettings";
+  import { notify as notifyToast } from "./toast.svelte";
+  import { explain } from "./errors";
   import { onMount } from "svelte";
   import logo from "../../../assets/brand/filewirl-192.png";
 
@@ -35,11 +37,18 @@
     finishWelcome();
     // The box decides only on or off; downloading automatically stays as chosen.
     if (start) setUpdateMode(!notify ? "off" : updates.mode === "off" ? "notify" : updates.mode);
-    // Settings shows the outcome either way, so a refusal is not repeated here.
     if (start && wirl) {
       const drag = !gesture ? "off" : wirl.drag === "off" ? "shift" : wirl.drag;
-      wirl = { ...wirl, drag, login: gesture };
-      void saveWirl({ drag, login: gesture }).catch(() => {});
+      void setUp({ drag, login: gesture });
+    }
+  }
+  async function setUp(change: { drag: DragMode; login: boolean }) {
+    try {
+      wirl = await saveWirl(change);
+    } catch (e) {
+      // Part of it may have been saved, so what is shown comes from the system.
+      wirl = await readWirl();
+      notifyToast("error", "Wirl could not be set up", `${explain(e)} You can try again in Settings, under Wirl and startup.`, "wirl-setup");
     }
   }
 </script>

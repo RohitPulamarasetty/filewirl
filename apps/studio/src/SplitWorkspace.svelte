@@ -122,15 +122,22 @@
   });
   const zoom = $derived(plan ? Math.min(1, (viewWidth - 48) / plan.width, (viewHeight - 48) / plan.height) : 1);
   let picture = $state(""), pictureId = "", pictureEdge = 0;
+  let unseen = $state(false), previewTry = $state(0);
   $effect(() => {
+    void previewTry;
     const id = chosen, edge = plan ? [256, 512, 768, 1024, 1536, 2048].find((b) => b >= Math.max(plan!.width, plan!.height) * zoom * (globalThis.devicePixelRatio || 1)) ?? 2048 : 0;
     if (!id || !edge || !active) return;
     if (id === pictureId && edge <= pictureEdge) return;
     const controller = new AbortController();
-    if (id !== pictureId) picture = "";
+    if (id !== pictureId) { picture = ""; pictureId = ""; pictureEdge = 0; }
+    unseen = false;
     requestPreview(id, edge, controller.signal)
-      .then((src) => { if (src && !controller.signal.aborted) { picture = src; pictureId = id; pictureEdge = edge; } })
-      .catch(() => { /* The tile outlines still show. */ });
+      .catch(() => null)
+      .then((src) => {
+        if (controller.signal.aborted) return;
+        if (src) { picture = src; pictureId = id; pictureEdge = edge; }
+        else unseen = !pictureId;
+      });
     return () => controller.abort();
   });
   const showNames = $derived(!!plan && plan.tiles.length <= 144);
@@ -218,6 +225,7 @@
           </div>
         {/if}
       </div>
+      {#if unseen}<p class="combine-note" role="status">The picture could not be shown here. The tile lines are still right. <button type="button" class="text-link" onclick={() => previewTry++}>Try again</button></p>{/if}
       <p class="combine-note">{#if plan}{plan.tiles.length} tiles · {plan.columns} × {plan.rows} · each {spanText}{/if}</p>
     </section>
 

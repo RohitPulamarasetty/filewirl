@@ -30,8 +30,9 @@
     describedby?: string;
   } = $props();
   const id = $props.id();
+  const notes = $derived([error || help ? `${id}-note` : "", invalid ? describedby : ""].filter(Boolean).join(" "));
 </script>
 
 <Field {label} for={id} {help} {error} inline {disabled} noteId={`${id}-note`}>
-  <input {id} {type} {placeholder} {maxlength} {inputmode} {autocomplete} {disabled} bind:value spellcheck="false" aria-invalid={invalid || !!error} aria-describedby={error || help ? `${id}-note` : invalid ? describedby : undefined} />
+  <input {id} {type} {placeholder} {maxlength} {inputmode} {autocomplete} {disabled} bind:value spellcheck="false" aria-invalid={invalid || !!error} aria-describedby={notes || undefined} />
 </Field>

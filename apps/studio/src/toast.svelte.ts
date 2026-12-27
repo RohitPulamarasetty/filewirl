@@ -22,8 +22,8 @@ export const showWork: { run?: () => void } = {};
 let next = 1;
 export const toasts = $state<{ items: Toast[] }>({ items: [] });
 
-/** At most this many are shown at once. The oldest that would close by itself makes
-    room first, so a new message never hides a problem nobody has read. */
+/** At most this many are shown at once, unless more than that wait for an answer. Only a
+    message that would close by itself makes room, so none hides a problem nobody has read. */
 const LIMIT = 4;
 
 /** Work whose notice was closed by hand. Its next progress message must not bring it back; its result still shows. */
@@ -55,7 +55,11 @@ function put(kind: ToastKind, title: string, body: string | undefined, key: stri
   }
   const id = next++;
   const items = [...toasts.items, { id, kind, title, body, key, ...options }];
-  while (items.length > LIMIT) items.splice(Math.max(0, items.slice(0, -1).findIndex((t) => lifetime(t) > 0)), 1);
+  while (items.length > LIMIT) {
+    const at = items.slice(0, -1).findIndex((t) => lifetime(t) > 0);
+    if (at < 0) break;
+    items.splice(at, 1);
+  }
   toasts.items = items;
   return id;
 }

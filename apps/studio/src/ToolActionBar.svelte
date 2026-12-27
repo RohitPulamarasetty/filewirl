@@ -64,7 +64,7 @@
     if (busy) { wasBusy = true; finished = false; clearTimeout(timer); }
     else if (wasBusy) {
       wasBusy = false;
-      if (!untrack(() => failed || stopped)) { finished = true; timer = setTimeout(() => (finished = false), 1800); }
+      if (!untrack(() => failed || stopped || partialNote)) { finished = true; timer = setTimeout(() => (finished = false), 1800); }
     }
     return () => clearTimeout(timer);
   });

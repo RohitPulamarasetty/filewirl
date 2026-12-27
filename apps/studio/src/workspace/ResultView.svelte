@@ -26,6 +26,8 @@
     onreveal: (id: string) => void;
     onagain: () => void;
   } = $props();
+  /** Rows shown; a long list is opened in steps. */
+  let limit = $state(50);
   const one = $derived(outputs.length === 1);
   const sizeOf = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
   const ext = (name: string) => (name.includes(".") ? name.split(".").pop()!.slice(0, 4).toUpperCase() : "");
@@ -42,7 +44,7 @@
   {#if preview}<div class="tw-result-preview">{@render preview()}</div>{/if}
   {#each notices as notice}<p class="tw-note">{notice}</p>{/each}
   <ul class="tw-outputs">
-    {#each outputs.slice(0, 50) as output (output.id)}
+    {#each outputs.slice(0, limit) as output (output.id)}
       <li>
         <span class="tw-out-tile" aria-hidden="true">{output.directory ? "DIR" : ext(output.name)}</span>
         <span class="tw-out-text"><strong class="tw-out-name" title={output.name}>{output.name}</strong><small>{output.directory ? "Folder" : sizeOf(output.bytes)}</small></span>
@@ -53,6 +55,6 @@
       </li>
     {/each}
   </ul>
-  {#if outputs.length > 50}<p class="tw-note">And {outputs.length - 50} more, saved in the same place.</p>{/if}
+  {#if outputs.length > limit}<button class="tw-btn tw-more-results" onclick={() => (limit += 100)}>Show {Math.min(100, outputs.length - limit)} more of {outputs.length}</button>{/if}
   <button class="tw-btn tw-again" onclick={onagain}>Change settings and run again</button>
 </div>

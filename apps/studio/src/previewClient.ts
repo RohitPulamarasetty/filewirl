@@ -117,6 +117,10 @@ export function runPreviewOperation<T>(
               return;
             }
             await new Promise((next) => setTimeout(next, 150));
+            if (signal.aborted) {
+              reject("Preview cancelled.");
+              return;
+            }
           }
         }
       },

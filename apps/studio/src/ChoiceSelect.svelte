@@ -148,7 +148,8 @@
         return;
       }
       if (e.key === "Escape" && !open) return;
-      if (e.key === " " && e.target === search) return;
+      // In the search box these edit the text.
+      if ([" ", "Home", "End"].includes(e.key) && e.target === search) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.key === "Escape") {

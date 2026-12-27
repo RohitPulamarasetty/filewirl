@@ -24,7 +24,8 @@
   const off = $derived(disabled || !!disabledReason);
   /** What is being typed; null shows the value. */
   let draft = $state<string | null>(null);
-  const error = $derived(draft !== null && !parseHexColour(draft) ? "Use a HEX colour such as #1a2b3c." : "");
+  const error = $derived(draft !== null && !parseHexColour(draft) ? `Use a HEX colour such as #1a2b3c. Until then ${value} is used.` : "");
+  const note = $derived(error || disabledReason || help ? `${id}-note` : undefined);
   function set(next: string) {
     value = next;
     onchange?.(next);
@@ -37,7 +38,9 @@
   }
   function settle() {
     const colour = draft === null ? null : parseHexColour(draft);
-    if (colour) set(colour);
+    // A colour that can't be read stays, with its message, until it is corrected.
+    if (!colour) return;
+    set(colour);
     draft = null;
   }
 </script>
@@ -47,7 +50,7 @@
     {#if defaultValue !== undefined && value !== defaultValue && !off}
       <button type="button" class="field-reset" aria-label={`Reset ${label}`} title="Reset to default" onclick={() => { draft = null; set(defaultValue); }}><MarkIcon kind="turn-left" size={15} /></button>
     {/if}
-    <input {id} type="color" {value} disabled={off} oninput={(e) => { draft = null; set(e.currentTarget.value); }} />
-    <input type="text" class="hex" aria-label={`${label}, HEX`} aria-invalid={!!error} maxlength="7" spellcheck="false" autocapitalize="off" disabled={off} value={draft ?? value} oninput={(e) => typed(e.currentTarget.value)} onblur={settle} onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); settle(); } }} />
+    <input {id} type="color" aria-describedby={note} {value} disabled={off} oninput={(e) => { draft = null; set(e.currentTarget.value); }} />
+    <input type="text" class="hex" aria-label={`${label}, HEX`} aria-invalid={!!error} aria-describedby={note} maxlength="7" spellcheck="false" autocapitalize="off" disabled={off} value={draft ?? value} oninput={(e) => typed(e.currentTarget.value)} onblur={settle} onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); settle(); } }} />
   </span>
 </Field>

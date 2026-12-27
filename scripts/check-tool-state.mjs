@@ -29,7 +29,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const picture = "data:image/png;base64," + (await readFile(resolve(root, "website/samples/thumbnail.png"))).toString("base64");
 
 const doubles = ({ picture }) => {
-  try { localStorage.setItem("filewirl-welcomed-v1", "yes"); } catch {}
+  try { if (!sessionStorage.getItem("first-run")) localStorage.setItem("filewirl-welcomed-v1", "yes"); } catch {}
   window.__calls = [];
   window.__channels = {};
   window.__handoff = null;
@@ -40,6 +40,9 @@ const doubles = ({ picture }) => {
     unregisterCallback: () => {},
     invoke: async (command, args) => {
       window.__calls.push([command, args]);
+      // A check can answer a command itself; a function may throw to refuse.
+      const own = window.__answers?.[command];
+      if (own) return own(args);
       if (command === "preview_image") return picture;
       if (command === "subscribe_handoff") { window.__channels.handoff = args.updates; return null; }
       if (command === "accept_handoff") {
@@ -238,6 +241,158 @@ check("crop starts whole on a new selection", { width: 1280, height: 800 }, asyn
   await page.getByRole("button", { name: /^Go back$/ }).first().click();
   await page.waitForTimeout(200);
   if (await page.locator(".crop-overlay").count()) assert.equal(await chosenOption(width), "4000", "an old crop is not put on another picture");
+});
+
+const settingsPage = async (page, tab) => {
+  await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+  if (tab) await page.locator(".settings-tab").filter({ hasText: tab }).click();
+};
+check("the narrow settings drawer is a dialog that keeps and returns focus", { width: 900, height: 760 }, async (page, hand) => {
+  await hand(pictures("crop", image("photo")));
+  const open = page.locator(".tw-settings-open:visible");
+  await open.click();
+  const drawer = page.getByRole("dialog", { name: "Settings" });
+  await drawer.waitFor();
+  const within = () => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'));
+  await page.waitForFunction(() => !!document.activeElement?.closest('[role="dialog"]'));
+  for (let i = 0; i < 40; i++) { await page.keyboard.press("Tab"); assert.ok(await within(), `Tab ${i} left the drawer`); }
+  await page.keyboard.press("Shift+Tab");
+  assert.ok(await within());
+  await page.keyboard.press("Escape");
+  await drawer.waitFor({ state: "hidden" });
+  assert.ok(await page.evaluate(() => document.activeElement?.classList.contains("tw-settings-open")), "focus returns to the button");
+});
+check("resizing the window keeps the saved sidebar and the focus", { width: 1280, height: 800 }, async (page) => {
+  await page.evaluate(() => localStorage.setItem("filewirl-sidebar", "expanded"));
+  await page.reload();
+  const box = page.getByRole("combobox", { name: "Find the right tool" }).first();
+  await box.focus();
+  await page.setViewportSize({ width: 800, height: 800 });
+  await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-sidebar")), "expanded");
+  assert.ok(await box.evaluate((e) => e === document.activeElement), "focus stays");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator(".rail:not(.compact)").waitFor();
+});
+check("Home and End edit the text in searches", { width: 1280, height: 800 }, async (page, hand) => {
+  await hand(pictures("convert", image("photo")));
+  await page.getByRole("heading", { level: 1 }).first().waitFor();
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+  const search = page.getByRole("dialog").getByRole("combobox");
+  await search.fill("resize");
+  const caret = () => search.evaluate((e) => e.selectionStart);
+  const chosen = () => search.getAttribute("aria-activedescendant");
+  const before = await chosen();
+  await page.keyboard.press("End");
+  assert.equal(await chosen(), before, "End does not move the highlighted result");
+  assert.ok((await caret()) >= 0);
+});
+const entry = (id, outputs = 1) => ({ id, at_ms: Date.now(), operation: "resize", title: `Resize ${id}`, files: outputs, failed: 0, cancelled: false, input_formats: ["png"], output_formats: ["webp"], input_bytes: 10, output_bytes: 5, folder: "Out", outputs: Array.from({ length: outputs }, (_, i) => ({ name: `${id}-${i}.webp`, bytes: 5, width: 1, height: 1, available: true })), settings: null });
+check("history says when a change was not saved and lists every result", { width: 1280, height: 900 }, async (page) => {
+  await page.evaluate((entries) => {
+    window.__answers = {
+      history_list: () => ({ enabled: true, retention_days: 30, available: true, set_aside: 1, entries }),
+      history_remove: () => { throw "History could not be saved, so nothing was changed."; },
+      history_configure: () => { throw "History could not be saved, so nothing was changed."; },
+    };
+  }, [entry("a", 130), entry("b")]);
+  await page.locator(".rail").getByRole("button", { name: "History", exact: true }).click();
+  const row = page.locator(".history-row").first();
+  await row.waitFor();
+  const detail = page.locator(".history-detail");
+  if (!(await detail.count())) await row.click();
+  await detail.getByRole("button", { name: "Show 30 more of 130" }).click();
+  await detail.getByRole("button", { name: "Open a-129.webp" }).waitFor();
+  await detail.getByRole("button", { name: "Remove from history" }).click();
+  await page.getByRole("alert").filter({ hasText: "nothing was changed" }).waitFor();
+  await page.waitForTimeout(150);
+  assert.ok(await page.getByRole("alert").filter({ hasText: "nothing was changed" }).isVisible(), "the refusal stays after the list is read again");
+  assert.equal(await page.locator(".history-row").count(), 2);
+  await page.getByText("History settings", { exact: true }).click();
+  const keep = page.getByRole("checkbox", { name: "Keep history" });
+  await keep.click();
+  await page.waitForTimeout(150);
+  assert.ok(await keep.isChecked(), "a refused change is not shown as made");
+  await page.getByText("An older history file could not be read").waitFor();
+  await page.getByText("History settings", { exact: true }).click();
+  await detail.getByRole("button", { name: "Close details" }).click();
+  assert.ok(await page.evaluate(() => document.activeElement?.classList.contains("history-row")), "focus returns to the entry");
+});
+check("history without storage does not offer to turn on", { width: 1280, height: 900 }, async (page) => {
+  await page.evaluate(() => { window.__answers = { history_list: () => ({ enabled: false, retention_days: 30, available: false, entries: [] }) }; });
+  await page.locator(".rail").getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("heading", { name: "History isn’t available" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Turn on history" }).count(), 0);
+});
+check("a failed update check does not act on the answer before it", { width: 1280, height: 900 }, async (page) => {
+  await page.evaluate(() => {
+    let checks = 0;
+    window.__answers = {
+      check_for_updates: () => {
+        if (checks++) throw "Couldn’t reach GitHub.";
+        return { current: "1.0.0", newer: true, installable: false, blocker: "", latest: { tag: "v9.0.0", name: "9", published: "", notes: "", prerelease: false, installer: null } };
+      },
+    };
+  });
+  await settingsPage(page, "Updates");
+  const look = page.locator("#pref-updates-panel").getByRole("button", { name: /Check/ }).first();
+  const told = () => page.evaluate(() => window.__calls.filter(([c]) => c === "notify_update").length);
+  await look.click();
+  await page.waitForFunction(() => window.__calls.some(([c]) => c === "notify_update"));
+  const before = await told();
+  await page.locator("#pref-updates-panel").getByRole("button", { name: /Check|Try again|Retry/ }).first().click();
+  await page.locator("#pref-updates-panel").getByText("Couldn’t reach GitHub.").first().waitFor();
+  assert.equal(await told(), before);
+});
+check("settings switches say what they switch", { width: 1280, height: 900 }, async (page) => {
+  await page.evaluate(() => { window.__answers = { integration_status: () => ({ supported: true, enabled: false }) }; });
+  await settingsPage(page, "Wirl");
+  await page.getByRole("checkbox", { name: "Start Filewirl when I sign in" }).waitFor();
+  await page.getByRole("checkbox", { name: "Add Filewirl to the file manager menu" }).waitFor();
+});
+check("the welcome says when Wirl could not be set up", { width: 1280, height: 900 }, async (page) => {
+  await page.evaluate(() => { sessionStorage.setItem("first-run", "yes"); localStorage.removeItem("filewirl-welcomed-v1"); });
+  await page.reload();
+  const welcome = page.getByRole("dialog", { name: "Welcome to Filewirl" });
+  await welcome.waitFor();
+  await page.evaluate(() => { window.__answers = { wirl_settings_set: () => { throw "The startup entry could not be written."; } }; });
+  await welcome.getByRole("button", { name: "Get started" }).click();
+  await page.getByText("Wirl could not be set up").waitFor();
+  await page.getByText("The startup entry could not be written.", { exact: false }).waitFor();
+});
+check("a colour that cannot be read is kept and explained", { width: 1280, height: 900 }, async (page, hand) => {
+  await hand(pictures("canvas", image("photo")));
+  const transparent = page.getByRole("switch", { name: /[Tt]ransparent/ }).first();
+  if (await transparent.count() && await transparent.isChecked()) await transparent.click();
+  const hex = page.locator("input.hex:visible").first();
+  await hex.fill("#12");
+  await hex.blur();
+  assert.equal(await hex.inputValue(), "#12");
+  const note = await hex.getAttribute("aria-describedby");
+  assert.match(await page.locator(`[id="${note}"]`).innerText(), /HEX colour.*Until then #ffffff is used/i);
+  await hex.fill("#123456");
+  assert.equal(await hex.getAttribute("aria-invalid"), "false");
+});
+check("shapes that cannot be chosen say why in text", { width: 1280, height: 900 }, async (page, hand) => {
+  await hand(pictures("crop", image("tiny", 5, 5)));
+  const group = page.getByRole("radiogroup", { name: "Crop aspect", exact: true });
+  const note = await group.getAttribute("aria-describedby");
+  assert.match(await page.locator(`[id="${note}"]`).innerText(), /16:9.*An image is smaller than this shape/);
+});
+check("a long scrolled list keeps a row in the tab order and does not jump", { width: 1280, height: 900 }, async (page, hand) => {
+  await hand(pictures("resize", ...Array.from({ length: 200 }, (_, i) => image(`p${i}`))));
+  if (!(await page.locator(".fm-scroll").isVisible().catch(() => false))) await page.locator(".tw-tray-bar button[aria-expanded]").first().click();
+  const list = page.locator(".fm-scroll:visible");
+  await list.waitFor();
+  const place = (id) => page.evaluate((id) => { const s = document.querySelector(".fm-scroll"), r = s.querySelector(`[data-id="${id}"]`); return r ? r.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop : null; }, id);
+  const seenAt = [];
+  for (const y of [2000, 2030, 2066, 2140]) {
+    await list.evaluate((e, y) => { e.scrollTop = y; }, y);
+    await page.waitForTimeout(80);
+    assert.equal(await page.locator('.fm-row[tabindex="0"]').count(), 1, `one row takes Tab at ${y}`);
+    seenAt.push(await place("p33"));
+  }
+  assert.ok(seenAt.every((v) => v !== null && Math.abs(v - seenAt[0]) < 1), `row 33 stays in place: ${seenAt}`);
 });
 
 // Each check has its own page, so a few run side by side.

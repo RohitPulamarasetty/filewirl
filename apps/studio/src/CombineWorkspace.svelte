@@ -206,7 +206,9 @@
   });
   /** Edge of the proxy each image currently shows; never reactive. */
   const shown = new Map<string, number>();
+  let unseen = $state<string[]>([]), previewTry = $state(0);
   $effect(() => {
+    void previewTry;
     const edge = proxyEdge, wanted = ordered.map((f) => f.id), visible = active;
     if (!edge || !visible) return;
     const controller = new AbortController();
@@ -221,6 +223,9 @@
             shown.set(id, edge);
             previews = { ...untrack(() => previews), [id]: src };
           }
+          if (controller.signal.aborted) break;
+          const others = untrack(() => unseen).filter((x) => x !== id && wanted.includes(x));
+          unseen = src || shown.has(id) ? others : [...others, id];
         } catch { /* The cell keeps its placeholder. */ }
       }
     })();
@@ -354,6 +359,7 @@
           </div>
         {/if}
       </div>
+      {#if unseen.length}<p class="combine-note" role="status">{unseen.length === 1 ? "1 picture could" : `${unseen.length} pictures could`} not be shown here. The arrangement is still right. <button type="button" class="text-link" onclick={() => previewTry++}>Try again</button></p>{/if}
       <p class="combine-note">
         {#if sheet?.reduced}Images were scaled to {sheet.size} px so the result stays under 150 megapixels.{:else if sheet}{ordered.length} images · {layout === "grid" ? `${sheet.columns} × ${sheet.rows} grid · ` : ""}{sizeMode === "original" ? "original sizes" : `${sizeLabel.toLowerCase()} ${sheet.size} px`}{/if}
       </p>

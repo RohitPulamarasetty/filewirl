@@ -40,10 +40,51 @@
   let hidden = $state(false);
   let drawer = $state(false);
   const showStage = $derived(hasStage && !!stage);
-  function closeOnEscape(e: KeyboardEvent) { if (e.key === "Escape" && drawer) { drawer = false; } }
+  let root = $state<HTMLElement>();
+  /** The panel that slides in on a narrow window: the shared one, or a custom body's own. */
+  const panel = () => root?.querySelector<HTMLElement>(":scope > .tw-body > .tw-settings, :scope > .tw-body.custom > .pdf-settings");
+  const stops = (el: HTMLElement) =>
+    [...el.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], summary, [tabindex="0"]')]
+      .filter((x) => !x.matches(":disabled") && x.getClientRects().length && getComputedStyle(x).visibility !== "hidden");
+  // While it covers the tool the panel is a dialog: focus goes in, stays in, and returns.
+  $effect(() => {
+    if (!drawer) return;
+    const el = panel();
+    if (!el) return;
+    // WebKit does not focus a clicked button, so the opener is looked up.
+    const opener = root?.querySelector<HTMLElement>(".tw-settings-open");
+    const label = el.getAttribute("aria-label");
+    el.setAttribute("role", "dialog");
+    el.setAttribute("aria-modal", "true");
+    if (!label) el.setAttribute("aria-label", settingsTitle);
+    // The panel becomes focusable once its opening style applies.
+    requestAnimationFrame(() => { if (drawer) (stops(el)[0] ?? el).focus(); });
+    const wide = matchMedia("(min-width: 981px)");
+    const close = () => { if (wide.matches) drawer = false; };
+    wide.addEventListener("change", close);
+    return () => {
+      wide.removeEventListener("change", close);
+      el.removeAttribute("role");
+      el.removeAttribute("aria-modal");
+      opener?.focus();
+    };
+  });
+  function keys(e: KeyboardEvent) {
+    if (!drawer) return;
+    if (e.key === "Escape") { drawer = false; return; }
+    const el = panel();
+    if (e.key !== "Tab" || !el || e.defaultPrevented) return;
+    const list = stops(el), first = list[0], last = list.at(-1);
+    if (!first || !last) return;
+    const at = document.activeElement;
+    if (!el.contains(at) || (e.shiftKey ? at === first : at === last)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+  }
 </script>
 
-<svelte:window onkeydown={closeOnEscape} />
+<svelte:window onkeydown={keys} />
 
 {#snippet openButton()}
   <button class="tw-settings-open" onclick={() => (drawer = true)} aria-haspopup="dialog">
@@ -54,7 +95,7 @@
   {#if drawer}<button class="tw-scrim" aria-label={`Close ${settingsTitle.toLowerCase()}`} tabindex="-1" onclick={() => (drawer = false)}></button>{/if}
 {/snippet}
 
-<div class="tw" class:solo={!showStage && !body} class:custom={!!body} class:drawer-open={drawer} class:settings-hidden={hidden && showStage} class:hovering>
+<div class="tw" bind:this={root} class:solo={!showStage && !body} class:custom={!!body} class:drawer-open={drawer} class:settings-hidden={hidden && showStage} class:hovering>
   <div class="tw-top" class:with-files={!!tray}>
     {@render header()}
     {#if tray}{@render tray()}{/if}

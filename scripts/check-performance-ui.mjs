@@ -194,7 +194,7 @@ try {
     await page.getByRole("alert").getByText("Notifications could not be saved.").waitFor();
     assert.equal(await completed.isChecked(), false);
     await page.getByRole("button", { name: "Privacy and history", exact: true }).first().click();
-    const history = page.getByRole("checkbox", { name: "Keep", exact: true });
+    const history = page.getByRole("checkbox", { name: "Keep history", exact: true });
     await history.click();
     await page.getByRole("alert").getByText("History could not be saved.").waitFor();
     assert.equal(await history.isChecked(), true);

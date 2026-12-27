@@ -2343,7 +2343,8 @@
     };
     const compactWindow = matchMedia("(max-width: 850px)");
     const resizeNavigation = () => {
-      if (compactWindow.matches) closeSidebar();
+      // The window's width decides here: the saved choice and the focus stay as they are.
+      if (compactWindow.matches) sidebarCollapsed = true;
       else {
         try {
           sidebarCollapsed =
@@ -2683,7 +2684,7 @@
   });
   let trayOpen = $state(false);
   let thumbs = $state<Record<string, string>>({});
-  const thumbRequested = new Set<string>();
+  const thumbRequested = new Set<string>(), thumbFailed = new Set<string>();
   $effect(() => {
     if (!imageWorkspace) return;
     const controller = new AbortController();
@@ -2691,9 +2692,12 @@
     void (async () => {
       for (const f of wanted) {
         if (controller.signal.aborted) return;
-        thumbRequested.add(f.id);
         const uri = await requestPreview(f.id, 96, controller.signal, true).catch(() => null);
+        // An abandoned request is asked again; one that failed gets a second try.
+        if (controller.signal.aborted) return;
         if (uri) thumbs[f.id] = uri;
+        if (uri || thumbFailed.has(f.id)) thumbRequested.add(f.id);
+        else thumbFailed.add(f.id);
       }
     })();
     return () => controller.abort();
@@ -2904,7 +2908,7 @@
             <div class="pref-row"><div><strong>Offline by design</strong><p>Files are processed on this computer. Nothing is uploaded and there is no usage tracking.</p></div></div>
             <div class="pref-row"><div><strong>History</strong><p>{settingsHistory ? (settingsHistory.enabled ? `On, kept for ${settingsHistory.retention_days ? `${settingsHistory.retention_days} days` : "until cleared"} · ${settingsHistory.entries.length} ${settingsHistory.entries.length === 1 ? "entry" : "entries"}` : "Off. Nothing new is recorded.") : "A private list of what you made, on this computer."}</p></div>
               <div class="pref-actions">
-                {#if settingsHistory}<label class="pref-switch"><input type="checkbox" checked={settingsHistory.enabled} disabled={savingHistory} onchange={(event) => setHistoryEnabled(event.currentTarget)}/> Keep</label>{/if}
+                {#if settingsHistory}<label class="pref-switch"><input type="checkbox" aria-label="Keep history" checked={settingsHistory.enabled} disabled={savingHistory} onchange={(event) => setHistoryEnabled(event.currentTarget)}/> Keep</label>{/if}
                 <button class="secondary" onclick={()=>navigateTool(1)}>Open History</button>
               </div></div>
             {#if historySettingsError}<p class="pref-note" role="alert">{historySettingsError}</p>{/if}

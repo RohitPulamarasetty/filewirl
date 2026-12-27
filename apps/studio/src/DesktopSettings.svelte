@@ -95,13 +95,13 @@
   </div>
   <div class="pref-row">
     <div><strong>Start when I sign in</strong><p>Filewirl waits in the background without a window, so Wirl is always ready.</p></div>
-    <label class="pref-switch"><input type="checkbox" checked={wirl.login} disabled={saving} onchange={(e) => changeWirl({ login: e.currentTarget.checked })} /> Start</label>
+    <label class="pref-switch"><input type="checkbox" aria-label="Start Filewirl when I sign in" checked={wirl.login} disabled={saving} onchange={(e) => changeWirl({ login: e.currentTarget.checked })} /> Start</label>
   </div>
 {/if}
 {#if menus?.supported}
   <div class="pref-row">
     <div><strong>File manager menu</strong><p>Adds “Quick actions with Filewirl” for your account: Files (under Scripts) and Dolphin. Needed for the AppImage.</p></div>
-    <label class="pref-switch"><input type="checkbox" checked={menus.enabled} disabled={saving} onchange={(e) => integrate(e.currentTarget)} /> Add</label>
+    <label class="pref-switch"><input type="checkbox" aria-label="Add Filewirl to the file manager menu" checked={menus.enabled} disabled={saving} onchange={(e) => integrate(e.currentTarget)} /> Add</label>
   </div>
 {/if}
 {#if preferences}

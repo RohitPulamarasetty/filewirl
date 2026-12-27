@@ -47,7 +47,8 @@
     onadd?: () => void;
   } = $props();
 
-  const ROW = 60;
+  /** A 60 px row and the 6 px gap under it. */
+  const ROW = 66;
   const WINDOW_FROM = 60;
   let picked = $state<string[]>([]);
   let anchor = $state("");
@@ -68,6 +69,8 @@
   const first = $derived(windowed ? Math.max(0, Math.floor(top / ROW) - 6) : 0);
   const last = $derived(windowed ? Math.min(items.length, Math.ceil((top + height) / ROW) + 6) : items.length);
   const shown = $derived(items.slice(first, last));
+  /** The row Tab enters: the first, or the first in view once a long list has scrolled. */
+  const tabRow = $derived(windowed ? Math.min(items.length - 1, Math.ceil(top / ROW)) : 0);
   const warnings = $derived(items.filter((i) => i.warning).length);
 
   function toggle(id: string, shift: boolean) {
@@ -166,9 +169,9 @@
           class:over={overIndex === index && dragId !== item.id}
           class:bad={!!item.warning || item.status === "failed"}
           data-id={item.id}
-          style:height={windowed ? `${ROW}px` : undefined}
+          style:height={windowed ? `${ROW - 6}px` : undefined}
           aria-current={item.id === activeId ? "true" : undefined}
-          tabindex={index === 0 ? 0 : -1}
+          tabindex={index === tabRow ? 0 : -1}
           draggable={ordered && !busy}
           ondragstart={(e) => { dragId = item.id; e.dataTransfer?.setData("text/plain", item.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = "move"; }}
           ondragover={(e) => { if (dragId) { e.preventDefault(); overIndex = index; } }}
