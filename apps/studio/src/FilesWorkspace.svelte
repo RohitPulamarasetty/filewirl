@@ -523,15 +523,18 @@
     const pick = files[0].report.format === "tsv" ? "tsv" : "csv";
     if (targets.includes(pick) && to !== pick) to = pick;
   });
+  /** Another sheet was chosen and is still being read: the table on screen is not the one to edit. */
+  const sheetComing = $derived(tool === "sheet-edit" && !!previewSheet && !!tablePreview && tablePreview.sheet !== previewSheet);
   /** Column names for the editor, from the first previewed row. */
   const editColumns = $derived.by(() => {
+    if (sheetComing) return [];
     const first = (tablePreview?.rows[0] ?? []).slice(0, 20);
     return first.map((v, i) => (header && v.trim() ? v : `Column ${i + 1}`));
   });
   // A different table or sheet starts with every column kept.
   // Values typed into the table, keyed "row:column" (both counted from 1). They belong to one file and sheet.
   let cellEdits = $state<Record<string, string>>({});
-  const canEditCells = $derived(tool === "sheet-edit" && files.length === 1);
+  const canEditCells = $derived(tool === "sheet-edit" && files.length === 1 && !sheetComing);
   const tableKey = $derived(`${previewFile?.id ?? ""}|${tablePreview?.sheet ?? ""}`);
   $effect(() => {
     void tableKey;
@@ -716,6 +719,7 @@
     if (tool === "batch-rename" && renameProblem) return renameProblem;
     if (tool === "sheet-edit" && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1 && !sheetName)
       return "Choose the sheet to edit.";
+    if (sheetComing) return "Reading the sheet…";
     if (tool === "sheet-edit" && editColumns.length && hiddenCols.length >= (tablePreview?.total_columns ?? editColumns.length)) return "Keep at least one column.";
     if (tool === "subtitle-add") {
       const videos = files.filter((f) => f.report.family === "video").length;

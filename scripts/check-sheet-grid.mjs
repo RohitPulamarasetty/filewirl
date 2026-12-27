@@ -8,6 +8,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { chooseOption } from "./choose-option.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
 
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(import.meta.dirname, "../apps/studio/dist"));
@@ -50,6 +51,27 @@ try {
     const count = () => page.evaluate(() => window.__native.views.length);
 
     await open("sheet-edit", "Edit a table", ".sheet .table-scroll");
+    await cell(1, 2).getByText("48210").waitFor();
+    // While another sheet is being read, the columns of the one before can't be changed or saved under its name.
+    const save = page.locator(".tool-action-bar button.primary:visible"), rename = page.getByLabel("New name for Region");
+    await rename.fill("Area");
+    await page.evaluate(() => {
+      const native = window.__TAURI_INTERNALS__, answer = native.invoke;
+      native.invoke = async (command, args, options) => {
+        if (command === "preview_table" && args.options?.sheet === "Targets") await new Promise((go) => (window.__read = go));
+        return answer(command, args, options);
+      };
+    });
+    await chooseOption(page.getByRole("combobox", { name: "Sheets", exact: true }), "Targets");
+    await page.waitForFunction(() => window.__read);
+    assert.equal(await rename.count(), 0, "the last sheet's columns are still offered");
+    assert(await save.isDisabled(), "the new sheet could be saved with the last one's columns");
+    await page.evaluate(() => window.__read());
+    await rename.waitFor();
+    assert.equal(await rename.inputValue(), "", "a new sheet starts with its own names");
+    assert(await save.isEnabled());
+    await chooseOption(page.getByRole("combobox", { name: "Sheets", exact: true }), "Sales");
+    await page.waitForFunction(() => document.querySelector(".sheet-tabs .on")?.textContent === "Sales");
     await cell(1, 2).getByText("48210").waitFor();
     assert(await page.locator("table.grid tbody tr").count() < 60, "only rows on screen exist");
     // Scrolling is worked out from the row height, so a stylesheet must not change it.

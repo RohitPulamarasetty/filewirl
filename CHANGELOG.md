@@ -48,6 +48,8 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - Two buttons did nothing: clearing the file in Extract GIF frames, and choosing a subtitle file to look at in Add subtitles to video.
 - The end of a trim could not be moved back to the very end of a recording whose length is not a whole tenth of a second, so the last moment was cut off.
 - Taking hold of a trim handle off its middle moved it.
+- In "Edit a table", choosing another sheet and saving before it had been read could apply the first sheet's removed and renamed columns to it. The columns now wait for the chosen sheet.
+- In "Video to pictures", the end of the timeline chose a moment after the last picture.
 - The row with the kept time could sit below the bottom of the window.
 - A saved picture could be called 77% smaller beside a comparison saying 78%. Every place now rounds the same way, and dragging across a comparison no longer selects it.
 - On the Mac and Linux, the list for switching tools jumped back to the top as it opened, away from the tool in use. Home and End now move through a list whose search box is empty.
