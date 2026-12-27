@@ -25,13 +25,13 @@ When something is missing, the tool says what it is and what to install.
 
 The Mac versions come from the programs themselves, which are built for macOS 13. The Linux version is what the packaged programs ask of the C library.
 
-Every tool also passes its check in an Ubuntu 22.04 container limited to two processor cores and 2 GB of memory. That covers the engine, not Studio's window, and small files: joining or converting long videos needs more.
+Every tool also passes its check in an Ubuntu 22.04 container limited to two processor cores and 2 GB of memory. That covers the engine, not Studio's window, and small files. Joining or converting long videos, and saving very large pictures (80 megapixels) as AVIF, need more.
 
 ## macOS
 
 The menu bar app stays running and Studio is a separate process that starts when you open it. Closing Studio's window ends it once any running job has finished. Quit Filewirl in the menu bar quits both.
 
-Wirl can also open while you drag files, either whenever a drag starts or while Shift is held. This is off by default and still experimental. It watches mouse events only while enabled and never reads the clipboard or the keyboard.
+Wirl can also open while you drag files, either whenever a drag starts or while Shift is held. This is off by default. It watches mouse events only while enabled and never reads the clipboard or the keyboard.
 
 Filewirl asks for access to Desktop, Documents and Downloads so it can save next to your files. It does not need Accessibility, Input Monitoring, Screen Recording or Full Disk Access.
 

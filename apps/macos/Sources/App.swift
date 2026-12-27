@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 import ServiceManagement
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   private var item: NSStatusItem!
   private var wheel: WirlPanel?
   private lazy var feedback = FeedbackPanel()
@@ -158,7 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     menu.addItem(.separator())
     gestureItem = NSMenuItem(
-      title: "Experimental drag Wirl", action: #selector(toggleGesture), keyEquivalent: "")
+      title: "Open Wirl when I drag files", action: #selector(toggleGesture), keyEquivalent: "")
     gestureItem.target = self
     gestureItem.state = WirlDragMode.stored() != .off ? .on : .off
     menu.addItem(gestureItem)
@@ -672,6 +672,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
   @objc private func cancelCurrentOperation() { cancel() }
+  /// Cancel is offered only while there is something to cancel.
+  func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    item.action != #selector(cancelCurrentOperation) || busy
+  }
   private func cancel() {
     active?.cancel()
     task?.cancel()
@@ -798,7 +802,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     defer { settings = nil }
     alert.messageText = "Filewirl settings"
     alert.informativeText =
-      "Filewirl stays in the menu bar when Studio closes. Use the Finder Service or enable experimental drag Wirl. Automatic mode watches for a new file drag; Hold Shift requires the modifier too. Some file managers don’t share what is being dragged, so Wirl may not open from them. All processing stays on this Mac."
+      "Filewirl stays in the menu bar when Studio closes. To open Wirl, use the Finder Service, or let it open while you drag files: Automatic opens it on every file drag, Hold Shift only while you hold Shift. Some file managers don’t share what is being dragged, so Wirl may not open from them. All processing stays on this Mac."
     let view = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 214))
     let qualityLabel = NSTextField(labelWithString: "Wirl conversion quality")
     qualityLabel.frame = NSRect(x: 0, y: 186, width: 340, height: 20)
@@ -819,12 +823,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       login.isEnabled = false
       login.toolTip = "Starting at login needs macOS 13 or newer. Add Filewirl in System Settings → Users & Groups → Login Items."
     }
-    let gestureLabel = NSTextField(labelWithString: "Drag Wirl (experimental)")
+    let gestureLabel = NSTextField(labelWithString: "Open Wirl when I drag files")
     gestureLabel.frame = NSRect(x: 0, y: 98, width: 340, height: 20)
     let gesture = NSPopUpButton(frame: NSRect(x: 0, y: 66, width: 340, height: 26))
     gesture.addItems(withTitles: WirlDragMode.allCases.map(\.title))
     gesture.selectItem(at: WirlDragMode.allCases.firstIndex(of: monitor.mode) ?? 0)
-    gesture.setAccessibilityLabel("Drag Wirl mode")
+    gesture.setAccessibilityLabel("Open Wirl when I drag files")
     view.addSubview(login)
     view.addSubview(gestureLabel)
     view.addSubview(gesture)
