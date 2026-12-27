@@ -54,6 +54,7 @@ if (output !== source) {
     "app.js",
     "site.js",
     "catalogue.js",
+    "search.js",
     "download.js",
     "downloads.json",
     "github-stats.json",
