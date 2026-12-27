@@ -1904,6 +1904,7 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
             Err(e) => return Err(e),
         };
         drop(copy);
+        super::video::note_dropped_tracks(ctx, done, input, &to);
         let info = mp4_info(target.path()).map_err(|_| Error::InvalidOutput)?;
         if info.seconds <= 0.0 {
             return Err(Error::InvalidOutput);
@@ -1984,6 +1985,7 @@ pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result
     }
     let mut sub = Vec::new();
     for input in ctx.inputs() {
+        super::video::note_first_sound(done, input);
         if engine || open_audio(input).is_ok() {
             sub.push(input.clone());
             continue;

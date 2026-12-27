@@ -955,18 +955,37 @@ fn check_start(ctx: &Context, input: &Path, seconds: f64) -> Result<(), Error> {
     }
 }
 
+/// How many tracks of a kind ("Audio: ", "Subtitle: ") an engine header lists.
+fn track_count(header: &str, kind: &str) -> usize {
+    header
+        .lines()
+        .map(str::trim_start)
+        .filter(|l| l.starts_with("Stream #") && l.contains(kind))
+        .count()
+}
+
+/// Tell the person when only one of a video's sound tracks was saved as audio.
+pub(crate) fn note_first_sound(done: &mut FileToolCompleted, input: &Path) {
+    if track_count(&header(input).unwrap_or_default(), "Audio: ") > 1 {
+        done.notices.push(format!(
+            "{}: only the first sound track was saved.",
+            display_name(input)
+        ));
+    }
+}
+
 /// Tell the person when a source has more than the one picture and sound
 /// track a converted copy carries.
-fn note_dropped_tracks(done: &mut FileToolCompleted, input: &Path, to: &str) {
+pub(crate) fn note_dropped_tracks(
+    ctx: &Context,
+    done: &mut FileToolCompleted,
+    input: &Path,
+    to: &str,
+) {
     let text = header(input).unwrap_or_default();
-    let streams = |kind: &str| {
-        text.lines()
-            .map(str::trim_start)
-            .filter(|l| l.starts_with("Stream #") && l.contains(kind))
-            .count()
-    };
+    let streams = |kind: &str| track_count(&text, kind);
     let mut lost = Vec::new();
-    if to != "gif" && streams("Audio: ") > 1 {
+    if to != "gif" && ctx.options().mute != Some(true) && streams("Audio: ") > 1 {
         lost.push("only the first sound track was kept");
     }
     if streams("Subtitle: ") > 0 {
@@ -1053,7 +1072,7 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
                 },
             )?;
             verify(ctx, staged.path(), to)?;
-            note_dropped_tracks(done, input, to);
+            note_dropped_tracks(ctx, done, input, to);
             let name = if total == 1 { o.name.clone() } else { None };
             ctx.publish_stage(done, staged, input, to, name.as_deref())?;
             continue;
@@ -1093,7 +1112,7 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
             seconds,
         )?;
         verify(ctx, staged.path(), to)?;
-        note_dropped_tracks(done, input, to);
+        note_dropped_tracks(ctx, done, input, to);
         let name = if total == 1 { o.name.clone() } else { None };
         ctx.publish_stage(done, staged, input, to, name.as_deref())?;
     }
@@ -1278,6 +1297,7 @@ pub(crate) fn movie_for_apple(
     }
     options.extend(["-sn", "-dn", "-map_metadata", "-1"].map(String::from));
     options.extend(["-vf".into(), chain.join(",")]);
+    options.extend(frame_clock(ctx));
     options.extend(tempo(ctx)?);
     options.extend(
         [
@@ -1304,6 +1324,16 @@ pub(crate) fn movie_for_apple(
     Ok(target)
 }
 
+/// Time frames by the source's own clock. By default the encoder's clock ticks
+/// once per guessed frame, and a recording whose rate varies (phones, screen
+/// recorders) loses every frame that falls between two ticks.
+fn frame_clock(ctx: &Context) -> Vec<String> {
+    if ctx.options().fps.is_some() {
+        return Vec::new();
+    }
+    ["-enc_time_base:v", "-1"].map(String::from).into()
+}
+
 /// Everything after the input for one converted video.
 fn video_args(
     ctx: &Context,
@@ -1327,6 +1357,7 @@ fn video_args(
     }
     options.extend(["-sn", "-dn", "-map_metadata", "-1"].map(String::from));
     options.extend(["-vf".into(), chain.join(",")]);
+    options.extend(frame_clock(ctx));
     options.extend(tempo(ctx)?);
     options.extend(encoder_args(ctx, &job.encoders, to, plan, lines)?);
     options.extend(["-f".into(), container(to).into()]);
@@ -1425,6 +1456,7 @@ pub(crate) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
             verify(ctx, &path, &to)?;
             ctx.step("encoding", n + 1, starts.len());
         }
+        note_dropped_tracks(ctx, done, input, &to);
         ctx.publish_directory(done, folder, input, &format!("{} parts", stem(input)))?;
     }
     Ok(())
@@ -1522,6 +1554,7 @@ fn split_with_apple(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> Re
             part.persist(&path).map_err(|e| Error::Io(e.error))?;
         }
         drop(copy);
+        note_dropped_tracks(ctx, done, input, to);
         ctx.publish_directory(done, folder, input, &format!("{} parts", stem(input)))?;
     }
     ctx.step("encoding", total, total);
@@ -1740,6 +1773,9 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
         .name
         .clone()
         .unwrap_or_else(|| format!("{} combined", stem(&inputs[0])));
+    for input in inputs {
+        note_dropped_tracks(ctx, done, input, &to);
+    }
     ctx.publish_stage(done, staged, &inputs[0], &to, Some(&name))?;
     Ok(())
 }

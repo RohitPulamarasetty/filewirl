@@ -45,6 +45,10 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - The strip of pages beside a PDF scrolled sideways, in all the tools that edit pages.
 - Two buttons did nothing: clearing the file in Extract GIF frames, and choosing a subtitle file to look at in Add subtitles to video.
 - Clicking the track of the trim slider did nothing, and its two handles could not be pulled apart once they met.
+- The trim slider could not go back to the very end of a recording whose length is not a whole tenth of a second, so the last moment was cut off.
+- Converting a recording whose frame rate changes, as many phones and screen recorders make, dropped frames when it came from WebM, MKV or AVI. Every frame is kept at its own time.
+- When a video has several sound tracks and only the first is kept, Filewirl says so for MP4 on the Mac, split and joined videos, and saved soundtracks too.
+- The tools could move under the pointer while a window grew, most of all on Linux when it had just opened.
 - On Windows, the first Wirl after starting the computer could stay blank until the pointer moved.
 - When the computer runs out of memory during a job, Filewirl says so. It used to say the file may be damaged.
 - Quitting Studio removes the copies it made for previews.
