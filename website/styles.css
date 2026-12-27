@@ -110,6 +110,11 @@ html {
   html {
     scroll-behavior: auto;
   }
+  /* Every page loads this file, so hover and scroll changes everywhere are immediate. */
+  *, *::before, *::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
 }
 body {
   margin: 0;

@@ -333,6 +333,9 @@ try {
             const smooth = getComputedStyle(document.documentElement).scrollBehavior === "smooth";
             const video = document.querySelectorAll("video[autoplay]").length;
             const hidden = [...document.querySelectorAll("[data-reveal], .reveal")].filter((e) => +getComputedStyle(e).opacity < 0.95).length;
+            // Hover and scroll changes start later, so look at what is declared too.
+            const slow = [...document.querySelectorAll("body *")].filter((e) => ["", "::before", "::after"].some((part) => getComputedStyle(e, part || null).transitionDuration.split(",").some((d) => parseFloat(d) > 0.05)));
+            for (const e of slow.slice(0, 5)) names.push(`transition declared on ${e.tagName.toLowerCase()}.${String(e.className.baseVal ?? e.className).split(" ")[0]}`);
             return { matches, names, smooth, video, hidden };
           });
           if (!result.matches) note(name, width, path, "reduced-motion", "media query did not match");
