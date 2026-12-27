@@ -686,7 +686,12 @@ pub fn worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
         return failed("protocol_version", "Unsupported worker protocol.".into());
     }
     emit(&json!({"protocol":1,"event":"stage","stage":"waiting"}));
-    let _lease = match worker_gate::acquire(cancel) {
+    // Opening a PDF or drawing its pages does not wait for a conversion to end.
+    let line = match request.operation {
+        PdfToolOperation::PdfInspect | PdfToolOperation::PdfRender => worker_gate::acquire_reading,
+        _ => worker_gate::acquire,
+    };
+    let _lease = match line(cancel) {
         Ok(lease) => lease,
         Err(error) => return failed(error.code(), safe_message(&error)),
     };

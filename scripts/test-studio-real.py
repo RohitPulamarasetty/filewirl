@@ -97,7 +97,7 @@ class Tool:
         if files:
             self.s.pick(files)
             self.s.press(re.compile(r"^(Choose|Add|Open)\b", re.I), "main", "files", "preview", kinds=["button"])
-            self.s.until(lambda: self.s.js("!!document.querySelector('.tw-tray, .pdf-locked')"), "the files did not load", 15)
+            self.s.until(lambda: self.s.js("!!document.querySelector('.tw-tray, .pdf-locked')"), lambda: f"the files did not load; the page says {self.s.js('document.querySelector(`main`).innerText.slice(0, 600)')!r}", 15)
         time.sleep(0.6)
         self.expand()
         self.prepare()

@@ -809,7 +809,10 @@
     drag.clientY = event.clientY;
     drag.moving = true;
     updateDrop();
-    dragFrame ??= requestAnimationFrame(scrollWhileDragging);
+    if (dragFrame === null) {
+      scrolledAt = performance.now();
+      dragFrame = requestAnimationFrame(scrollWhileDragging);
+    }
   }
   function updateDrop() {
     if (!drag || !list) return;
@@ -838,7 +841,11 @@
     const box = nearest.getBoundingClientRect();
     drag.at = Number(nearest.dataset.index) + Number(clientX >= box.left + box.width / 2);
   }
-  function scrollWhileDragging() {
+  let scrolledAt = 0;
+  function scrollWhileDragging(now = performance.now()) {
+    // By time, not by frame: the same speed on a slow computer and on a 120 Hz screen.
+    const frames = Math.min(15, (now - scrolledAt) / (1000 / 60));
+    scrolledAt = now;
     dragFrame = null;
     if (!drag?.moving || !list) return;
     const node = scroller(), area = node.getBoundingClientRect();
@@ -848,7 +855,7 @@
       const edge = 28;
       const speed = clientY < top + edge ? clientY - top - edge : clientY > bottom - edge ? clientY - bottom + edge : 0;
       if (speed) {
-        node.scrollTop += speed;
+        node.scrollTop += speed * frames;
         updateDrop();
       }
     }

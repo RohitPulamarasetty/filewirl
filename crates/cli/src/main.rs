@@ -1309,7 +1309,12 @@ fn file_tool_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
         return fail("protocol_version", "Unsupported worker protocol version.");
     }
     emit(&json!({"protocol":1,"event":"stage","stage":"waiting"}));
-    let _lease = match worker_gate::acquire(cancel) {
+    let line = if request.options.preview == Some(true) {
+        worker_gate::acquire_reading
+    } else {
+        worker_gate::acquire
+    };
+    let _lease = match line(cancel) {
         Ok(v) => v,
         Err(e) => return fail(e.code(), &e),
     };

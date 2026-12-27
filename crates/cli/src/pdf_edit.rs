@@ -364,11 +364,17 @@ pub fn worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
         ExitCode::FAILURE
     };
     emit(&json!({"protocol":1,"event":"stage","stage":"waiting"}));
-    let _lease = match worker_gate::acquire(cancel) {
+    let edit = serde_json::from_slice::<PdfEditRequest>(bytes).ok();
+    let line = if edit.is_some() {
+        worker_gate::acquire
+    } else {
+        worker_gate::acquire_reading
+    };
+    let _lease = match line(cancel) {
         Ok(lease) => lease,
         Err(error) => return failed(error.code(), safe_message(&error)),
     };
-    let result = if let Ok(request) = serde_json::from_slice::<PdfEditRequest>(bytes) {
+    let result = if let Some(request) = edit {
         edit_pdf(&request, cancel, &|p| {
             emit(&json!({"protocol":1,"event":"stage","stage":p.stage,"completed_items":p.completed,"total_items":p.total}));
         })

@@ -33,6 +33,8 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - The file pickers on Linux no longer use the `zbus` library. Two other parts still do, with a known flaw that can stop notifications until a restart. It is accepted for now and explained in the [security notes](docs/security.md).
 
 ### Fixed
+- A PDF opens and shows its pages at once while another Filewirl window, the menu-bar app or the command line is converting something. It used to wait in line behind that job, for up to five minutes. The same goes for reading audio tags and archive contents.
+- Dragging a page to the edge of a long PDF scrolls at the same speed on every computer and screen.
 - *Audio tags*: a comment can be saved in MP3, FLAC, Ogg and Opus files, and a composer in M4A files. Filewirl wrote these tags but did not recognise them when it checked the copy, so it refused to save. An MP3 comment now goes where other players look for it.
 - In a narrow window, or with the settings hidden, a finished result now comes into view. It was left inside the closed settings panel, so only “Done” was visible. The image tools also scroll to the saved copy under the picture.
 - The settings panel of the PDF, GIF, *Combine images* and *Split image* tools has a close button in a narrow window.

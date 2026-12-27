@@ -1571,3 +1571,69 @@ fn a_brief_look_names_the_file_without_reading_it() {
     assert!(!full["details"].as_array().unwrap().is_empty());
     assert!(brief["details"].as_array().unwrap().is_empty());
 }
+/// A long conversion in one window must not keep another from opening a file.
+#[cfg(unix)]
+#[test]
+fn opening_and_previewing_do_not_wait_for_a_running_job() {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+    let temporary = tempfile::tempdir().unwrap();
+    let uid = std::fs::metadata(temporary.path()).unwrap().uid();
+    let gate = temporary.path().join(format!("filewirl-worker-{uid}"));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&gate)
+        .unwrap();
+    let job = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(gate.join("processing.lock"))
+        .unwrap();
+    job.lock().unwrap();
+    let missing = temporary.path().join("missing.pdf");
+    // Whether the worker answers while the job runs; that the file is missing is its answer.
+    let answers = |request: serde_json::Value| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_filewirl"))
+            .arg("worker")
+            .env("TMPDIR", temporary.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let _ = child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(request.to_string().as_bytes());
+        for _ in 0..60 {
+            if child.try_wait().unwrap().is_some() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        child.kill().unwrap();
+        child.wait().unwrap();
+        false
+    };
+    let pdf = |operation: &str| serde_json::json!({"protocol": 1, "operation": operation, "inputs": [missing]});
+    assert!(answers(pdf("pdf_inspect")));
+    let mut pages = pdf("pdf_render");
+    pages["render"] = serde_json::json!({"pages": [1], "max_edge": 200});
+    assert!(answers(pages));
+    for operation in ["pdf_edit_inspect", "pdf_edit_text"] {
+        assert!(
+            answers(serde_json::json!({"protocol": 1, "operation": operation, "input": missing})),
+            "{operation}"
+        );
+    }
+    let tool = |preview: bool| {
+        serde_json::json!({
+            "protocol": 1, "operation": "file_tool", "tool": "audio-tags",
+            "inputs": [missing], "options": {"preview": preview},
+        })
+    };
+    assert!(answers(tool(true)));
+    // Work that saves files still takes its turn.
+    assert!(!answers(tool(false)));
+    assert!(!answers(pdf("pdf_organize")));
+}
