@@ -7,6 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { chooseOption, chosenOption, offeredOptions } from "./choose-option.mjs";
+import { soon } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
@@ -95,6 +96,8 @@ try {
     // Under 980px the settings are a drawer opened from the workspace.
     if ((page.viewportSize()?.width ?? 1280) < 980) await page.locator(".tw-settings-open").click();
     await settings.waitFor();
+    await page.locator(".tool-action-bar button.primary").first().waitFor(); // the files are in, and the settings follow them
+    await page.waitForTimeout(60);
   };
   const run = async () => {
     await page.evaluate(() => (window.__run = null));
@@ -114,7 +117,7 @@ try {
   await chooseOption(saveAs, "tsv");
   assert.deepEqual(await run(), { to: "tsv", trim: true, dedupe: true, drop_empty: true });
   await open("Merge CSV files", "tsv");
-  assert.equal(await chosenOption(saveAs), "tsv", "TSV input stays TSV");
+  await soon(() => chosenOption(saveAs), "tsv", "TSV input stays TSV");
   await chooseOption(saveAs, "csv");
   assert.equal((await run()).to, "csv");
   await open("Split CSV", "csv");
@@ -144,8 +147,8 @@ try {
   await chooseOption(saveAs, "tar");
   assert.equal(await settings.getByLabel("Compression").count(), 0);
   await settings.getByRole("button", { name: "Reset", exact: true }).click();
-  assert.equal(await chosenOption(saveAs), "zip");
-  assert.equal(await chosenOption(settings.getByLabel("Compression")), "6");
+  await soon(() => chosenOption(saveAs), "zip");
+  await soon(() => chosenOption(settings.getByLabel("Compression")), "6");
 
   // A format with no stored mode drops "None".
   await chooseOption(settings.getByLabel("Compression"), "0");

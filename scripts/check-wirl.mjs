@@ -7,6 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { soon } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -130,15 +131,15 @@ try {
     await page.keyboard.press("5");
     assert.equal(await page.evaluate(() => window.__calls.some(([c]) => c === "wirl_run" || c === "wirl_open_studio")), false, "no fifth position");
     await page.keyboard.press("2");
-    assert.deepEqual(await page.evaluate(() => window.__calls.at(-1)), ["wirl_open_studio", { slot: 1 }]);
+    await soon(() => page.evaluate(() => window.__calls.at(-1)), ["wirl_open_studio", { slot: 1 }]);
     await page.keyboard.press("1");
     await page.getByRole("button", { name: "Cancel" }).click();
-    assert.equal(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_cancel");
+    await soon(() => page.evaluate(() => window.__calls.at(-1)[0]), "wirl_cancel");
     await page.evaluate(() => window.__finish({ names: ["photo.webp"], made: 1, failures: [], cancelled: false }));
     await page.getByRole("button", { name: "Show in folder" }).waitFor();
     await axe(page, `wirl result ${theme}`);
     await page.keyboard.press("Escape");
-    assert.equal(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
+    await soon(() => page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
     assert.deepEqual(errors, []);
     await context.close();
   }
@@ -186,7 +187,7 @@ try {
       assert.ok(visible.every(Boolean), "no label is covered by the hub");
       // Number keys follow the visible order; the last visible one is More tools.
       await page.keyboard.press(String(n));
-      assert.deepEqual(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_open_studio");
+      await soon(() => page.evaluate(() => window.__calls.at(-1)[0]), "wirl_open_studio");
       await axe(page, `wirl ring of ${n} ${theme}`);
       await context.close();
     }
@@ -207,13 +208,14 @@ try {
     // Dropped before the files were read: the wheel stays up as an ordinary menu.
     await page.evaluate(() => { window.__channels.page.onmessage({ event: "open", held: true }); window.__channels.page.onmessage({ event: "drop", x: 0.5, y: 0.1 }); });
     await page.getByRole("button", { name: "Close" }).waitFor();
-    assert.equal((await last())[0], "wirl_load", "an early drop chooses nothing");
+    await soon(async () => (await last())[0], "wirl_load", "an early drop chooses nothing");
     await say({ event: "open", held: true });
     await page.getByText("Drop on an action").waitFor();
+    await page.getByRole("menuitem", { name: "WebP" }).waitFor(); // the files are read
     // Four actions: top, right, bottom, left.
     for (const [x, y, name] of [[0.5, 0.12, "WebP"], [0.88, 0.5, "Compress…"], [0.5, 0.88, "JPEG"], [0.12, 0.5, "More tools"]]) {
       await say({ event: "over", x, y });
-      assert.deepEqual(await page.locator(".seg.over").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label"))), [name]);
+      await soon(() => page.locator(".seg.over").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label"))), [name]);
     }
     await axe(page, `wirl held ${size}`);
     for (const [x, y] of [[0.5, 0.5], [0.56, 0.6], [0.01, 0.01]]) {
@@ -229,17 +231,18 @@ try {
     await say({ event: "over", x: 0.5, y: 0.5 });
     assert.deepEqual(await page.locator(".seg").evaluateAll((l) => l.filter((e) => e.matches(":hover, .over")).map((e) => e.getAttribute("aria-label"))), [], "an old mouse position lights nothing");
     await say({ event: "drop", x: 0.5, y: 0.5 });
-    assert.equal((await last())[0], "wirl_close", "the middle does nothing");
+    await soon(async () => (await last())[0], "wirl_close", "the middle does nothing");
     await say({ event: "open", held: true });
     await page.getByText("Drop on an action").waitFor();
+    await page.getByRole("menuitem", { name: "WebP" }).waitFor(); // the files are read
     await say({ event: "drop", x: 0.88, y: 0.5 });
-    assert.deepEqual(await last(), ["wirl_open_studio", { slot: 1 }]);
+    await soon(last, ["wirl_open_studio", { slot: 1 }]);
     await say({ event: "open", held: true });
     await page.getByText("Drop on an action").waitFor();
+    await page.getByRole("menuitem", { name: "WebP" }).waitFor(); // the files are read
     await say({ event: "drop", x: 0.5, y: 0.12 });
     await page.getByRole("button", { name: "Cancel" }).waitFor();
-    const run = await last();
-    assert.deepEqual([run[0], run[1].slot], ["wirl_run", 0]);
+    await soon(async () => { const run = await last(); return [run[0], run[1]?.slot]; }, ["wirl_run", 0]);
     assert.deepEqual(errors, []);
     await context.close();
   }
@@ -257,7 +260,7 @@ try {
     assert.equal(await page.getByRole("menuitem").count(), 4, "ring is back after a failure");
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "WebP", "focus returns to the action that failed");
     await page.keyboard.press("Escape");
-    assert.equal(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
+    await soon(() => page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
     assert.deepEqual(errors, []);
     await context.close();
   }
@@ -282,7 +285,7 @@ try {
     await page.getByRole("menuitem", { name: "WebP" }).waitFor();
     await page.keyboard.press("1");
     await page.getByRole("button", { name: "Hide" }).click();
-    assert.equal(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
+    await soon(() => page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
     await page.evaluate(() => window.__finish({ names: ["a.webp"], made: 1, failures: [], cancelled: true }));
     await page.getByText("Stopped. 1 ready.").waitFor();
     await context.close();
@@ -313,7 +316,7 @@ try {
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: "Wirl and startup", exact: true }).click();
     await page.getByRole("checkbox", { name: "Batch completed" }).uncheck();
-    assert.equal(await page.evaluate(() => window.__calls.findLast(([c]) => c === "notification_set")[1].preferences.batch), false);
+    await soon(() => page.evaluate(() => window.__calls.findLast(([c]) => c === "notification_set")?.[1].preferences.batch), false);
     await page.getByRole("checkbox", { name: "Add" }).waitFor();
     assert.deepEqual(errors, []);
     await context.close();
@@ -356,7 +359,7 @@ try {
     assert.equal(await welcome.getByRole("checkbox", { name: /Hold Shift while dragging/ }).isChecked(), true);
     await axe(page, "welcome with Wirl");
     await welcome.getByRole("button", { name: "Get started" }).click();
-    assert.deepEqual(await saved(), [{ drag: "shift", login: true }]);
+    await soon(saved, [{ drag: "shift", login: true }]);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.locator(".settings-tab").filter({ hasText: "Wirl" }).click();
     const drag = page.getByRole("radiogroup", { name: "Open Wirl when I drag files" });
@@ -460,7 +463,7 @@ try {
     await page.getByText("Your new files open next.", { exact: true }).waitFor();
     assert.equal(await page.getByRole("menuitem").count(), 0, "no action can start while one runs");
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
-    assert((await page.evaluate(() => window.__calls)).some(([c]) => c === "wirl_cancel"));
+    await soon(() => page.evaluate(() => window.__calls.some(([c]) => c === "wirl_cancel")), true);
     await context.close();
   }
   {

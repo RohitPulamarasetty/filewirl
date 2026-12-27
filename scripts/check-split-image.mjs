@@ -7,6 +7,7 @@ import { readFile, stat, mkdir } from "node:fs/promises";
 import { resolve, extname, sep, join } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { soon } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const engine = resolve(process.env.FILEWIRL_ENGINE ?? resolve(root, "target/debug/filewirl"));
@@ -196,6 +197,7 @@ try {
       const saved = await page.evaluate(() => window.__saves.at(-1));
       assert.equal(saved.id, "a");
       assert.deepEqual([saved.options.mode, saved.options.columns, saved.options.rows, saved.options.format], ["grid", 3, 3, "jpeg"]);
+      await page.waitForFunction(() => window.__history?.length);
       const record = await page.evaluate(() => window.__history.at(-1));
       assert.equal(record.operation, "split");
       assert.equal(record.outputs[0].id, "out");
@@ -208,7 +210,7 @@ try {
       // Cancelling is a choice: it is said plainly, and nothing calls it a failure.
       await page.getByText("Stopped. Nothing was saved.").first().waitFor();
       assert.equal(await page.getByRole("alert").filter({ hasText: /cancel/i }).count(), 0);
-      assert.equal(await page.evaluate(() => window.__cancelled), true);
+      await soon(() => page.evaluate(() => window.__cancelled), true);
       assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem("filewirl-split-settings"))).columns, 3);
       assert.deepEqual(errors, []);
       await context.close();

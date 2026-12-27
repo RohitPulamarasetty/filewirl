@@ -11,6 +11,8 @@
 # (default 3, which suits a computer with 8 GB); FILEWIRL_CHECK_PART=1/2 runs every
 # second one. The app draws with WebKit on
 # macOS and Linux: run it again with FILEWIRL_TEST_BROWSER=webkit. Exits 1 when any check fails.
+# FILEWIRL_ANSWER_DELAY=80 makes the stand-in engine answer late, which shows a check that
+# reads the screen too early and a screen that relies on an instant answer.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LOGS=${1:?Usage: scripts/run-ui-checks.sh LOG_DIRECTORY [CHECK...]}
@@ -23,6 +25,7 @@ if (( $# == 0 )); then
 fi
 [[ -f "${FILEWIRL_STUDIO_WEB:-apps/studio/dist}/index.html" ]] || { echo 'Build Studio first: npm run build --prefix apps/studio' >&2; exit 2; }
 export LOGS
+if [[ -n "${FILEWIRL_ANSWER_DELAY:-}" ]]; then export NODE_OPTIONS="${NODE_OPTIONS:-} --import $PWD/scripts/ui-slow-answers.mjs"; fi
 # shellcheck disable=SC2016 # expanded by the inner shell
 for c in "$@"; do
   if [[ $c == check-image-workspace ]]; then printf '%s\n' "$c@1160@light" "$c@1160@dark" "$c@1050@light" "$c@1050@dark"

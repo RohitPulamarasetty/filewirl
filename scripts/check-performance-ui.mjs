@@ -8,6 +8,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { soon } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
@@ -111,7 +112,8 @@ try {
     await page.getByText(/one file at a time/).waitFor();
     assert.deepEqual(await calls(page, "performance_set"), [{ mode: "resource-saver" }]);
     await radio(page, "Maximum performance").check();
-    assert.deepEqual((await calls(page, "performance_set")).at(-1), { mode: "max-performance" });
+    await soon(async () => (await calls(page, "performance_set")).at(-1), { mode: "max-performance" });
+    await page.getByText(/up to 4 files at a time/).waitFor();
     assert.equal(await radio(page, "Maximum performance").isChecked(), true);
 
     // Keyboard: arrow keys move between choices.
@@ -121,11 +123,11 @@ try {
     assert.deepEqual((await calls(page, "performance_set")).at(-1), { mode: "resource-saver" });
     // Resource saver trims decoration only; the others leave it alone.
     await radio(page, "Resource saver").check();
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.performance), "resource-saver");
+    await soon(() => page.evaluate(() => document.documentElement.dataset.performance), "resource-saver");
     // Engines print the same duration differently ("1e-06s" or "0.000001s").
     assert.equal(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector("button")).transitionDuration)), 0.000001);
     await radio(page, "Automatic").check();
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.performance), "automatic");
+    await soon(() => page.evaluate(() => document.documentElement.dataset.performance), "automatic");
     assert.deepEqual(errors, []);
     await context.close();
   }
@@ -133,7 +135,7 @@ try {
   // A saved choice is shown on the next visit; a small computer reads plainly.
   {
     const { page, context } = await open(browser, { saved: "resource-saver", cpus: 2, memory: 4 * 1024 ** 3 });
-    assert.equal(await radio(page, "Resource saver").isChecked(), true);
+    await soon(() => radio(page, "Resource saver").isChecked(), true);
     await page.getByText(/2 processor cores, 4\.0 GB memory/).waitFor();
     await context.close();
   }

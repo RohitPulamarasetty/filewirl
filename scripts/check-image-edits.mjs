@@ -103,6 +103,7 @@ try {
     await looks.getByRole("button", { name: "Delete the look Product photos" }).click();
     assert.equal(await looks.getByRole("button", { name: "Product photos", exact: true }).count(), 0);
     // Saving shows the saved copy, not another preview of it.
+    await page.getByText("Preview only. Nothing saved.").waitFor();
     count = await previews();
     await page.locator(".tool-action-bar button.primary:visible").click();
     await page.getByText("New copy saved").waitFor();

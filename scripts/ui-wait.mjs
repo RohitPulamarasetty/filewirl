@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+
 /** Waiting in the interface checks: for what is expected, not for a guess at how long it takes. */
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -18,4 +20,12 @@ export async function settled(read, quiet = 900, most = 10_000) {
     if (now !== last) [last, since] = [now, Date.now()];
   }
   return last;
+}
+
+/** The same as assert.deepEqual, for an answer that arrives a moment later. */
+export async function soon(read, expected, ...message) {
+  for (const end = Date.now() + 5000; ; await pause(40)) {
+    try { return assert.deepEqual(await read(), expected, ...message); }
+    catch (error) { if (Date.now() > end) throw error; }
+  }
 }

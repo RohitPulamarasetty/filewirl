@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
-import { within } from "./ui-wait.mjs";
+import { settled, within } from "./ui-wait.mjs";
 
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(import.meta.dirname, "../apps/studio/dist"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
@@ -46,6 +46,7 @@ const memory = () => {
     history_configure: ({ enabled, retentionDays }) => keep("history", { ...kept().history, enabled, retention_days: retentionDays }),
   };
   native.invoke = async (command, args, ...rest) => (answers[command] ? answers[command](args) : real(command, args, ...rest));
+
 };
 
 const controls = "main :is(input, [role=combobox], [role=radio], [role=switch], button[aria-pressed]):visible";
@@ -80,7 +81,8 @@ try {
       else await control.click({ force: true });
       const was = JSON.stringify(before);
       assert.ok(await within(2000, async () => JSON.stringify(await state(page)) !== was), `${section}: "${name}" does something`);
-      await page.waitForTimeout(150); // what the change brings with it
+      // It is stored a moment later: the theme, for one, asks the window first whether it is in front.
+      await settled(() => page.evaluate(() => JSON.stringify(localStorage)), 400);
       const after = await state(page);
       await open();
       assert.deepEqual(await state(page), after, `${section}: "${name}" is kept`);

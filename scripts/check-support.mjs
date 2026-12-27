@@ -6,6 +6,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { soon } from "./ui-wait.mjs";
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(import.meta.dirname, "../apps/studio/dist"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 const server = createServer(async (req, res) => {
@@ -76,7 +77,7 @@ try {
     await t.note.waitFor({ state: "detached" });
     assert.ok(check(await t.page.evaluate(() => JSON.parse(localStorage.getItem("filewirl-support-v1")))), button);
     const place = { "Buy me a coffee": "coffee", "GitHub Sponsors": "sponsors" }[button];
-    assert.deepEqual(await t.page.evaluate(() => window.__calls.filter((c) => c.startsWith("support:"))), place ? [`support:${place}`] : []);
+    await soon(() => t.page.evaluate(() => window.__calls.filter((c) => c.startsWith("support:"))), place ? [`support:${place}`] : []);
     await t.context.close();
   }
   // Settings and About offer both links, and the note's choice can be changed back.
@@ -100,7 +101,7 @@ try {
     await about.getByRole("button", { name: "Buy me a coffee" }).click();
     await about.getByRole("button", { name: "GitHub Sponsors" }).click();
     if (process.env.SHOTS) await t.page.screenshot({ path: `${process.env.SHOTS}/about-${theme}.png` });
-    assert.deepEqual(await t.page.evaluate(() => window.__calls.filter((c) => c.startsWith("support:"))), ["support:coffee", "support:sponsors", "support:coffee", "support:sponsors"]);
+    await soon(() => t.page.evaluate(() => window.__calls.filter((c) => c.startsWith("support:"))), ["support:coffee", "support:sponsors", "support:coffee", "support:sponsors"]);
     await t.context.close();
   }
   console.log("Support note contracts passed.");

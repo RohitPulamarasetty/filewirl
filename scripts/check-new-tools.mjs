@@ -11,6 +11,7 @@ import { resolve, extname, sep, join } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { chooseOption } from "./choose-option.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { settled } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const shots = process.env.FILEWIRL_SHOTS;
@@ -104,6 +105,7 @@ async function payloads() {
     await page.keyboard.press("Control+k");
     await page.getByRole("combobox", { name: "Find the right tool" }).last().fill(title);
     await page.keyboard.press("Enter");
+    await page.locator("dialog.command-palette[open]").waitFor({ state: "detached" });
     await page.getByRole("heading", { level: 1, name: title }).waitFor();
     const reset = settings().getByRole("button", { name: "Reset", exact: true });
     if ((await reset.count()) === 1 && (await reset.isEnabled())) await reset.click();
@@ -120,8 +122,10 @@ async function payloads() {
     if (await action.count()) await action.click();
     else await page.locator(".pdf-tool-view:visible .tool-action-bar button.primary").click();
     if (confirm) await page.getByRole("button", { name: confirm, exact: true }).click();
-    await page.waitForFunction(([n, c]) => window.__calls.length > n && window.__calls.at(-1).command === c, [before, command]);
+    await page.waitForFunction(([n, c]) => window.__calls.length > n && window.__calls.at(-1)?.command === c, [before, command]);
     const call = await page.evaluate(() => window.__calls.at(-1));
+    // Another tool opens once this one is done.
+    await page.waitForFunction(() => !document.querySelector(".tool-action-bar.is-busy"));
     recorded.push({ name, ...call, ...(files && { files }) });
     await page.waitForFunction(() => ![...document.querySelectorAll("button.run, .tool-action-bar button.primary")].some((b) => b.offsetParent && b.textContent.includes("Working")));
     // A finished run shows its result; the settings come back with "Change settings and run again".
@@ -133,6 +137,8 @@ async function payloads() {
     await work();
     await page.waitForFunction((n) => window.__calls.length > n, before);
     recorded.push({ name, ...(await page.evaluate(() => window.__calls.at(-1))) });
+    // Another tool opens once this one is done.
+    await page.waitForFunction(() => !document.querySelector(".tool-action-bar.is-busy, .command-palette [aria-disabled=true]"));
   };
   const picture = Buffer.from(
     (await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 120; c.height = 60; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 120, 60); x.fillStyle = "#c00"; x.fillRect(10, 10, 100, 40); return c.toDataURL(); })).split(",")[1],
@@ -223,6 +229,7 @@ async function payloads() {
   await run("place: annotations", "save_pdf_edit");
   await radio("Save to", "A folder you choose");
   await button("Choose output folder").click();
+  await button("Change Out").waitFor(); // the answer moves what is under it
   await advanced();
   await box("File name").fill("signed copy");
   await toggle("Protect the copy with a password").check();
@@ -364,13 +371,16 @@ async function payloads() {
   const choose = async (title, wanted) => {
     await open(title);
     await page.evaluate((w) => (window.__files = w), wanted);
-    const clear = page.getByRole("button", { name: "Clear all files" });
+    const clear = page.getByRole("button", { name: "Clear all files" }), pick = page.getByRole("button", { name: /^(Choose files|Use a list of lines( instead)?)$/ });
+    const confirm = page.getByRole("button", { name: "Discard and clear" });
+    // Files of the tool before may still be on their way here.
+    await settled(async () => `${await clear.count()} ${await pick.count()}`, 300);
     if (await clear.count()) {
       await clear.click();
-      const confirm = page.getByRole("button", { name: "Discard and clear" });
+      await confirm.or(pick).first().waitFor();
       if (await confirm.count()) await confirm.click();
     }
-    await page.getByRole("button", { name: /^(Choose files|Use a list of lines( instead)?)$/ }).click();
+    await pick.click();
     await page.locator(".tool-action-bar:visible button.primary").waitFor();
   };
   let chosen;
@@ -563,7 +573,8 @@ try {
       await page.keyboard.press("Control+k");
       await page.getByRole("combobox", { name: "Find the right tool" }).last().fill(title);
       await page.keyboard.press("Enter");
-      await page.getByRole("heading", { level: 1, name: title }).waitFor();
+      await page.locator("dialog.command-palette[open]").waitFor({ state: "detached" });
+    await page.getByRole("heading", { level: 1, name: title }).waitFor();
       // The workspace shows its settings once files are chosen.
       const start = page.locator("main button.choose:visible").filter({ hasText: /^Choose (PDF|PDFs|files)$/ }).first();
       if (await start.count()) await start.click();
@@ -592,7 +603,7 @@ try {
     await radio("Apply to", "All pages");
     assert.equal(await page.evaluate(() => window.__calls.filter((c) => c.command === "signature_save").length), 0, "nothing is kept unasked");
     await settings().getByRole("button", { name: /Save this signature/ }).click();
-    assert.equal((await last()).args.kind, "signature");
+    await page.waitForFunction(() => window.__calls.at(-1)?.args?.kind === "signature");
     await settings().getByRole("button", { name: "Date", exact: true }).click();
     await settings().getByRole("button", { name: "Duplicate" }).click();
     await settings().getByRole("button", { name: "Delete", exact: true }).click();
@@ -704,18 +715,26 @@ try {
     const choose = async (title, wanted) => {
       await open(title);
       await page.evaluate((w) => (window.__files = w), wanted);
-      const clear = page.getByRole("button", { name: "Clear all files" });
+      const clear = page.getByRole("button", { name: "Clear all files" }), pick = page.getByRole("button", { name: "Choose files" });
+      const confirm = page.getByRole("button", { name: "Discard and clear" });
+      // Files of the tool before may still be on their way here.
+      await settled(async () => `${await clear.count()} ${await pick.count()}`, 300);
       if (await clear.count()) {
         await clear.click();
-        const confirm = page.getByRole("button", { name: "Discard and clear" });
+        await confirm.or(pick).first().waitFor();
         if (await confirm.count()) await confirm.click();
       }
-      await page.getByRole("button", { name: "Choose files" }).click();
+      await pick.click();
     };
     const save = async () => {
+      // The job this click asks for, not the one before it.
+      const before = await page.evaluate(() => window.__calls.length);
       await page.locator(".tool-action-bar:visible button.primary").click();
-      await page.waitForFunction(() => window.__calls.at(-1)?.command === "run_file_tool");
-      return (await last()).args;
+      const job = await page.waitForFunction((n) => window.__calls.slice(n).find((c) => c.command === "run_file_tool" && !c.args.options.preview), before);
+      const { args } = await job.jsonValue();
+      // Another tool opens once this one is done.
+      await page.waitForFunction(() => !document.querySelector(".tool-action-bar.is-busy"));
+      return args;
     };
 
     await choose("Remove media metadata", { format: "mp4", count: 1 });

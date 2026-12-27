@@ -9,7 +9,7 @@ import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 import { chooseOption, chosenOption } from "./choose-option.mjs";
-import { within } from "./ui-wait.mjs";
+import { settled, soon, within } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -97,6 +97,8 @@ async function run(name, viewport, body) {
   const hand = async (handoff) => {
     await page.evaluate((h) => { window.__handoff = h; window.__channels.handoff.onmessage(null); }, handoff);
     await page.waitForFunction(() => window.__handoff === null);
+    // Taken is not yet shown: the tool and its files follow with the answers.
+    await settled(() => page.evaluate(() => `${window.__calls.length} ${document.querySelector("main")?.innerText}`), 200);
   };
   try {
     await page.goto(base);
@@ -312,8 +314,7 @@ check("history says when a change was not saved and lists every result", { width
   await page.getByText("History settings", { exact: true }).click();
   const keep = page.getByRole("checkbox", { name: "Keep history" });
   await keep.click();
-  await page.waitForTimeout(150);
-  assert.ok(await keep.isChecked(), "a refused change is not shown as made");
+  await soon(() => keep.isChecked(), true, "a refused change is not shown as made");
   await page.getByText("An older history file could not be read").waitFor();
   await page.getByText("History settings", { exact: true }).click();
   await detail.getByRole("button", { name: "Close details" }).click();

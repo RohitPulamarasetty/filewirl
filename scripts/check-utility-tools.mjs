@@ -137,7 +137,7 @@ try {
     await page.getByRole("radio", { name: "Look alike" }).or(page.getByRole("button", { name: "Look alike", exact: true })).first().click();
     assert.equal(await page.locator(".groups > li").count(), 1);
     await page.getByRole("button", { name: /^Show .* in its folder/ }).first().click();
-    assert(await page.evaluate(() => window.__shown));
+    await page.waitForFunction(() => window.__shown);
 
     await open("file-report", "File information");
     await page.getByRole("group", { name: "Tool actions" }).getByRole("button").last().click();

@@ -125,7 +125,7 @@ try {
     await tool("Add to page");
     const signature = page.getByRole("button", { name: /^Signature on page 1/ });
     await signature.waitFor();
-    assert.ok(await page.evaluate(() => window.__native.calls.includes("signature_save")));
+    await page.waitForFunction(() => window.__native.calls.includes("signature_save"));
     // Corner handles keep a picture's shape; the opposite corner stays put.
     const rect = () => page.locator('.stage-box[data-tone="signature"]').evaluate((e) => { const s = e.style, p = e.parentElement; return { x: parseFloat(s.left), y: parseFloat(s.top), w: (parseFloat(s.width) * p.clientWidth) / 100, h: (parseFloat(s.height) * p.clientHeight) / 100, right: parseFloat(s.left) + parseFloat(s.width) }; });
     const before = await rect();

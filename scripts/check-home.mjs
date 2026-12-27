@@ -7,6 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { soon } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
@@ -234,7 +235,7 @@ try {
         const url = page.url();
         await author.click();
         assert.equal(page.url(), url);
-        assert.deepEqual(await page.evaluate(() => window.__calls.at(-1)), ["open_author_page", {}]);
+        await soon(() => page.evaluate(() => window.__calls.at(-1)), ["open_author_page", {}]);
         await page.keyboard.press("Escape");
       }
       // A tool left mounted in the background must not reshape other pages.
