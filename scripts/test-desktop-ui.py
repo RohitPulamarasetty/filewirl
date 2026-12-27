@@ -182,7 +182,12 @@ class WebView2Window(Window):
         while True:
             try:
                 self.browser = self.playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{self.PORT}", timeout=5000)
-                self.page = self.browser.contexts[0].pages[0]
+                # The Wirl wheel is loaded ahead of time as a hidden page of its own.
+                pages = [p for p in self.browser.contexts[0].pages if p.url not in ("", "about:blank")]
+                studio = [p for p in pages if not p.url.endswith("/wirl.html")]
+                if not studio and "--wirl" not in arguments:
+                    raise RuntimeError(f"no Studio page yet: {[p.url for p in pages]}")
+                self.page = (studio or pages)[0]
                 break
             except Exception as error:
                 if time.time() > end:
