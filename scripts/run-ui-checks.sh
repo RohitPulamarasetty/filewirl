@@ -8,7 +8,8 @@
 # own, and the two decoder checks need fixtures as arguments. A check that
 # covers three browsers runs as three parts, and the
 # long image workspace check as four. FILEWIRL_CHECK_JOBS sets how many run at once
-# (default 3, which suits a computer with 8 GB). The app draws with WebKit on
+# (default 3, which suits a computer with 8 GB); FILEWIRL_CHECK_PART=1/2 runs every
+# second one. The app draws with WebKit on
 # macOS and Linux: run it again with FILEWIRL_TEST_BROWSER=webkit. Exits 1 when any check fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -27,7 +28,7 @@ for c in "$@"; do
   if [[ $c == check-image-workspace ]]; then printf '%s\n' "$c@1160@light" "$c@1160@dark" "$c@1050@light" "$c@1050@dark"
   elif [[ -z "${FILEWIRL_TEST_BROWSER:-}" ]] && grep -q '\["chromium", "firefox", "webkit"\]' "scripts/$c.mjs"; then printf '%s\n' "$c:chromium" "$c:firefox" "$c:webkit"
   else echo "$c"; fi
-done | xargs -n 1 -P "${FILEWIRL_CHECK_JOBS:-3}" bash -c '
+done | awk -v part="${FILEWIRL_CHECK_PART:-1/1}" 'BEGIN { split(part, p, "/") } NR % p[2] == p[1] % p[2]' | xargs -n 1 -P "${FILEWIRL_CHECK_JOBS:-3}" bash -c '
   began=$SECONDS
   if [[ $1 == *:* ]]; then export FILEWIRL_TEST_BROWSER=${1#*:}; fi
   if [[ $1 == *@* ]]; then IFS=@ read -r _ FILEWIRL_UI_WIDTHS FILEWIRL_UI_THEMES <<< "$1"; export FILEWIRL_UI_WIDTHS FILEWIRL_UI_THEMES; fi

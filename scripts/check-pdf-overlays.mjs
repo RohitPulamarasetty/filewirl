@@ -5,7 +5,7 @@
 // result is drawn again, and the ink of both is compared.
 //   FILEWIRL_ENGINE=target/debug/filewirl node scripts/check-pdf-overlays.mjs
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -37,9 +37,12 @@ function blank(pages, [w, h, turn]) {
   text += `xref\n0 ${at.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${at.length + 1} /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`;
   return text;
 }
-/** One request to the engine; returns its last event. */
-function run(request) {
-  const out = execFileSync(engine, ["worker"], { input: JSON.stringify({ protocol: 1, ...request }), encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] });
+/** One request to the engine; returns its last event. The other pages go on working meanwhile. */
+async function run(request) {
+  const child = spawn(engine, ["worker"], { stdio: ["pipe", "pipe", "ignore"] });
+  child.stdin.end(JSON.stringify({ protocol: 1, ...request }));
+  let out = "";
+  for await (const part of child.stdout.setEncoding("utf8")) out += part;
   return JSON.parse(out.trim().split("\n").at(-1));
 }
 /** The box around everything that is not paper, in points. */
@@ -150,11 +153,11 @@ try {
         await writeFile(picture, Buffer.from(request.pictures[0], "base64"));
         request.action.source = { path: picture };
       }
-      const saved = run(edit ? { operation: "pdf_edit", input, action: request.action, output_dir: work, name: `${n}-saved` }
+      const saved = await run(edit ? { operation: "pdf_edit", input, action: request.action, output_dir: work, name: `${n}-saved` }
         : { operation: "pdf_organize", inputs: [input], pages: request.pages.map((r) => [0, r.first, r.last, r.rotate]), options: { ...request.options, name: `${n}-saved` }, output_dir: work });
       const file = JSON.stringify(saved).match(/"((?:[^"\\]|\\.)*\.pdf)"/g)?.map((p) => JSON.parse(p)).find((p) => p !== input);
       assert.ok(file, `${label}: ${JSON.stringify(saved).slice(0, 300)}`);
-      const pictures = run({ operation: "pdf_to_images", inputs: [resolve(work, file)], export: { format: "png", dpi: 144, pages: [[1, 1]] }, output_dir: work });
+      const pictures = await run({ operation: "pdf_to_images", inputs: [resolve(work, file)], export: { format: "png", dpi: 144, pages: [[1, 1]] }, output_dir: work });
       const png = JSON.stringify(pictures).match(/"((?:[^"\\]|\\.)*\.png)"/g)?.map((p) => JSON.parse(p))[0];
       assert.ok(png, `${label}: ${JSON.stringify(pictures).slice(0, 300)}`);
       const bytes = await readFile(resolve(work, png));

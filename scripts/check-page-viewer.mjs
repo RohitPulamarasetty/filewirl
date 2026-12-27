@@ -86,7 +86,7 @@ try {
     await page.keyboard.press("Enter");
     await page.locator("main button.choose:visible").filter({ hasText: /^Choose/ }).first().click();
     await page.locator(".page-viewer").waitFor();
-    return { page, errors, view: page.locator(".document-preview"), bar: page.getByRole("group", { name: "Pages", exact: true }) };
+    return { page, errors, view: page.locator(".document-preview"), bar: page.getByRole("group", { name: /^Pages of / }) };
   };
   const drawn = (page, n) => page.locator(`[data-page="${n}"] img`).first().waitFor();
 
@@ -159,11 +159,13 @@ try {
           await new Promise(requestAnimationFrame);
           gaps.push(performance.now() - last); last = performance.now();
         }
-        return gaps.sort((a, b) => a - b)[56];
+        // On a slow machine a frame can last longer than the 70 ms after which scrolling
+        // counts as settled; the few pages in view there are rightly drawn.
+        return { late: gaps.sort((a, b) => a - b)[56], rests: gaps.filter((g) => g > 65).length };
       });
       await drawn(page, count);
       const asked = await page.evaluate(() => window.__v.asked.length);
-      assert(asked < 40, `${count} pages: ${asked} drawn after a fling`);
+      assert(asked < 40 + frames.rests * 8, `${count} pages: ${asked} drawn after a fling with ${frames.rests} rests`);
       assert((await page.locator("[data-page]").count()) < 15, "only pages near the view exist");
       const box = bar.getByRole("spinbutton", { name: "Page" });
       for (const n of [Math.round(count / 2), 7, count - 3]) {
@@ -175,7 +177,7 @@ try {
         assert.equal(await box.inputValue(), String(n));
       }
       assert.deepEqual([...errors, ...(await page.evaluate(() => window.__errors))], []);
-      console.log(`  ${count.toLocaleString()} pages: ${asked} drawn after a fling, 95% of frames within ${frames.toFixed(0)} ms`);
+      console.log(`  ${count.toLocaleString()} pages: ${asked} drawn after a fling, 95% of frames within ${frames.late.toFixed(0)} ms`);
     }),
     (async () => {
       // A narrow window keeps its controls and nothing spills over.

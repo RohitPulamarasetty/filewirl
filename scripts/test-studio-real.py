@@ -22,7 +22,7 @@ from studio_measure import differences, measure
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = json.loads((ROOT / "apps/studio/src/toolRegistry.json").read_text())
-SKIP = re.compile(r"^(Reset|Save these settings as a look|Delete the look|Hide settings|Close settings|What else|Which videos|Details|Advanced|Export options)")
+SKIP = re.compile(r"^(Reset|Save these settings as a look|Delete the look|Hide settings|Close (settings|result)|What else|Which videos|Details|Advanced|Export options)")
 # What a person might type, by the field's label.
 TYPED = [("File name", "chosen name"), ("Start", "0:01"), ("End", "0:02"), ("Pages", "2-3"), ("Length of each part", "2"), ("HEX", "#3366cc"), ("Bitrate", "900"), ("Password", "s3cret-test"), ("Confirm", "s3cret-test"), ("password", "s3cret-test"),
          ("Year", "2024"), ("Track", "3"), ("Words to find", "page"), ("Date", "23 December 2026"), ("Year", "2024"), ("Find", "a"), ("page numbers", "2"), ("Range", "1-2"), ("Search", "Item")]

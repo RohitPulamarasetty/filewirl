@@ -64,6 +64,8 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 if (shots) await mkdir(shots, { recursive: true });
 
+/** These answer on the page and save no file. */
+const NO_FILE = ["checksum", "archive-test"];
 const allSizes = [["normal", window_.width, window_.height], ["tablet", 760, 800], ["min", window_.minWidth, window_.minHeight], ["wide", 1440, 900]];
 // FILEWIRL_SIZES=tablet,min limits a run to some of them.
 const sizes = allSizes.filter(([name]) => !process.env.FILEWIRL_SIZES || process.env.FILEWIRL_SIZES.split(",").includes(name));
@@ -327,6 +329,20 @@ try {
               if (!(await page.locator(".tw-outputs li").count())) problems.push(`${where}: the files that worked are not listed`);
               if (await page.locator(".tool-action-bar .is-done").count()) problems.push(`${where}: a partial result is shown as done`);
             }
+            if (mode === "ok" && tool.id === "checksum") {
+              const widths = new Set(await page.locator(".ck-file").evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().width))));
+              if (widths.size !== 1) problems.push(`${where}: the finished files are ${[...widths].join(" and ")} px wide`);
+            }
+            if (mode === "ok" || mode === "partial") {
+              // What was saved can be opened from where the person is, at every window size.
+              const reach = await (tool.id === "palette" ? page.locator("main .palette-list input:visible") : page.locator("main button:visible").filter({ hasText: /^(Open|Open PDF|Open folder|Show|Show in folder)$/ })).evaluateAll((all) => all.some((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
+              const covered = await page.evaluate(() => {
+                const close = [...document.querySelectorAll("main .tw-drawer-close")].find((el) => el.checkVisibility()), c = close?.getBoundingClientRect();
+                return c && [...document.querySelectorAll("main :is(.tw-settings, .pdf-settings) button")].filter((el) => el !== close && el.checkVisibility()).filter((el) => { const r = el.getBoundingClientRect(); return r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top; }).map((el) => el.textContent.trim())[0];
+              });
+              if (covered) problems.push(`${where}: the close button lies on “${covered}”`);
+              if (!reach && !NO_FILE.includes(tool.id)) problems.push(`${where}: nothing in view opens or shows what was saved (${state})`);
+            }
             await check(state, mode !== "hang" || sizeName === "normal");
             if (mode === "hang") {
               // Cancel ends every tool the same way: at once, said plainly, and ready to run again.
@@ -412,6 +428,15 @@ async function dismissal(page, where) {
 /** The one thing a few tools ask for before they can run. */
 async function fill(page, id) {
   const main = page.locator("main");
+  // On a narrow window the settings are behind their button.
+  const settings = main.locator(".tw-settings-open:visible");
+  const drawer = !["pdf-extract", "pdf-rotate", "redact"].includes(id) && (await settings.count());
+  if (drawer) { await settings.click(); await page.waitForTimeout(300); }
+  await fillIn(page, main, id);
+  if (drawer) { await page.keyboard.press("Escape"); await page.waitForTimeout(300); }
+}
+
+async function fillIn(page, main, id) {
   const set = async (label, value) => {
     const box = main.getByLabel(label, { exact: false }).and(page.locator("input:visible, textarea:visible")).first();
     if (await box.count()) await box.fill(value);
