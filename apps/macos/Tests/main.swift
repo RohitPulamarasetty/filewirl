@@ -419,8 +419,7 @@ let selections: [[WirlAction]] = [
 for actions in selections {
   let slots = WirlAction.wheel(actions, studio: true)
   check(slots.count >= 2 && slots.count <= 6, "Between two and six positions")
-  check(slots.allSatisfy(\.isAvailable), "No empty positions")
-  check(slots.last?.title == "More tools…" && slots.last?.isAvailable == true, "More tools is last")
+  check(slots.last?.title == "More tools…", "More tools is last")
   check(slots.filter { $0.id == "studio" }.count == 1, "Studio appears once")
   let real = actions.filter { $0.id != "studio" }
   check(slots.prefix(real.count).map(\.id) == real.map(\.id), "Ranked actions keep their order")
@@ -430,9 +429,8 @@ check(sparse.map(\.title) == ["Compress", "Sign…", "To images", "Split…", "O
 let merge = WirlAction.wheel(
   WirlAction.forSelection([], pdfs: [PdfInfo(pages: 3, bytes: 10), PdfInfo(pages: 2, bytes: 10)], studio: true), studio: true)
 check(merge.map(\.title) == ["Merge", "Organise…", "File details", "More tools…"], "One detail view, then More tools, no empty positions")
-check(merge.allSatisfy(\.isAvailable), "Every position can run")
 let alone = WirlAction.wheel(WirlAction.forSelection([], files: [file("archive", "gz")]), studio: false)
-check(!alone.isEmpty && alone.allSatisfy(\.isAvailable) && !alone.contains { $0.id == "studio" }, "Without Studio there is no More tools position")
+check(!alone.isEmpty && !alone.contains { $0.id == "studio" }, "Without Studio there is no More tools position")
 
 // Encoding presets: photos never become lossless WebP by default.
 check(

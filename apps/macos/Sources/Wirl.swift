@@ -204,10 +204,7 @@ struct WirlAction: Sendable {
     case studioTool(String)
     /// Names, kinds and sizes of the selection; changes nothing.
     case details
-    /// An empty position: drawn, never chosen.
-    case unavailable
   }
-  var isAvailable: Bool { if case .unavailable = kind { false } else { true } }
   /// Stable identifier for favourites and usage; never shown.
   let id: String
   let title: String
@@ -672,14 +669,6 @@ private final class WirlView: NSView {
       button.toolTip = "\(action.detail) · Shortcut \(index + 1)"
       button.setAccessibilityLabel(action.title + ". " + action.detail)
       button.setAccessibilityHelp("Press \(index + 1) to run this action, or choose with arrow keys and Return.")
-      if !action.isAvailable {
-        button.isEnabled = false
-        button.toolTip = action.detail.isEmpty ? nil : action.detail
-        if action.title.isEmpty {
-          button.image = nil
-          button.setAccessibilityElement(false)
-        }
-      }
       let angle = CGFloat(index) * 2 * .pi / CGFloat(actions.count)
       let radius = bounds.width * 0.335
       button.frame = NSRect(
@@ -791,8 +780,7 @@ private final class WirlView: NSView {
     tracking = value
     super.updateTrackingAreas()
   }
-  private func highlight(_ requested: Int?) {
-    let index = requested.flatMap { actions[$0].isAvailable ? $0 : nil }
+  private func highlight(_ index: Int?) {
     guard selected != index else { return }
     selected = index
     needsDisplay = true
@@ -817,7 +805,7 @@ private final class WirlView: NSView {
     let p = convert(event.locationInWindow, from: nil)
     guard let index = WirlGeometry.sector(
       at: p, center: NSPoint(x: bounds.midX, y: bounds.midY), count: actions.count, inner: 78,
-      outer: bounds.width / 2), actions[index].isAvailable, !["studio", "details"].contains(actions[index].id)
+      outer: bounds.width / 2), !["studio", "details"].contains(actions[index].id)
     else { return nil }
     let menu = NSMenu()
     let pinned = favourites.contains(actions[index].id)
@@ -841,7 +829,6 @@ private final class WirlView: NSView {
       return
     }
     if let index = WirlGeometry.shortcutIndex(event.charactersIgnoringModifiers, count: actions.count) {
-      guard actions[index].isAvailable else { return }
       highlight(index)
       onAction?(files, actions[index])
       return
@@ -853,8 +840,7 @@ private final class WirlView: NSView {
       let step =
         (event.keyCode == 123 || event.keyCode == 126
           || (event.keyCode == 48 && event.modifierFlags.contains(.shift))) ? -1 : 1
-      var next = ((selected ?? (step > 0 ? -1 : 0)) + step + actions.count) % actions.count
-      while !actions[next].isAvailable && next != selected { next = (next + step + actions.count) % actions.count }
+      let next = ((selected ?? (step > 0 ? -1 : 0)) + step + actions.count) % actions.count
       highlight(next)
       if let selected {
         NSAccessibility.post(element: actionButtons[selected], notification: .focusedUIElementChanged)
@@ -867,10 +853,9 @@ private final class WirlView: NSView {
     let point = convert(sender.draggingLocation, from: nil)
     if hypot(point.x - invocationPoint.x, point.y - invocationPoint.y) >= 10 { armed = true }
     guard armed else { return nil }
-    let index = WirlGeometry.sector(
+    return WirlGeometry.sector(
       at: point, center: NSPoint(x: bounds.midX, y: bounds.midY), count: actions.count, inner: 78,
       outer: bounds.width / 2)
-    return index.flatMap { actions[$0].isAvailable ? $0 : nil }
   }
   override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
     updateDrag(sender)

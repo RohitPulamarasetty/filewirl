@@ -495,7 +495,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       options["crop"] = crop
     case .metadata: break
-    case .unavailable: return
     case .details:
       showDetails(files)
       return
