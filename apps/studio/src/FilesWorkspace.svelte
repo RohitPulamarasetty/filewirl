@@ -548,8 +548,10 @@
     if (previewSheet) o.sheet = previewSheet;
     return invoke<TablePreview>("preview_table", { id: previewFile!.id, options: o, view });
   }
+  // Reading the same sheet again, as after every run, keeps them.
+  const columnsKey = $derived(`${tableKey}|${header}`);
   $effect(() => {
-    void [previewFileId, tablePreview?.sheet, header];
+    void columnsKey;
     hiddenCols = [];
     renames = {};
     edFindCol = "";
@@ -1548,8 +1550,10 @@
   // Media preview ---------------------------------------------------------------
   const previewKinds = ["audio-convert", "audio-merge", "audio-split", "audio-tags", "video-audio", "video-convert", "video-split", "video-merge", "video-gif-edit", "video-frames", "video-mute", "video-add-audio", "subtitle-extract", "subtitle-add"];
   let mediaId = $state("");
+  /** A subtitle file chosen beside its video is shown as text. */
+  const wordsPicked = $derived(tool === "subtitle-add" ? files.find((f) => f.id === mediaId && ["srt", "vtt", "ass", "ssa"].includes(f.report.format)) : undefined);
   const mediaFile = $derived(
-    previewKinds.includes(tool)
+    previewKinds.includes(tool) && !wordsPicked
       ? (files.find((f) => f.id === mediaId && ["audio", "video"].includes(f.report.family)) ??
           files.find((f) => ["audio", "video"].includes(f.report.family)))
       : undefined,
@@ -1604,13 +1608,13 @@
       ? []
       : files.filter((f) => textInputs.includes(f.report.format) || isPicture(f)),
   );
-  const textFile = $derived(readable.find((f) => f.id === textId) ?? readable[0]);
+  const textFile = $derived(wordsPicked ?? readable.find((f) => f.id === textId) ?? readable[0]);
   /** The file the preview shows; the tray highlights it and a click on another file chip switches to it. */
   const selectable = $derived(!!mediaFile || !!textFile || previewTools.includes(tool));
   const activePreviewId = $derived(mediaFile?.id ?? textFile?.id ?? (previewTools.includes(tool) ? previewFile?.id : undefined));
   function pickPreview(id: string) {
-    if (mediaFile) mediaId = id;
-    if (textFile) textId = id;
+    mediaId = id;
+    textId = id;
     if (previewTools.includes(tool)) { previewFileId = id; previewSheet = ""; }
   }
   const resultText = $derived(

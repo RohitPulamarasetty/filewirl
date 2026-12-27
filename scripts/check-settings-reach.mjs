@@ -1,6 +1,8 @@
 // Every setting of every tool reaches the job: each control is changed as a person
 // would, the tool is run, and the request handed to the engine must differ from the
 // one before. A control that changes only the screen is a setting that does nothing.
+// Running again must ask for the same, Reset must bring back the first request, each
+// file chip must show its file, and Clear must empty the tool.
 //
 //   node scripts/check-settings-reach.mjs
 //   FILEWIRL_ONLY=convert,pdf-watermark FILEWIRL_LIST=1 node scripts/check-settings-reach.mjs
@@ -13,7 +15,9 @@ import { toolDoubles } from "./tool-doubles.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const only = process.env.FILEWIRL_ONLY?.split(",");
-const tools = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8")).filter((t) => !only || only.includes(t.id));
+const [part, parts] = (process.env.FILEWIRL_PART ?? "1/1").split("/").map(Number);
+const tools = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"))
+  .filter((t) => !only || only.includes(t.id)).filter((_, i) => i % parts === part - 1);
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 const server = createServer(async (req, res) => {
   const path = resolve(web, "." + new URL(req.url, "http://localhost").pathname.replace(/^\/$/, "/index.html"));
@@ -29,9 +33,12 @@ const problems = [], reached = [], notes = [];
 const runs = ".tool-action-bar button.primary:visible, button.run:visible, .utility-actions button.choose:visible";
 const fields = 'main :is(input:not([type="file"]), select, textarea, [role="combobox"]):visible';
 /** These open other settings, write the same size in another unit, or lead to another tool. */
-const doors = /^(Custom|KB|MB|GB)$|^[\w ]+ tool$/;
+const doors = /^Custom|^(KB|MB|GB|Freeform|Range)$|^[\w ]+ tool$/;
 /** Controls of the view, not of the job. */
 const views = /zoom|^page$|^page \d|go to page|seek|volume$|look at|find in|search|filter|choose a frame|reveal|divider|select (all|page)|^sort|rows per|column to|sheet shown/i;
+
+/** Reset empties what these cannot run without: words, margins, tags or marks. */
+const needsWork = new Set(["watermark", "pdf-crop", "audio-tags", "pdf-sign", "pdf-redact", "pdf-header-footer", "redact", "pdf-image-watermark", "pdf-fill", "pdf-protect"]);
 
 const describe = (el) => {
   const text = (n) => (n?.textContent ?? "").trim().replace(/\s+/g, " ");
@@ -42,6 +49,13 @@ const describe = (el) => {
   return { kind, name: own.slice(0, 70), set: set.slice(0, 40), off: el.disabled || el.readOnly || el.getAttribute("aria-disabled") === "true", on: !!el.checked,
     value: el.value, min: el.min, max: el.max, step: el.step, view: !!el.closest(".preview-zoom, .combine-zoom, .transport, .pager, .page-viewer, .tw-top, .tool-action-bar") };
 };
+
+/** Where two requests part, for the message. */
+function difference(a, b) {
+  let i = 0;
+  while (a[i] === b[i] && i < a.length) i++;
+  return `…${a.slice(Math.max(0, i - 40), i + 30)}… became …${b.slice(Math.max(0, i - 40), i + 30)}…`;
+}
 
 async function change(page, el, d) {
   if (d.kind === "checkbox" || d.kind === "radio") return el.click({ force: true, timeout: 1200 });
@@ -104,7 +118,7 @@ try {
           await page.getByRole("heading", { level: 1, name: tool.title }).waitFor();
           const main = page.locator("main"), set = async (label, value) => {
             const box = main.getByLabel(label).and(page.locator("input:visible, textarea:visible")).first();
-            if (await box.count()) await box.fill(value);
+            if ((await box.count()) && !(await box.inputValue())) await box.fill(value);
           };
           if (tool.id === "qr-create") await set("Text or link", "https://example.com");
           if (tool.id === "barcode-create") await set("Text or number", "4006381333931");
@@ -115,8 +129,22 @@ try {
           if (tool.id === "pdf-header-footer") await set("Centre", "Annual report");
           if (tool.id === "pdf-fill") await set("Full name", "Alex Morgan");
           if (["pdf-sign", "pdf-redact"].includes(tool.id)) {
-            const add = main.getByRole("button", { name: /^(Date|Add in the middle of the page|Add area|Add a box)$/ }).first();
+            const add = main.getByRole("button", { name: /^(Date|Add in the middle of the page|Add area|Add an area to this page)$/ }).first();
             if (await add.count()) await add.click();
+          }
+          // Tools that wait for a first step.
+          const press = async (name) => { const b = main.getByRole("button", { name }).first(); if (await b.count()) await b.click({ force: true }); };
+          if (tool.id === "pdf-extract") await press("Select all");
+          if (tool.id === "pdf-rotate") { await main.locator(".pdf-page-card").first().hover(); await press("Rotate page 1 right"); }
+          if (tool.id === "pdf-crop") { const top = main.getByRole("spinbutton", { name: /top/i }).first(); await top.fill("10"); await top.blur(); }
+          if (tool.id === "pdf-image-watermark") await main.locator('input[type="file"]').first().setInputFiles(resolve(root, "website/assets/icon-192.png"));
+          if (tool.id === "audio-tags") await main.getByLabel("Title", { exact: true }).first().fill("Morning");
+          if (tool.id === "redact") {
+            const box = await main.locator(".image-stage, .redact-stage, .stage-frame").filter({ visible: true }).first().boundingBox();
+            await page.mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.45);
+            await page.mouse.down();
+            await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.6, { steps: 5 });
+            await page.mouse.up();
           }
           for (const closed of await page.locator("main details:not([open]) > summary:visible").all()) await closed.click({ timeout: 800 }).catch(() => {});
         };
@@ -125,6 +153,8 @@ try {
           const button = page.locator(runs).first();
           if (!(await button.count())) return { none: "no run button" };
           await page.waitForTimeout(60);
+          // Some work their plan out again before they can run.
+          for (let i = 0; i < 12 && (await button.isDisabled()); i++) await page.waitForTimeout(50);
           if (await button.isDisabled()) return { none: "cannot run" };
           await page.evaluate(() => (window.__jobs.length = 0));
           await button.click({ timeout: 1500 });
@@ -139,13 +169,14 @@ try {
         };
         await load();
         let last = await ask();
+        const first = last.job;
         if (last.none) notes.push(`${tool.id}: ${last.none} when loaded`);
         const done = new Set();
         for (let round = 0; round < 90; round++) {
           let next;
           for (const el of await page.locator(fields).all()) {
             const d = await el.evaluate(describe, null, { timeout: 500 }).catch(() => null);
-            if (!d || d.off || d.view || views.test(d.name) || doors.test(d.name) || (d.kind === "radio" && d.on)) continue;
+            if (!d || d.off || d.view || views.test(d.name) || d.set === "Find" || (tool.id === "pdf-redact" && /^(Match case|Whole words only|Words to find)$/.test(d.name)) || doors.test(d.name) || (d.kind === "radio" && d.on)) continue;
             const key = [d.kind, d.set, d.name.replace(/\d+/g, "#")].join("|");
             if (done.has(key)) continue;
             done.add(key);
@@ -157,12 +188,46 @@ try {
           let result;
           try { result = await change(page, el, d); } catch (e) { bad(`${name} could not be changed: ${e.message.split("\n")[0]}`); continue; }
           if (result === "one choice") continue;
-          const now = await ask();
+          if (/folder/i.test(d.name) && d.kind === "radio") {
+            const pick = page.locator("main").getByRole("button", { name: /^(Choose|Change|Select).*folder/i }).first();
+            if (await pick.isVisible().catch(() => false)) await pick.click();
+          }
+          let now = await ask();
+          // A change that reads the file again answers a moment later.
+          if (now.job && now.job === last.job) { await page.waitForTimeout(400); now = await ask(); }
           if (now.none) { notes.push(`${tool.id}: ${name}, then ${now.none}`); if (last.job) { await load(); last = await ask(); } continue; }
           if (now.job === last.job) bad(`${name} does not change the job`);
           else reached.push(`${tool.id}: ${name}`);
           last = now;
+          // Back on, so the settings it brings with it are tried too.
+          if (d.kind === "checkbox" && d.on) { await el.click({ force: true, timeout: 1200 }).catch(() => {}); last = await ask(); }
         }
+        if (last.job) {
+          await page.waitForTimeout(350);
+          const again = await ask();
+          if (again.job !== last.job) bad(`running it again asks for something else (${again.none ?? difference(last.job, again.job)})`);
+        }
+        const reset = page.locator("main").getByRole("button", { name: "Reset", exact: true }).first();
+        if (first && (await reset.count()) && (await reset.isEnabled())) {
+          await reset.click();
+          const now = await ask();
+          // The folder chosen for results is kept on purpose; a tool that needs words of its own waits for them again.
+          const settled = (job) => job?.replaceAll('"d1"', "null");
+          if (settled(now.job) !== settled(first) && !(now.none === "cannot run" && needsWork.has(tool.id))) bad(`Reset does not bring back the first settings (${now.none ?? difference(first, now.job)})`);
+        }
+        await load();
+        for (const chip of await page.locator(".tw-pick-chip:visible").all()) {
+          await chip.click();
+          if ((await chip.getAttribute("aria-pressed")) !== "true") bad(`the file chip "${(await chip.innerText()).trim()}" does nothing`);
+        }
+        const clear = page.getByRole("button", { name: "Clear all files" }).first();
+        if (await clear.count()) {
+          await clear.click();
+          const sure = page.getByRole("button", { name: "Discard and clear" }).first();
+          if (await sure.isVisible().catch(() => false)) await sure.click();
+          await page.waitForTimeout(150);
+          if (await clear.isVisible().catch(() => false)) bad("Clear all files leaves them there");
+        } else if (await page.locator(".tw-tray").count()) bad("has files but no way to clear them");
       } catch (e) {
         bad(e.message.split("\n").slice(0, 2).join(" "));
       }

@@ -74,19 +74,25 @@
     n >= 1_000_000
       ? `${(n / 1_000_000).toFixed(1)} MB`
       : `${(n / 1000).toFixed(1)} kB`;
+  function open(value: Selection | null) {
+    selected = value;
+    frame = 1;
+    preview = "";
+    previewIndex = -1;
+    saved = [];
+  }
+  function forget() {
+    if (busy) return;
+    open(null);
+    error = status = "";
+  }
   async function choose() {
     if (busy) return;
     busy = true;
     error = "";
     try {
       const value = await invoke<Selection | null>("choose_animation");
-      if (value?.id !== selected?.id) {
-        selected = value;
-        frame = 1;
-        preview = "";
-        previewIndex = -1;
-        saved = [];
-      }
+      if (value?.id !== selected?.id) open(value);
       status = selected
         ? `${selected.info.frames.length} frames. Original stays untouched.`
         : "No animation selected.";
@@ -279,7 +285,7 @@
 {:else}
   <ToolWorkspace hasStage={true} settingsTitle="Frame">
     {#snippet wsHeader()}<ToolHeader icon="frames" title="Extract GIF frames" description="Choose a frame. Keep its composited appearance in a new PNG." actions={headerActions} />{/snippet}
-    {#snippet wsTray()}<FileTray items={[{ id: "gif", name: selected!.name, kind: "GIF", meta: `${selected!.info.width} × ${selected!.info.height} · ${selected!.info.frames.length} frames` }]} activeId="gif" total={size(selected!.bytes)} busy={busy} selectable={false} canReplace={false} onmove={() => {}} onremove={() => {}} onadd={choose} onclear={() => {}} />{/snippet}
+    {#snippet wsTray()}<FileTray items={[{ id: "gif", name: selected!.name, kind: "GIF", meta: `${selected!.info.width} × ${selected!.info.height} · ${selected!.info.frames.length} frames` }]} activeId="gif" total={size(selected!.bytes)} busy={busy} selectable={false} canReplace={false} onmove={() => {}} onremove={forget} onadd={choose} onclear={forget} />{/snippet}
     {#snippet wsBody()}
       {@render animationStage()}
     {/snippet}

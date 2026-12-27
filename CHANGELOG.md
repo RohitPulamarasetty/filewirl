@@ -40,6 +40,8 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - **Clear temporary files** could remove the files of a job that was still running.
 - History: a change that could not be saved looked saved, expired entries could stay on the disk, and repeating a task could drop its image watermark or change its output folder.
 - Hiding Wirl while it worked lost the files dropped in the meantime, and warnings about files left out were not shown.
+- The spreadsheet editor kept your new column names and hidden columns only until the first save. A second save lost them.
+- Two buttons did nothing: clearing the file in Extract GIF frames, and choosing a subtitle file to look at in Add subtitles to video.
 - Clicking the track of the trim slider did nothing, and its two handles could not be pulled apart once they met.
 - On Windows, the first Wirl after starting the computer could stay blank until the pointer moved.
 - When the computer runs out of memory during a job, Filewirl says so. It used to say the file may be damaged.
