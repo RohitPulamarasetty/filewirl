@@ -8,7 +8,8 @@
 # own, and the two decoder checks need fixtures as arguments. A check that
 # covers three browsers runs as three parts, and the
 # long image workspace check as four. FILEWIRL_CHECK_JOBS sets how many run at once
-# (default 3, which suits a computer with 8 GB). Exits 1 when any check fails.
+# (default 3, which suits a computer with 8 GB). The app draws with WebKit on
+# macOS and Linux: run it again with FILEWIRL_TEST_BROWSER=webkit. Exits 1 when any check fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LOGS=${1:?Usage: scripts/run-ui-checks.sh LOG_DIRECTORY [CHECK...]}

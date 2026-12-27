@@ -309,7 +309,7 @@ try {
             }
           }
         } catch (e) {
-          problems.push(`${where}: ${e.message.split("\n").slice(0, 4).join(" | ") + (process.env.FILEWIRL_STACK ? " @ " + String(e.stack).split("\n").find((l) => l.includes("check-tool-screens")) : "")}`);
+          problems.push(`${where}: ${e.message.split("\n").filter((l, i, all) => l.trim() && (i < 4 || i > all.length - 6)).join(" | ") + (process.env.FILEWIRL_STACK ? " @ " + String(e.stack).split("\n").find((l) => l.includes("check-tool-screens")) : "")}`);
         } finally {
           for (const e of errors) problems.push(`${where}: ${e}`);
         }

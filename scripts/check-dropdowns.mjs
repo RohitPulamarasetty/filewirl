@@ -89,10 +89,15 @@ try {
         if (rows.some((h) => h < 24)) problems.push(`${here}: an option is shorter than 24 px (${Math.min(...rows)})`);
         const labels = await popup.locator("[role=option]").evaluateAll((o) => o.filter((x) => x.scrollWidth > x.clientWidth + 1).length);
         if (labels) problems.push(`${here}: ${labels} option label(s) overflow their row`);
+        // It opens at the chosen option and stays there: WebKit used to scroll back to the search field.
+        await page.waitForTimeout(150);
+        const shown = await page.evaluate(() => { const o = document.querySelector(".choice-popup .highlighted")?.getBoundingClientRect(), p = document.querySelector(".choice-popup").getBoundingClientRect(); return !!o && o.top >= p.top - 1 && o.bottom <= p.bottom + 1; });
+        if (!shown) problems.push(`${here}: opens with the chosen option out of view`);
         // Keyboard: down, up, End, Home stay inside the list and keep one option highlighted.
         await page.keyboard.press("End");
         const last = await page.evaluate(() => document.querySelector(".choice-popup [role=option].highlighted")?.id);
         if (!last) problems.push(`${here}: End highlights nothing`);
+        else if (await page.evaluate((id) => id !== [...document.querySelectorAll(".choice-popup [role=option]:not([aria-disabled=true])")].at(-1).id, last)) problems.push(`${here}: End does not reach the last option`);
         else {
           const visible = await page.evaluate((id) => { const o = document.getElementById(id).getBoundingClientRect(), p = document.querySelector(".choice-popup").getBoundingClientRect(); return o.top >= p.top - 1 && o.bottom <= p.bottom + 1; }, last);
           if (!visible) problems.push(`${here}: the highlighted last option is scrolled out of view`);
