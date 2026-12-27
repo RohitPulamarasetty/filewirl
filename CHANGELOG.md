@@ -33,6 +33,7 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - The file pickers on Linux no longer use the `zbus` library. Two other parts still do, with a known flaw that can stop notifications until a restart. It is accepted for now and explained in the [security notes](docs/security.md).
 
 ### Fixed
+- A short message such as "Diagnostics copied" closes by itself again after an earlier one was dismissed with the pointer resting on it. On macOS and Linux it could stay until it was closed by hand.
 - *Edit a table*: Reset no longer leaves a workbook with several sheets unable to save. It asked to choose the sheet to edit, and choosing the one on screen did nothing.
 - A PDF opens and shows its pages at once while another Filewirl window, the menu-bar app or the command line is converting something. It used to wait in line behind that job, for up to five minutes. The same goes for reading audio tags and archive contents.
 - Dragging a page to the edge of a long PDF scrolls at the same speed on every computer and screen.

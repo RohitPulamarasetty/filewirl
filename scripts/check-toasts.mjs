@@ -56,7 +56,12 @@ for (const engine of engines) {
       assert.notEqual(text[0], text[1], `${where}: text and background match`);
       const topAt = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest(".toast") !== null, [box.x + box.width / 2, box.y + box.height / 2]);
       assert(topAt, `${where}: something covers the notification`);
-      // Keyboard: focus it and press Escape.
+      // Keyboard: focus it and press Escape. WebKit may still call the stack hovered after the card under
+      // a resting pointer is gone; the messages below must close all the same.
+      await page.evaluate(() => {
+        const stack = document.querySelector(".toaster"), matches = stack.matches;
+        stack.matches = (what) => /:hover/.test(what) || matches.call(stack, what);
+      });
       await toast.focus();
       await page.keyboard.press("Escape");
       await toast.waitFor({ state: "detached", timeout: 2000 });
