@@ -2391,6 +2391,8 @@ def _():
         v = make_mp4("ff.mp4", seconds=3, size=(1280, 720))
         base = one("video-convert", [v], "mp4")
         assert probe(base)["video"]["codec"] == "h264"
+        kept, had = probe(base)["video"]["frames"], probe(v)["video"]["frames"]
+        assert abs(kept - had) <= 1, f"{kept} frames of {had}"
         noisy = make_noisy_mp4("ffnoise.mp4", seconds=3)
         s, h = one("video-convert", [noisy], "mp4", quality="smaller"), one("video-convert", [noisy], "mp4", quality="high")
         assert s.stat().st_size < h.stat().st_size * 0.8, (s.stat().st_size, h.stat().st_size)
@@ -3619,12 +3621,24 @@ def _():
     # 2 s at 30, 2 s at 5 and 1 s at 60 frames a second, as screen recorders write.
     times = [n / 30 for n in range(60)] + [2 + n / 5 for n in range(10)] + [4 + n / 60 for n in range(60)]
     varied = numbered_video("varied.webm", times)
-    targets = ["webm", "mkv"] + (["mp4"] if sys.platform == "darwin" else [])
+    # Whatever encoder this computer has, no frame is repeated and none is lost at an even rate.
+    counted = []
+    for to in ["mp4", "mov", "m4v", "mkv"]:
+        done = engine("tool", "video-convert", even, "--to", to, "--output-dir", (folder := fresh()))
+        if done.returncode and ("can't save" in done.stdout or "needs" in done.stdout):
+            continue
+        assert done.returncode == 0, (to, done.stdout[-300:])
+        with av.open(str(next(Path(folder).iterdir()))) as c:
+            frames = sum(1 for _ in c.decode(video=0))
+        assert abs(frames - 150) <= 2, (to, f"{frames} frames of 150")
+        counted.append(to)
+    # The encoders that keep an uneven rate: VP9 everywhere, Apple's on the Mac.
+    targets = ["webm"] + (["mkv", "mp4"] if sys.platform == "darwin" else [])
     for to in targets:
         got = numbered_frames(one("video-convert", [varied], to))
         assert [n for _, n in got] == list(range(130)), (to, len(got))
         assert max(abs(t - times[n]) for t, n in got) < 0.01, to
-    return f"frames 45 to 104 exactly; all 130 frames at their own times ({', '.join(targets)})", "PyAV frames and times"
+    return f"frames 45 to 104 exactly; all 130 frames at their own times ({', '.join(targets)}); even rate kept in {', '.join(counted) or 'no other format here'}", "PyAV frames and times"
 
 
 @row("video-convert", "phone rotation, two sound tracks", "-", "a sideways MP4; an MKV with two tracks", needs_media=True)

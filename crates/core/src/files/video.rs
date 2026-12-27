@@ -1297,7 +1297,7 @@ pub(crate) fn movie_for_apple(
     }
     options.extend(["-sn", "-dn", "-map_metadata", "-1"].map(String::from));
     options.extend(["-vf".into(), chain.join(",")]);
-    options.extend(frame_clock(ctx));
+    options.extend(frame_clock(ctx, &job, "mjpeg"));
     options.extend(tempo(ctx)?);
     options.extend(
         [
@@ -1327,8 +1327,14 @@ pub(crate) fn movie_for_apple(
 /// Time frames by the source's own clock. By default the encoder's clock ticks
 /// once per guessed frame, and a recording whose rate varies (phones, screen
 /// recorders) loses every frame that falls between two ticks.
-fn frame_clock(ctx: &Context) -> Vec<String> {
-    if ctx.options().fps.is_some() {
+///
+/// Only for Filewirl's own engine and these encoders. An FFmpeg installed on
+/// the computer may be a version that repeats frames to fill such a clock
+/// (6.1 makes 147,456 of 288), and MPEG-4's rate control reads the clock as
+/// the frame rate and overshoots its size many times.
+fn frame_clock(ctx: &Context, job: &Job, encoder: &str) -> Vec<String> {
+    let own = media_engine().is_some_and(|engine| engine == job.program);
+    if ctx.options().fps.is_some() || !own || !matches!(encoder, "libvpx-vp9" | "mjpeg") {
         return Vec::new();
     }
     ["-enc_time_base:v", "-1"].map(String::from).into()
@@ -1357,9 +1363,15 @@ fn video_args(
     }
     options.extend(["-sn", "-dn", "-map_metadata", "-1"].map(String::from));
     options.extend(["-vf".into(), chain.join(",")]);
-    options.extend(frame_clock(ctx));
+    let encoding = encoder_args(ctx, &job.encoders, to, plan, lines)?;
+    let encoder = encoding
+        .iter()
+        .skip_while(|a| *a != "-c:v")
+        .nth(1)
+        .map_or("", String::as_str);
+    options.extend(frame_clock(ctx, job, encoder));
     options.extend(tempo(ctx)?);
-    options.extend(encoder_args(ctx, &job.encoders, to, plan, lines)?);
+    options.extend(encoding);
     options.extend(["-f".into(), container(to).into()]);
     Ok(options)
 }

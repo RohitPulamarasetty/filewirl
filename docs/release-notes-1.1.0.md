@@ -28,7 +28,7 @@ Version 1.1.0 adds a page viewer to the PDF tools, a better search and a guide f
 - Contact sheets show file names in every script. Arabic, Hindi, Japanese and others came out as rows of one symbol.
 - Archives no longer leave files out without saying so.
 - A copy of a password-protected PDF opens without a password. The result now tells you.
-- Trimming reaches the very end of a recording, and phone and screen recordings from WebM, MKV and AVI keep every frame.
+- Trimming reaches the very end of a recording, and screen recordings whose frame rate changes keep every frame when saved as WebM, or as MP4 on the Mac.
 - When only one of a video's sound tracks is kept, the result says so.
 - The spreadsheet editor keeps renamed and hidden columns after the first save.
 - History, preferences and temporary files: failed changes are reported, and a running job keeps its files.
