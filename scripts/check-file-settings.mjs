@@ -55,7 +55,7 @@ try {
         // As on macOS, where the system rather than the engine writes MP4.
         if (command === "system_video_outputs") return ["mp4"];
         if (command === "video_codecs") return ["hevc", "prores"];
-        if (command === "media_preview") return { seconds: window.__seconds ?? 90, details: [["Duration", "01:30"]], frame: null, peaks: [10, 200, 90] };
+        if (command === "media_preview") return { seconds: window.__seconds ?? 90, details: [["Duration", "01:30"], ["Frame rate", "30 fps"]], frame: null, peaks: [10, 200, 90] };
         if (command === "clear_documents") return null;
         // Previews list contents or tags without writing, as the engine does.
         if (command === "run_file_tool" && args.options.preview) {
@@ -168,7 +168,7 @@ try {
   assert.ok(bar.inWindow, `the action bar leaves the window ${JSON.stringify(bar)}`);
   assert.ok(!bar.coversPanel, `the action bar covers the settings panel ${JSON.stringify(bar)}`);
 
-  // Video: only writable formats, a keyboard trim bar and honest quality.
+  // Video: only writable formats, trimming by keyboard and honest quality.
   await open("Convert video", "mp4");
   assert.deepEqual(await offeredOptions(saveAs), ["mp4", "webm", "mkv", "gif"]);
   // The engine hands other videos to a Mac's converter, so an MKV can become an MP4.
@@ -192,7 +192,7 @@ try {
   await page.keyboard.press("PageDown");
   await chooseOption(saveAs, "webm");
   let sent = await run();
-  assert.equal(sent.start, 5.1);
+  assert.equal(sent.start, 5.03, "one picture past five seconds");
   assert.equal(sent.end, 85);
   assert.equal(sent.quality, "balanced");
   assert.equal("video_bitrate" in sent, false);
@@ -212,21 +212,21 @@ try {
   await page.evaluate(() => (window.__seconds = 1.448));
   await open("Video to audio", "mp4");
   const short = page.getByRole("group", { name: "Preview of one.mp4" });
-  await short.getByText("Trim · 0:01.45 of 0:01.45").waitFor();
+  await short.getByText("Drag either end to trim · 0:01.45").waitFor();
   const lastHandle = short.getByRole("slider", { name: "Trim end" });
   await lastHandle.focus();
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
-  assert.equal((await run()).end, 1.3);
+  assert.equal((await run()).end, 1.4, "two pictures off the end");
   await lastHandle.focus();
   await page.keyboard.press("End");
   assert.equal((await run()).end ?? null, null, "End restores the whole length");
-  const line = await short.locator(".range-track").boundingBox();
+  const line = await short.locator(".timeline").boundingBox(), middle = line.y + line.height / 2;
   for (const [x, wanted] of [[0.5, "cut"], [1, "whole"]]) {
-    const at = await lastHandle.evaluate((el) => (el.valueAsNumber - +el.min) / (+el.max - +el.min));
-    await page.mouse.move(line.x + 8 + (line.width - 16) * at, line.y + line.height / 2);
+    const handle = await short.locator('[data-handle="end"]').boundingBox();
+    await page.mouse.move(handle.x + handle.width / 2, middle);
     await page.mouse.down();
-    await page.mouse.move(line.x + 8 + (line.width - 16) * x, line.y + line.height / 2, { steps: 4 });
+    await page.mouse.move(line.x + line.width * x + 8, middle, { steps: 4 });
     await page.mouse.up();
     assert.equal((await run()).end == null ? "whole" : "cut", wanted, `dragged to ${x}`);
   }
@@ -270,7 +270,7 @@ try {
   const frame = page.getByRole("slider", { name: "Frame time" });
   await frame.focus();
   await page.keyboard.press("ArrowRight");
-  assert.equal((await run()).start, 0.1);
+  assert.equal((await run()).start, 0.03, "the second picture");
   await chooseOption(settings.getByLabel("Save", { exact: true }), "many");
   await settings.getByLabel("Pictures per second").fill("60");
   assert.equal(await page.locator(".tool-action-bar button.primary").isDisabled(), true, "not silently lowered to 30");

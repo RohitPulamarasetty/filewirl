@@ -18,6 +18,8 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - Search understands misspelt words and words run together. It still works without a connection.
 - Compress PDF packs text, fonts and drawings tighter without touching the pictures, and never saves a copy that isn't smaller: it says the file is already compact.
 - Compress PDF leaves charts, screenshots and line art lossless, because JPEG would blur them.
+- Trimming video and sound happens in one place: drag the two ends of the timeline, or move them with the arrow keys one picture at a time. The second trim slider and the separate seek bar beneath it are gone.
+- The start and end boxes, the timeline and the player always show the same times.
 - Sliders look the same everywhere and show how far they are set. Those that go both ways colour from zero.
 - The buttons for zoom and comparing sit above the picture. They used to cover part of it.
 - Tool cards have the same height and larger text on every page.
@@ -44,8 +46,9 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - Cancel now stops a job within about 15 seconds even when the program reading the file no longer answers.
 - The strip of pages beside a PDF scrolled sideways, in all the tools that edit pages.
 - Two buttons did nothing: clearing the file in Extract GIF frames, and choosing a subtitle file to look at in Add subtitles to video.
-- Clicking the track of the trim slider did nothing, and its two handles could not be pulled apart once they met.
-- The trim slider could not go back to the very end of a recording whose length is not a whole tenth of a second, so the last moment was cut off.
+- The end of a trim could not be moved back to the very end of a recording whose length is not a whole tenth of a second, so the last moment was cut off.
+- Taking hold of a trim handle off its middle moved it.
+- The row with the kept time could sit below the bottom of the window.
 - A saved picture could be called 77% smaller beside a comparison saying 78%. Every place now rounds the same way, and dragging across a comparison no longer selects it.
 - On the Mac and Linux, the list for switching tools jumped back to the top as it opened, away from the tool in use. Home and End now move through a list whose search box is empty.
 - Converting a recording whose frame rate changes, as many phones and screen recorders make, dropped frames when it came from WebM, MKV or AVI. Saved as WebM, or as MP4, MOV or M4V on the Mac, every frame is now kept at its own time.

@@ -44,12 +44,15 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await (process.env.FILEWIRL_TEST_BROWSER === "chromium" ? chromium : webkit).launch();
 const problems = [], seen = [];
 
-/** What a slider says about itself. The two handles of a range share one track. */
+/** What a slider says about itself. The playhead and the trim handles share the
+ *  timeline as their track; only the playhead answers a click on it. */
 const read = (el) => {
-  const box = el.getBoundingClientRect(), style = getComputedStyle(el);
+  const line = el.closest(".timeline"), held = el.closest("[data-handle]");
+  const box = (line ?? el).getBoundingClientRect(), style = getComputedStyle(el);
   const number = el.closest(".slider-row, .preset-exact, .preview-zoom")?.querySelector('input[type="number"]');
   return { value: el.valueAsNumber, min: Number(el.min || 0), max: Number(el.max || 100), step: Number(el.step) || 1, x: box.x, y: box.y, w: box.width, h: box.height,
-    text: el.getAttribute("aria-valuetext"), number: number && number.value, pair: !!el.closest(".range-track"), rtl: style.direction === "rtl" };
+    text: el.getAttribute("aria-valuetext"), number: number && number.value, pair: !!held && held.dataset.handle !== "head",
+    thumb: held ? 0 : 16, grip: held && held.dataset.handle !== "head" ? held.getBoundingClientRect().x + held.getBoundingClientRect().width / 2 - box.x : null, rtl: style.direction === "rtl" };
 };
 
 async function tryOne(page, slider, name, where) {
@@ -60,11 +63,11 @@ async function tryOne(page, slider, name, where) {
   if (!(first.max > first.min)) return bad("has no range");
   if (first.h < 24) bad(`is ${Math.round(first.h)} px tall, too small to take hold of (24 needed)`);
   if (first.w < 60) bad(`is only ${Math.round(first.w)} px wide`);
-  const thumb = 16, span = first.max - first.min;
+  const { thumb } = first, span = first.max - first.min;
   const at = (part, b) => [b.x + thumb / 2 + part * (b.w - thumb), b.y + b.h / 2];
   const partOf = (b) => (b.value - b.min) / (b.max - b.min);
   const near = (b, part) => Math.abs(partOf(b) - part) <= Math.max(0.05, (1.01 * b.step) / span, 3 / b.w);
-  // Of two handles the nearer one answers, so each is tried on its own side.
+  // Trim handles are dragged, each on its own side; a click on the track is the playhead's.
   const places = first.pair ? (/end$/i.test(name) ? [0.8, 0.65] : [0.2, 0.35]) : [0.25, 0.7];
   for (const part of places) {
     const b = await now();
@@ -73,13 +76,16 @@ async function tryOne(page, slider, name, where) {
     await page.mouse.click(...at(part, b));
     await page.waitForTimeout(60);
     const after = await now();
+    if (first.pair) { if (after.value !== b.value) bad("moves when the timeline is clicked"); continue; }
     if (!near(after, part)) { bad(`ignores a click on its track (asked for ${Math.round(part * 100)}%, shows ${Math.round(partOf(after) * 100)}%)`); break; }
   }
   // Taken by the handle and pulled along in small steps.
   const from = await now(), goal = first.pair ? places[0] : 0.5;
-  await page.mouse.move(...at(partOf(from), from));
+  const off = from.grip === null ? 0 : from.x + from.grip - at(partOf(from), from)[0];
+  const pull = (part) => { const [x, y] = at(part, from); return [x + off, y]; };
+  await page.mouse.move(...pull(partOf(from)));
   await page.mouse.down();
-  for (let n = 1; n <= 8; n++) await page.mouse.move(...at(partOf(from) + ((goal - partOf(from)) * n) / 8, from));
+  for (let n = 1; n <= 8; n++) await page.mouse.move(...pull(partOf(from) + ((goal - partOf(from)) * n) / 8));
   await page.mouse.up();
   await page.waitForTimeout(60);
   const dragged = await now();

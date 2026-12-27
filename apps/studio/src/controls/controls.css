@@ -121,19 +121,6 @@
 .studio .aspect-picker label:has(input:focus-visible) { box-shadow: var(--ring); }
 .studio .aspect-picker label:has(input:disabled) { opacity: 0.4; cursor: default; }
 
-/* Start and end on one track */
-.studio .range-track { position: relative; height: 28px; cursor: pointer; touch-action: pan-y; }
-.studio .range-field.disabled .range-track { cursor: default; }
-.studio .range-track::before,
-.studio .range-fill { content: ""; position: absolute; top: 12px; height: 4px; border-radius: var(--r-pill); }
-.studio .range-track::before { left: 0; right: 0; background: color-mix(in srgb, var(--fw-ink) 16%, transparent); }
-.studio .range-fill { background: var(--fill); z-index: 1; }
-.studio .range-track input[type="range"] { position: absolute; inset: 0; z-index: 2; width: 100%; height: 28px; margin: 0; background: transparent; pointer-events: none; }
-.studio .range-track input[type="range"]::-webkit-slider-runnable-track { background: transparent; }
-.studio .range-track input[type="range"]::-moz-range-track { background: transparent; }
-.studio .range-field.disabled { opacity: 0.64; }
-.studio .range-values { display: flex; justify-content: space-between; font-size: var(--t-xs); font-variant-numeric: tabular-nums; color: var(--muted); }
-
 /* Narrow panels: boxes shrink with their column instead of spilling out. */
 .studio .field-grid > * { min-width: 0; }
 .studio .field-grid .field-control,
@@ -145,8 +132,3 @@
 .studio .field-grid .stepper { flex-wrap: nowrap; }
 .studio .field-grid .stepper-box { flex: 1 1 auto; min-width: 0; }
 .studio .field-grid .stepper-box input[type="number"] { flex: 1 1 0; width: 100%; min-width: 0; }
-
-/* Keyboard focus on the start and end handles. */
-.studio .range-track input[type="range"]:focus-visible { outline: 2px solid var(--fw-accent); outline-offset: 2px; border-radius: var(--r-xs); }
-.studio .range-track input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--ring); }
-.studio .range-track input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: var(--ring); }

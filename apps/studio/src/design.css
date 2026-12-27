@@ -198,7 +198,7 @@
   min-width: 60px;
   --track: color-mix(in srgb, var(--fw-ink) 16%, transparent);
 }
-.studio :not(.range-track) > input[type="range"]:disabled {
+.studio input[type="range"]:disabled {
   opacity: 0.5;
   cursor: default;
 }

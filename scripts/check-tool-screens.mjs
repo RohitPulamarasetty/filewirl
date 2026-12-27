@@ -28,7 +28,7 @@ const launcher = { chromium, firefox, webkit }[engine];
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 let playable = null;
 if (process.env.FILEWIRL_PLAYABLE) {
-  // A short real WebM, recorded from a canvas, so the player, seek bar and trim band can be driven.
+  // A short real WebM, recorded from a canvas, so the player, timeline can be driven.
   const maker = await chromium.launch();
   const page = await maker.newPage();
   const b64 = await page.evaluate(async () => {

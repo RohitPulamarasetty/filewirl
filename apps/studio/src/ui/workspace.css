@@ -152,8 +152,6 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
 .tw-pane-body .media-preview > .stage { min-height: 0; display: grid; place-items: center; border-radius: var(--r-md); background: #05070d; overflow: hidden; position: relative; }
 .tw-pane-body .media-preview > .stage video { max-width: 100%; max-height: 100%; width: auto; height: auto; min-height: 0; }
 .tw-pane-body .media-preview > .stage.audio { background: transparent; }
-.tw-pane-body .media-preview > .transport { padding: 8px 10px; border-radius: var(--r-md); background: var(--fw-panel); box-shadow: var(--elev-1); }
-.tw-pane-body .media-preview > .wave-card { border-radius: var(--r-md); }
 .tw-pane-body .media-preview > img { max-width: 100%; max-height: 100%; margin: auto; border-radius: var(--r-md); }
 
 /* Editor-like text and data previews fill the stage */
