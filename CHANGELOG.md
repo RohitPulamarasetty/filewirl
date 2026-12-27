@@ -49,9 +49,6 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - Converting a recording whose frame rate changes, as many phones and screen recorders make, dropped frames when it came from WebM, MKV or AVI. Every frame is kept at its own time.
 - When a video has several sound tracks and only the first is kept, Filewirl says so for MP4 on the Mac, split and joined videos, and saved soundtracks too.
 - The tools could move under the pointer while a window grew, most of all on Linux when it had just opened.
-- On Windows, the first Wirl after starting the computer could stay blank until the pointer moved.
-- On Linux, Wirl stayed blank and went away when the pointer rested as it opened, for example when you pressed Shift during a drag.
-- Wirl could light up the action used in the drag before.
 - When the computer runs out of memory during a job, Filewirl says so. It used to say the file may be damaged.
 - Quitting Studio removes the copies it made for previews.
 - The Mac menu uses the same words for Wirl as Settings, and Cancel is offered only while something runs.
