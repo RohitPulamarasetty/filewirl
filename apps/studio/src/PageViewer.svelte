@@ -213,7 +213,7 @@
 
 <div class="page-viewer">
   <div class="pager-row">
-    <div class="pager" role="group" aria-label="Pages">
+    <div class="pager" role="group" aria-label={`Pages of ${name}`}>
       {#if pages.length > 1}
         <button type="button" class="pv-rail-toggle" aria-pressed={rail} aria-label="Page thumbnails" title="Page thumbnails" onclick={() => (rail = !rail)}>
           <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2.5" /><path d="M8 3v14" /></svg>

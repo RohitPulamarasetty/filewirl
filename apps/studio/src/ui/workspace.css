@@ -146,7 +146,7 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
   .tw-settings-open { position: absolute; z-index: 4; right: 12px; top: 6px; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--on-fill); font-size: var(--t-xs); font-weight: 620; box-shadow: var(--elev-2); }
   .tw:not(.solo) .tw-settings { position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; width: min(400px, 92vw); transform: translateX(105%); transition: transform var(--dur-tray) var(--ease); opacity: 1; pointer-events: auto; }
   .tw:not(.solo) .tw-settings.open { transform: none; }
-  .tw-drawer-close { display: grid; place-items: center; position: absolute; z-index: 5; right: 20px; top: 18px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--fw-muted); font-size: 20px; }
+  .tw-drawer-close { display: grid; place-items: center; position: absolute; z-index: 5; right: 20px; top: 12px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--fw-muted); font-size: 20px; }
   .tw-scrim { display: block; position: fixed; z-index: 55; inset: 0; border: 0; background: rgb(8 10 24 / 0.45); animation: scrim-in var(--dur-dialog) var(--ease); }
   .tw.solo .tw-body { justify-items: stretch; }
 }
@@ -195,6 +195,8 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
   .tw-body.custom > .pdf-settings { position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; width: min(400px, 92vw); border-radius: 0; box-shadow: var(--elev-pop); transform: translateX(105%); transition: transform var(--dur-tray) var(--ease); background: var(--fw-panel); display: grid; }
   .tw-body.custom > .pdf-settings[hidden] { display: grid; }
   .tw.drawer-open .tw-body.custom > .pdf-settings { transform: none; }
+  .tw.drawer-open .tw-body.custom > .pdf-settings { padding-top: 56px; }
+  .tw-drawer-close.beside { position: fixed; z-index: 61; top: 14px; right: 18px; }
 }
 
 /* Explicit rows: optional regions (notices, footer) must never shift the body out of its 1fr row. */

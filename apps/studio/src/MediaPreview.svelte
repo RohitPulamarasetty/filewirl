@@ -94,6 +94,7 @@
   // A different file starts over.
   $effect(() => {
     const file = id;
+    let live = true;
     void attempt;
     unplayable = false;
     facts = null;
@@ -104,22 +105,24 @@
     position = 0;
     if (picture) return;
     void invoke<Facts>("media_preview", { id: file, at: null, waveform: untrack(() => mode) !== "result" })
-      .then((r) => { if (file === id && r) facts = r; })
+      .then((r) => { if (live && r) facts = r; })
       .catch(() => {});
+    return () => (live = false);
   });
   // Stills stand in for playback, a moment after the position settles.
   $effect(() => {
     if (!unplayable || !video) return;
     const file = id;
+    let live = true;
     const at = Math.min(position, Math.max(0, seconds - 0.1));
     const timer = setTimeout(() => {
       stillBusy = true;
       void invoke<Facts>("media_preview", { id: file, at, waveform: false })
-        .then((r) => { if (file === id) still = r?.frame ?? null; })
-        .catch(() => { if (file === id) still = null; })
-        .finally(() => { stillBusy = false; if (file === id) stillTried = true; });
+        .then((r) => { if (live) still = r?.frame ?? null; })
+        .catch(() => { if (live) still = null; })
+        .finally(() => { stillBusy = false; if (live) stillTried = true; });
     }, 200);
-    return () => clearTimeout(timer);
+    return () => { live = false; clearTimeout(timer); };
   });
   $effect(() => {
     if (!active) player?.pause();

@@ -136,6 +136,8 @@
     }, wanted[2] ? 400 : 0);
     const stop = target && watchSize(target, () => fit(target));
     return () => {
+      // A reply that arrives after this has nothing to be shown in; the file may be gone.
+      ticket++;
       clearTimeout(timer);
       stop?.();
     };
@@ -167,7 +169,7 @@
 
 {#if count > 1}
   <div class="pager-row">
-  <div class="pager" role="group" aria-label="Slides">
+  <div class="pager" role="group" aria-label={`Slides of ${name}`}>
     <button type="button" onclick={() => show(at - 1)} disabled={at <= 0} aria-label="Previous slide">‹</button>
     <label><span class="page-word">Slide</span><input type="number" min="1" max={count} value={at + 1} onchange={(e) => { const n = Math.round(e.currentTarget.valueAsNumber); void show(Number.isFinite(n) ? n - 1 : at).then(() => (e.target as HTMLInputElement).value = String(at + 1)); }} /></label>
     <span>of {deck?.total}</span>

@@ -16,12 +16,13 @@
   let attempt = $state(0);
   $effect(() => {
     void attempt;
-    const wanted = id;
+    let live = true;
     shown = null;
     problem = "";
-    void invoke<Read>("preview_text", { id: wanted })
-      .then((r) => { if (wanted === id) shown = r; })
-      .catch((e) => { if (wanted === id) problem = explain(e); });
+    void invoke<Read>("preview_text", { id })
+      .then((r) => { if (live) shown = r; })
+      .catch((e) => { if (live) problem = explain(e); });
+    return () => (live = false);
   });
 
   const LINES = 1500;

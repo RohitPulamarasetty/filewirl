@@ -127,7 +127,7 @@
 .tw.solo .tw-settings { max-height: 100%; align-self: start; }
 .tw-body.custom > .anim-board { display: flex; flex-direction: column; }
 .tw-body.custom > .anim-board > .panel-head { display: flex; flex: none; }
-.tw-body.custom > .anim-board > .anim-stage { flex: 1 1 260px; }
+.tw-body.custom > .anim-board > .anim-stage { flex: 1 0 auto; }
 
 /* Narrow windows: the floating Settings button gets its own corner of each pane head */
 @media (max-width: 980px) {

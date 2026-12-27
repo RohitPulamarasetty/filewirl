@@ -4,6 +4,7 @@
    * next. Replaces the settings until the person chooses to change them.
    */
   import type { Snippet } from "svelte";
+  import ShowResult from "./ShowResult.svelte";
   type Output = { id: string; name: string; bytes: number; directory?: boolean };
   let {
     outputs,
@@ -36,6 +37,7 @@
   const ext = (name: string) => (name.includes(".") ? name.split(".").pop()!.slice(0, 4).toUpperCase() : "");
 </script>
 
+<ShowResult />
 <div class="tw-result" role="status">
   <div class="tw-result-head" class:is-partial={!!failures.length}>
     <span class="tw-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle class="ring" cx="12" cy="12" r="10" />{#if failures.length}<path d="M12 7v6M12 16.6v.1" />{:else}<path class="tick" d="M7 12.5l3.2 3.2L17 8.8" />{/if}</svg></span>
@@ -51,7 +53,7 @@
       {#if failures.length > limit}<p>And {failures.length - limit} more.</p>{/if}
     </div>
   {/if}
-  {#if preview}<div class="tw-result-preview">{@render preview()}</div>{/if}
+  {#if preview && !failures.length}<div class="tw-result-preview">{@render preview()}</div>{/if}
   {#each notices as notice}<p class="tw-note">{notice}</p>{/each}
   <ul class="tw-outputs">
     {#each outputs.slice(0, limit) as output (output.id)}
@@ -66,5 +68,7 @@
     {/each}
   </ul>
   {#if outputs.length > limit}<button class="tw-btn tw-more-results" onclick={() => (limit += 100)}>Show {Math.min(100, outputs.length - limit)} more of {outputs.length}</button>{/if}
+  <!-- After a partial run, what did and did not work comes before a look at it. -->
+  {#if preview && failures.length}<div class="tw-result-preview">{@render preview()}</div>{/if}
   <button class="tw-btn tw-again" onclick={onagain}>Change settings and run again</button>
 </div>

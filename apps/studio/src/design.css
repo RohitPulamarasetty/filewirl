@@ -2320,7 +2320,7 @@ h1[tabindex="-1"]:focus,
 .combine-settings progress { width: 100%; margin-top: var(--s-2); }
 .combine-settings > .help { margin: var(--s-3) 0 0; font-size: var(--t-2xs); }
 .combine-saved {
-  margin-top: var(--s-3);
+  margin: var(--s-3) 0;
   padding: var(--s-3);
   border-radius: var(--r-md);
   background: color-mix(in srgb, var(--fw-success) 12%, transparent);

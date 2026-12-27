@@ -72,6 +72,8 @@
 .tw-settings { background: var(--fw-panel); box-shadow: inset 1px 0 0 var(--hairline); }
 .tw-panel { border-radius: 0; box-shadow: none; background: transparent; }
 .tw-panel-head { min-height: 52px; padding: 0 var(--s-4) 0 var(--s-5); border-bottom: 1px solid var(--hairline); }
+/* In the drawer of a narrow window the head shares its row with the close button. */
+@media (max-width: 980px) { .tw:not(.solo) .tw-panel-head { padding-right: 60px; } }
 .tw-panel-head h2 { font-size: var(--t-md); font-weight: 650; }
 .tw-panel-body { padding: var(--s-5); gap: 0; }
 .tw-panel-body > fieldset, .tw-panel-body > fieldset > * { margin: 0; }

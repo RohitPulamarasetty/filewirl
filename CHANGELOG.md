@@ -33,6 +33,12 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - The file pickers on Linux no longer use the `zbus` library. Two other parts still do, with a known flaw that can stop notifications until a restart. It is accepted for now and explained in the [security notes](docs/security.md).
 
 ### Fixed
+- In a narrow window, or with the settings hidden, a finished result now comes into view. It was left inside the closed settings panel, so only “Done” was visible.
+- The settings panel of the PDF, GIF, *Combine images* and *Split image* tools has a close button in a narrow window.
+- *Extract GIF frames*: the picture no longer covers the frame slider in a small window, and saved frames are listed at the top of the panel.
+- *Verify a file*: finished files keep the full width of the list.
+- A preview that is still loading when its result is closed no longer raises an error in the background.
+- Screen readers can tell the page buttons of the original from those of the result.
 - Settings could not be opened again after its panel was closed.
 - **More tools** in Wirl opened the tool used last instead of the tools that fit the chosen files.
 - On the Mac, Wirl offered to turn a CSV file into a CSV. It now offers Excel, JSON and, for several files, Combine.

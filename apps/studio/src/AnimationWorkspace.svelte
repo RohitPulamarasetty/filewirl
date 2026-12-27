@@ -2,6 +2,7 @@
   import { intoView } from "./intoView";
   import { track } from "./controls/track";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ShowResult from "./workspace/ShowResult.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import DropStart from "./DropStart.svelte";
@@ -258,15 +259,15 @@
       <input type="range" min="1" max={selected.info.frames.length} step="1" bind:value={frame} style={track(frame, 1, selected.info.frames.length)} disabled={busy} aria-label="Choose a frame" />
       <span class="anim-number"><input type="number" min="1" max={selected.info.frames.length} step="1" bind:value={frame} disabled={busy} aria-label="Frame number" aria-invalid={!valid} /> of {selected.info.frames.length}</span>
     </div>
-    {#if saved.length}<section class="anim-saved" aria-label="Extracted frames">
+  </section>
+  <section class="pdf-settings anim-panel" tabindex="0" aria-label="Frame extraction settings">
+    {#if saved.length}{#key saved.length}<ShowResult />{/key}<section class="anim-saved" aria-label="Extracted frames">
       <h3>Saved frames</h3>
       {#each saved as result}<div class="animation-result">
           <span>{result.name}<small>{result.frames ? `${result.frames} frames · ` : ""}{result.width} × {result.height} · {size(result.bytes)}</small></span>
           <button onclick={() => reveal(result.id)} aria-label={`Show ${result.name} in its folder`}>Show</button>
         </div>{/each}
     </section>{/if}
-  </section>
-  <section class="pdf-settings anim-panel" tabindex="0" aria-label="Frame extraction settings">
     <header class="panel-head"><h2 class="panel-title">About this frame</h2></header>
     {#if details}
       <dl class="anim-details">
@@ -321,7 +322,7 @@
   .anim-details > div { display: flex; justify-content: space-between; gap: var(--s-3); padding: 8px 0; border-bottom: 1px solid var(--hairline); font-size: var(--t-sm); }
   .anim-details dt { color: var(--fw-muted); }
   .anim-details dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-  .anim-saved h3 { margin: var(--s-4) 0 var(--s-2); font-size: var(--t-sm); }
+  .anim-saved h3 { margin: 0 0 var(--s-2); font-size: var(--t-sm); }
   .animation-result { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
   .animation-result span { overflow-wrap: anywhere; min-width: 0; }
   small { display: block; margin-top: 4px; color: var(--fw-muted); }

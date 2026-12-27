@@ -7,6 +7,7 @@
   import { imageInputs } from "./files";
   import { heic } from "./heic.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ShowResult from "./workspace/ShowResult.svelte";
   import PanelHead from "./PanelHead.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
@@ -367,6 +368,15 @@
 
     <section class="combine-settings pdf-settings" tabindex="0" aria-label="Combine settings">
       <PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
+      {#if saved}
+        {#key saved}<ShowResult />{/key}
+        <div class="combine-saved" role="group" aria-label="Saved image">
+          <strong>{saved.name}</strong>
+          <p>{saved.width.toLocaleString()} × {saved.height.toLocaleString()} px · {bytes(saved.bytes)} · {saved.images} images</p>
+          {#if savedSignature !== signature}<p>Saved with earlier settings. Combine again to apply your changes.</p>{/if}
+          <div><button onclick={() => access("open_result")}>Open</button><button onclick={() => access("reveal_result")}>Show in folder</button></div>
+        </div>
+      {/if}
       <fieldset disabled={busy}>
         <legend class="sr-only">Arrangement</legend>
         <div class="combine-presets" role="radiogroup" aria-label="Arrangement">
@@ -430,14 +440,6 @@
         </details>
       </fieldset>
 
-      {#if saved}
-        <div class="combine-saved" role="group" aria-label="Saved image">
-          <strong>{saved.name}</strong>
-          <p>{saved.width.toLocaleString()} × {saved.height.toLocaleString()} px · {bytes(saved.bytes)} · {saved.images} images</p>
-          {#if savedSignature !== signature}<p>Saved with earlier settings. Combine again to apply your changes.</p>{/if}
-          <div><button onclick={() => access("open_result")}>Open</button><button onclick={() => access("reveal_result")}>Show in folder</button></div>
-        </div>
-      {/if}
       <p class="help">Originals are never changed and existing files are never replaced. Metadata such as GPS location is not copied.</p>
     </section>
     {/snippet}

@@ -52,6 +52,7 @@
   import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
   import FilesWorkspace, { type FileSaveRecord } from "./FilesWorkspace.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ShowResult from "./workspace/ShowResult.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import SettingsPanel from "./workspace/SettingsPanel.svelte";
@@ -3489,6 +3490,7 @@
               <hr />
               {#if imageToolId !== "metadata"}{@render metadataSection()}{/if}
               <div hidden={!["all","palette"].includes(imageToolId)}>
+                {#if paletteResult}{#key paletteResult}<ShowResult />{/key}{/if}
               <PalettePanel
                 bind:open={paletteOpen}
                 bind:source={paletteSource}

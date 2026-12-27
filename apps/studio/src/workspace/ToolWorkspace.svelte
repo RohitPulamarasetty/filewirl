@@ -11,7 +11,7 @@
    * Wide windows: stage and settings side by side, settings collapsible so the
    * preview can take the full width. Narrow windows: settings become a drawer.
    */
-  import type { Snippet } from "svelte";
+  import { setContext, type Snippet } from "svelte";
   let {
     wsHeader: header,
     wsNotices: notices,
@@ -39,8 +39,20 @@
   } = $props();
   let hidden = $state(false);
   let drawer = $state(false);
+  /** A finished run is in the panel (ShowResult.svelte). */
+  let result = $state(false);
+  const title = $derived(result ? "Result" : settingsTitle);
+  setContext("show-result", () => {
+    result = true;
+    hidden = false;
+    if (matchMedia("(max-width: 980px)").matches) drawer = true;
+    if (body) panel()?.scrollTo({ top: 0 });
+    return () => (result = false);
+  });
   const showStage = $derived(hasStage && !!stage);
   let root = $state<HTMLElement>();
+  /** The close button of a custom body's panel, which stands after the panel. */
+  let closer = $state<HTMLElement>();
   /** The panel that slides in on a narrow window: the shared one, or a custom body's own. */
   const panel = () => root?.querySelector<HTMLElement>(":scope > .tw-body > .tw-settings, :scope > .tw-body.custom > .pdf-settings");
   const stops = (el: HTMLElement) =>
@@ -74,10 +86,10 @@
     if (e.key === "Escape") { drawer = false; return; }
     const el = panel();
     if (e.key !== "Tab" || !el || e.defaultPrevented) return;
-    const list = stops(el), first = list[0], last = list.at(-1);
+    const list = [...stops(el), ...(closer ? [closer] : [])], first = list[0], last = list.at(-1);
     if (!first || !last) return;
     const at = document.activeElement;
-    if (!el.contains(at) || (e.shiftKey ? at === first : at === last)) {
+    if ((!el.contains(at) && at !== closer) || (e.shiftKey ? at === first : at === last)) {
       e.preventDefault();
       (e.shiftKey ? last : first).focus();
     }
@@ -88,11 +100,11 @@
 
 {#snippet openButton()}
   <button class="tw-settings-open" onclick={() => (drawer = true)} aria-haspopup="dialog">
-    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6h8M15 6h2M3 14h2M9 14h8" /><circle cx="13" cy="6" r="2" /><circle cx="7" cy="14" r="2" /></svg>{settingsTitle}
+    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6h8M15 6h2M3 14h2M9 14h8" /><circle cx="13" cy="6" r="2" /><circle cx="7" cy="14" r="2" /></svg>{title}
   </button>
 {/snippet}
 {#snippet scrim()}
-  {#if drawer}<button class="tw-scrim" aria-label={`Close ${settingsTitle.toLowerCase()}`} tabindex="-1" onclick={() => (drawer = false)}></button>{/if}
+  {#if drawer}<button class="tw-scrim" aria-hidden="true" tabindex="-1" onclick={() => (drawer = false)}></button>{/if}
 {/snippet}
 
 <div class="tw" bind:this={root} class:solo={!showStage && !body} class:custom={!!body} class:drawer-open={drawer} class:settings-hidden={hidden && showStage} class:hovering>
@@ -106,6 +118,7 @@
       {@render body()}
       {@render openButton()}
       {@render scrim()}
+      {#if drawer}<button class="tw-drawer-close beside" bind:this={closer} onclick={() => (drawer = false)} aria-label={`Close ${title.toLowerCase()}`}>×</button>{/if}
     {:else}
       {#if showStage}
         <div class="tw-stage">
@@ -114,12 +127,12 @@
         </div>
       {/if}
       {@render scrim()}
-      <aside class="tw-settings" class:open={drawer} aria-label={settingsTitle}>
+      <aside class="tw-settings" class:open={drawer} aria-label={title}>
         {#if showStage}
           <button class="tw-edge" onclick={() => (hidden = !hidden)} aria-expanded={!hidden} aria-label={hidden ? "Show settings" : "Hide settings"} title={hidden ? "Show settings" : "Hide settings"}>
             <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={hidden ? "M7.5 2.5 4 6l3.5 3.5" : "M4.5 2.5 8 6l-3.5 3.5"} /></svg>
           </button>
-          <button class="tw-drawer-close" onclick={() => (drawer = false)} aria-label="Close settings">×</button>
+          <button class="tw-drawer-close" onclick={() => (drawer = false)} aria-label={`Close ${title.toLowerCase()}`}>×</button>
         {/if}
         {@render settings!()}
       </aside>
