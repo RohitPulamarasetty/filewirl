@@ -234,6 +234,8 @@ try {
         }
         const reset = page.locator("main").getByRole("button", { name: "Reset", exact: true }).first();
         if (first && (await reset.count()) && (await reset.isEnabled())) {
+          // Past what the last run reads again: that would put back what Reset loses.
+          await page.waitForTimeout(600);
           await reset.click();
           let now = await ask();
           // The folder chosen for results is kept on purpose; a tool that needs words of its own waits for them again.

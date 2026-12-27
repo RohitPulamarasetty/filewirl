@@ -545,10 +545,6 @@
     cellEdits = {};
   });
   const changedCells = $derived(Object.keys(cellEdits).length);
-  /** The edit belongs to the sheet on screen, so that is the sheet that gets saved. */
-  $effect(() => {
-    if (tool === "sheet-edit" && tablePreview && tablePreview.sheets.length > 1) sheetName = tablePreview.sheet;
-  });
   /** Changes belong to one sheet, so leaving it with some unsaved asks first. */
   async function chooseSheet(next: string) {
     const from = tablePreview?.sheet ?? "";
@@ -730,8 +726,6 @@
     if (tool === "file-split" && !(typeof partMb === "number" && partMb >= 0.001 && partMb <= 1_000_000)) return "Choose a part size.";
     if (tool === "file-split" && partMb * 1048576 >= files[0].report.bytes) return `${files[0].name} is smaller than one part. Choose a smaller part size.`;
     if (tool === "batch-rename" && renameProblem) return renameProblem;
-    if (tool === "sheet-edit" && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1 && !sheetName)
-      return "Choose the sheet to edit.";
     if (sheetComing) return "Reading the sheet…";
     if (tool === "sheet-edit" && editColumns.length && hiddenCols.length >= (tablePreview?.total_columns ?? editColumns.length)) return "Keep at least one column.";
     if (tool === "subtitle-add") {
@@ -850,7 +844,8 @@
         o.trim = edTrim;
         o.dedupe = edDedupe;
         o.drop_empty = edDropEmpty;
-        if (sheetName && files.length === 1) o.sheet = sheetName;
+        // The edit belongs to the sheet on screen, so that is the sheet that gets saved.
+        if (files.length === 1 && tablePreview && tablePreview.sheets.length > 1) o.sheet = tablePreview.sheet;
         if ((to === "csv" || to === "tsv") && editDelim !== "keep") o.delimiter = editDelim;
         readOptions(o);
         o.edit = editOptions();

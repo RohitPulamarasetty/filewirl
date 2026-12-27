@@ -51,6 +51,25 @@ try {
 
     await open("sheet-edit", "Edit a table", ".sheet .table-scroll");
     await cell(1, 2).getByText("48210").waitFor();
+    // Reset leaves the sheet on screen ready to save, though nothing has to be read again.
+    const first = page.locator(".tool-action-bar button.primary:visible"), reset = page.locator("main").getByRole("button", { name: "Reset", exact: true }).first();
+    const savedSheet = async () => {
+      await page.evaluate(() => (window.__native.ran = null));
+      await first.click();
+      await page.waitForFunction(() => window.__native.ran);
+      return page.evaluate(() => window.__native.ran.options.sheet);
+    };
+    await page.waitForTimeout(600); // past the pause before the table is read
+    await reset.click();
+    assert.equal(await savedSheet(), "Sales", "Reset, then save");
+    // From another sheet it goes back to the first one, and that is the one saved.
+    await page.locator(".sheet-tabs").getByRole("button", { name: "Targets", exact: true }).click();
+    await page.locator('.sheet-tabs [aria-pressed="true"], .sheet-tabs [aria-current="true"]').filter({ hasText: "Targets" }).waitFor();
+    await reset.click();
+    await page.locator('.sheet-tabs [aria-pressed="true"], .sheet-tabs [aria-current="true"]').filter({ hasText: "Sales" }).waitFor();
+    assert.equal(await savedSheet(), "Sales", "Reset on another sheet, then save");
+    await open("sheet-edit", "Edit a table", ".sheet .table-scroll");
+    await cell(1, 2).getByText("48210").waitFor();
     // While another sheet is being read, the columns of the one before can't be changed or saved under its name.
     const save = page.locator(".tool-action-bar button.primary:visible"), rename = page.getByLabel("New name for Region");
     await rename.fill("Area");
