@@ -256,6 +256,24 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def run(argv, limit):
+    """Runs the engine; on a hang, TimeoutExpired.output says where it was stuck."""
+    child = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={**os.environ, "RUST_BACKTRACE": "0"})
+    try:
+        out, err = child.communicate(timeout=limit)
+    except subprocess.TimeoutExpired:
+        where = "no stack: only macOS has `sample`"
+        if sys.platform == "darwin":
+            try:
+                where = subprocess.run(["/usr/bin/sample", str(child.pid), "1"], capture_output=True, text=True, timeout=20).stdout[:6000]
+            except (OSError, subprocess.TimeoutExpired) as e:
+                where = f"no stack: {e}"
+        child.kill()
+        child.communicate()
+        raise subprocess.TimeoutExpired(argv, limit, output=where) from None
+    return subprocess.CompletedProcess(argv, child.returncode, out, err)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--engine", required=True)
@@ -268,7 +286,7 @@ def main():
     args = ap.parse_args()
     rng = random.Random(args.seed)
     runs = refused = ok = 0
-    defects = []
+    defects, stacks = [], []
     started = time.time()
 
     def attempt(tmp, name, n, mutated, tools):
@@ -285,9 +303,10 @@ def main():
                 raise SystemExit(f"output folder not empty before run: {stale}")
             why, failed = None, False
             try:
-                done = subprocess.run(command(args.engine, tool, to, source, case / "out"), capture_output=True, timeout=args.timeout, env={**os.environ, "RUST_BACKTRACE": "0"})
-            except subprocess.TimeoutExpired:
+                done = run(command(args.engine, tool, to, source, case / "out"), args.timeout)
+            except subprocess.TimeoutExpired as late:
                 why = f"hang (>{args.timeout}s)"
+                stacks.append(f"{name} {n} {tool}\n{late.output}")
             else:
                 err = done.stderr.decode("utf-8", "replace")
                 out = done.stdout.decode("utf-8", "replace")
@@ -340,6 +359,8 @@ def main():
     print(f"{runs} runs in {time.time() - started:.0f}s: {ok} converted, {refused} refused cleanly, {len(defects)} defects (seed {args.seed}, {args.rounds} rounds per seed)")
     for d in defects[:50]:
         print("DEFECT", *d)
+    for stack in stacks[:5]:
+        print("STUCK", stack)
     sys.exit(1 if defects else 0)
 
 
