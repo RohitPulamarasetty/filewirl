@@ -158,7 +158,7 @@ pub(super) fn change_speed(
     bits: u16,
 ) -> Result<(), Error> {
     let temp = tempfile::Builder::new()
-        .prefix("filewirl-speed-")
+        .prefix(&crate::scratch::temporary_prefix("speed"))
         .suffix(".wav")
         .tempfile()?
         .into_temp_path();

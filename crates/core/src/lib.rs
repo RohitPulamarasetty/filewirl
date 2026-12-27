@@ -15,6 +15,7 @@ pub mod dpi;
 mod mf;
 mod modern;
 pub mod resources;
+pub mod scratch;
 mod split;
 mod system_codec;
 mod system_frames;

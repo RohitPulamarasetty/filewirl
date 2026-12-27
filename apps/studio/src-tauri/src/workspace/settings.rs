@@ -140,7 +140,7 @@ const TEMPORARY: [&str; 11] = [
     "filewirl-speed-",
     "filewirl-mix-",
 ];
-/// Younger entries may belong to a job another Filewirl process is running.
+/// Names from before owners were recorded are left alone until they are this old.
 const IN_USE: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Serialize, Default, Debug, PartialEq)]
@@ -165,8 +165,35 @@ fn measure(path: &std::path::Path, depth: u8) -> Option<(u64, SystemTime)> {
     Some((bytes, newest))
 }
 
+/// Whether a process still runs. Anything uncertain counts as running.
+#[cfg(unix)]
+fn running(process: u32) -> bool {
+    let Ok(id) = libc::pid_t::try_from(process) else {
+        return true;
+    };
+    // SAFETY: signal 0 delivers nothing; it only asks whether the process exists.
+    id <= 0
+        || unsafe { libc::kill(id, 0) } == 0
+        || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+}
+#[cfg(windows)]
+fn running(process: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, GetLastError};
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: the handle is only closed, and only when one was returned.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process);
+        if handle.is_null() {
+            return GetLastError() != ERROR_INVALID_PARAMETER;
+        }
+        CloseHandle(handle);
+    }
+    true
+}
+
 /// Removes what an interrupted job left in `folder`. Only Filewirl's own
-/// names, untouched for an hour; never a link or anything beside your files.
+/// names, untouched for an hour and whose process has ended; never a link or
+/// anything beside your files.
 fn sweep(folder: &std::path::Path, now: SystemTime) -> Cleared {
     let mut cleared = Cleared::default();
     let Ok(entries) = std::fs::read_dir(folder) else {
@@ -178,6 +205,9 @@ fn sweep(folder: &std::path::Path, now: SystemTime) -> Cleared {
             continue;
         };
         if kind.is_symlink() || !TEMPORARY.iter().any(|p| name.starts_with(p)) {
+            continue;
+        }
+        if filewirl_core::scratch::temporary_owner(&name).is_some_and(running) {
             continue;
         }
         let path = entry.path();
@@ -255,11 +285,14 @@ mod tests {
                     walk(&path, found);
                 } else if path.extension().is_some_and(|e| e == "rs") {
                     let text = std::fs::read_to_string(&path).unwrap();
-                    let names = text.split(".prefix(\"filewirl-").skip(1);
+                    // A name without its owner could be removed under a running job.
+                    let bare = concat!(".prefix(\"", "filewirl-");
+                    assert!(!text.contains(bare), "{}", path.display());
+                    let names = text.split(concat!("temporary_", "prefix(\"")).skip(1);
                     found.extend(
                         names
                             .filter_map(|rest| rest.split('"').next())
-                            .map(|name| format!("filewirl-{name}")),
+                            .map(|name| format!("filewirl-{name}-")),
                     );
                 }
             }
@@ -282,6 +315,9 @@ mod tests {
         std::fs::write(path.join("filewirl-cancel-1"), b"x").unwrap();
         std::fs::write(path.join("someone-else"), b"keep").unwrap();
         std::fs::write(path.join("filewirl-photo.jpg"), b"keep").unwrap();
+        // A job of a running process keeps its files, however old they are.
+        let mine = format!("{}x.caf", filewirl_core::scratch::temporary_prefix("audio"));
+        std::fs::write(path.join(&mine), b"in use").unwrap();
         let now = SystemTime::now();
         assert_eq!(sweep(path, now), Cleared::default());
         assert_eq!(
@@ -291,6 +327,7 @@ mod tests {
                 bytes: 11
             }
         );
+        assert!(path.join(&mine).exists());
         assert!(path.join("someone-else").exists());
         assert!(path.join("filewirl-photo.jpg").exists());
         assert!(!path.join("filewirl-audio-old").exists());

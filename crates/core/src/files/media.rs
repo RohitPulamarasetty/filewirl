@@ -633,7 +633,7 @@ fn decodable(
     };
     // CAF has 64-bit sizes, so long recordings fit.
     let temp = tempfile::Builder::new()
-        .prefix("filewirl-audio-")
+        .prefix(&crate::scratch::temporary_prefix("audio"))
         .suffix(".caf")
         .tempfile()?
         .into_temp_path();
@@ -664,7 +664,7 @@ fn decodable(
         // Sound the others can't open (HE-AAC, for one): Windows' decoders or
         // an FFmpeg the person installed.
         let wav = tempfile::Builder::new()
-            .prefix("filewirl-audio-")
+            .prefix(&crate::scratch::temporary_prefix("audio"))
             .suffix(".wav")
             .tempfile()?
             .into_temp_path();

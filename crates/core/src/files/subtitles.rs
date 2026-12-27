@@ -210,7 +210,7 @@ fn job(input: &Path, decode: &[&str], encode: Option<&str>) -> Result<Job, Error
 /// A private folder for the engine's text files.
 fn workspace() -> Result<tempfile::TempDir, Error> {
     Ok(tempfile::Builder::new()
-        .prefix("filewirl-subs-")
+        .prefix(&crate::scratch::temporary_prefix("subs"))
         .tempdir()?)
 }
 

@@ -121,7 +121,7 @@ fn picture(
     cancel: &Cancellation,
 ) -> Result<Option<String>, Error> {
     let output = tempfile::Builder::new()
-        .prefix("filewirl-still-")
+        .prefix(&crate::scratch::temporary_prefix("still"))
         .suffix(".jpg")
         .tempfile()?
         .into_temp_path();

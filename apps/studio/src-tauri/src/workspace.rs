@@ -1208,17 +1208,35 @@ async fn choose_animation(
     let file = utility_file(path.into_path().map_err(|_| "Choose a local GIF file.")?)?;
     let job = Arc::new(ActiveJob::default());
     state.inner.lock().unwrap().active = Some(job.clone());
+    let slot = JobSlot::new(&app, &job);
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let result =
-            runner::animation_info(&file.path, &job).map(|info| AnimationSelection { file, info });
-        app.state::<Workspace>().inner.lock().unwrap().active = None;
-        result
+        let _slot = slot;
+        runner::animation_info(&file.path, &job).map(|info| AnimationSelection { file, info })
     })
     .await
     .map_err(|_| "Animation inspection ended unexpectedly.")?;
     let selected = result?;
     state.inner.lock().unwrap().animation = Some(selected.clone());
     Ok(Some(selected))
+}
+/// Frees Studio's one job slot when dropped, so work that ends in a panic does
+/// not leave Studio busy. A newer job in the slot is left alone.
+struct JobSlot<R: tauri::Runtime> {
+    app: tauri::AppHandle<R>,
+    job: Arc<ActiveJob>,
+}
+impl<R: tauri::Runtime> JobSlot<R> {
+    fn new(app: &tauri::AppHandle<R>, job: &Arc<ActiveJob>) -> Self {
+        Self {
+            app: app.clone(),
+            job: job.clone(),
+        }
+    }
+}
+impl<R: tauri::Runtime> Drop for JobSlot<R> {
+    fn drop(&mut self) {
+        self.app.state::<Workspace>().release(&self.job);
+    }
 }
 fn animation_path(inner: &Inner, id: &str) -> Result<PathBuf, String> {
     inner
@@ -1245,20 +1263,14 @@ async fn preview_animation(
         inner.active = Some(job.clone());
         path
     };
-    let permit = match PreviewPermit::acquire(&state.previewing) {
-        Ok(p) => p,
-        Err(e) => {
-            state.inner.lock().unwrap().active = None;
-            return Err(e);
-        }
-    };
+    let slot = JobSlot::new(&app, &job);
+    let permit = PreviewPermit::acquire(&state.previewing)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _slot = slot;
         let _permit = permit;
-        let result = filewirl_core::preview_animation_frame(&path, index, 2048, job.cancellation())
+        filewirl_core::preview_animation_frame(&path, index, 2048, job.cancellation())
             .map(|preview| format!("data:image/png;base64,{}", STANDARD.encode(preview.png)))
-            .map_err(|e| e.to_string());
-        app.state::<Workspace>().inner.lock().unwrap().active = None;
-        result
+            .map_err(|e| e.to_string())
     })
     .await
     .map_err(|_| "The frame preview ended unexpectedly.".to_owned())?
@@ -1288,7 +1300,9 @@ async fn save_animation_frame(
         None
     };
     let smoke = receipt.is_some();
+    let slot = JobSlot::new(&app, &job);
     tauri::async_runtime::spawn_blocking(move|| {
+        let slot = slot;
         let result=runner::extract_frame(&path,index,&job,|stage| {
             if smoke && stage=="decoding" {
                 match mode {SmokeMode::Convert=>{},SmokeMode::Cancel=>job.cancel(),SmokeMode::Close=>{if let Some(window)=app.get_webview_window("studio"){let _=window.close();}}}
@@ -1303,7 +1317,7 @@ async fn save_animation_frame(
             app.state::<Workspace>().inner.lock().unwrap().remember_output(token.clone(),done.output);
             Ok(AnimationSaved{id:token,name,index,width:done.width,height:done.height,bytes:done.bytes,delay_ms:done.delay_ms})
         });
-        app.state::<Workspace>().inner.lock().unwrap().active=None;
+        drop(slot);
         if let Some(receipt)=receipt {
             let record=serde_json::json!({"result":saved.as_ref().ok(),"error":saved.as_ref().err(),"output":output,"cancelled":job.cancelled()});
             let mut file=OpenOptions::new().write(true).create_new(true).open(receipt).map_err(|_|"The animation test receipt could not be created.")?;
@@ -1337,7 +1351,9 @@ async fn save_animation_frames(
         None
     };
     let smoke = receipt.is_some();
+    let slot = JobSlot::new(&app, &job);
     tauri::async_runtime::spawn_blocking(move|| {
+        let slot = slot;
         let result=runner::extract_frames(&path,&job,|stage,completed_frames,total_frames| {
             if smoke && completed_frames==Some(1) {
                 match mode {SmokeMode::Convert=>{},SmokeMode::Cancel=>job.cancel(),SmokeMode::Close=>{if let Some(window)=app.get_webview_window("studio"){let _=window.close();}}}
@@ -1351,7 +1367,7 @@ async fn save_animation_frames(
             app.state::<Workspace>().inner.lock().unwrap().remember_output(token.clone(),done.output);
             Ok(AnimationGroupSaved{id:token,name,frames:done.frames,width:done.width,height:done.height,bytes:done.bytes})
         });
-        app.state::<Workspace>().inner.lock().unwrap().active=None;
+        drop(slot);
         if let Some(receipt)=receipt {
             let record=serde_json::json!({"result":saved.as_ref().ok(),"error":saved.as_ref().err(),"output":output,"cancelled":job.cancelled()});
             let mut file=OpenOptions::new().write(true).create_new(true).open(receipt).map_err(|_|"The frame-folder test receipt could not be created.")?;
@@ -1786,7 +1802,7 @@ async fn preview_edits(
     let computation = tauri::async_runtime::spawn_blocking(move || {
         let _permit = permit;
         let cache = tempfile::Builder::new()
-            .prefix("filewirl-edit-preview-")
+            .prefix(&filewirl_core::scratch::temporary_prefix("edit-preview"))
             .tempdir()
             .map_err(|_| "The temporary preview folder could not be created.".to_owned())?;
         let result = (|| {
@@ -2819,6 +2835,17 @@ pub fn release_restart(app: &tauri::AppHandle) {
     app.state::<Workspace>().inner.lock().unwrap().active = None;
 }
 impl Workspace {
+    /// Frees the job slot if `job` still holds it.
+    fn release(&self, job: &Arc<ActiveJob>) {
+        // This runs while a panic unwinds, so it must not panic on the lock.
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if inner.active.as_ref().is_some_and(|a| Arc::ptr_eq(a, job)) {
+            inner.active = None;
+        }
+    }
     fn claim_idle(&self) -> bool {
         let mut inner = self.inner.lock().unwrap();
         if inner.active.is_some() || self.choosing.load(Ordering::Acquire) {
@@ -3489,6 +3516,28 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn work_that_panics_frees_the_job_slot_and_leaves_a_newer_job() {
+        let app = tauri::test::mock_builder()
+            .manage(Workspace::default())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let state = app.state::<Workspace>();
+        let job = Arc::new(ActiveJob::default());
+        state.inner.lock().unwrap().active = Some(job.clone());
+        let slot = JobSlot::new(app.handle(), &job);
+        let work = std::thread::spawn(move || {
+            let _slot = slot;
+            panic!("a damaged animation");
+        });
+        assert!(work.join().is_err());
+        assert!(state.inner.lock().unwrap().active.is_none());
+        let newer = Arc::new(ActiveJob::default());
+        state.inner.lock().unwrap().active = Some(newer);
+        drop(JobSlot::new(app.handle(), &job));
+        assert!(state.inner.lock().unwrap().active.is_some());
+    }
 
     fn file() -> Selected {
         Selected {
