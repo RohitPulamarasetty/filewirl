@@ -366,7 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   /// Runs one job that writes one or more verified outputs.
   private func performMany(
     _ files: [URL], stage: String,
-    job: @escaping @MainActor (ActiveProcess, @escaping @Sendable (WorkerEvent) -> Void) async throws -> [ConvertedFile]
+    job: @escaping @MainActor (ActiveProcess, @escaping @Sendable (WorkerEvent) -> Void) async throws -> FeedbackOutcome
   ) {
     busy = true
     let process = ActiveProcess()
@@ -377,7 +377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     task = Task { @MainActor in
       var outcome = FeedbackOutcome()
       do {
-        outcome.results = try await job(process) { _ in }
+        outcome = try await job(process) { _ in }
       } catch is CancellationError {
         outcome.cancelled = true
       } catch {

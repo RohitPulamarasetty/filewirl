@@ -465,6 +465,85 @@ fn table_and_text_batches_report_each_file_as_it_finishes() {
 }
 
 #[test]
+fn one_damaged_file_does_not_stop_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = vec![
+        write(dir.path(), "first.json", b"{\"a\":1}"),
+        write(dir.path(), "broken.json", b"{\"a\":"),
+        write(dir.path(), "last.json", b"{\"b\":2}"),
+    ];
+    let done = run(&request("data-convert", files.clone(), to("yaml"))).unwrap();
+    let names: Vec<_> = done
+        .outputs
+        .iter()
+        .map(|o| super::display_name(&o.path))
+        .collect();
+    assert_eq!(names, ["first.yaml", "last.yaml"]);
+    assert_eq!(done.failures.len(), 1);
+    assert_eq!(
+        (done.failures[0].file, &*done.failures[0].name),
+        (1, "broken.json")
+    );
+    assert!(done.failures[0].message.contains("can't be read"));
+    // Only what was read counts towards the size of the originals.
+    assert_eq!(done.source_bytes, 14);
+    assert!(!done.stopped);
+    // A file that has gone missing is one more that could not be processed.
+    fs::remove_file(&files[2]).unwrap();
+    let done = run(&request("data-convert", files.clone(), to("yaml"))).unwrap();
+    assert_eq!((done.outputs.len(), done.failures.len()), (1, 2));
+    // With nothing to show for it, it is an error, not an empty success.
+    let error = run(&request("data-convert", files[1..].to_vec(), to("yaml")));
+    assert!(error.unwrap_err().to_string().contains("can't be read"));
+}
+
+#[test]
+fn stopping_a_batch_reports_what_was_already_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let files: Vec<PathBuf> = (0..3)
+        .map(|i| write(dir.path(), &format!("j{i}.json"), b"{\"a\":1}"))
+        .collect();
+    let stop_at = |file: usize| {
+        let cancel = crate::Cancellation::default();
+        super::run_file_tool(
+            &request("data-convert", files.clone(), to("yaml")),
+            &cancel,
+            &|p| {
+                if p.completed == file && p.stage == "working" {
+                    cancel.cancel();
+                }
+            },
+        )
+    };
+    assert!(matches!(stop_at(0), Err(crate::Error::Cancelled)));
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 3);
+    let done = stop_at(1).unwrap();
+    assert!(done.stopped && done.failures.is_empty());
+    assert_eq!(done.outputs.len(), 1);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 4);
+}
+
+#[test]
+fn a_notice_about_one_file_names_it_and_a_shared_one_is_said_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let head = "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+    let line = "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,";
+    let styled = format!("{head}{line}{{\\pos(1,2)}}Hi\n");
+    let plain = b"1\n00:00:01,000 --> 00:00:02,000\nHi\n";
+    let a = write(dir.path(), "a.ass", styled.as_bytes());
+    let b = write(dir.path(), "b.ass", styled.as_bytes());
+    let c = write(dir.path(), "c.srt", plain);
+    let alone = run(&request("subtitle-convert", vec![a.clone()], to("srt")))
+        .unwrap()
+        .notices;
+    assert_eq!(alone.len(), 1, "{alone:?}");
+    let both = run(&request("subtitle-convert", vec![a.clone(), b], to("srt")));
+    assert_eq!(both.unwrap().notices, alone);
+    let mixed = run(&request("subtitle-convert", vec![a, c], to("srt")));
+    assert_eq!(mixed.unwrap().notices, [format!("a.ass: {}", alone[0])]);
+}
+
+#[test]
 fn a_setting_a_tool_does_not_read_is_refused_not_ignored() {
     let dir = tempfile::tempdir().unwrap();
     let text = write(dir.path(), "n.txt", b"hello\n");

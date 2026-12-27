@@ -519,13 +519,29 @@ pub(crate) fn read(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
     for (i, input) in ctx.inputs().iter().enumerate() {
         ctx.cancel.check()?;
         ctx.step("Reading barcodes", i, ctx.inputs().len());
-        let codes = scan(input, ctx.cancel)?;
+        let codes = match scan(input, ctx.cancel) {
+            Ok(codes) => codes,
+            Err(e) if ctx.inputs().len() == 1 || matches!(e, Error::Cancelled) => return Err(e),
+            // One damaged picture among several must not hide what the others say.
+            Err(e) => {
+                done.failures.push(super::FileFailure {
+                    file: i,
+                    name: display_name(input),
+                    message: e.to_string(),
+                });
+                continue;
+            }
+        };
         if codes.is_empty() {
             empty.push(display_name(input));
         }
         found.extend(codes.into_iter().map(|(k, t)| (input.clone(), k, t)));
     }
     if found.is_empty() {
+        if done.failures.len() == ctx.inputs().len() {
+            let first = &done.failures[0];
+            return Err(invalid(format!("{}: {}", first.name, first.message)));
+        }
         return Err(invalid(
             "No barcode was found. Try a sharper, straighter picture with the whole code and its white border in view.",
         ));

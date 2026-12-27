@@ -51,6 +51,10 @@ pub(super) struct FileToolSaved {
     notices: Vec<String>,
     preview: Vec<(String, String)>,
     groups: Vec<filewirl_core::files::FileGroup>,
+    /// Files of a batch that could not be processed; the others were.
+    failures: Vec<filewirl_core::files::FileFailure>,
+    /// Stopped part way: the results listed were finished before that.
+    stopped: bool,
 }
 
 /// A file the Files workspace opens, judged by its extension. Images and
@@ -865,7 +869,12 @@ pub(super) async fn run_file_tool<R: tauri::Runtime>(
     .await;
     match &result {
         _ if preview => {}
-        Ok(Ok((done, _))) => crate::notify::finished(&app, done.outputs.len(), 0, job.cancelled()),
+        Ok(Ok((done, _))) => crate::notify::finished(
+            &app,
+            done.outputs.len(),
+            done.failures.len(),
+            job.cancelled(),
+        ),
         _ => crate::notify::finished(&app, 0, 1, job.cancelled()),
     }
     let mut inner = state.inner.lock().unwrap();
@@ -910,6 +919,8 @@ pub(super) async fn run_file_tool<R: tauri::Runtime>(
         notices: done.notices,
         preview: done.preview,
         groups: done.groups,
+        failures: done.failures,
+        stopped: done.stopped,
     })
 }
 
@@ -1056,6 +1067,8 @@ mod tests {
                 directory: false,
             }],
             groups: vec![],
+            failures: vec![],
+            stopped: false,
             source_bytes: 1,
             notices: Vec::new(),
             preview: Vec::new(),

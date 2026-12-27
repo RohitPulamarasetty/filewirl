@@ -5,8 +5,8 @@
 
 Complements test-installed-app.py (deeper, fewer tools) and borrows its
 fixtures. Needs the same verification libraries, plus cryptography. Covers one representative
-setting per tool, plus damaged and empty input for each; it does not click
-through Studio.
+setting per tool, damaged and empty input for each, and three files at once
+for the tools that take several; it does not click through Studio.
 """
 import argparse
 import hashlib
@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("base", Path(__file__).with_name("test-installed-app.py"))
@@ -85,6 +86,11 @@ def edges(a, out):
             edge_failures.append(f"locked folder left files: {label}")
 
 
+# The first command of each tool that reads one file, repeated later with three.
+single = {}
+current = None
+
+
 def new(*a, count=1, folder=None):
     out = folder or Path(tempfile.mkdtemp(dir=work))
     done = run(*a, "--output-dir", out)
@@ -93,6 +99,8 @@ def new(*a, count=1, folder=None):
     assert done.returncode == 0, (done.stderr or done.stdout).strip()[:200]
     made = sorted(out.iterdir())
     assert not [p for p in made if p.name.startswith(".filewirl-")], "staging file left behind"
+    if len([part for part in a if isinstance(part, Path)]) == 1:
+        single.setdefault(current, a)
     assert len(made) >= count, f"expected {count} outputs, got {[p.name for p in made]}"
     return made
 
@@ -452,6 +460,7 @@ for entry in registry:
     if name not in checks:
         results[name] = "NOT COVERED"
         continue
+    current = name
     try:
         checks[name]()
         results[name] = "pass"
@@ -493,6 +502,78 @@ for entry in registry:
     else:
         refusals[name] = "pass"
 
+# Three files at once, then three of which one is damaged: the others must still
+# be saved, the damaged one named, and the exit code must say that not all worked.
+ONE_FILE = "takes one file"
+NO_BATCH = {
+    "split": ONE_FILE, "animation": ONE_FILE, "file-split": ONE_FILE, "pdf-split": ONE_FILE, "pdf-images": ONE_FILE,
+    "pdf-rotate": ONE_FILE, "pdf-compress": ONE_FILE, "pdf-properties": ONE_FILE, "pdf-protect": ONE_FILE,
+    "pdf-unlock": ONE_FILE, "pdf-number": ONE_FILE, "pdf-header-footer": ONE_FILE, "pdf-watermark": ONE_FILE,
+    "pdf-image-watermark": ONE_FILE, "pdf-sign": ONE_FILE, "pdf-fill": ONE_FILE, "pdf-redact": ONE_FILE,
+    "pdf-resize": ONE_FILE, "metadata": ONE_FILE, "palette": ONE_FILE,
+    "pdf-organize": "makes one PDF from all", "pdf-extract": "makes one PDF from all", "images-pdf": "makes one PDF from all",
+    "archive-create": "makes one archive from all", "file-join": "takes the parts of one file", "hash-verify": "reads one list",
+    "qr-create": "reads one list", "barcode-create": "reads one list",
+}
+ONE_REPORT = ("archive-test", "file-hashes", "qr-read", "barcode-read", "file-report")
+# Any bytes are valid input for these, so nothing counts as damaged.
+ANY_BYTES = ("base64", "csv-clean", "sheet-convert", "sheet-edit", "archive-test", "file-hashes", "file-report")
+
+
+def batch(name):
+    a = single[name]
+    at = next(i for i, part in enumerate(a) if isinstance(part, Path))
+
+    def three(broken):
+        folder = Path(tempfile.mkdtemp(dir=work))
+        files = [folder / f"{stem}{a[at].suffix}" for stem in ("first", "second", "third")]
+        for file in files:
+            damaged = broken and file.stem == "second"
+            file.write_bytes(b"\x00\x01not really" if damaged else a[at].read_bytes())
+        before = snapshot(folder)
+        out = Path(tempfile.mkdtemp(dir=work))
+        done = run(*a[:at], *files, *a[at + 1:], "--output-dir", out)
+        assert snapshot(folder) == before, "an original changed"
+        assert "panicked" not in done.stderr and done.returncode >= 0, "crashed"
+        return done, sorted(p.name for p in out.iterdir())
+
+    done, made = three(False)
+    assert done.returncode == 0, (done.stderr or done.stdout).strip()[-200:]
+    if name in ONE_REPORT:
+        assert len(made) == 1, f"three files made {made}"
+    else:
+        for stem in ("first", "second", "third"):
+            assert [n for n in made if n.startswith(stem)], f"nothing for {stem}: {made}"
+    done, made = three(True)
+    if name in ANY_BYTES:
+        assert done.returncode == 0 and made, "refused valid input"
+        return
+    assert done.returncode != 0, "a damaged file was not reported"
+    said = done.stdout + done.stderr
+    assert "second" in said, f"the damaged file is not named: {said[-200:]}"
+    if name in ONE_REPORT:
+        assert len(made) == 1, f"no report for the other files: {made}"
+    else:
+        for stem in ("first", "third"):
+            assert [n for n in made if n.startswith(stem)], f"{stem} was lost to a damaged file: {made}"
+        assert not [n for n in made if n.startswith("second")], f"output from a damaged file: {made}"
+
+
+def batch_result(name):
+    if name in NO_BATCH:
+        return "n/a: " + NO_BATCH[name]
+    if name not in single:
+        return "n/a: works on several files together" if results[name] == "pass" else "not run"
+    try:
+        batch(name)
+        return "pass"
+    except Exception as error:  # report every failure, keep going
+        return f"FAIL: {error}".replace("\n", " ")[:260]
+
+
+with ThreadPoolExecutor(3) as pool:
+    batches = dict(zip(results, pool.map(batch_result, results)))
+
 if args.edges:
     for entry in registry:
         formats = entry.get("input_formats") or []
@@ -525,6 +606,10 @@ bad_inputs = {k: v for k, v in refusals.items() if v != "pass"}
 print(f"damaged input: {len(refusals) - len(bad_inputs)} of {len(refusals)} handled")
 for name, value in bad_inputs.items():
     print(f"  {name}: {value}")
+batch_problems = {k: v for k, v in batches.items() if v.startswith("FAIL")}
+print(f"three files at once: {sum(v == 'pass' for v in batches.values())} tools passed, {len(batch_problems)} failed")
+for name, value in batch_problems.items():
+    print(f"  {name}: {value}")
 print("originals unchanged" if not changed else f"ORIGINALS CHANGED: {changed}")
 
 if args.edges:
@@ -532,7 +617,7 @@ if args.edges:
     for line in edge_failures:
         print(f"  {line}")
 if args.markdown:
-    rows = "\n".join(f"| `{n}` | {v} | {refusals.get(n, 'n/a')} |" for n, v in results.items())
+    rows = "\n".join(f"| `{n}` | {v} | {refusals.get(n, 'n/a')} | {batches[n]} |" for n, v in results.items())
     Path(args.markdown).write_text(
-        f"{version} on {platform.platform()}\n\n| Tool | Valid input | Damaged input |\n| --- | --- | --- |\n{rows}\n", encoding="utf-8")
-sys.exit(1 if passed != len(results) or bad_inputs or changed or edge_failures else 0)
+        f"{version} on {platform.platform()}\n\n| Tool | Valid input | Damaged input | Three files at once |\n| --- | --- | --- | --- |\n{rows}\n", encoding="utf-8")
+sys.exit(1 if passed != len(results) or bad_inputs or changed or batch_problems or edge_failures else 0)

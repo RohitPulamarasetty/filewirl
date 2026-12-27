@@ -961,6 +961,12 @@ fn perform(
         )
         .map(|done| {
             notices = done.notices;
+            run.failures
+                .extend(done.failures.into_iter().map(|f| Failure {
+                    input_id: String::new(),
+                    name: f.name,
+                    message: f.message,
+                }));
             done.outputs.into_iter().map(|o| o.path).collect()
         }),
         WirlOperation::Studio { .. } | WirlOperation::MoreTools => {

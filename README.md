@@ -118,7 +118,7 @@ Most tools take many files at once and show a preview before you save.
 - **Your originals stay as they are.** Results are new files. Rename files can rename the originals if you choose that, and asks first.
 - **Nothing is overwritten.** If the name is taken, the result becomes `photo-1.webp`, then `photo-2.webp`.
 - **Results are checked before you get them.** An image is decoded again, a PDF is reopened and an archive is listed before the file receives its final name.
-- **A failed or cancelled job leaves nothing behind.** In a batch, one damaged file doesn't stop the others.
+- **A failed or cancelled job leaves nothing behind.** In a batch, one damaged file doesn't stop the others, and files finished before you cancel are kept.
 - **Private details are left out.** Saved photos lose their location and camera data unless you choose to keep them.
 
 ## Studio and Wirl

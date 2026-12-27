@@ -227,9 +227,17 @@ struct Engine {
   static func fileTool(
     _ tool: String, inputs: [URL], to: String?, active: ActiveProcess,
     onEvent: @escaping @Sendable (WorkerEvent) -> Void
-  ) async throws -> [ConvertedFile] {
+  ) async throws -> FeedbackOutcome {
     struct Output: Decodable { let path: String; let bytes: UInt64 }
-    struct Completed: Decodable { let outputs: [Output]; let sourceBytes: UInt64?; let notices: [String]? }
+    struct Failure: Decodable { let name: String; let message: String }
+    struct Completed: Decodable {
+      let outputs: [Output]
+      let sourceBytes: UInt64?
+      let notices: [String]?
+      /// Files of a batch that could not be processed; the others were.
+      let failures: [Failure]?
+      let stopped: Bool?
+    }
     struct Event: Decodable { let event: String?; let result: Completed? }
     var options: [String: Any] = [:]
     if let to { options["to"] = to }
@@ -247,12 +255,15 @@ struct Engine {
         }
         let source = result.sourceBytes.flatMap { $0 > 0 ? $0 : nil } ?? measured
         // One result per output; the source size is counted once.
-        return result.outputs.enumerated().map { index, output in
+        let made = result.outputs.enumerated().map { index, output in
           ConvertedFile(
             input: inputs[min(index, inputs.count - 1)].path, output: output.path,
             inputBytes: index == 0 ? source : 0, outputBytes: output.bytes, width: 0, height: 0,
             notices: index == 0 ? result.notices : nil)
         }
+        return FeedbackOutcome(
+          results: made, failures: (result.failures ?? []).map { "\($0.name): \($0.message)" },
+          cancelled: result.stopped ?? false)
       }
     }
     throw EngineFailure.message("The result could not be verified.")

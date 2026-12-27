@@ -1280,8 +1280,15 @@ fn run_tool(
     };
     match filewirl_core::files::run_file_tool(&request, cancel, &|_| {}) {
         Ok(result) => {
+            // As with pictures: the files that worked are saved, and the exit
+            // code still says that not everything did.
+            let whole = result.failures.is_empty() && !result.stopped;
             emit(&json!({"protocol":1,"event":"completed","result":result}));
-            ExitCode::SUCCESS
+            if whole {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
         }
         Err(e) => fail(e.code(), &e),
     }

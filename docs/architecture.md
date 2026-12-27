@@ -23,6 +23,8 @@ A per-user lock decides how many jobs run at once, so Studio and Wirl don't comp
 
 Cancelling is cooperative. The worker checks between stages, between blocks and between encoder attempts, removes its temporary files and reports that it stopped. Some codec calls have to finish first.
 
+A tool that makes one result per file runs them one by one. A file that fails is listed with its reason and the rest go on. The job itself fails only when nothing could be made. If it is stopped half way, it reports the results already saved (`run_batch` in `crates/core/src/files/mod.rs`).
+
 ## Writing a file
 
 Every tool ends the same way:
