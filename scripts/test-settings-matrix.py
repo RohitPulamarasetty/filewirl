@@ -1851,7 +1851,17 @@ def _():
     wav = make_wav("nine.wav", seconds=1)
     wanted = {"title": "Rain", "artist": "Ana", "album": "Coast", "album_artist": "Various", "genre": "Jazz", "date": "2024", "track": "7", "composer": "C. Søren", "comment": "Zażółć 日本語"}
     for to in ("mp3", "m4a", "flac", "opus"):
-        copy = one("audio-tags", [one("audio-convert", [wav], to)], tags=wanted)
+        if to == "m4a":
+            # Not every system can encode AAC, but its tags can be edited on all of them.
+            song = wav.with_name("nine.m4a")
+            with av.open(str(wav)) as source, av.open(str(song), "w", format="ipod") as made:
+                track = made.add_stream("aac", rate=44100)
+                for frame in source.decode(audio=0):
+                    made.mux(track.encode(frame))
+                made.mux(track.encode(None))
+        else:
+            song = one("audio-convert", [wav], to)
+        copy = one("audio-tags", [song], tags=wanted)
         with av.open(str(copy)) as read:
             kept = {k.lower(): v for tags in (read.metadata, read.streams.audio[0].metadata) for k, v in tags.items()}
         wrong = {k: kept.get(k) for k, v in wanted.items() if kept.get(k) != v}

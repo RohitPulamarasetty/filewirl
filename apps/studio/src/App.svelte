@@ -53,6 +53,7 @@
   import FilesWorkspace, { type FileSaveRecord } from "./FilesWorkspace.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ShowResult from "./workspace/ShowResult.svelte";
+  import { keepInView } from "./workspace/keepInView";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import SettingsPanel from "./workspace/SettingsPanel.svelte";
@@ -3128,7 +3129,7 @@
                 {#if currentEdit.webp_compression === "lossy"}
                   Lossy WebP · quality {currentEdit.quality}.{/if}
               </p>{/if}
-            {#if output && !showingEdit}<div class="result-note">
+            {#if output && !showingEdit}<div class="result-note" use:keepInView>
                 <span>
                   ✓ New copy saved{selected && selected.info.bytes > 0
                     ? output.bytes < selected.info.bytes

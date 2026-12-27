@@ -341,7 +341,7 @@ try {
             }
             if (mode === "ok" || mode === "partial") {
               // What was saved can be opened from where the person is, at every window size.
-              const look = () => (tool.id === "palette" ? page.locator("main .palette-list input:visible") : page.locator("main button:visible").filter({ hasText: /^(Open|Open PDF|Open folder|Show|Show in folder)$/ })).evaluateAll((all) => all.some((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
+              const look = () => (tool.id === "palette" ? page.locator("main .palette-list input:visible") : page.locator("main button:visible").filter({ hasText: /^(Open|Open PDF|Open folder|Show|Show in folder)$/ })).evaluateAll((all) => all.some((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
               // A slow computer draws the result later than the pause above; it has two seconds.
               let reach = await look();
               for (let i = 0; !reach && i < 20; i++) { await page.waitForTimeout(100); reach = await look(); }
@@ -350,7 +350,7 @@ try {
                 return c && [...document.querySelectorAll("main :is(.tw-settings, .pdf-settings) button")].filter((el) => el !== close && el.checkVisibility()).filter((el) => { const r = el.getBoundingClientRect(); return r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top; }).map((el) => el.textContent.trim())[0];
               });
               if (covered) problems.push(`${where}: the close button lies on “${covered}”`);
-              if (!reach && !NO_FILE.includes(tool.id)) problems.push(`${where}: nothing in view opens or shows what was saved (${state})`);
+              if (!reach && !NO_FILE.includes(tool.id)) problems.push(`${where}: nothing in view opens or shows what was saved (${state}; the page says “${(await page.locator(".tool-action-bar, .utility-actions").first().innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 160)}”, panel ${await page.locator("main :is(.tw-settings, .pdf-settings)").first().getAttribute("class").catch(() => "none")})`);
             }
             await check(state, mode !== "hang" || sizeName === "normal");
             if (mode === "hang") {
