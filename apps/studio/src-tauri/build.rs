@@ -70,6 +70,8 @@ fn main() {
             "open_wirl_settings",
             "open_author_page",
             "open_tool_guide",
+            "document_layout",
+            "preview_detail",
             "open_support_page",
             "app_version",
             "audio_outputs",
