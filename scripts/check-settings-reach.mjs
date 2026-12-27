@@ -65,7 +65,12 @@ async function change(page, el, d) {
     const min = d.min === "" ? 0 : Number(d.min), max = d.max === "" ? 1e4 : Number(d.max), step = Number(d.step) || 1, now = Number(d.value) || 0;
     const to = now + step * 2 <= max ? Math.max(min, now + step * 2) : Math.max(min, now - step * 2);
     await el.fill(String(Number(to.toFixed(4))), { timeout: 1200 });
-    return d.kind === "number" && el.blur();
+    if (d.kind !== "number") return;
+    await el.blur();
+    // A field may hold a number to what the file allows, such as a crop to its picture: then go down instead.
+    await page.waitForTimeout(40);
+    if (to > now && Number(await el.inputValue()) === now && now - step * 2 >= min) { await el.fill(String(now - step * 2), { timeout: 1200 }); await el.blur(); }
+    return;
   }
   if (d.kind === "color") return el.fill(d.value === "#13579b" ? "#2468ac" : "#13579b");
   if (d.kind === "list") {

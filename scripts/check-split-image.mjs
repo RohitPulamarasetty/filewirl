@@ -121,7 +121,7 @@ try {
       await page.getByRole("spinbutton", { name: "Tile width (px)", exact: true }).fill("400");
       await page.getByRole("spinbutton", { name: "Tile height (px)", exact: true }).fill("400");
       // The first tile height already gave six tiles, so the count alone doesn't say the typed one has arrived.
-      await page.waitForFunction(() => { const call = window.__calls.filter((c) => c[0] === "split_layout").at(-1); return window.__plan(call[1].id, call[1].options).tiles[0].height === 400; });
+      await page.waitForFunction(async () => { const call = window.__calls.filter((c) => c[0] === "split_layout").at(-1); return (await window.__plan(call[1].id, call[1].options)).tiles?.[0]?.height === 400; });
       await page.getByRole("button", { name: "Split into 6 tiles", exact: true }).waitFor();
       assert.deepEqual((await planOf()).tiles.at(-1), { row: 1, column: 2, x: 800, y: 400, width: 201, height: 240 });
       // An impossible request explains itself and cannot run.
