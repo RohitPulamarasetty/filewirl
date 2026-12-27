@@ -1013,8 +1013,12 @@ try {
       await page
         .getByRole("button", { name: "Reset crop", exact: true })
         .click();
-      await field("X").fill("0");
-      await field("Y").fill("0");
+      // A press on the box moves or resizes it, so drawing starts with the box out of the way.
+      const boxAside = async () => {
+        for (const [name, value] of [["Crop width", "4"], ["Crop height", "4"], ["X", "0"], ["Y", "0"]]) await field(name).fill(value);
+        await page.keyboard.press("Tab");
+      };
+      await boxAside();
       const svg = page.locator(".crop-overlay");
       const cropPoints = async () => {
         await svg.scrollIntoViewIfNeeded();
@@ -1060,6 +1064,7 @@ try {
         await page.evaluate(() => window.__cropRequests.at(-1).options.crop),
         {...pointerCrop,width:pointerCrop.width+1},
       );
+      await boxAside();
       points = await cropPoints();
       // CDP touch injection is Chromium-only; WebKit covers mouse/keyboard.
       if(!webkitRun) {

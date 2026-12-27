@@ -314,7 +314,6 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .studio main { overflow-x: clip; }
 
 /* Hidden settings keep their re-open handle on the edge */
-.tw.settings-hidden .tw-edge { visibility: visible; }
 @media (min-width: 981px) { .tw-settings { position: relative; z-index: 5; } .tw-edge { z-index: 6; } }
 .tw.settings-hidden .tw-settings { overflow: visible; }
 .tw.settings-hidden .tw-edge { right: 8px; }

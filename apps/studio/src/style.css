@@ -445,6 +445,12 @@ textarea.licenses {
   cursor: crosshair;
   z-index: 1;
 }
+/* Room around the picture, so handles on its own edge are whole and can be pressed. */
+.crop-box {
+  box-sizing: border-box;
+  padding: 16px;
+  overflow: visible;
+}
 .crop-reset {
   margin: 10px 0;
   padding: 5px 0;

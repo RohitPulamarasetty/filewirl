@@ -1286,8 +1286,6 @@
     editedPreview = null;
     showingEdit = false;
     files = picked;
-    // On a tablet-width window the preview keeps the full width and settings open as a drawer on request.
-    if (firstFiles && matchMedia("(max-width: 900px)").matches) settingsCollapsed = true;
     // A short batch starts as the compact strip; a long one opens the list so order and selection are visible.
     if (fromHome || firstFiles) filesCollapsed = picked.length <= 4;
     const pickedIds = new Set(picked.map((file) => file.id));
@@ -1500,6 +1498,9 @@
       if (handed.tool) {
         activateImageTool(handed.tool, undefined, false);
       } else {
+        // More tools starts from the files, so the tool used before must not stay open.
+        pdfMode = "";
+        filesTool = "";
         const first = handedInputs[0]?.category;
         if (first && handedInputs.every((file) => file.category === first)) {
           if (first === "images") needsTool = true;
@@ -1919,7 +1920,8 @@
   /** Settings safe to reuse later: session-only tokens are dropped. */
   function historySettings() {
     const v = captureSettings();
-    return { ...v, outputFolder: null, outputMode: v.outputMode === "folder" ? "originals" : v.outputMode, watermarkImage: null, imageWatermarkEnabled: false };
+    const left = [v.imageWatermarkEnabled && "the watermark picture", v.outputMode === "folder" && "the output folder"].filter(Boolean);
+    return { ...v, outputFolder: null, outputMode: v.outputMode === "folder" ? "originals" : v.outputMode, watermarkImage: null, imageWatermarkEnabled: false, left };
   }
   async function recordHistory(record: Record<string, unknown>) {
     try {
@@ -1939,10 +1941,17 @@
       needsTool = false;
     } else activateImageTool(entry.operation);
     const saved = entry.settings as ReturnType<typeof captureSettings> | null;
-    if (saved && typeof saved === "object" && "format" in saved)
+    const usable = !!saved && typeof saved === "object" && "format" in saved;
+    // What History does not keep has to be chosen again, and is named.
+    const again: string[] = usable ? [...((saved as { left?: string[] }).left ?? [])] : [];
+    if (usable) {
       restoreSettings({ ...captureSettings(), ...saved, outputFolder: null, watermarkImage: null });
-      if (outputDefault.folder) { outputFolder = outputDefault.folder; outputMode = "folder"; }
-    status = saved ? `${entry.title} is ready with the settings you used before.` : `${entry.title} is open.`;
+      if (cropping && files.length && !cropValid) { resetCrop(); again.push("the crop"); }
+    }
+    if (outputDefault.folder) { outputFolder = outputDefault.folder; outputMode = "folder"; }
+    const missing = again.filter((x) => x !== "the output folder" || !outputDefault.folder);
+    status = !usable ? `${entry.title} is open.`
+      : `${entry.title} is ready with the settings you used before.${missing.length ? ` Choose ${missing.join(" and ")} again.` : ""}`;
   }
   async function cancel() {
     editAbort?.abort();
@@ -1995,7 +2004,6 @@
     fileWidth = $state(240),
     settingsWidth = $state(312);
   let filesCollapsed = $state(false),
-    settingsCollapsed = $state(false),
     focusPreview = $state(false);
   let previewPan = $state({ x: 0.5, y: 0.5 });
   function captureSettings() {
@@ -2161,6 +2169,8 @@
     tool: string;
     catalog: boolean;
     options: ReturnType<typeof captureSettings>;
+    /** The pictures the settings were for. */
+    pictures: string;
   };
   let history = $state<Route[]>([]),
     future = $state<Route[]>([]);
@@ -2192,6 +2202,7 @@
       tool: pdfTools ? pdfMode : filesView ? filesTool : imageToolId,
       catalog: needsTool,
       options: captureSettings(),
+      pictures: pictureIds(),
     };
   }
   function remember() {
@@ -2205,7 +2216,10 @@
     else imageToolId = r.tool;
     needsTool = r.catalog;
     restoreSettings(r.options);
+    // A crop is pixels of the pictures it was drawn on, so it never moves to others.
+    if (cropping && files.length && r.pictures !== pictureIds()) resetCrop();
   }
+  const pictureIds = () => files.map((f) => f.id).join();
   /** Settings and History can be read while files are worked on, and only the way back to that work is open. */
   const visiting = $derived((busy || utilityBusy) && !choosing && (settings || activity));
   function backToWork() {
@@ -2703,7 +2717,6 @@
     files.length > 0}
   class:sidebar-collapsed={sidebarCollapsed}
   class:files-collapsed={filesCollapsed}
-  class:settings-collapsed={settingsCollapsed}
   class:focus-preview={focusPreview}
   class:animation-mode={animations}
   style={`--nav-width:${navWidth}px;--file-width:${fileWidth}px;--settings-width:${settingsWidth}px`}
@@ -3441,8 +3454,8 @@
               {#if cropping}
                 <AspectPicker label="Crop aspect" bind:value={cropAspect} onchange={applyCropAspect} options={[{ value: "free", label: "Freeform", ratio: null }, ...Object.entries(cropRatios).map(([name, ratio]) => ({ value: name, label: name, ratio: ratio as [number, number], disabled: files.some((f) => f.info.width < ratio[0] || f.info.height < ratio[1]), reason: "An image is smaller than this shape." }))]} />
                 <p class="help">
-                  Drag over the original, or enter pixels. Crop happens before
-                  resize and rotation.
+                  Drag a corner or edge to resize, drag inside to move, or enter
+                  pixels. Crop happens before resize and rotation.
                 </p>
                 <div class="field-grid">
                   <Stepper compact label="X" min={0} max={16384} bind:value={cropX} onchange={() => syncCropSize("width")} />
@@ -3454,7 +3467,8 @@
                   Reset crop
                 </button>
                 {#if files.length > 1}<p class="help">
-                    The same pixel rectangle applies to every image.
+                    The same pixel rectangle applies to every image, so it starts
+                    no larger than the smallest one.
                   </p>{/if}
                 {#if !cropValid}<p class="error">
                     Keep the crop inside every selected image.
