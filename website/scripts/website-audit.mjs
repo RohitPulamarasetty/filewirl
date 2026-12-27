@@ -3,6 +3,7 @@
 //   node scripts/website-audit.mjs                      # all browsers, all widths
 //   BROWSERS=webkit WIDTHS=320,390 node scripts/website-audit.mjs
 //   AUDIT_OUT=/some/dir  keeps results.json there
+//   PART=1/4             every fourth page, so four runs can share the work
 //   AUDIT_EXTERNAL=1     also sends HEAD requests to external links (needs network)
 //
 // Builds the site into a temporary directory (production settings), serves it
@@ -33,6 +34,8 @@ const dist = join(temp, "site");
 execFileSync(process.execPath, [join(web, "scripts/prepare-site.mjs"), dist], { env: { ...process.env, VERCEL_ENV: "production", GA_MEASUREMENT_ID: "" }, stdio: "pipe" });
 const sitemap = await readFile(join(dist, "sitemap.xml"), "utf8");
 const paths = [...sitemap.matchAll(/<loc>https?:\/\/[^/]+(\/[^<]*)<\/loc>/g)].map((m) => m[1]);
+const [part, parts] = (process.env.PART ?? "1/1").split("/").map(Number);
+const visited = ["/", ...paths.filter((p) => p !== "/"), "/this-page-does-not-exist"].filter((_, i) => i % parts === part - 1);
 const site = await serveBuild(dist, web);
 const origin = site.base;
 
@@ -161,7 +164,7 @@ const layoutProbe = () => {
   // Images and form controls.
   for (const img of document.images) {
     if (!img.hasAttribute("alt")) problems.push(`image without alt: ${img.getAttribute("src")}`);
-    else if (img.alt.trim() === "" && (img.getAttribute("src") || img.getAttribute("srcset")) && !(img.getAttribute("role") === "presentation" || img.classList.contains("brand-icon") || img.closest("a,button") || img.getAttribute("aria-hidden") === "true" || img.closest("[data-decorative]"))) problems.push(`empty alt on content image: ${img.getAttribute("src")}`);
+    else if (img.alt.trim() === "" && (img.getAttribute("src") || img.getAttribute("srcset")) && !(img.getAttribute("role") === "presentation" || img.classList.contains("brand-icon") || img.closest("a,button") || img.closest('[aria-hidden="true"]') || img.closest("[data-decorative]"))) problems.push(`empty alt on content image: ${img.getAttribute("src")}`);
     if (img.complete && img.currentSrc && img.naturalWidth === 0 && img.offsetParent !== null) problems.push(`broken image: ${img.currentSrc}`);
   }
   for (const m of document.querySelectorAll("object[data], video, audio, iframe")) problems.push(`unexpected embedded media: ${m.tagName}`);
@@ -237,7 +240,7 @@ try {
     console.log(`\n== ${name} ${browser.version()}`);
     for (const width of widths) {
       const context = await browser.newContext({ viewport: { width, height: heightFor(width) }, reducedMotion: "no-preference", colorScheme: theme });
-      for (const path of ["/", ...paths.filter((p) => p !== "/"), "/this-page-does-not-exist"]) {
+      for (const path of visited) {
         const is404 = path === "/this-page-does-not-exist";
         const page = await context.newPage();
         const messages = [];
@@ -309,7 +312,7 @@ try {
       // Reduced motion: every page, once per browser at 390 and 1280.
       if (width === 390 || width === 1280) {
         const rm = await browser.newContext({ viewport: { width, height: heightFor(width) }, reducedMotion: "reduce", colorScheme: theme });
-        for (const path of ["/", ...paths.filter((p) => p !== "/"), "/this-page-does-not-exist"]) {
+        for (const path of visited) {
           const page = await rm.newPage();
           // This check measures computed motion after the document and font load,
           // not background request idleness (WebKit occasionally never emits it).
@@ -343,6 +346,7 @@ try {
       }
       await context.close();
       console.log(`  ${width}px done, ${issues.filter((i) => i.browser === name && i.width === width).length} issues`);
+      await writeFile(join(out, "results.json"), JSON.stringify({ stats, widths, browsers, paths, issues }, null, 2));
     }
     await browser.close();
   }
@@ -356,7 +360,7 @@ try {
     if (res.status !== 200 && !(res.status === 308 && path.endsWith(".html"))) internalFailures.push(`${key} (from ${from}) -> HTTP ${res.status}`);
     else if (hash && ids.has(path || "/") && !ids.get(path || "/").has(decodeURIComponent(hash)))
       internalFailures.push(`${key} (from ${from}) -> no element with id "${hash}"`);
-    else if (hash && !ids.has(path || "/") && res.status === 200 && !/\.(js|css|json|txt|xml|png|jpg|webp|svg|pdf)$/.test(path))
+    else if (parts === 1 && hash && !ids.has(path || "/") && res.status === 200 && !/\.(js|css|json|txt|xml|png|jpg|webp|svg|pdf)$/.test(path))
       internalFailures.push(`${key} (from ${from}) -> page was not crawled`);
   }
   // /download#macos, #windows, #linux are state tokens read by download.js, not element ids.
