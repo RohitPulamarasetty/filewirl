@@ -60,13 +60,15 @@ run)
   esac
   quoted=""
   if (( $# > 0 )); then quoted=$(printf ' %q' "$@"); fi
-  libs='pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2 pillow-jxl-plugin pillow-heif'
+  libs='pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2 pillow-jxl-plugin pillow-heif numpy'
   docker run --rm -v "$PWD":/src:ro -v "$OUT":/engine:ro \
     -e FILEWIRL_MEDIA_PROFILE=open -e PYTHONDONTWRITEBYTECODE=1 "$image" bash -ec "
       $boot
       python3 -m venv /tmp/v && /tmp/v/bin/pip install -q $libs
       cat /etc/os-release | head -2
-      cd /src && /tmp/v/bin/python scripts/$py --engine /engine/filewirl$quoted"
+      # Root writes into locked folders, so the checks run as an ordinary user.
+      mkdir -p /tmp/home && chown 1000:1000 /tmp/home && export HOME=/tmp/home
+      cd /src && setpriv --reuid 1000 --regid 1000 --clear-groups /tmp/v/bin/python scripts/$py --engine /engine/filewirl$quoted"
   ;;
 *) echo "unknown command $cmd" >&2; exit 2 ;;
 esac
