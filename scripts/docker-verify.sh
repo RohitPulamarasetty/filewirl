@@ -54,7 +54,7 @@ run)
   # Distribution-specific bootstrap: Python, venv and the libraries that check the output.
   case "$image" in
     ubuntu:*|debian:*) boot="apt-get update -qq && apt-get install -y -qq python3 python3-venv python3-pip fonts-noto-core libjxl-tools libavif-bin libheif-examples $extra_pkgs >/dev/null" ;;
-    fedora:*) boot='dnf install -y -q python3 python3-pip google-noto-sans-fonts >/dev/null' ;;
+    fedora:*) boot='dnf install -y -q python3 python3-pip google-noto-sans-fonts util-linux >/dev/null' ;;
     opensuse/*) boot='zypper -q --non-interactive install python3 python3-pip python3-virtualenv >/dev/null' ;;
     *) echo "no bootstrap for $image" >&2; exit 2 ;;
   esac
