@@ -497,9 +497,40 @@ pub(crate) fn drag_began(app: &AppHandle) {
     reveal(&window, false);
     let app = app.clone();
     std::thread::spawn(move || {
+        #[cfg(windows)]
+        wake_drag(&app, ticket);
+        #[cfg(not(windows))]
         std::thread::sleep(ARRIVE);
         put_away(&app, |stage| stage == DragStage::Armed(ticket));
     });
+}
+
+/// Windows looks at what is under a dragged file only when the pointer moves.
+/// If the hand rests just as the wheel appears, most often in the first drag
+/// after starting the computer, the files never reach it. So while they are
+/// awaited, a resting pointer is put where it already is, which counts as a
+/// move. A pointer that is moving is left alone.
+#[cfg(windows)]
+fn wake_drag(app: &AppHandle, ticket: u64) {
+    use windows_sys::Win32::{
+        Foundation::POINT,
+        UI::WindowsAndMessaging::{GetCursorPos, SetCursorPos},
+    };
+    let state = app.state::<Workspace>();
+    let end = std::time::Instant::now() + ARRIVE;
+    let mut last = None;
+    while std::time::Instant::now() < end
+        && *state.wirl.drag.lock().unwrap() == DragStage::Armed(ticket)
+    {
+        let mut at = POINT { x: 0, y: 0 };
+        if unsafe { GetCursorPos(&mut at) } != 0 {
+            if last == Some((at.x, at.y)) {
+                unsafe { SetCursorPos(at.x, at.y) };
+            }
+            last = Some((at.x, at.y));
+        }
+        std::thread::sleep(Duration::from_millis(80));
+    }
 }
 
 /// The button or Shift was let go.
