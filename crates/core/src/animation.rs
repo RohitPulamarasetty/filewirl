@@ -244,7 +244,15 @@ pub fn extract_animation_frame(
     let directory = output_dir
         .or_else(|| input.path.parent())
         .ok_or_else(|| invalid("The source needs a parent folder."))?;
-    let output = crate::output::commit(&bytes, &input.path, directory, "png", Some(&name), cancel)?;
+    let output = crate::output::commit(
+        &bytes,
+        &input.path,
+        directory,
+        "png",
+        Some(&name),
+        crate::output::Audience::of([&input.path]),
+        cancel,
+    )?;
     Ok(ExtractedFrame {
         output,
         index,
@@ -390,7 +398,13 @@ pub fn extract_animation_frames_with_progress(
             .ok_or_else(|| invalid("The source needs a name."))?,
     );
     name.push("-frames");
-    let output = crate::output::commit_directory(stage, &directory, &name, cancel)?;
+    let output = crate::output::commit_directory(
+        stage,
+        &directory,
+        &name,
+        crate::output::Audience::of([&input.path]),
+        cancel,
+    )?;
     Ok(crate::ExportedAnimationFrames {
         output,
         frames: input.info.frames.len() as u16,

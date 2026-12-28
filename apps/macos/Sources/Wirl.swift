@@ -204,10 +204,7 @@ struct WirlAction: Sendable {
     case studioTool(String)
     /// Names, kinds and sizes of the selection; changes nothing.
     case details
-    /// An empty position: drawn, never chosen.
-    case unavailable
   }
-  var isAvailable: Bool { if case .unavailable = kind { false } else { true } }
   /// Stable identifier for favourites and usage; never shown.
   let id: String
   let title: String
@@ -484,19 +481,22 @@ extension WirlAction {
         values.append(action("slides.docx", "Outline", "Slide text as a Word document", "list.bullet.rectangle", "slides-convert", to: "docx", 50))
       }
     case "spreadsheet":
-      if accepts("sheet-convert") {
+      // The engine counts plain tables as spreadsheets.
+      if formats.isSubset(of: ["csv", "tsv"]) {
+        values.append(action("data.xlsx", "To Excel", "An XLSX workbook", "tablecells", "sheet-convert", to: "xlsx", 80))
+        values.append(action("data.json", "To JSON", "One object per row", "curlybraces", "data-convert", to: "json", 65))
+        if many { values.append(action("data.merge", "Combine", "One table, rows in order", "square.stack.3d.up", "csv-merge", 75)) }
+      } else if accepts("sheet-convert") && !formats.contains("csv") {
         values.append(action("sheet.csv", "To CSV", "A CSV for each worksheet", "tablecells", "sheet-convert", to: "csv", 80))
+      }
+      if accepts("sheet-convert") {
         values.append(action("sheet.pdf", "To PDF", "Tables on printable pages", "doc.richtext", "sheet-convert", to: "pdf", 65))
       }
       if many && accepts("sheet-merge") {
         values.append(action("sheet.merge", "Merge", "One workbook, a sheet per file", "square.stack.3d.up", "sheet-merge", 75))
       }
     case "data":
-      if formats.isSubset(of: ["csv", "tsv"]) {
-        values.append(action("data.xlsx", "To Excel", "An XLSX workbook", "tablecells", "sheet-convert", to: "xlsx", 80))
-        values.append(action("data.json", "To JSON", "One object per row", "curlybraces", "data-convert", to: "json", 65))
-        if many { values.append(action("data.merge", "Combine", "One table, rows in order", "square.stack.3d.up", "csv-merge", 75)) }
-      } else if accepts("data-format") {
+      if accepts("data-format") {
         values.append(action("data.format", "Format", "Readable indentation", "text.alignleft", "data-format", 80))
         if !formats.isSubset(of: ["json"]) {
           values.append(action("data.json", "To JSON", "Same data as JSON", "curlybraces", "data-convert", to: "json", 65))
@@ -672,14 +672,6 @@ private final class WirlView: NSView {
       button.toolTip = "\(action.detail) · Shortcut \(index + 1)"
       button.setAccessibilityLabel(action.title + ". " + action.detail)
       button.setAccessibilityHelp("Press \(index + 1) to run this action, or choose with arrow keys and Return.")
-      if !action.isAvailable {
-        button.isEnabled = false
-        button.toolTip = action.detail.isEmpty ? nil : action.detail
-        if action.title.isEmpty {
-          button.image = nil
-          button.setAccessibilityElement(false)
-        }
-      }
       let angle = CGFloat(index) * 2 * .pi / CGFloat(actions.count)
       let radius = bounds.width * 0.335
       button.frame = NSRect(
@@ -791,8 +783,7 @@ private final class WirlView: NSView {
     tracking = value
     super.updateTrackingAreas()
   }
-  private func highlight(_ requested: Int?) {
-    let index = requested.flatMap { actions[$0].isAvailable ? $0 : nil }
+  private func highlight(_ index: Int?) {
     guard selected != index else { return }
     selected = index
     needsDisplay = true
@@ -817,7 +808,7 @@ private final class WirlView: NSView {
     let p = convert(event.locationInWindow, from: nil)
     guard let index = WirlGeometry.sector(
       at: p, center: NSPoint(x: bounds.midX, y: bounds.midY), count: actions.count, inner: 78,
-      outer: bounds.width / 2), actions[index].isAvailable, !["studio", "details"].contains(actions[index].id)
+      outer: bounds.width / 2), !["studio", "details"].contains(actions[index].id)
     else { return nil }
     let menu = NSMenu()
     let pinned = favourites.contains(actions[index].id)
@@ -841,7 +832,6 @@ private final class WirlView: NSView {
       return
     }
     if let index = WirlGeometry.shortcutIndex(event.charactersIgnoringModifiers, count: actions.count) {
-      guard actions[index].isAvailable else { return }
       highlight(index)
       onAction?(files, actions[index])
       return
@@ -853,8 +843,7 @@ private final class WirlView: NSView {
       let step =
         (event.keyCode == 123 || event.keyCode == 126
           || (event.keyCode == 48 && event.modifierFlags.contains(.shift))) ? -1 : 1
-      var next = ((selected ?? (step > 0 ? -1 : 0)) + step + actions.count) % actions.count
-      while !actions[next].isAvailable && next != selected { next = (next + step + actions.count) % actions.count }
+      let next = ((selected ?? (step > 0 ? -1 : 0)) + step + actions.count) % actions.count
       highlight(next)
       if let selected {
         NSAccessibility.post(element: actionButtons[selected], notification: .focusedUIElementChanged)
@@ -867,10 +856,9 @@ private final class WirlView: NSView {
     let point = convert(sender.draggingLocation, from: nil)
     if hypot(point.x - invocationPoint.x, point.y - invocationPoint.y) >= 10 { armed = true }
     guard armed else { return nil }
-    let index = WirlGeometry.sector(
+    return WirlGeometry.sector(
       at: point, center: NSPoint(x: bounds.midX, y: bounds.midY), count: actions.count, inner: 78,
       outer: bounds.width / 2)
-    return index.flatMap { actions[$0].isAvailable ? $0 : nil }
   }
   override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
     updateDrag(sender)

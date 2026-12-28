@@ -114,5 +114,16 @@
 .studio .tw .tw-panel-body details.primary-edits > div > hr:first-of-type { display: none; }
 
 /* A colour box and its HEX value take most of a row, so a long name goes above them */
-.studio .tw :is(.tw-panel-body, .pdf-settings) .field.inline:not(.field-grid *):has(> .field-control > .colour-field) { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
-.studio .tw :is(.tw-panel-body, .pdf-settings) .field.inline:not(.field-grid *) > .field-control:has(> .colour-field) { width: 100%; justify-content: flex-start; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .field.inline:not(.field-grid *):has(> .field-control > :is(.colour-field, .size-field)) { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .field.inline:not(.field-grid *) > .field-control:has(> :is(.colour-field, .size-field)) { width: 100%; justify-content: flex-start; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .size-field { width: 100%; flex-wrap: nowrap; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .size-field input[type="number"] { flex: 1 1 0; width: auto; min-width: 0; text-align: left; }
+.studio .tw :is(.tw-panel-body, .pdf-settings) .size-field .segmented { flex: 0 0 auto; width: auto; }
+
+/* ── Guide link beside the tool's name ─────────────────────────────── */
+.studio .tw-guide { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; margin-left: auto; padding: 0 10px; border: 1px solid var(--hairline); border-radius: 999px; background: transparent; color: var(--fw-muted); font-size: var(--t-xs); font-weight: 600; }
+.studio .tw-guide:hover { color: var(--fw-ink); background: color-mix(in srgb, var(--family) 12%, transparent); }
+.studio .tw-header-actions + .tw-guide, .studio .tw-guide + .tw-header-actions { margin-left: 0; }
+.studio .tw-top.with-files .tw-guide { width: 30px; padding: 0; justify-content: center; }
+.studio .tw-top.with-files .tw-guide span { display: none; }
+.studio .tw-top .tw-header p.tw-guide-problem { position: static; display: block; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; color: var(--fw-danger, var(--fw-ink)); }

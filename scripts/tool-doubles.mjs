@@ -150,7 +150,8 @@ export function toolDoubles() {
   const run = (args, result) => {
     if (native.mode === "fail") return Promise.reject("The disk is full. Free some space and run this again.");
     emit(args.progress, { stage: "working", completed: 1, total: 3, input_id: "a" });
-    if (native.mode === "hang") return new Promise(() => {});
+    // Stays at work until Cancel, which ends it the way the engine does.
+    if (native.mode === "hang") return new Promise((_, reject) => (native.stop = () => reject("This operation was cancelled.")));
     return result;
   };
   const choose = (result) => (native.choose === "hang" ? new Promise(() => {}) : result);
@@ -168,6 +169,7 @@ export function toolDoubles() {
     convertFileSrc: (id, scheme) => window.__playable?.(id) ?? `${scheme}://localhost/${encodeURIComponent(id)}`,
     invoke: async (command, args) => {
       native.calls.push(command);
+      if (command === "cancel_job") { native.stop?.(); native.stop = null; return null; }
       if (command.startsWith("save_")) native.last = JSON.parse(JSON.stringify(args));
       if (command.startsWith("plugin:webview")) throw Error("no native zoom here");
       if (command === "subscribe_image_drop") native.drops.image = args.updates;
@@ -180,9 +182,11 @@ export function toolDoubles() {
       if (["file_selection", "pdf_selection", "utility_selection"].includes(command)) return [];
       if (command === "animation_selection") return null;
       if (command === "history_list") return { enabled: true, retention_days: 30, available: true, entries: [] };
-      if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a", "alac", "aac", "aiff", "caf"];
-      if (command === "video_outputs") return ["mp4", "mov", "m4v", "webm", "mkv", "gif"];
-      if (command === "system_video_outputs") return ["mp4", "mov", "m4v"];
+      // `?open-formats` is a computer with no AAC or H.264, as Linux is.
+      const open = location.search === "?open-formats";
+      if (command === "audio_outputs") return open ? ["wav", "flac", "mp3", "opus", "alac", "aiff", "caf"] : ["wav", "flac", "mp3", "opus", "m4a", "alac", "aac", "aiff", "caf"];
+      if (command === "video_outputs") return open ? ["webm", "mkv", "gif"] : ["mp4", "mov", "m4v", "webm", "mkv", "gif"];
+      if (command === "system_video_outputs") return open ? [] : ["mp4", "mov", "m4v"];
       if (command === "ocr_languages") return ["en-US", "fr-FR", "ja-JP"];
       if (command === "video_codecs") return ["hevc", "prores"];
       if (command === "choose_images") return choose(window.__tool === "split" ? images.slice(0, 1) : images);
@@ -213,7 +217,7 @@ export function toolDoubles() {
       if (command === "choose_animation") return choose({ id: "g", name: "loading-spinner-animation.gif", bytes: 840_000, info: { width: 480, height: 320, duration_ms: 1200, loop_count: null, frames: Array.from({ length: 12 }, (_, i) => ({ index: i, delay_ms: 100, width: 480, height: 320, left: 0, top: 0, disposal: "keep" })) } });
       if (command === "preview_animation") return scene(480, 320, args.index % 3);
       if (command === "save_animation_frame" || command === "save_animation_frames") return run(args, { id: "o1", name: "loading-spinner-frame-1.png", width: 480, height: 320, bytes: 90_000, index: 0, frames: 12, delay_ms: 100 });
-      if (command === "choose_pdfs") return choose({ documents: ["pdf-merge", "pdf-organize"].includes(tool()) ? pdfs : pdfs.slice(0, 1), rejected: [] });
+      if (command === "choose_pdfs") return choose({ documents: ["pdf-merge", "pdf-organize"].includes(tool()) ? pdfs : tool() === "pdf-unlock" ? [{ ...pdfs[0], info: { ...pdfs[0].info, protected: true } }] : pdfs.slice(0, 1), rejected: [] });
       if (command === "pdf_pages") return args.pages.map((page) => ({ page, width: 595, height: 842, picture: sheetOfPaper(page) }));
       if (command === "pdf_edit_info") return { pages: Array.from({ length: 12 }, () => ({ width: 595, height: 842, rotate: 0 })), digitally_signed: true, protected: false, xfa: "none", fields };
       if (command === "pdf_edit_text") {
@@ -231,7 +235,8 @@ export function toolDoubles() {
       if (command === "clear_documents") { window.__docList = []; return null; }
       if (command === "choose_documents") return choose(chosen(tool(), args.extensions));
       if (command === "choose_document_folder") return choose(chosen(tool(), args.extensions));
-      if (command === "document_pages") return { total: 3, pages: [1, 2, 3].slice((args.from ?? 1) - 1, (args.from ?? 1) + 1).map((page) => ({ page, width: 595, height: 842, picture: sheetOfPaper(page) })) };
+      if (command === "document_layout") return Array.from({ length: window.__pageCount ?? 3 }, () => [595, 842]);
+      if (command === "document_pages") return args.pages.map((page) => ({ page, width: 595, height: 842, picture: sheetOfPaper(page) }));
       if (command === "preview_bytes") throw "This preview needs the desktop app.";
       if (command === "preview_text") return { text: '{\n  "region": "North",\n  "revenue": 48210,\n  "channels": ["retail", "online", "partners"],\n  "note": "A long line that shows how the preview treats text that is wider than the panel it sits in"\n}', truncated: true };
       if (command === "preview_table") {
@@ -243,7 +248,7 @@ export function toolDoubles() {
         const column = view.column === undefined ? null : { index: view.column, filled: values.length, empty: 0, distinct: new Set(values).size, numbers: numbers.length, sum: numbers.reduce((a, b) => a + b, 0), least: numbers.length ? Math.min(...numbers) : null, greatest: numbers.length ? Math.max(...numbers) : null };
         return { sheets: ["Sales", "Targets"], sheet, first_row: view.first_row, rows: all.slice(view.first_row, view.first_row + view.max_rows).map((row) => row.slice(0, view.max_columns)), total_rows: all.length, total_columns: 8, delimiter: null, notices: [], matches: matches.slice(0, 2000), match_count: matches.length, column };
       }
-      if (command === "media_preview") return { seconds: 92.5, details: [["Duration", "01:32"], ["Picture", "1920 × 1080"]], frame: scene(640, 360).split(",")[1], peaks: args.waveform === false ? [] : Array.from({ length: 200 }, (_, i) => 30 + ((i * 37) % 220)) };
+      if (command === "media_preview") return { seconds: 92.5, details: [["Duration", "01:32"], ["Picture", "1920 × 1080"], ["Frame rate", "30 fps"]], frame: scene(640, 360).split(",")[1], peaks: args.waveform === false ? [] : Array.from({ length: 200 }, (_, i) => 30 + ((i * 37) % 220)) };
       if (command === "run_file_tool") {
         if (!args.options.preview) native.ran = JSON.parse(JSON.stringify(args));
         const options = args.options ?? {};
@@ -252,6 +257,8 @@ export function toolDoubles() {
           if (args.tool === "archive-extract") return { outputs: [], source_bytes: 0, notices: [], preview: [["photos/harbour.jpg", "2400000"], ["photos/coast-road.webp", "1100000"], ["documents/a-rather-long-folder-name/annual-report-2026-final.pdf", "900000"], ["notes.txt", "2000"]] };
           return { outputs: [], source_bytes: 0, notices: [], preview: args.ids.map((_, i) => [`${stems[i]}.pdf`, `${stems[i]}-01.pdf`]) };
         }
+        // A batch in which one file is damaged: the others are saved, and it is named.
+        if (native.mode === "partial") return run(args, { outputs: [output(1, "quarterly-sales-converted.pdf")], source_bytes: 1_200_000, notices: [], failures: [{ file: 1, name: "a-damaged-file-with-a-rather-long-name-2026-final-v3.docx", message: "This file isn't a readable document package." }] });
         return run(args, { outputs: [output(1, "quarterly-sales-by-region-and-channel-2026-final-v3-converted.pdf"), output(2, "meeting-notes-converted.pdf")], source_bytes: 53_500_000, notices: ["1 embedded font was replaced with a similar one."] });
       }
       if (command === "choose_files") return choose([{ id: "c1", name: "installer-image-2026.dmg", bytes: 812_000_000 }, { id: "c2", name: "annual-report-2026-with-appendices-and-signatures.pdf", bytes: 1_440_000 }]);

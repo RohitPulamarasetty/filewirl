@@ -7,6 +7,7 @@ import { readFile, stat, mkdir } from "node:fs/promises";
 import { resolve, extname, sep, join } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { soon } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const engine = resolve(process.env.FILEWIRL_ENGINE ?? resolve(root, "target/debug/filewirl"));
@@ -120,6 +121,8 @@ try {
       await page.locator(".segmented label", { hasText: "Tile size" }).click();
       await page.getByRole("spinbutton", { name: "Tile width (px)", exact: true }).fill("400");
       await page.getByRole("spinbutton", { name: "Tile height (px)", exact: true }).fill("400");
+      // The first tile height already gave six tiles, so the count alone doesn't say the typed one has arrived.
+      await page.waitForFunction(async () => { const call = window.__calls.filter((c) => c[0] === "split_layout").at(-1); return (await window.__plan(call[1].id, call[1].options)).tiles?.[0]?.height === 400; });
       await page.getByRole("button", { name: "Split into 6 tiles", exact: true }).waitFor();
       assert.deepEqual((await planOf()).tiles.at(-1), { row: 1, column: 2, x: 800, y: 400, width: 201, height: 240 });
       // An impossible request explains itself and cannot run.
@@ -194,6 +197,7 @@ try {
       const saved = await page.evaluate(() => window.__saves.at(-1));
       assert.equal(saved.id, "a");
       assert.deepEqual([saved.options.mode, saved.options.columns, saved.options.rows, saved.options.format], ["grid", 3, 3, "jpeg"]);
+      await page.waitForFunction(() => window.__history?.length);
       const record = await page.evaluate(() => window.__history.at(-1));
       assert.equal(record.operation, "split");
       assert.equal(record.outputs[0].id, "out");
@@ -203,8 +207,10 @@ try {
       await closeSettings();
       await page.getByRole("button", { name: "Split into 9 tiles", exact: true }).click();
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await page.getByRole("alert").filter({ hasText: "Cancelled" }).first().waitFor();
-      assert.equal(await page.evaluate(() => window.__cancelled), true);
+      // Cancelling is a choice: it is said plainly, and nothing calls it a failure.
+      await page.getByText("Stopped. Nothing was saved.").first().waitFor();
+      assert.equal(await page.getByRole("alert").filter({ hasText: /cancel/i }).count(), 0);
+      await soon(() => page.evaluate(() => window.__cancelled), true);
       assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem("filewirl-split-settings"))).columns, 3);
       assert.deepEqual(errors, []);
       await context.close();

@@ -2,7 +2,8 @@
 //! One lock file is one slot; a caller that may run several workers at once
 //! says so in FILEWIRL_WORKER_SLOTS (1 to 16, default 1) and takes any free
 //! slot below that number. The locks contain no input paths or content and are
-//! released by the OS on exit.
+//! released by the OS on exit. Opening and previewing files has a line of its
+//! own, so it never waits for a conversion.
 use filewirl_core::{Cancellation, Error};
 use std::{
     fs::{self, File, OpenOptions},
@@ -57,7 +58,7 @@ fn private_directory() -> Result<PathBuf, Error> {
     }
     Ok(path)
 }
-fn open_lock(directory: &Path, slot: usize) -> Result<File, Error> {
+fn open_lock(directory: &Path, line: &str, slot: usize) -> Result<File, Error> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
     #[cfg(unix)]
@@ -67,9 +68,9 @@ fn open_lock(directory: &Path, slot: usize) -> Result<File, Error> {
     }
     // Slot 0 keeps the original name so older and newer builds still exclude each other.
     let path = directory.join(if slot == 0 {
-        "processing.lock".to_owned()
+        format!("{line}.lock")
     } else {
-        format!("processing-{slot}.lock")
+        format!("{line}-{slot}.lock")
     });
     if fs::symlink_metadata(&path).is_ok_and(|m| m.is_symlink() || !m.is_file()) {
         return Err(denied().into());
@@ -92,8 +93,16 @@ fn open_lock(directory: &Path, slot: usize) -> Result<File, Error> {
     Ok(file)
 }
 fn acquire_in(directory: &Path, cancel: &Cancellation, slots: usize) -> Result<Lease, Error> {
+    acquire_line(directory, JOBS, cancel, slots)
+}
+fn acquire_line(
+    directory: &Path,
+    line: &str,
+    cancel: &Cancellation,
+    slots: usize,
+) -> Result<Lease, Error> {
     let files = (0..slots.clamp(1, MAX_SLOTS))
-        .map(|slot| open_lock(directory, slot))
+        .map(|slot| open_lock(directory, line, slot))
         .collect::<Result<Vec<_>, _>>()?;
     let start = Instant::now();
     loop {
@@ -116,6 +125,8 @@ fn acquire_in(directory: &Path, cancel: &Cancellation, slots: usize) -> Result<L
     }
 }
 const MAX_SLOTS: usize = 16;
+const JOBS: &str = "processing";
+const READING: &str = "reading";
 fn requested_slots() -> usize {
     std::env::var("FILEWIRL_WORKER_SLOTS")
         .ok()
@@ -124,6 +135,10 @@ fn requested_slots() -> usize {
 }
 pub fn acquire(cancel: &Cancellation) -> Result<Lease, Error> {
     acquire_in(&private_directory()?, cancel, requested_slots())
+}
+/// For work that only reads a file to show it: one at a time, beside any job.
+pub fn acquire_reading(cancel: &Cancellation) -> Result<Lease, Error> {
+    acquire_line(&private_directory()?, READING, cancel, 1)
 }
 
 #[cfg(test)]
@@ -135,11 +150,23 @@ mod tests {
         let c = Cancellation::default();
         let first = acquire_in(d.path(), &c, 1).unwrap();
         assert!(matches!(
-            open_lock(d.path(), 0).unwrap().try_lock(),
+            open_lock(d.path(), JOBS, 0).unwrap().try_lock(),
             Err(fs::TryLockError::WouldBlock)
         ));
         drop(first);
         let _next = acquire_in(d.path(), &c, 1).unwrap();
+    }
+    #[test]
+    fn reading_does_not_wait_for_a_job_but_takes_turns_with_other_reading() {
+        let d = tempfile::tempdir().unwrap();
+        let c = Cancellation::default();
+        let _job = acquire_in(d.path(), &c, 1).unwrap();
+        let _reading = acquire_line(d.path(), READING, &c, 1).unwrap();
+        c.cancel();
+        assert!(matches!(
+            acquire_line(d.path(), READING, &c, 1),
+            Err(Error::Cancelled)
+        ));
     }
     #[test]
     fn a_waiting_worker_can_cancel() {

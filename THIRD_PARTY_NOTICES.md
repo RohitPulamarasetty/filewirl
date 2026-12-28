@@ -11,7 +11,7 @@ The supplied Filewirl logo and its derivatives are governed by the [branding pol
 
 Platform and GitHub marks belong to their respective owners; their inclusion does not imply endorsement. The CC0 dedication does not grant trademark rights.
 
-The Rust core and CLI dependencies are pinned in `Cargo.lock`. Their complete license texts, copyright notices and Rust runtime notices are retained in [RUST-NOTICES.txt](assets/licenses/RUST-NOTICES.txt). This includes the exact image codecs and their build dependencies. No AI model is distributed; the media engine described below is the only separate program.
+The Rust core and CLI dependencies are pinned in `Cargo.lock`. Their complete license texts, copyright notices and Rust runtime notices are retained in [RUST-NOTICES.txt](assets/licenses/RUST-NOTICES.txt). This includes the exact image codecs and their build dependencies. Two separate programs come with Filewirl, both described below: the media engine and, on Linux, the text reader, whose English model is the only trained model distributed.
 
 The website’s Earth sample uses NASA’s Apollo 17 photograph, with the [public-domain transparent edition by Cody escouade delta](https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17_with_transparent_background.png). NASA / Apollo 17 retains the photographic credit. The supplied transparent PNG is used without further retouching; resized and transformed demo outputs were generated with Filewirl. [NASA’s media usage terms](https://www.nasa.gov/nasa-brand-center/images-and-media/) apply without implied endorsement. The image is not claimed as original Filewirl artwork.
 
@@ -88,6 +88,13 @@ recipe are in `scripts/build-media-engine.sh`; licence texts and the exact
 configure line ship in the `licenses` folder beside the engine. See
 `assets/licenses/MEDIA-ENGINE.md`. Corresponding source is published with every
 release that contains the engine.
+
+On Linux, text in scans is read by `filewirl-ocr`, a separate program installed
+beside Filewirl. It is Tesseract 5.5.6 (Apache-2.0) with Leptonica 1.87.0
+(BSD-2-Clause) and the English model from tessdata_fast (Apache-2.0). The
+versions, checksums and recipe are in `scripts/build-ocr-engine.sh`; the licence
+texts are in the package's `ocr-licenses` folder. See
+`assets/licenses/OCR-ENGINE.md`. macOS and Windows use their own recognisers.
 
 A machine-readable bill of materials is in
 [assets/licenses/sbom.cdx.json](assets/licenses/sbom.cdx.json). The rules

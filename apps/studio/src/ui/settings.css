@@ -32,7 +32,7 @@
 .pref-group > .pref-row > div:first-child { flex: 1 1 260px; min-width: 0; }
 .pref-row strong { font-size: var(--t-md); font-weight: 620; }
 .pref-row p { margin: 3px 0 0; font-size: var(--t-sm); color: var(--fw-muted); line-height: 1.5; max-width: 62ch; }
-.pref-row > :not(:first-child) { flex: none; }
+.pref-row > :not(:first-child) { flex: none; max-width: 100%; }
 .studio .pref-row > .segmented { width: auto; }
 .studio .pref-row > .segmented label { min-width: 84px; }
 .pref-switches { display: grid; grid-template-columns: repeat(2, max-content); gap: var(--s-2) var(--s-5); }
@@ -44,7 +44,7 @@
 .pref-shortcuts dd { display: flex; gap: 4px; align-items: center; color: var(--fw-muted); }
 .preferences kbd { font-family: var(--font-mono); font-size: var(--t-xs); min-width: 24px; text-align: center; padding: 2px 7px; border-radius: 6px; background: var(--fw-raised); box-shadow: inset 0 0 0 1px var(--hairline-strong), 0 1px 0 var(--hairline-strong); color: var(--fw-ink); }
 
-.theme-cards { display: flex; gap: var(--s-3); }
+.theme-cards { display: flex; flex-wrap: wrap; gap: var(--s-3); }
 .theme-card { display: grid; gap: 8px; justify-items: center; cursor: pointer; font-size: var(--t-sm); font-weight: 560; color: var(--fw-muted); }
 .theme-card input { position: absolute; opacity: 0; pointer-events: none; }
 .theme-prev { width: 96px; height: 64px; border-radius: var(--r-md); display: grid; grid-template-columns: 28% 1fr; grid-template-rows: 1fr 1fr; gap: 4px; padding: 6px; box-shadow: inset 0 0 0 1px var(--hairline-strong); transition: box-shadow var(--dur-toggle), transform var(--dur-hover) var(--ease); background: #f4f5fa; }
@@ -81,7 +81,14 @@
   .settings-nav h1 { flex: none; font-size: var(--t-xl); align-self: center; margin-right: var(--s-3); }
   .settings-tab { width: auto; white-space: nowrap; padding: 8px 12px; flex: none; }
   .pref-group > .pref-row { flex-direction: column; align-items: flex-start; gap: var(--s-3); }
-  .pref-group > .pref-row > div:first-child { flex: none; }
+  .pref-group > .pref-row > div:first-child { flex: none; max-width: 100%; }
   .pref-group > .pref-row > :not(:first-child) { align-self: flex-start; }
   .theme-prev { width: 80px; }
+}
+/* The smallest window with the largest text leaves about 257px. */
+@media (max-width: 480px) {
+  .studio .settings-layout .preferences { min-width: 0; }
+  .studio .settings-layout .pref-group:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+  .pref-group > .pref-row { padding: var(--s-4); }
+  .studio .settings-layout .pref-glance { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
 }

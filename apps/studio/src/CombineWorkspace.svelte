@@ -1,17 +1,19 @@
 <script lang="ts">
   import { intoView } from "./intoView";
+  import { track } from "./controls/track";
   import { watchSize } from "./watchSize";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
-  import { isMac } from "./interfaceScale";
+  import { heic } from "./heic.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ShowResult from "./workspace/ShowResult.svelte";
   import PanelHead from "./PanelHead.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import type { ManagerItem } from "./FileManager.svelte";
   import DropStart from "./DropStart.svelte";
-  import { explain } from "./errors";
+  import { ended, explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { untrack, tick } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
@@ -206,7 +208,9 @@
   });
   /** Edge of the proxy each image currently shows; never reactive. */
   const shown = new Map<string, number>();
+  let unseen = $state<string[]>([]), previewTry = $state(0);
   $effect(() => {
+    void previewTry;
     const edge = proxyEdge, wanted = ordered.map((f) => f.id), visible = active;
     if (!edge || !visible) return;
     const controller = new AbortController();
@@ -221,6 +225,9 @@
             shown.set(id, edge);
             previews = { ...untrack(() => previews), [id]: src };
           }
+          if (controller.signal.aborted) break;
+          const others = untrack(() => unseen).filter((x) => x !== id && wanted.includes(x));
+          unseen = src || shown.has(id) ? others : [...others, id];
         } catch { /* The cell keeps its placeholder. */ }
       }
     })();
@@ -251,8 +258,7 @@
       onsaved?.(saved, settings);
       status = `${saved.name} is ready. Your originals are unchanged.`;
     } catch (e) {
-      error = explain(e);
-      status = "No new image was saved. Your originals are unchanged.";
+      [error, status] = ended(e, "No new image was saved. Your originals are unchanged.");
     } finally {
       busy = false; stage = "";
     }
@@ -287,7 +293,7 @@
   </div>
   {#if files.length}<div class="selection-bar"><span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="secondary" onclick={() => onchoose(true)} disabled={busy}>+ Add images</button></div>{/if}
 </section>
-  <DropStart icon="combine" title="Drop two or more images" label="Choose images" {hovering} note={imageInputs(isMac).join(" · ")}>
+  <DropStart icon="combine" title="Drop two or more images" label="Choose images" {hovering} note={imageInputs(heic.open).join(" · ")}>
     {#snippet actions()}<button class="choose" onclick={() => onchoose(false)}>Choose images</button>{/snippet}
   </DropStart>
 {:else}
@@ -315,7 +321,7 @@
         <span class="combine-dimensions">{#if sheet}{sheet.width.toLocaleString()} × {sheet.height.toLocaleString()} px{:else}Preview{/if}</span>
         <div class="combine-zoom" role="group" aria-label="Preview zoom">
           <button aria-label="Zoom out" title="Zoom out" disabled={!sheet} onclick={() => setZoom(zoom / 1.25)}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
-          <input type="range" min="2" max="800" step="1" value={zoomPercent} disabled={!sheet} aria-label="Zoom" aria-valuetext={`${zoomPercent}%`} oninput={(e) => setZoom(Number(e.currentTarget.value) / 100)} />
+          <input type="range" min="2" max="800" step="1" value={zoomPercent} style={track(zoomPercent, 2, 800)} disabled={!sheet} aria-label="Zoom" aria-valuetext={`${zoomPercent}%`} oninput={(e) => setZoom(Number(e.currentTarget.value) / 100)} />
           <button aria-label="Zoom in" title="Zoom in" disabled={!sheet} onclick={() => setZoom(zoom * 1.25)}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
           <output>{zoomPercent}%</output>
           <button class="combine-zoom-text" aria-pressed={zoomMode === "fit"} disabled={!sheet} onclick={() => (zoomMode = "fit")}>Fit</button>
@@ -354,6 +360,7 @@
           </div>
         {/if}
       </div>
+      {#if unseen.length}<p class="combine-note" role="status">{unseen.length === 1 ? "1 picture could" : `${unseen.length} pictures could`} not be shown here. The arrangement is still right. <button type="button" class="text-link" onclick={() => previewTry++}>Try again</button></p>{/if}
       <p class="combine-note">
         {#if sheet?.reduced}Images were scaled to {sheet.size} px so the result stays under 150 megapixels.{:else if sheet}{ordered.length} images · {layout === "grid" ? `${sheet.columns} × ${sheet.rows} grid · ` : ""}{sizeMode === "original" ? "original sizes" : `${sizeLabel.toLowerCase()} ${sheet.size} px`}{/if}
       </p>
@@ -361,6 +368,15 @@
 
     <section class="combine-settings pdf-settings" tabindex="0" aria-label="Combine settings">
       <PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
+      {#if saved}
+        {#key saved}<ShowResult />{/key}
+        <div class="combine-saved" role="group" aria-label="Saved image">
+          <strong>{saved.name}</strong>
+          <p>{saved.width.toLocaleString()} × {saved.height.toLocaleString()} px · {bytes(saved.bytes)} · {saved.images} images</p>
+          {#if savedSignature !== signature}<p>Saved with earlier settings. Combine again to apply your changes.</p>{/if}
+          <div><button onclick={() => access("open_result")}>Open</button><button onclick={() => access("reveal_result")}>Show in folder</button></div>
+        </div>
+      {/if}
       <fieldset disabled={busy}>
         <legend class="sr-only">Arrangement</legend>
         <div class="combine-presets" role="radiogroup" aria-label="Arrangement">
@@ -391,7 +407,7 @@
         <SliderField label="Spacing" min={0} max={200} bind:value={gap} defaultValue={16} unit="px" valuetext={(v) => `${v} pixels`} />
 
         <div class="combine-field">
-          <span>Background</span>
+          <span class="form-label">Background</span>
           <div class="combine-swatches" role="group" aria-label="Background colour">
             {#each swatches as colour}<button class="swatch" style:background={colour} aria-label={`Background ${colour}`} aria-pressed={!clear && background === colour} onclick={() => { background = colour; transparent = false; }}></button>{/each}
             <button class="swatch checker" aria-label="Transparent background" aria-pressed={clear} disabled={format === "jpeg"} title={format === "jpeg" ? "JPEG has no transparency" : "Transparent"} onclick={() => (transparent = true)}></button>
@@ -424,19 +440,11 @@
         </details>
       </fieldset>
 
-      {#if saved}
-        <div class="combine-saved" role="group" aria-label="Saved image">
-          <strong>{saved.name}</strong>
-          <p>{saved.width.toLocaleString()} × {saved.height.toLocaleString()} px · {bytes(saved.bytes)} · {saved.images} images</p>
-          {#if savedSignature !== signature}<p>Saved with earlier settings. Combine again to apply your changes.</p>{/if}
-          <div><button onclick={() => access("open_result")}>Open</button><button onclick={() => access("reveal_result")}>Show in folder</button></div>
-        </div>
-      {/if}
       <p class="help">Originals are never changed and existing files are never replaced. Metadata such as GPS location is not copied.</p>
     </section>
     {/snippet}
     {#snippet wsFooter()}
-  <ToolActionBar failure={error} primaryLabel={`Combine ${ordered.length} images`} primaryDisabled={!ready} {busy} count={ordered.length} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the size, spacing and file name values." : error} progress={completed} progressMax={total} progressLabel="Images placed" onprimary={combine} oncancel={cancel} />
+  <ToolActionBar failure={error} primaryLabel={`Combine ${ordered.length} images`} primaryDisabled={!ready} {busy} count={ordered.length} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the size, spacing and file name values." : layoutError || error} progress={completed} progressMax={total} progressLabel="Images placed" onprimary={combine} oncancel={cancel} />
     {/snippet}
   </ToolWorkspace>
 {/if}

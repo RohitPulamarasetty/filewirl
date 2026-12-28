@@ -8,6 +8,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, firefox, webkit } from "../website/node_modules/playwright/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
+import { still } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -41,16 +42,14 @@ for (const engine of engines) {
       await page.getByRole("heading", { level: 1, name: "Convert images" }).waitFor();
       await page.locator("main button.choose:visible").first().click();
       await page.locator(".image-stage").first().waitFor();
-      await page.waitForTimeout(500);
       const measure = () => page.evaluate(() => {
         const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.top * 10) / 10, Math.round(b.height * 10) / 10]; };
         return { stage: r(".image-stage"), settings: r(".inspector"), bar: r(".tool-action-bar") };
       });
-      const before = await measure();
+      const before = await still(measure, 500);
       await page.getByRole("button", { name: /Preview selected image|Update edit preview/ }).click();
       await page.getByText(/Preview only\. Nothing saved|Settings changed/).first().waitFor({ timeout: 4000 });
-      await page.waitForTimeout(300);
-      const after = await measure();
+      const after = await still(measure, 300);
       for (const key of ["stage", "settings", "bar"]) {
         assert.deepEqual(after[key]?.[0], before[key]?.[0], `${engine} ${width}px: ${key} moved from ${before[key]} to ${after[key]}`);
       }
@@ -58,6 +57,33 @@ for (const engine of engines) {
       await context.close();
       checked++;
     }
+
+    // A window that grows from small, as a new one does on Linux, unfolds the sidebar at
+    // once: while it slid open, the tools passed through another number of columns.
+    const context = await browser.newContext({ viewport: { width: 800, height: 600 }, reducedMotion: "no-preference" });
+    await context.addInitScript(toolDoubles);
+    const page = await context.newPage();
+    await page.goto(base);
+    await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+    await page.keyboard.press("Control+3");
+    await page.getByRole("heading", { level: 1, name: "PDF tools" }).waitFor();
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      window.__columns = [];
+      const look = () => {
+        const grid = [...document.querySelectorAll(".catalog-grid")].find((g) => g.offsetParent);
+        if (innerWidth === 1160) window.__columns.push(getComputedStyle(grid).gridTemplateColumns.split(" ").length);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await page.setViewportSize({ width: 1160, height: 780 });
+    await page.waitForFunction(() => window.__columns.length);
+    await page.waitForTimeout(700);
+    const columns = await page.evaluate(() => [...new Set(window.__columns)]);
+    assert.equal(columns.length, 1, `${engine}: the tools were drawn in ${columns.join(", then ")} columns while the window grew`);
+    await context.close();
+    checked++;
   } finally { await browser.close(); }
 }
 server.close();

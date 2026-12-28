@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-wirl-settings-get"
+description = "Enables the wirl_settings_get command without any pre-configured scope."
+commands.allow = ["wirl_settings_get"]
+
+[[permission]]
+identifier = "deny-wirl-settings-get"
+description = "Denies the wirl_settings_get command without any pre-configured scope."
+commands.deny = ["wirl_settings_get"]

@@ -106,6 +106,16 @@
           </ol>
         </div>
       </section>
+      <section class="section" aria-labelledby="example-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="example-title">Example</h2></div>
+          <dl class="spec-list tool-example">
+            <div><dt>You have</dt><dd>interview.wav, 480 MB</dd></div>
+            <div><dt>You choose</dt><dd>MP3, 128 kbps</dd></div>
+            <div><dt>You get</dt><dd>interview.mp3, about 43 MB for 45 minutes</dd></div>
+          </dl>
+        </div>
+      </section>
       <section class="section" aria-labelledby="options-title">
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="options-title">Settings you can change</h2></div>
@@ -128,6 +138,27 @@
           </ul>
         </div>
       </section>
+      <section class="section" aria-labelledby="problems-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="problems-title">If something goes wrong</h2></div>
+          <dl class="tool-problems">
+            <div><dt>“Saving AAC needs an AAC encoder”</dt><dd>On Linux, install FFmpeg, or choose MP3 or Opus.</dd></div>
+            <div><dt>“uses an audio format Filewirl can't decode”</dt><dd>The file may be protected, or use a rare codec. An installed FFmpeg adds more.</dd></div>
+            <div><dt>“The result is longer than a WAV file can hold”</dt><dd>Choose FLAC.</dd></div>
+          </dl>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="systems-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="systems-title">On your system</h2></div>
+          <dl class="tool-options">
+            <div><dt>MP4 and MOV on macOS</dt><dd>Opened with Apple's own codecs.</dd></div>
+            <div><dt>MP4 and MOV on Windows</dt><dd>Uses Windows' own codecs. HEVC video needs HEVC Video Extensions from the Microsoft Store.</dd></div>
+            <div><dt>MP4 and MOV on Linux</dt><dd>H.264 and HEVC video needs FFmpeg from your distribution. WebM and MKV with open codecs work without it.</dd></div>
+            <div><dt>Saving M4A and AAC</dt><dd>Built into macOS and Windows. Linux needs FFmpeg; MP3, Opus and FLAC work everywhere.</dd></div>
+          </dl>
+        </div>
+      </section>
       <section class="section" aria-labelledby="questions-title">
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="questions-title">Questions</h2></div>
@@ -143,9 +174,10 @@
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="related-title">Related tools</h2></div>
           <ul class="tool-list tool-related">
-            <li><a href="/tools/join-audio">Join audio</a></li>
+            <li><a href="/tools/video-to-audio">Video to audio</a></li>
             <li><a href="/tools/split-audio">Split audio</a></li>
             <li><a href="/tools/edit-audio-tags">Edit audio tags</a></li>
+            <li><a href="/tools/join-audio">Join audio</a></li>
           </ul>
         </div>
       </section>

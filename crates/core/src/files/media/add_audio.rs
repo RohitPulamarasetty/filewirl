@@ -310,7 +310,7 @@ pub(crate) fn run(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Err
         }
     }
     let mixed = tempfile::Builder::new()
-        .prefix("filewirl-mix-")
+        .prefix(&crate::scratch::temporary_prefix("mix"))
         .suffix(".wav")
         .tempfile()?;
     if render(ctx, &mut tracks, seconds, &mixed)? {
@@ -320,7 +320,7 @@ pub(crate) fn run(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Err
     }
     let encoded = if apple {
         let target = tempfile::Builder::new()
-            .prefix("filewirl-mix-")
+            .prefix(&crate::scratch::temporary_prefix("mix"))
             .suffix(".m4a")
             .tempfile()?;
         let mut args: Vec<std::ffi::OsString> = afconvert_args("m4a", 16, Some(192), None, false)

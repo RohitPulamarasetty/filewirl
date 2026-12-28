@@ -321,7 +321,13 @@ pub fn split_image(
         Some(name) => OsString::from(name),
         None => OsString::from(format!("{stem}-tiles")),
     };
-    let output = output::commit_directory(stage, &directory, &folder, cancel)?;
+    let output = output::commit_directory(
+        stage,
+        &directory,
+        &folder,
+        output::Audience::of([&source.path]),
+        cancel,
+    )?;
     Ok(SplitCompleted {
         output,
         tiles: total as u32,

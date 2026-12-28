@@ -1085,7 +1085,7 @@
   {
     "id": "sheet-edit",
     "title": "Edit a table",
-    "description": "Choose and rename columns, filter and sort rows, find and replace, fill gaps, remove duplicates or flip rows and columns. Values stay exactly as written.",
+    "description": "Pick, rename, sort and filter, find and replace, fill gaps or remove duplicates.",
     "group": "Spreadsheets",
     "category": "spreadsheets",
     "categories": [

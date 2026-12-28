@@ -126,10 +126,6 @@ h1 {
   color: var(--muted);
   flex-shrink: 0;
 }
-.done {
-  margin-left: auto;
-  font-size: 10px;
-}
 .preview-area {
   display: flex;
   flex-direction: column;
@@ -171,23 +167,6 @@ h1 {
   box-shadow: 0 4px 12px #0000000b;
 }
 .image-stage > p,
-.no-preview {
-  color: var(--muted);
-  font-size: 11px;
-  text-align: center;
-}
-.no-preview > span {
-  font-size: 35px;
-  display: block;
-  margin-bottom: 14px;
-}
-.no-preview p {
-  max-width: 210px;
-  line-height: 1.6;
-}
-.no-preview small {
-  font-size: 9px;
-}
 .image-caption {
   margin: 14px 0;
   display: flex;
@@ -445,6 +424,12 @@ textarea.licenses {
   cursor: crosshair;
   z-index: 1;
 }
+/* Room around the picture, so handles on its own edge are whole and can be pressed. */
+.crop-box {
+  box-sizing: border-box;
+  padding: 16px;
+  overflow: visible;
+}
 .crop-reset {
   margin: 10px 0;
   padding: 5px 0;
@@ -590,6 +575,8 @@ textarea.licenses {
   padding: 12px;
 }
 .comparison {
+  /* A drag from the gap between the pictures must not select them. */
+  user-select: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
@@ -597,6 +584,8 @@ textarea.licenses {
   height: 100%;
   min-height: 0;
 }
+.comparison.one { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.comparison.one figcaption { text-align: center; }
 .comparison figure {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -704,11 +693,6 @@ textarea.licenses {
 .sidebar-collapsed
   :is(
     .brand > span,
-    .nav-label,
-    .nav-caption,
-    .tool-search,
-    .sidebar-note,
-    .development,
     .count
   ) {
   display: none;
@@ -954,15 +938,15 @@ input[type="checkbox"],input[type="radio"] { accent-color:var(--accent);width:15
 .category-intro{display:flex;align-items:center;gap:18px}.category-intro p{font-size:12px;color:var(--muted)}.category-intro button{width:auto;margin:0}
 @media(max-width:640px){.category-intro{padding-inline:18px;flex-wrap:wrap}}
 .image-workspace .heading{padding:12px 24px 8px;align-items:center}.image-workspace .heading .eyebrow{display:none}.image-workspace .heading h1{font-size:23px;margin:0;letter-spacing:-.6px}.image-workspace .heading p:last-child{margin:5px 0 0;font-size:12px}.image-workspace .heading .choose{padding:10px 16px}.image-workspace .image-stage{padding:0}.preview-zoom{gap:3px}.preview-zoom>span{font-size:9px}.image-workspace .preview-toolbar{margin-bottom:8px}
-.comparison-controls{justify-content:center;align-items:center;flex-wrap:wrap;font-size:11px;margin-bottom:8px}.comparison-controls button{background:transparent;border:0;border-radius:6px;padding:6px;color:var(--muted)}.comparison-controls button[aria-pressed="true"]{background:var(--surface);color:var(--ink)}.comparison-controls label{display:flex;gap:8px;font-size:11px}
+.comparison-controls{justify-content:center;align-items:center;flex-wrap:wrap;font-size:11px;margin-bottom:8px}.comparison-controls button{background:transparent;border:0;border-radius:6px;padding:6px;color:var(--muted)}.comparison-controls button[aria-pressed="true"]{background:var(--surface);color:var(--ink)}.comparison-controls label{display:flex;align-items:center;gap:8px;font-size:11px;white-space:nowrap}
 .watermark-modes{margin-bottom:20px}.watermark-modes button{flex:1;border:0;background:transparent;color:var(--muted);border-radius:7px;padding:10px}.watermark-modes button[aria-pressed="true"]{background:var(--fw-raised);color:var(--ink)}
 .preview-zoom>span{width:auto;margin-left:5px;align-self:center}.preview-zoom>input{width:70px}.image-workspace .edit-preview-note{font-size:11px;margin-block:6px}
 /* Readable settings: every option at body size, help text one step smaller. */
-:is(.inspector,.pdf-settings) label,:is(.inspector,.pdf-settings) .check{font-size:13px;color:var(--ink)}
-:is(.inspector,.pdf-settings) .check{gap:10px;min-height:30px;margin:2px 0;cursor:pointer}
-:is(.inspector,.pdf-settings) .check input{flex:none;width:16px;height:16px}
-:is(.inspector,.pdf-settings) .help{font-size:12px;line-height:1.5;margin:4px 0 14px}
-:is(.inspector,.pdf-settings) label>span{font-size:12px}
+.pdf-settings label,.pdf-settings .check{font-size:13px;color:var(--ink)}
+.pdf-settings .check{gap:10px;min-height:30px;margin:2px 0;cursor:pointer}
+.pdf-settings .check input{flex:none;width:16px;height:16px}
+.pdf-settings .help{font-size:12px;line-height:1.5;margin:4px 0 14px}
+.pdf-settings label>span{font-size:12px}
 
 /* Welcome, update notice and About */
 .studio button.primary {

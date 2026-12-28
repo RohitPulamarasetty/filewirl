@@ -633,7 +633,7 @@ fn decodable(
     };
     // CAF has 64-bit sizes, so long recordings fit.
     let temp = tempfile::Builder::new()
-        .prefix("filewirl-audio-")
+        .prefix(&crate::scratch::temporary_prefix("audio"))
         .suffix(".caf")
         .tempfile()?
         .into_temp_path();
@@ -664,7 +664,7 @@ fn decodable(
         // Sound the others can't open (HE-AAC, for one): Windows' decoders or
         // an FFmpeg the person installed.
         let wav = tempfile::Builder::new()
-            .prefix("filewirl-audio-")
+            .prefix(&crate::scratch::temporary_prefix("audio"))
             .suffix(".wav")
             .tempfile()?
             .into_temp_path();
@@ -959,6 +959,9 @@ fn run_tool(
         if let Some(status) = child.try_wait()? {
             if status.success() {
                 return Ok(());
+            }
+            if crate::ran_out_of_memory(status) {
+                return Err(Error::OutOfMemory);
             }
             let err = errors.and_then(|t| t.join().ok()).unwrap_or_default();
             let line = err
@@ -1901,6 +1904,7 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
             Err(e) => return Err(e),
         };
         drop(copy);
+        super::video::note_dropped_tracks(ctx, done, input, &to);
         let info = mp4_info(target.path()).map_err(|_| Error::InvalidOutput)?;
         if info.seconds <= 0.0 {
             return Err(Error::InvalidOutput);
@@ -1933,7 +1937,6 @@ fn system_export_honours(o: &super::FileToolOptions) -> bool {
         && o.fade_out.is_none_or(|f| f == 0.0)
 }
 
-/// Save a video's soundtrack as audio.
 /// An engine message without its `[reader @ 0x…]` prefix.
 pub(crate) fn plain_reason(line: &str) -> &str {
     let mut rest = line.trim();
@@ -1945,6 +1948,17 @@ pub(crate) fn plain_reason(line: &str) -> &str {
     rest.trim_end_matches('.')
 }
 
+/// Whether a video certainly has no sound; false when that cannot be told.
+fn silent(input: &Path) -> bool {
+    match mp4_info(input) {
+        Ok(info) => info.width > 0 && info.codec.is_empty() && info.sample_rate == 0,
+        Err(_) => super::video::describe(input).is_some_and(|tracks| {
+            !tracks.is_empty() && tracks.iter().all(|(label, _)| label != "Audio")
+        }),
+    }
+}
+
+/// Save a video's soundtrack as audio.
 pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
     let to = ctx.target().unwrap_or_else(|| "m4a".into());
     // Pure-Rust decoding handles AAC, ALAC, MP3, FLAC and Vorbis tracks; the
@@ -1953,6 +1967,12 @@ pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result
     let engine = media_engine().is_some();
     for input in ctx.inputs() {
         ctx.cancel.check()?;
+        if silent(input) {
+            return Err(Error::InvalidInput(format!(
+                "{} has no sound to save.",
+                display_name(input)
+            )));
+        }
         let plain = system_export_honours(ctx.options());
         if engine || open_audio(input).is_ok() || (plain && to == "m4a" && system_media_available())
         {
@@ -1965,6 +1985,7 @@ pub(crate) fn video_audio(ctx: &Context, done: &mut FileToolCompleted) -> Result
     }
     let mut sub = Vec::new();
     for input in ctx.inputs() {
+        super::video::note_first_sound(done, input);
         if engine || open_audio(input).is_ok() {
             sub.push(input.clone());
             continue;
@@ -2716,6 +2737,21 @@ mod tests {
     }
 
     #[test]
+    fn a_video_without_sound_is_not_called_damaged() {
+        let dir = tempfile::tempdir().unwrap();
+        let clips = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codecs");
+        let silent = dir.path().join("silent.mp4");
+        std::fs::copy(clips.join("h264-1080.mp4"), &silent).unwrap();
+        let options = FileToolOptions {
+            to: Some("wav".into()),
+            ..Default::default()
+        };
+        let error = run(&request("video-audio", vec![silent], options)).unwrap_err();
+        assert_eq!(error.to_string(), "silent.mp4 has no sound to save.");
+        assert!(!super::silent(&clips.join("h264-aac.mp4")));
+    }
+
+    #[test]
     fn media_engine_formats_when_available() {
         if media_engine().is_none() {
             return;
@@ -3278,6 +3314,14 @@ mod system_export_tests {
 #[cfg(all(test, unix))]
 mod pipe_tests {
     use super::*;
+
+    /// The file is fine: nobody should be told it may be damaged.
+    #[test]
+    fn a_tool_ended_for_memory_is_not_blamed_on_the_file() {
+        let args = ["-c", "kill -9 $$"].map(std::ffi::OsStr::new);
+        let error = run_tool("/bin/sh", &args, &Cancellation::default()).unwrap_err();
+        assert!(matches!(error, Error::OutOfMemory), "{error}");
+    }
 
     #[test]
     fn a_tool_that_reports_a_lot_of_errors_still_finishes() {

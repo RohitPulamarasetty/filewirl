@@ -190,6 +190,87 @@ pub fn inspect(path: &Path, cancel: &Cancellation) -> Result<ImageInfo, Error> {
     })
 }
 
+/// The actual pixels of a picture from a point on, up to `width` by `height`, for
+/// comparing fine detail. The part ends where the picture does; the reply says
+/// how large the whole picture is.
+pub fn make_detail(
+    path: &Path,
+    from: crate::DetailPoint,
+    width: u32,
+    height: u32,
+    cancel: &Cancellation,
+) -> Result<crate::ImagePreview, Error> {
+    if !(1..=2048).contains(&width) || !(1..=2048).contains(&height) {
+        return Err(Error::InvalidOptions(
+            "Preview bounds must be between 1 and 2048 pixels.".into(),
+        ));
+    }
+    let input = load(path, cancel)?;
+    let mut source = decoder(&input.bytes, input.format)?;
+    let orientation = source.orientation()?;
+    let icc = profile(&mut source, &input.bytes, input.format)?;
+    let image = raster(source)?;
+    drop(input.bytes);
+    cancel.check()?;
+    let swaps = matches!(
+        orientation,
+        Orientation::Rotate90
+            | Orientation::Rotate270
+            | Orientation::Rotate90FlipH
+            | Orientation::Rotate270FlipH
+    );
+    let (full_width, full_height) = if swaps {
+        (image.height(), image.width())
+    } else {
+        image.dimensions()
+    };
+    let (left, top) = (from.x, from.y);
+    if left >= full_width || top >= full_height {
+        return Err(Error::InvalidOptions(
+            "Choose a point inside the picture.".into(),
+        ));
+    }
+    let (width, height) = (width.min(full_width - left), height.min(full_height - top));
+    // Only the part is turned, so a large photo is never held twice.
+    let (right, bottom) = (full_width - left - width, full_height - top - height);
+    let (x, y) = match orientation {
+        Orientation::NoTransforms => (left, top),
+        Orientation::FlipHorizontal => (right, top),
+        Orientation::FlipVertical => (left, bottom),
+        Orientation::Rotate180 => (right, bottom),
+        Orientation::Rotate90 => (top, right),
+        Orientation::Rotate270 => (bottom, left),
+        Orientation::Rotate90FlipH => (top, left),
+        Orientation::Rotate270FlipH => (bottom, right),
+    };
+    let (w, h) = if swaps {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    let mut part = image.crop_imm(x, y, w, h);
+    drop(image);
+    part.apply_orientation(orientation);
+    if let Some(profile) = &icc {
+        part = crate::colour::to_srgb(part, profile, cancel)?;
+    }
+    let mut bytes = BoundedBytes::with_limit(20 * 1024 * 1024);
+    image::codecs::png::PngEncoder::new(&mut bytes).write_image(
+        part.as_bytes(),
+        width,
+        height,
+        part.color().into(),
+    )?;
+    Ok(crate::ImagePreview {
+        png: bytes.into_inner(),
+        width,
+        height,
+        source_width: full_width,
+        source_height: full_height,
+        has_icc_profile: icc.is_some(),
+    })
+}
+
 /// Bounded, metadata-free display preview; never writes to the filesystem.
 pub fn make_preview(
     path: &Path,
@@ -382,21 +463,22 @@ pub fn convert(
     )?;
     let exif = metadata.as_ref().map(|packet| packet.bytes.as_slice());
     progress(Stage::Decoding);
-    let mut source = decoder(&input.bytes, input.format)?;
-    let orientation = source.orientation()?;
-    let source_icc = profile(&mut source, &input.bytes, input.format)?;
-    let mut icc = source_icc.clone();
-    let has_alpha = source.color_type().has_alpha();
-    if is_deep(source.color_type())
-        && matches!(request.to, Format::Png | Format::Tiff | Format::Jxl)
-    {
-        return Err(too_deep());
-    }
-    let mut img = raster(source)?;
     let input_bytes = input.bytes.len() as u64;
-    drop(input.bytes);
-    img.apply_orientation(orientation);
-    cancel.check()?;
+    let (bytes, from, to) = (input.bytes, input.format, request.to);
+    let (mut img, source_icc, has_alpha) = aside(from != Format::Heif, cancel, move || {
+        let mut source = decoder(&bytes, from)?;
+        let orientation = source.orientation()?;
+        let source_icc = profile(&mut source, &bytes, from)?;
+        let has_alpha = source.color_type().has_alpha();
+        if is_deep(source.color_type()) && matches!(to, Format::Png | Format::Tiff | Format::Jxl) {
+            return Err(too_deep());
+        }
+        let mut img = raster(source)?;
+        drop(bytes);
+        img.apply_orientation(orientation);
+        Ok((img, source_icc, has_alpha))
+    })?;
+    let mut icc = source_icc.clone();
     let options = &request.options;
     let colour_converted = icc.is_some() && options.colour_policy == ColourPolicy::Srgb;
     if colour_converted {
@@ -636,27 +718,32 @@ pub fn convert(
         metadata.as_ref(),
         cancel,
     )?;
-    let mut output_decoder = decoder(&bytes, request.to)?;
-    if profile(&mut output_decoder, &bytes, request.to).map_err(|_| Error::InvalidOutput)? != icc {
-        return Err(Error::InvalidOutput);
-    }
-    let check = DynamicImage::from_decoder(output_decoder)?;
-    if check.dimensions() != (width, height) {
-        return Err(Error::InvalidOutput);
-    }
-    // JPEG XL output is lossless: every decoded sample must match. The modern
-    // decoders return RGB or RGBA, so greyscale is compared after expansion.
-    if let Some(encoded) = lossless {
-        let same = match check.color() {
-            ColorType::Rgba8 => check.as_bytes() == encoded.to_rgba8().as_raw().as_slice(),
-            ColorType::Rgb8 => check.as_bytes() == encoded.to_rgb8().as_raw().as_slice(),
-            _ => false,
-        };
-        if !same {
+    let (to, expected_icc) = (request.to, icc.clone());
+    let bytes = aside(to != Format::Heif, cancel, move || {
+        let mut output_decoder = decoder(&bytes, to)?;
+        if profile(&mut output_decoder, &bytes, to).map_err(|_| Error::InvalidOutput)?
+            != expected_icc
+        {
             return Err(Error::InvalidOutput);
         }
-    }
-    drop(check);
+        let check = DynamicImage::from_decoder(output_decoder)?;
+        if check.dimensions() != (width, height) {
+            return Err(Error::InvalidOutput);
+        }
+        // JPEG XL output is lossless: every decoded sample must match. The modern
+        // decoders return RGB or RGBA, so greyscale is compared after expansion.
+        if let Some(encoded) = lossless {
+            let same = match check.color() {
+                ColorType::Rgba8 => check.as_bytes() == encoded.to_rgba8().as_raw().as_slice(),
+                ColorType::Rgb8 => check.as_bytes() == encoded.to_rgb8().as_raw().as_slice(),
+                _ => false,
+            };
+            if !same {
+                return Err(Error::InvalidOutput);
+            }
+        }
+        Ok(bytes)
+    })?;
     let current = fs::metadata(&input.path)?;
     if current.len() != input.metadata.len()
         || current.modified().ok() != input.metadata.modified().ok()
@@ -698,6 +785,7 @@ pub fn convert(
         request.output_dir.as_deref().unwrap_or(parent),
         request.to.extension(),
         name.as_deref(),
+        output::Audience::of([&input.path]),
         cancel,
     )?;
     Ok(Completed {
@@ -767,7 +855,6 @@ pub const AVIF_QUALITY: u8 = 70;
 /// Default HEIC quality when none is chosen.
 pub const HEIC_QUALITY: u8 = 80;
 
-/// [`encode`], giving up as soon as the job is cancelled.
 /// A sheet or tile made by Combine and Split. WebP follows the quality like
 /// JPEG does, and keeps every pixel at 100.
 pub(crate) fn encode_at_quality(
@@ -789,6 +876,8 @@ pub(crate) fn encode_at_quality(
         cancel,
     )
 }
+
+/// [`encode`], giving up as soon as the job is cancelled.
 pub(crate) fn encode_interruptible(
     image: &mut DynamicImage,
     to: Format,
@@ -798,25 +887,51 @@ pub(crate) fn encode_interruptible(
     png_compression: PngCompression,
     cancel: &Cancellation,
 ) -> Result<Vec<u8>, Error> {
-    if to != Format::Avif {
-        return encode(image, to, quality, icc, exif, png_compression);
-    }
-    // The AVIF encoder is one long call, so it runs aside while this thread
-    // watches for cancellation. The image is lent to it rather than copied; a
-    // cancelled encode is abandoned and ends with the worker process.
+    // The image is lent to the encoder rather than copied.
     let owned = std::mem::replace(image, DynamicImage::new_rgb8(1, 1));
-    let (send, receive) = std::sync::mpsc::channel();
-    std::thread::Builder::new().spawn(move || {
-        let bytes = encode(&owned, to, quality, None, None, png_compression);
-        let _ = send.send((owned, bytes));
+    let (icc, exif) = (icc.map(<[u8]>::to_vec), exif.map(<[u8]>::to_vec));
+    let (owned, bytes) = aside(to != Format::Heif, cancel, move || {
+        let bytes = encode(
+            &owned,
+            to,
+            quality,
+            icc.as_deref(),
+            exif.as_deref(),
+            png_compression,
+        );
+        Ok((owned, bytes))
     })?;
+    *image = owned;
+    bytes
+}
+
+/// Runs one long step on a thread of its own while this one watches for a
+/// cancel, which is then answered at once. The abandoned step ends with the
+/// worker process, so it must not write files. The system's HEIC codec stays on
+/// the calling thread (`apart` false), which Windows has set up for it.
+fn aside<T: Send + 'static>(
+    apart: bool,
+    cancel: &Cancellation,
+    work: impl FnOnce() -> Result<T, Error> + Send + 'static,
+) -> Result<T, Error> {
+    use std::sync::mpsc::{RecvTimeoutError, channel};
+    cancel.check()?;
+    if !apart {
+        let done = work()?;
+        cancel.check()?;
+        return Ok(done);
+    }
+    let (send, receive) = channel();
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let _ = send.send(crate::modern::contained(work));
+        })?;
     loop {
-        use std::sync::mpsc::RecvTimeoutError;
-        match receive.recv_timeout(std::time::Duration::from_millis(100)) {
-            Ok((owned, bytes)) => {
-                *image = owned;
+        match receive.recv_timeout(std::time::Duration::from_millis(50)) {
+            Ok(done) => {
                 cancel.check()?;
-                return bytes;
+                return done;
             }
             Err(RecvTimeoutError::Timeout) => cancel.check()?,
             Err(RecvTimeoutError::Disconnected) => return Err(Error::InvalidOutput),
@@ -1469,6 +1584,22 @@ pub fn tiff_rgb_profile(bytes: &[u8]) -> Result<Option<Vec<u8>>, Error> {
 mod writer_tests {
     use super::*;
     use image::{Rgba, RgbaImage};
+    #[test]
+    fn a_cancel_does_not_wait_for_a_long_step() {
+        let cancel = std::sync::Arc::new(Cancellation::default());
+        let (other, started) = (cancel.clone(), Instant::now());
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            other.cancel();
+        });
+        let result = aside(true, &cancel, || {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            Ok(())
+        });
+        assert!(matches!(result, Err(Error::Cancelled)));
+        assert!(started.elapsed().as_secs() < 5);
+    }
+
     #[test]
     fn seekable_output_bounds_are_enforced_before_allocation() {
         use std::io::{Seek, SeekFrom, Write};

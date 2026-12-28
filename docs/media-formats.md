@@ -26,6 +26,12 @@ These are not in the media engine. Filewirl uses what is on the computer, in thi
 
 Settings › Advanced shows which of these your computer has. An installed FFmpeg is found on `PATH` and in the usual folders. Filewirl never downloads one.
 
+## HEIC photos
+
+A HEIC photo is an HEVC picture, so the same patents apply. macOS opens and saves it without anything extra. Windows needs Microsoft's HEIF Image Extensions and HEVC Video Extensions. Linux needs libheif with its HEVC plugins, and some distributions no longer install the plugin by default (Ubuntu 26.04 is one).
+
+We looked again in December 2026 at shipping a decoder for Windows and Linux. The code is available under LGPL, but the HEVC patent pools are still active and license whoever distributes a decoder. Filewirl is free and has no such licence, so it uses the codec your system provides and says what is missing. AVIF is included everywhere and is about as small.
+
 ## Limits
 
 - On a Mac without FFmpeg, MP4, MOV and M4V take a size preset only. Quality, bitrate and target size need FFmpeg, because Apple's converter has no such setting.

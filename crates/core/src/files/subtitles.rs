@@ -210,7 +210,7 @@ fn job(input: &Path, decode: &[&str], encode: Option<&str>) -> Result<Job, Error
 /// A private folder for the engine's text files.
 fn workspace() -> Result<tempfile::TempDir, Error> {
     Ok(tempfile::Builder::new()
-        .prefix("filewirl-subs-")
+        .prefix(&crate::scratch::temporary_prefix("subs"))
         .tempdir()?)
 }
 
@@ -277,6 +277,9 @@ pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
         }
         let dir = workspace()?;
         let text_tracks = found.len() - pictures;
+        // Every track is read before the first is saved, so a file that fails
+        // half way leaves nothing behind.
+        let mut ready = Vec::new();
         for (index, track) in found.iter().enumerate() {
             if !is_text(&track.codec) {
                 continue;
@@ -302,6 +305,9 @@ pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
             } else {
                 name
             };
+            ready.push((bytes, name));
+        }
+        for (bytes, name) in ready {
             ctx.publish(done, &bytes, input, to.extension(), Some(&name))?;
         }
     }

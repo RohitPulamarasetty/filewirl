@@ -54,10 +54,11 @@ try {
       const real = window.__TAURI_INTERNALS__.invoke;
       window.__TAURI_INTERNALS__.invoke = async (command, args) => {
         if (command === "preview_bytes") return new Uint8Array(file).buffer;
+        if (command === "document_layout") return Array.from({ length: 30 }, () => [595, 842]);
         if (command === "document_pages") {
           const draw = (page) => ({ page, width: 595, height: 842, picture: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="595" height="842"><rect width="595" height="842" fill="white"/><text x="60" y="120" font-size="40">Page ${page}</text></svg>`)}` });
-          (window.__asked ??= []).push(args.from);
-          return { total: 30, pages: Array.from({ length: Math.min(4, 31 - args.from) }, (_, i) => draw(args.from + i)) };
+          for (const page of args.pages) (window.__asked ??= []).push(`${page}@${args.maxEdge}`);
+          return args.pages.map(draw);
         }
         return real(command, args);
       };
@@ -77,7 +78,7 @@ try {
       const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
       assert.deepEqual(found.map((v) => `${name} ${v.id} ${v.nodes.map((n) => n.target).join(" ")}`), []);
     };
-    const pager = (name) => page.getByRole("group", { name, exact: true });
+    const pager = (name) => page.getByRole("group", { name: new RegExp(`^${name} of `) });
     await open("slides-convert", "Convert presentations", ".document-preview");
     const shown = page.locator(".show .slide");
     await shown.getByText("Coastal survey").waitFor();
@@ -102,19 +103,22 @@ try {
     await box.fill("17");
     await page.keyboard.press("Enter");
     await page.locator('[data-page="17"]').waitFor();
-    await page.waitForFunction(() => { const p = document.querySelector('[data-page="17"]')?.getBoundingClientRect(), r = document.querySelector(".document-preview").getBoundingClientRect(); return p && Math.abs(p.top - r.top - 12) < 4; });
+    await page.waitForFunction(() => { const p = document.querySelector('[data-page="17"]')?.getBoundingClientRect(), r = document.querySelector(".document-preview").getBoundingClientRect(); return p && Math.abs(p.top - r.top - parseFloat(getComputedStyle(document.querySelector(".document-preview")).paddingTop)) < 4; });
     assert.equal(await box.inputValue(), "17");
+    await page.locator('[data-page="17"] img').first().waitFor();
+    assert(!(await page.evaluate(() => window.__asked.some((a) => /^(5|8|11)@/.test(a)))), "pages jumped over are never drawn");
     await page.locator(".document-preview").evaluate((e) => { e.scrollTop = 0; });
     await page.waitForFunction(() => document.querySelector(".pager input").value === "1");
-    const wide = (await page.locator('[data-page="1"]').boundingBox()).width;
+    const wide = (await page.locator(`[data-page="1"] .sheet`).boundingBox()).width;
     await pager("Pages").getByRole("button", { name: "Zoom in" }).click();
     await pager("Pages").getByRole("button", { name: "Zoom in" }).click();
-    assert((await page.locator('[data-page="1"]').boundingBox()).width > wide * 1.3);
+    const wider = (await page.locator(`[data-page="1"] .sheet`).boundingBox()).width;
+    assert(wider > wide * 1.3, `${wide} to ${wider}`);
     await shot("pages");
     // In a narrow result panel the page and zoom controls stay on one line, and no field shows the browser's arrows.
     const bar = await page.evaluate(() => {
       const row = document.querySelector(".pager-row");
-      const lines = (width) => { row.style.width = width; return new Set([...row.querySelectorAll("button")].map((b) => Math.round(b.getBoundingClientRect().top))).size; };
+      const lines = (width) => { row.style.width = width; return new Set([...row.querySelectorAll("button")].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().top))).size; };
       const size = (e) => getComputedStyle(e).fontSize;
       const even = size(row.querySelector("label span")) === size(row.querySelector(".pager > span"));
       const found = { even, narrow: lines("250px"), past: row.querySelector(".pager").scrollWidth > row.clientWidth, field: getComputedStyle(row.querySelector("input")).appearance };

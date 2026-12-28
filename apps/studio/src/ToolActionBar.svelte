@@ -1,5 +1,6 @@
 <script lang="ts">
   let {
+    tool = "",
     primaryLabel,
     primaryDisabled = false,
     busy = false,
@@ -24,6 +25,8 @@
     ontertiary,
     oncancel,
   }: {
+    /** Which tool this bar runs, where one screen serves several: "Done" belongs to the tool that finished. */
+    tool?: string;
     primaryLabel: string;
     primaryDisabled?: boolean;
     busy?: boolean;
@@ -64,10 +67,11 @@
     if (busy) { wasBusy = true; finished = false; clearTimeout(timer); }
     else if (wasBusy) {
       wasBusy = false;
-      if (!untrack(() => failed || stopped)) { finished = true; timer = setTimeout(() => (finished = false), 1800); }
+      if (!untrack(() => failed || stopped || partialNote)) { finished = true; timer = setTimeout(() => (finished = false), 1800); }
     }
     return () => clearTimeout(timer);
   });
+  $effect(() => { void tool; finished = false; });
   // Away from the tool, one toast follows a run from start to end, in place. While the tool is on
   // screen this bar and the result already say both, so only a failure gets a toast there.
   const runKey = "tool-run";
@@ -103,8 +107,8 @@
       if (stopped) dismissKey(runKey); // a choice, not a failure: the dock says it
       else if (failure && !problem && onScreen()) dismissKey(runKey); // the tool's own message is in view
       else if (failed) notify("error", "That didn’t finish", failed, runKey, primaryDisabled ? {} : { actions: [{ label: "Try again", run: retry }] });
-      else if (partialNote) notify("partial", "Finished with some problems", partialNote, runKey, { actions: [...(onScreen() ? [] : [result]), ...(primaryDisabled ? [] : [{ label: "Run again", run: retry }])] });
-      else if (onScreen()) dismissKey(runKey);
+      else if (onScreen()) dismissKey(runKey); // the page lists what was saved and what failed
+      else if (partialNote) notify("partial", "Finished with some problems", partialNote, runKey, { actions: [result, ...(primaryDisabled ? [] : [{ label: "Run again", run: retry }])] });
       else notify("success", "Finished " + what, undefined, runKey, { actions: [result] });
     }
   });
@@ -130,7 +134,7 @@
       {#if problem}<span class="ab-detail action-problem" role={problemRole} id="files-problem">{problem}</span>
         {#if status && !busy && status !== problem}<span class="ab-detail quiet" role="status">{status}</span>{/if}
       {:else if busy && status}<span class="ab-detail" role="status">{status}</span>
-      {:else if status}<span class="ab-detail action-status" class:quiet={!busy} role="status">{status}</span>
+      {:else if status}<span class="ab-detail action-status" class:quiet={!busy && !stopped} role="status">{status}</span>
       {:else if parts.length > 1}<span class="ab-detail">{parts.slice(1).join(" · ")}</span>{/if}
     </div>
     {#if busy && progressMax > 0}
@@ -141,6 +145,10 @@
     {#if !busy && secondaryLabel && onsecondary}<button type="button" class="secondary" aria-label={secondaryAriaLabel || secondaryLabel} disabled={secondaryDisabled} onclick={onsecondary}>{secondaryLabel}</button>{/if}
     {#if !busy && tertiaryLabel && ontertiary}<button type="button" class="secondary" disabled={tertiaryDisabled} onclick={ontertiary}>{tertiaryLabel}</button>{/if}
     {#if busy && oncancel}<button type="button" class="secondary" aria-label={cancelAriaLabel} onclick={() => { oncancel?.(); }}>Cancel</button>{/if}
-    <button type="button" class="primary" aria-label={finished ? primaryLabel : undefined} class:is-busy={busy} class:is-done={finished} disabled={primaryDisabled || busy} onclick={onprimary}>{#if busy}<span class="spin" aria-hidden="true"></span>Working…{:else if finished}<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="M3.5 8.5l3 3 6-7"/></svg>Done{:else}{primaryLabel}{/if}</button>
+    <button type="button" class="primary" aria-label={finished ? primaryLabel : undefined} class:is-busy={busy} class:is-done={finished} disabled={primaryDisabled || busy} onclick={onprimary}><span class="label">{#if busy}<span class="spin" aria-hidden="true"></span>Working…{:else if finished}<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="M3.5 8.5l3 3 6-7"/></svg>Done{:else}{primaryLabel}{/if}</span></button>
   </div>
 </div>
+
+<style>
+  .label { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+</style>

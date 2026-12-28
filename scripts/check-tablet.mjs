@@ -8,6 +8,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, firefox, webkit } from "../website/node_modules/playwright/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
+import { still, within } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -42,15 +43,14 @@ for (const engine of engines) {
       await page.getByRole("heading", { level: 1, name: "Convert images" }).waitFor();
       await page.locator("main button.choose:visible").first().click();
       await page.locator(".image-stage, .stage-frame").first().waitFor();
-      await page.waitForTimeout(400);
-      const stage = await page.locator(".image-stage, .stage-frame").first().boundingBox();
+      const stage = await still(() => page.locator(".image-stage, .stage-frame").first().boundingBox(), 400);
       const main = await page.locator("main").boundingBox();
       assert(stage.width >= main.width - 120, `${where}: the preview is only ${stage.width}px of ${main.width}px`);
       assert(stage.height >= 160, `${where}: the preview is only ${stage.height}px tall`);
       assert.equal(await page.locator(".tw-settings").isVisible(), false, `${where}: settings start closed`);
       await page.locator(".tw-settings-open").click();
-      await page.waitForTimeout(450); // the drawer slides in
-      const drawer = await page.locator(".tw-settings").boundingBox();
+      await page.locator(".tw-settings").waitFor();
+      const drawer = await still(() => page.locator(".tw-settings").boundingBox(), 450); // it slides in
       assert(drawer.x >= 0 && drawer.x + drawer.width <= width + 0.5, `${where}: the drawer leaves the window ${JSON.stringify(drawer)}`);
       assert(drawer.width >= 280, `${where}: the drawer is cramped at ${drawer.width}px`);
       await page.locator(".tw-settings").getByRole("button", { name: "WebP", exact: true }).waitFor();
@@ -59,8 +59,7 @@ for (const engine of engines) {
       assert(action.y + action.height <= height + 0.5 && action.x + action.width <= width + 0.5, `${where}: the action leaves the window`);
       await page.locator(".tw-settings button, .tw-settings [tabindex]").first().focus();
       await page.keyboard.press("Escape");
-      await page.waitForTimeout(150);
-      assert.equal(await page.locator(".tw-settings").isVisible(), false, `${where}: Escape closes the drawer`);
+      assert.ok(await within(2000, async () => !(await page.locator(".tw-settings").isVisible())), `${where}: Escape closes the drawer`);
       assert.equal(await page.locator(".tw-settings-open").isVisible(), true, `${where}: settings can be reopened`);
       await context.close();
       checked++;

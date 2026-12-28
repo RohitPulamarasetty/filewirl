@@ -9,6 +9,8 @@
 <p align="center">
   <a href="https://github.com/RohitPulamarasetty/filewirl/releases/latest"><img src="https://img.shields.io/github/v/release/RohitPulamarasetty/filewirl?label=release&color=4f46e5" alt="Latest release"></a>
   <a href="https://github.com/RohitPulamarasetty/filewirl/actions/workflows/core.yml"><img src="https://github.com/RohitPulamarasetty/filewirl/actions/workflows/core.yml/badge.svg?branch=main" alt="Engine tests"></a>
+  <a href="https://github.com/RohitPulamarasetty/filewirl/releases"><img src="https://img.shields.io/github/downloads/RohitPulamarasetty/filewirl/total?label=GitHub%20downloads&color=4f46e5" alt="Downloads from GitHub releases"></a>
+  <a href="https://github.com/RohitPulamarasetty/filewirl/stargazers"><img src="https://img.shields.io/github/stars/RohitPulamarasetty/filewirl?label=stars&color=4f46e5" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-4f46e5" alt="Apache-2.0 license"></a>
 </p>
 
@@ -116,7 +118,7 @@ Most tools take many files at once and show a preview before you save.
 - **Your originals stay as they are.** Results are new files. Rename files can rename the originals if you choose that, and asks first.
 - **Nothing is overwritten.** If the name is taken, the result becomes `photo-1.webp`, then `photo-2.webp`.
 - **Results are checked before you get them.** An image is decoded again, a PDF is reopened and an archive is listed before the file receives its final name.
-- **A failed or cancelled job leaves nothing behind.** In a batch, one damaged file doesn't stop the others.
+- **A failed or cancelled job leaves nothing behind.** In a batch, one damaged file doesn't stop the others, and files finished before you cancel are kept.
 - **Private details are left out.** Saved photos lose their location and camera data unless you choose to keep them.
 
 ## Studio and Wirl
@@ -174,7 +176,7 @@ Damaged and hostile files are a risk for any converter, so each job runs in its 
 ## Good to know
 
 - HEIC, H.264, HEVC and AAC come from your system. Windows needs Microsoft's extensions for HEIC and HEVC, and Linux needs libheif and FFmpeg. If something is missing, the tool names it.
-- Reading text in scans uses the recogniser on your computer. Linux needs Tesseract installed.
+- Reading text in scans uses the recogniser on your computer. The Linux packages bring their own for English, and use an installed Tesseract for other languages.
 - Document conversion keeps headings, lists, tables, links and pictures, but not the exact page layout.
 - A signature is a picture or typed name on the page, not a certificate.
 - RAR, camera RAW and the old `.doc` and `.ppt` formats aren't supported. The [roadmap](docs/roadmap.md) lists what is wanted next.

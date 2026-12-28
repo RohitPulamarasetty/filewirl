@@ -12,14 +12,14 @@ pub(super) mod edit;
 
 #[derive(Clone, Serialize)]
 pub(super) struct PdfDocument {
-    id: String,
+    pub(super) id: String,
     name: String,
     info: PdfDocumentInfo,
     #[serde(skip)]
-    path: PathBuf,
+    pub(super) path: PathBuf,
     /// The password that opened a protected file; never sent to the renderer.
     #[serde(skip)]
-    password: Option<String>,
+    pub(super) password: Option<String>,
 }
 /// A protected file waiting for its password.
 #[derive(Clone)]

@@ -7,6 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { soon } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -31,13 +32,14 @@ const axe = async (page, where) => {
   assert.deepEqual(found.map((v) => v.id), [], `${where}: ${JSON.stringify(found.map((v) => v.nodes.map((n) => n.target)))}`);
 };
 
-const doubles = ({ handoff, real = 3, loadFails = false, runFails = false, working = false }) => {
+const doubles = ({ handoff, real = 3, loadFails = false, runFails = false, working = false, name = "Ünïcode photo — a very long name that has to wrap inside the hub.png" }) => {
   const slot = (id, title, kind) => ({ id, title, detail: `${title} detail`, operation: kind ? { kind } : null });
   try { localStorage.setItem("filewirl-welcomed-v1", "yes"); } catch {}
   window.__calls = [];
   window.__channels = {};
   let callbacks = 0, pdfPending = false, filesPending = false;
   window.__handoff = handoff;
+  window.__wirl = { supported: true, drag: "shift", login: false };
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "studio" }, currentWebview: { label: "studio" } },
     transformCallback: () => ++callbacks,
@@ -51,9 +53,13 @@ const doubles = ({ handoff, real = 3, loadFails = false, runFails = false, worki
         const slots = all.slice(0, real);
         while (slots.length < 5) slots.push(slot("", "", null));
         slots.push(slot("more", "More tools", "more_tools"));
-        return { names: ["Ünïcode photo — a very long name that has to wrap inside the hub.png"], count: 1, working, slots };
+        return { names: [name], count: 1, working, slots };
       }
       if (command === "wirl_run") return runFails ? Promise.reject("The disk is full.") : new Promise((r) => (window.__finish = r));
+      if (command === "wirl_reveal") throw "The file is no longer there.";
+      if (command === "wirl_subscribe") { window.__channels.page = args.updates; return null; }
+      if (command === "wirl_settings_get") return window.__wirl;
+      if (command === "wirl_settings_set") return (window.__wirl = { ...window.__wirl, ...args });
       if (command === "subscribe_handoff") { window.__channels.handoff = args.updates; return null; }
       if (command === "accept_handoff") {
         const next = window.__handoff;
@@ -125,16 +131,30 @@ try {
     await page.keyboard.press("5");
     assert.equal(await page.evaluate(() => window.__calls.some(([c]) => c === "wirl_run" || c === "wirl_open_studio")), false, "no fifth position");
     await page.keyboard.press("2");
-    assert.deepEqual(await page.evaluate(() => window.__calls.at(-1)), ["wirl_open_studio", { slot: 1 }]);
+    await soon(() => page.evaluate(() => window.__calls.at(-1)), ["wirl_open_studio", { slot: 1 }]);
     await page.keyboard.press("1");
     await page.getByRole("button", { name: "Cancel" }).click();
-    assert.equal(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_cancel");
+    await soon(() => page.evaluate(() => window.__calls.at(-1)[0]), "wirl_cancel");
     await page.evaluate(() => window.__finish({ names: ["photo.webp"], made: 1, failures: [], cancelled: false }));
     await page.getByRole("button", { name: "Show in folder" }).waitFor();
     await axe(page, `wirl result ${theme}`);
     await page.keyboard.press("Escape");
-    assert.equal(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
+    await soon(() => page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
     assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // The pointer rests on the name when the wheel opens. A tip there would cover
+  // the wheel, so only a name that does not fit has one.
+  for (const [name, tip] of [["photo.png", null], [`${"holiday ".repeat(40)}.png`, `${"holiday ".repeat(40)}.png`]]) {
+    const context = await browser.newContext({ viewport: { width: 420, height: 420 }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    await page.addInitScript(doubles, { name });
+    await page.goto(`${base}/wirl.html`);
+    await page.getByRole("menuitem", { name: "WebP" }).waitFor();
+    assert.equal(await page.locator(".hub .name").getAttribute("title"), null, "no tip before the pointer moves");
+    await page.locator(".hub .name").hover();
+    assert.equal(await page.locator(".hub .name").getAttribute("title"), tip, `the tip of ${name.slice(0, 12)}`);
     await context.close();
   }
 
@@ -167,10 +187,65 @@ try {
       assert.ok(visible.every(Boolean), "no label is covered by the hub");
       // Number keys follow the visible order; the last visible one is More tools.
       await page.keyboard.press(String(n));
-      assert.deepEqual(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_open_studio");
+      await soon(() => page.evaluate(() => window.__calls.at(-1)[0]), "wirl_open_studio");
       await axe(page, `wirl ring of ${n} ${theme}`);
       await context.close();
     }
+
+  // Files held over the wheel: the native side reports the pointer as fractions
+  // of the window, the action under it lights up, and a drop there runs it.
+  for (const size of [420, 630]) {
+    const context = await browser.newContext({ viewport: { width: size, height: size }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null });
+    const page = await context.newPage(), errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`${base}/wirl.html`);
+    await page.getByRole("menuitem", { name: "WebP" }).waitFor();
+    const say = (message) => page.evaluate((m) => window.__channels.page.onmessage(m), message);
+    const last = () => page.evaluate(() => window.__calls.at(-1));
+    await say({ event: "rest" });
+    assert.equal(await page.locator(".disc").count(), 0, "nothing shows at rest");
+    // Dropped before the files were read: the wheel stays up as an ordinary menu.
+    await page.evaluate(() => { window.__channels.page.onmessage({ event: "open", held: true }); window.__channels.page.onmessage({ event: "drop", x: 0.5, y: 0.1 }); });
+    await page.getByRole("button", { name: "Close" }).waitFor();
+    await soon(async () => (await last())[0], "wirl_load", "an early drop chooses nothing");
+    await say({ event: "open", held: true });
+    await page.getByText("Drop on an action").waitFor();
+    await page.getByRole("menuitem", { name: "WebP" }).waitFor(); // the files are read
+    // Four actions: top, right, bottom, left.
+    for (const [x, y, name] of [[0.5, 0.12, "WebP"], [0.88, 0.5, "Compress…"], [0.5, 0.88, "JPEG"], [0.12, 0.5, "More tools"]]) {
+      await say({ event: "over", x, y });
+      await soon(() => page.locator(".seg.over").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label"))), [name]);
+    }
+    await axe(page, `wirl held ${size}`);
+    for (const [x, y] of [[0.5, 0.5], [0.56, 0.6], [0.01, 0.01]]) {
+      await say({ event: "over", x, y });
+      assert.equal(await page.locator(".seg.over").count(), 0, `nothing at ${x}, ${y}`);
+    }
+    await say({ event: "over", x: 0.5, y: 0.12 });
+    await say({ event: "leave" });
+    assert.equal(await page.locator(".seg.over").count(), 0, "leaving clears it");
+    // The page last saw the mouse in an earlier drag. Only the files' place counts now.
+    const old = await page.locator(".seg").nth(1).boundingBox();
+    await page.mouse.move(old.x + old.width / 2, old.y + old.height / 2);
+    await say({ event: "over", x: 0.5, y: 0.5 });
+    assert.deepEqual(await page.locator(".seg").evaluateAll((l) => l.filter((e) => e.matches(":hover, .over")).map((e) => e.getAttribute("aria-label"))), [], "an old mouse position lights nothing");
+    await say({ event: "drop", x: 0.5, y: 0.5 });
+    await soon(async () => (await last())[0], "wirl_close", "the middle does nothing");
+    await say({ event: "open", held: true });
+    await page.getByText("Drop on an action").waitFor();
+    await page.getByRole("menuitem", { name: "WebP" }).waitFor(); // the files are read
+    await say({ event: "drop", x: 0.88, y: 0.5 });
+    await soon(last, ["wirl_open_studio", { slot: 1 }]);
+    await say({ event: "open", held: true });
+    await page.getByText("Drop on an action").waitFor();
+    await page.getByRole("menuitem", { name: "WebP" }).waitFor(); // the files are read
+    await say({ event: "drop", x: 0.5, y: 0.12 });
+    await page.getByRole("button", { name: "Cancel" }).waitFor();
+    await soon(async () => { const run = await last(); return [run[0], run[1]?.slot]; }, ["wirl_run", 0]);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 
   // When an action fails the ring comes back with the reason, and the keyboard still works.
   {
@@ -185,7 +260,7 @@ try {
     assert.equal(await page.getByRole("menuitem").count(), 4, "ring is back after a failure");
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "WebP", "focus returns to the action that failed");
     await page.keyboard.press("Escape");
-    assert.equal(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
+    await soon(() => page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
     assert.deepEqual(errors, []);
     await context.close();
   }
@@ -210,7 +285,7 @@ try {
     await page.getByRole("menuitem", { name: "WebP" }).waitFor();
     await page.keyboard.press("1");
     await page.getByRole("button", { name: "Hide" }).click();
-    assert.equal(await page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
+    await soon(() => page.evaluate(() => window.__calls.at(-1)[0]), "wirl_close");
     await page.evaluate(() => window.__finish({ names: ["a.webp"], made: 1, failures: [], cancelled: true }));
     await page.getByText("Stopped. 1 ready.").waitFor();
     await context.close();
@@ -241,7 +316,7 @@ try {
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: "Wirl and startup", exact: true }).click();
     await page.getByRole("checkbox", { name: "Batch completed" }).uncheck();
-    assert.equal(await page.evaluate(() => window.__calls.findLast(([c]) => c === "notification_set")[1].preferences.batch), false);
+    await soon(() => page.evaluate(() => window.__calls.findLast(([c]) => c === "notification_set")?.[1].preferences.batch), false);
     await page.getByRole("checkbox", { name: "Add" }).waitFor();
     assert.deepEqual(errors, []);
     await context.close();
@@ -269,6 +344,31 @@ try {
         await page.screenshot({ path: `${process.env.FILEWIRL_SHOTS}/settings-${name.split(" ")[0]}-${width}.png` });
       }
     }
+    await context.close();
+  }
+  // When Wirl opens: Settings and the welcome save the same choices, and a
+  // refusal leaves the old one showing.
+  {
+    const context = await browser.newContext({ viewport: { width: 1160, height: 836 }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null });
+    await context.addInitScript(() => localStorage.removeItem("filewirl-welcomed-v1"));
+    const page = await context.newPage();
+    const saved = () => page.evaluate(() => window.__calls.filter(([c]) => c === "wirl_settings_set").map(([, a]) => a));
+    await page.goto(base);
+    const welcome = page.getByRole("dialog", { name: "Welcome to Filewirl" });
+    assert.equal(await welcome.getByRole("checkbox", { name: /Hold Shift while dragging/ }).isChecked(), true);
+    await axe(page, "welcome with Wirl");
+    await welcome.getByRole("button", { name: "Get started" }).click();
+    await soon(saved, [{ drag: "shift", login: true }]);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.locator(".settings-tab").filter({ hasText: "Wirl" }).click();
+    const drag = page.getByRole("radiogroup", { name: "Open Wirl when I drag files" });
+    await drag.getByText("Automatic").click();
+    await page.getByText("Wirl opens for every file drag").waitFor();
+    await page.getByRole("checkbox", { name: "Start" }).uncheck();
+    await page.waitForFunction(() => window.__wirl.login === false);
+    assert.deepEqual((await saved()).slice(1), [{ drag: "automatic" }, { login: false }]);
+    await axe(page, "Wirl settings");
     await context.close();
   }
   // A PDF and a spreadsheet dropped together on an image page: the PDF page
@@ -363,7 +463,7 @@ try {
     await page.getByText("Your new files open next.", { exact: true }).waitFor();
     assert.equal(await page.getByRole("menuitem").count(), 0, "no action can start while one runs");
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
-    assert((await page.evaluate(() => window.__calls)).some(([c]) => c === "wirl_cancel"));
+    await soon(() => page.evaluate(() => window.__calls.some(([c]) => c === "wirl_cancel")), true);
     await context.close();
   }
   {
@@ -380,6 +480,55 @@ try {
     await page.getByRole("status").getByText("WebP · 50%", { exact: true }).waitFor();
     await report(3, 3);
     await page.getByRole("status").getByText("WebP · 3 of 3", { exact: true }).waitFor();
+    await context.close();
+  }
+  {
+    const context = await browser.newContext({ viewport: { width: 420, height: 420 }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null });
+    const page = await context.newPage();
+    const ran = () => page.waitForFunction(() => window.__calls.some(([c]) => c === "wirl_run"));
+    const done = { names: ["photo.webp"], made: 1, failures: [], notices: [], cancelled: false };
+
+    // Files that waited replace the wheel before the older action answers.
+    await page.goto(`${base}/wirl.html`);
+    await page.getByRole("menuitem", { name: "WebP" }).click();
+    await ran();
+    await page.evaluate(() => window.__channels.page.onmessage({ event: "open", held: false }));
+    await page.getByRole("menuitem", { name: "WebP" }).waitFor();
+    await page.evaluate((d) => window.__finish(d), done);
+    await page.waitForTimeout(100);
+    assert(await page.getByRole("menuitem", { name: "WebP" }).isVisible(), "the new wheel stays");
+    assert.equal(await page.getByRole("button", { name: "Show in folder" }).count(), 0);
+
+    // A result that can no longer be shown says so.
+    await page.goto(`${base}/wirl.html`);
+    await page.getByRole("menuitem", { name: "WebP" }).click();
+    await ran();
+    await page.evaluate((d) => window.__finish(d), done);
+    await page.getByRole("button", { name: "Show in folder" }).click();
+    await page.getByRole("alert").getByText("The file is no longer there.").waitFor();
+
+    // What was left out is said, without a tick.
+    await page.goto(`${base}/wirl.html`);
+    await page.getByRole("menuitem", { name: "WebP" }).click();
+    await ran();
+    await page.evaluate((d) => window.__finish(d), { ...done, notices: ["2 links were skipped.", "Another."] });
+    await page.getByText("2 links were skipped. And 1 more.").waitFor();
+    assert.equal(await page.locator("svg.tick").count(), 0);
+    await axe(page, "left out");
+    await context.close();
+  }
+  for (const limited of [false, true]) {
+    // Wayland hides most drags, so there the gesture is not promised.
+    const context = await browser.newContext({ viewport: { width: 1200, height: 900 }, reducedMotion: "reduce" });
+    await context.addInitScript(doubles, { handoff: null });
+    await context.addInitScript((limited) => { window.__wirl.limited = limited; }, limited);
+    const page = await context.newPage();
+    await page.goto(base);
+    await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+    await page.locator(".settings-tab").filter({ hasText: "Wirl" }).click();
+    await page.getByRole("radiogroup", { name: "Open Wirl when I drag files" }).waitFor();
+    assert.equal(await page.getByText("This desktop runs on Wayland").count(), limited ? 1 : 0);
     await context.close();
   }
   console.log("Wirl checks passed.");

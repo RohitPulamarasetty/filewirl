@@ -42,9 +42,13 @@
     "allow-open-result",
     "allow-open-wirl-settings",
     "allow-open-author-page",
+    "allow-open-tool-guide",
+    "allow-document-layout",
+    "allow-preview-detail",
     "allow-open-support-page",
     "allow-app-version",
     "allow-audio-outputs",
+    "allow-heic-support",
     "allow-video-outputs",
     "allow-system-video-outputs",
     "allow-ocr-languages",
@@ -105,6 +109,7 @@
     "allow-enable-file-drop",
     "allow-subscribe-file-drop",
     "allow-run-file-tool",
+    "allow-media-bytes",
     "allow-media-preview",
     "allow-media-codecs",
     "allow-subscribe-handoff",
@@ -113,6 +118,8 @@
     "allow-notification-set",
     "allow-notify-update",
     "allow-integration-status",
-    "allow-integration-set"
+    "allow-integration-set",
+    "allow-wirl-settings-get",
+    "allow-wirl-settings-set"
   ]
 }

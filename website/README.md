@@ -51,7 +51,7 @@ node scripts/check-release-claims.mjs
 
 ## Analytics
 
-Google Analytics is off unless `GA_MEASUREMENT_ID` is set, and then measures visits by default. Visitors can turn it off under Analytics choice in the footer, and the choice is remembered. A browser that sends Do Not Track or Global Privacy Control is asked first in a small card, and nothing loads from Google until it accepts. The other build settings are in `.env.example`.
+Google Analytics is off unless `GA_MEASUREMENT_ID` is set, and then measures visits. Visitors whose time zone is in the EU, EEA, United Kingdom, Switzerland or Quebec, or says nothing about the place, are asked first in a small card, and so is any browser that sends Do Not Track or Global Privacy Control. Nothing loads from Google until they accept. Everyone can change the choice under Analytics choice in the footer, and it is remembered. The list and its reasons are at the top of `analytics.js`; India joins it on 13 May 2027. This is our reading of the rules, not legal advice. The other build settings are in `.env.example`.
 
 ## Assets
 

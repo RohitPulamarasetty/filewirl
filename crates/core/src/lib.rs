@@ -15,6 +15,7 @@ pub mod dpi;
 mod mf;
 mod modern;
 pub mod resources;
+pub mod scratch;
 mod split;
 mod system_codec;
 mod system_frames;
@@ -27,6 +28,7 @@ mod gif;
 mod ico;
 mod image_pdf;
 mod isolate;
+mod label;
 pub mod memory;
 pub use isolate::isolate_decoders;
 mod metadata;
@@ -42,6 +44,7 @@ mod pdf_header;
 mod pdf_images;
 mod pdf_page_labels;
 mod pdf_render;
+mod pdf_repack;
 pub mod pdf_stamp;
 mod pdf_tools;
 mod redact;
@@ -63,7 +66,9 @@ mod watermark;
 mod webp_lossy;
 pub mod wirl;
 
-pub use codec::{convert, inspect, inspect_metadata, make_preview, palette, tiff_rgb_profile};
+pub use codec::{
+    convert, inspect, inspect_metadata, make_detail, make_preview, palette, tiff_rgb_profile,
+};
 pub use types::*;
 
 use sha2::{Digest, Sha256};

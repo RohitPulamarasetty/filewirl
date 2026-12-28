@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #[cfg(test)]
 mod colour;
+mod drag;
 #[cfg(feature = "ui-driver")]
 mod driver;
 mod handoff;
@@ -13,6 +14,7 @@ mod performance;
 mod place;
 mod platform;
 mod runner;
+mod startup;
 mod tray;
 #[cfg(feature = "update-testing")]
 mod update_testing;

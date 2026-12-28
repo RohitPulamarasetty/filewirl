@@ -31,9 +31,8 @@ export function inkEdges(pixels: Uint8ClampedArray, width: number, height: numbe
   return { top: top / height, right: 1 - (right + 1) / width, bottom: 1 - (bottom + 1) / height, left: left / width };
 }
 
-/** The margins that cut only white from every page given, less `spare` millimetres. */
-export async function whiteMargins(pages: PreviewPage[], spare = 3): Promise<Margins | null> {
-  let least: Margins | null = null;
+/** The least white around every page given and those behind `least`; null while all are empty. */
+export async function leastWhite(pages: PreviewPage[], least: Margins | null = null): Promise<Margins | null> {
   for (const page of pages) {
     const image = new Image();
     image.src = page.picture;
@@ -49,7 +48,10 @@ export async function whiteMargins(pages: PreviewPage[], spare = 3): Promise<Mar
     const mm = { top: (ink.top * h) / MM, right: (ink.right * w) / MM, bottom: (ink.bottom * h) / MM, left: (ink.left * w) / MM };
     least = least ? { top: Math.min(least.top, mm.top), right: Math.min(least.right, mm.right), bottom: Math.min(least.bottom, mm.bottom), left: Math.min(least.left, mm.left) } : mm;
   }
-  if (!least) return null;
+  return least;
+}
+/** Margins that cut only white, keeping `spare` millimetres of it. */
+export function whiteMargins(least: Margins, spare = 3): Margins {
   const trim = (v: number) => Math.max(0, Math.floor(v - spare));
   return { top: trim(least.top), right: trim(least.right), bottom: trim(least.bottom), left: trim(least.left) };
 }

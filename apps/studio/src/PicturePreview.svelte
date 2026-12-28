@@ -1,9 +1,12 @@
 <script lang="ts">
   /** One chosen picture, as the tool will read it. */
   import { requestPreview } from "./previewClient";
+  import PreviewProblem from "./PreviewProblem.svelte";
   let { id, name }: { id: string; name: string } = $props();
   let picture = $state<string | null>();
+  let attempt = $state(0);
   $effect(() => {
+    void attempt;
     const wait = new AbortController();
     picture = undefined;
     void requestPreview(id, 1600, wait.signal).then((made) => { if (!wait.signal.aborted) picture = made; });
@@ -13,7 +16,8 @@
 
 <div class="picture-preview">
   {#if picture}<img src={picture} alt={`Preview of ${name}`} />
-  {:else}<p class="help" role="status">{picture === null ? "This picture has no preview. It can still be used." : "Opening the picture…"}</p>{/if}
+  {:else if picture === null}<PreviewProblem text="This picture could not be shown." onretry={() => attempt++} />
+  {:else}<p class="help" role="status">Opening the picture…</p>{/if}
 </div>
 
 <style>

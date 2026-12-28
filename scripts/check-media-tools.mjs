@@ -57,10 +57,10 @@ try {
     await open("video-split", "Split video");
     await chooseOption(panel.getByRole("combobox", { name: "Save as", exact: true }), "webm");
     // The sample lasts 92.5 seconds: one mark a minute in.
-    await page.waitForFunction(() => document.querySelectorAll(".filmstrip .mark").length === 1);
+    await page.waitForFunction(() => document.querySelectorAll(".timeline .mark").length === 1);
     await panel.getByRole("radio", { name: "Equal parts" }).check();
     await panel.getByRole("spinbutton", { name: /Number of parts/ }).fill("4");
-    await page.waitForFunction(() => document.querySelectorAll(".filmstrip .mark").length === 3);
+    await page.waitForFunction(() => document.querySelectorAll(".timeline .mark").length === 3);
     await panel.getByText("lasts about 0:23.1").waitFor();
     assert.deepEqual((await save()).options.parts, 4);
     const again = page.getByRole("button", { name: "Change settings and run again" });
@@ -70,7 +70,7 @@ try {
     // The confirmation goes away even when a setting becomes invalid meanwhile.
     await page.waitForFunction(() => !document.querySelector(".tool-action-bar .primary.is-done"));
     const here = page.getByRole("button", { name: "Split here" });
-    const strip = await page.locator(".filmstrip").boundingBox();
+    const strip = await page.locator(".timeline").boundingBox();
     for (const at of [0.25, 0.75]) {
       await page.mouse.click(strip.x + strip.width * at, strip.y + strip.height / 2);
       await here.click();
@@ -93,7 +93,7 @@ try {
 
     await open("audio-split", "Split audio");
     await panel.getByRole("radio", { name: "Equal parts" }).check();
-    await page.waitForFunction(() => document.querySelectorAll(".wave-card .mark").length === 1);
+    await page.waitForFunction(() => document.querySelectorAll(".timeline .mark").length === 1);
     await shot("split-audio");
     // This window can't play the sample, so a saved recording has no controls and must leave no empty box.
     await page.evaluate(() => {
@@ -115,6 +115,43 @@ try {
     await panel.getByRole("radio", { name: /^Target size/ }).check();
     await panel.getByRole("radio", { name: "10 MB" }).check();
     await shot("target-size");
+    const wide = await page.evaluate(() => [...document.querySelectorAll(".tw-pane-body, .tw-pane-body *")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1).map((e) => e.className));
+    assert.deepEqual(wide, [], "the preview scrolls sideways");
+    // One place to trim: the ends of the timeline, and the boxes that show the same times.
+    const player = page.locator(".media-preview").first();
+    const time = (name) => player.getByRole("slider", { name }).getAttribute("aria-valuetext");
+    assert.deepEqual(await player.getByRole("slider").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label"))), ["Trim start", "Seek", "Trim end"], "one slider for each thing there is to set");
+    const line = await player.locator(".timeline").boundingBox(), middle = line.y + line.height / 2;
+    const pull = async (which, off, by) => {
+      const box = await player.locator(`[data-handle="${which}"]`).boundingBox(), x = box.x + box.width / 2 + off;
+      await page.mouse.move(x, middle);
+      await page.mouse.down();
+      const held = await time(`Trim ${which}`);
+      await page.mouse.move(x + by * line.width, middle, { steps: 6 });
+      await page.mouse.up();
+      return held;
+    };
+    assert.equal(await pull("start", -5, 0.25), "0:00", "taking hold of a handle off its middle does not move it");
+    await pull("end", 4, -0.25);
+    const [from, to] = [await time("Trim start"), await time("Trim end")];
+    assert.match(from, /^0:2[23]/);
+    assert.match(to, /^1:09/);
+    assert.deepEqual([await panel.getByLabel("Start").inputValue(), await panel.getByLabel("End").inputValue()], [from, to], "the boxes show the same times");
+    await page.mouse.click(line.x + line.width / 2, middle);
+    assert.match(await time("Seek"), /^0:46/);
+    assert.deepEqual([await time("Trim start"), await time("Trim end")], [from, to], "a click on the timeline seeks and does not trim");
+    await pull("start", 0, 0.9);
+    const seconds = (t) => t.split(":").reduce((all, part) => all * 60 + +part, 0);
+    const left = seconds(await time("Trim end")) - seconds(await time("Trim start"));
+    assert(left >= 0.09 && left < 0.2, `the handles stop just short of each other, ${left}`);
+    await panel.getByLabel("Start").fill("0:10");
+    assert.equal(await time("Trim start"), "0:10", "a typed time moves the handle");
+    assert.equal(await page.evaluate(() => getSelection().type === "Range"), false, "dragging selects nothing");
+    const [row, pane] = await page.evaluate(() => [document.querySelector(".media-preview .trim-actions"), document.querySelector(".tw-pane-body")].map((e) => e.getBoundingClientRect().bottom));
+    assert(row <= pane, "the kept time stays in view");
+    await shot("trim");
+    await panel.getByLabel("Start").fill("");
+    await panel.getByLabel("End").fill("");
     const fitted = (await save()).options;
     assert.equal(fitted.target_bytes, 10_000_000);
     assert.equal(fitted.quality, undefined);

@@ -53,7 +53,7 @@ jobs:
         run: rustup show active-toolchain
       - name: Install NASM (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y nasm pkg-config zlib1g-dev fonts-noto-core tesseract-ocr libheif1 libheif-plugin-libde265 libheif-plugin-x265 libheif-examples
+        run: bash scripts/ci-apt.sh nasm pkg-config zlib1g-dev fonts-noto-core tesseract-ocr libheif1 libheif-plugin-libde265 libheif-plugin-x265 libheif-examples
       - name: Install NASM (macOS)
         if: runner.os == 'macOS'
         run: brew install nasm
@@ -110,7 +110,7 @@ jobs:
           echo "tools in registry: $n"
           test "$n" -ge 89
       - name: Every tool, sweep
-        run: '"$PY" scripts/sweep-all-tools.py --engine "$ENGINE"'
+        run: '"$PY" scripts/sweep-all-tools.py --engine "$ENGINE" --markdown "$RUNNER_TEMP/tool-sweep.md"'
       - name: Every setting, default against a different value
         run: '"$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --json "$RUNNER_TEMP/settings-matrix.json"'
       - name: Settings and tool matrix
@@ -175,9 +175,15 @@ jobs:
         if: runner.os == 'Windows'
         timeout-minutes: 60
         run: |
+          # Side by side: each seed has its own files, and the runner has four processors.
+          jobs=()
           for seed in 101 102 103; do
-            "$PY" scripts/fuzz-inputs.py --engine "$ENGINE" --rounds 300 --seed "$seed" --keep "$RUNNER_TEMP/defects-$seed"
+            "$PY" scripts/fuzz-inputs.py --engine "$ENGINE" --rounds 300 --seed "$seed" --keep "$RUNNER_TEMP/defects-$seed" > "$RUNNER_TEMP/fuzz-$seed.log" 2>&1 & jobs+=($!)
           done
+          failed=0
+          for id in "${jobs[@]}"; do wait "$id" || failed=1; done
+          tail -n 40 "$RUNNER_TEMP"/fuzz-*.log
+          exit $failed
       # Last on purpose: with FFmpeg and libjxl installed the engine behaves differently, so
       # every other step above runs without them. These rows are skipped without them.
       - name: Rows that need an installed FFmpeg or libjxl (Linux)
@@ -185,14 +191,15 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends ffmpeg libjxl-tools
           ffmpeg -hide_banner -encoders 2>/dev/null | grep -E "libx264|h264" | head -2
-          "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --ffmpeg "$(command -v ffmpeg)" --only "FFmpeg"
-          "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --only "jxl"
+          "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --ffmpeg "$(command -v ffmpeg)" --only "FFmpeg" --json "$RUNNER_TEMP/settings-ffmpeg.json"
+          "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --only "jxl" --json "$RUNNER_TEMP/settings-jxl.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: tool-verification-${{ runner.os }}
           path: |
-            ${{ runner.temp }}/settings-matrix.json
+            ${{ runner.temp }}/settings-*.json
+            ${{ runner.temp }}/tool-sweep.md
             ${{ runner.temp }}/defects
           if-no-files-found: ignore
           retention-days: 14

@@ -25,6 +25,8 @@
     onchange?: (value: any) => void;
   } = $props();
   const id = $props.id();
+  // Many long choices take two even rows of three, rather than leaving one alone below.
+  const thirds = $derived(options.length > 4 && options.reduce((n, o) => n + o.label.length, 0) > 24);
   const off = $derived(disabled || !!disabledReason);
   function choose(next: Value) {
     value = next;
@@ -33,7 +35,7 @@
 </script>
 
 <Field {label} {help} reason={disabledReason} {hideLabel} disabled={off} noteId={`${id}-note`}>
-  <div class="segmented" role="radiogroup" aria-label={label} aria-describedby={help || disabledReason ? `${id}-note` : undefined} data-value={value}>
+  <div class="segmented" class:thirds role="radiogroup" aria-label={label} aria-describedby={help || disabledReason ? `${id}-note` : undefined} data-value={value}>
     {#each options as option (option.value)}
       <label data-value={option.value} title={option.title}>
         <input type="radio" name={id} checked={value === option.value} disabled={off || option.disabled} onchange={() => choose(option.value)} />{option.label}

@@ -18,6 +18,13 @@
     onchange?: (value: string) => void;
   } = $props();
   const id = $props.id();
+  /** Why some shapes can't be chosen, in text: a disabled option can't be focused to ask. */
+  const reasons = $derived.by(() => {
+    const by = new Map<string, string[]>();
+    for (const o of options) if (o.disabled && o.reason) by.set(o.reason, [...(by.get(o.reason) ?? []), o.label]);
+    return [...by].map(([reason, labels]) => `${labels.join(", ")}: ${reason}`).join(" ");
+  });
+  const note = $derived([help, reasons].filter(Boolean).join(" "));
   /** The ratio drawn inside a 28 by 22 box. */
   function frame([w, h]: [number, number]) {
     const scale = Math.min(28 / w, 22 / h);
@@ -30,8 +37,8 @@
   }
 </script>
 
-<Field {label} {help} {disabled} noteId={`${id}-note`}>
-  <div class="aspect-picker" role="radiogroup" aria-label={label} data-value={value}>
+<Field {label} help={note} {disabled} noteId={`${id}-note`}>
+  <div class="aspect-picker" role="radiogroup" aria-label={label} aria-describedby={note ? `${id}-note` : undefined} data-value={value}>
     {#each options as option (option.value)}
       <label data-value={option.value} title={option.disabled ? option.reason : undefined}>
         <input type="radio" name={id} checked={value === option.value} disabled={disabled || option.disabled} onchange={() => choose(option.value)} />

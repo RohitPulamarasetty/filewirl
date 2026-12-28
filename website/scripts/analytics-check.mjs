@@ -81,8 +81,8 @@ try {
   browser = await chromium.launch(process.env.FILEWIRL_CHROMIUM ? { executablePath: process.env.FILEWIRL_CHROMIUM } : {});
 
   // A fresh visitor on a page, with Google intercepted and recorded.
-  async function visit(base, { path = "/", dnt = false, storage, referer, blockGoogle = false } = {}) {
-    const context = await browser.newContext(dnt ? { extraHTTPHeaders: { DNT: "1" } } : {});
+  async function visit(base, { path = "/", dnt = false, storage, referer, blockGoogle = false, zone = "America/New_York" } = {}) {
+    const context = await browser.newContext({ timezoneId: zone, ...(dnt ? { extraHTTPHeaders: { DNT: "1" } } : {}) });
     if (dnt) await context.addInitScript(() => Object.defineProperty(navigator, "doNotTrack", { get: () => "1" }));
     if (storage) await context.addInitScript(([k, v]) => localStorage.setItem(k, v), storage);
     const google = [];
@@ -196,6 +196,37 @@ try {
     await v.context.close();
   }
 
+  // 4c. Where consent comes first, nothing loads before a yes; both answers are
+  // remembered, weigh the same, and "granted" keeps working later.
+  for (const zone of ["Europe/Berlin", "Europe/London", "Europe/Zurich", "Atlantic/Reykjavik", "America/Toronto", "Asia/Nicosia", "UTC"]) {
+    const v = await visit(on.base, { zone });
+    assert.equal(await first(v.page).count(), 1, `${zone} is asked first`);
+    assert.deepEqual(v.google, [], `${zone}: no Google request before a choice`);
+    assert.equal(await v.page.evaluate(() => document.cookie + (localStorage.getItem("filewirl-analytics") ?? "")), "", `${zone}: nothing stored before a choice`);
+    assert(!/not to track/.test(await first(v.page).innerText()), "the reason given is the right one");
+    const looks = await first(v.page).locator("button").evaluateAll((all) => all.map((b) => getComputedStyle(b).backgroundColor + getComputedStyle(b).color));
+    assert.equal(new Set(looks).size, 1, "accepting and refusing look the same");
+    if (zone === "Europe/Berlin") {
+      await first(v.page).getByRole("button", { name: "Accept analytics" }).click();
+      await v.page.waitForFunction(() => window.__standIn === true);
+      const before = v.google.length;
+      await v.page.goto(on.base + "/features", { waitUntil: "networkidle" });
+      assert(v.google.length > before && (await panel(v.page).count()) === 0, "a yes is remembered");
+    }
+    if (zone === "Europe/London") {
+      await first(v.page).getByRole("button", { name: "No thanks" }).click();
+      await v.page.goto(on.base + "/features", { waitUntil: "networkidle" });
+      assert.deepEqual([v.google, await panel(v.page).count()], [[], 0], "a no is remembered");
+    }
+    await v.context.close();
+  }
+  for (const zone of ["America/Los_Angeles", "Asia/Tokyo", "Australia/Sydney"]) {
+    const v = await visit(on.base, { zone });
+    assert.equal(await panel(v.page).count(), 0, `${zone} is not asked`);
+    assert(v.google.length > 0, `${zone} is measured`);
+    await v.context.close();
+  }
+
   // 5b. Withdrawing: cookies are deleted, no later hit is sent, in this tab and another.
   {
     const v = await visit(on.base);
@@ -257,7 +288,7 @@ try {
   // 5d. A tag that set its cookie on the parent domain (as gtag does on a custom domain) is cleaned too.
   {
     const hostBrowser = await chromium.launch({ args: ["--host-resolver-rules=MAP *.filewirl.test 127.0.0.1"] });
-    const context = await hostBrowser.newContext();
+    const context = await hostBrowser.newContext({ timezoneId: "America/New_York" });
     await context.route(googleHost, (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: route.request().url().includes("/gtag/js") ? standIn : "" }));
     const page = await context.newPage();
     const port = new URL(on.base).port;
@@ -335,6 +366,7 @@ try {
     assert.deepEqual(await since(() => v.page.locator('.site-header .nav-links a[href="/docs"]').click()), [["nav_click", { area: "header", target: "/docs" }]]);
     assert.deepEqual(await since(() => v.page.locator(".site-header .nav-cta").click()), [["download_click", { placement: "header" }]]);
     assert.deepEqual(await since(() => v.page.locator('.site-footer a[href$="/filewirl/releases"]').click()), [["release_link_click", {}]]);
+    assert.deepEqual(await since(() => v.page.locator('.site-header a[href="https://github.com/RohitPulamarasetty/filewirl"]').first().click()), [["github_click", { placement: "header" }]]);
     // The page preselects the visitor's own system, and choosing the selected one is no change.
     // The address fixes the starting system so the result does not depend on the test machine.
     await v.page.goto(on.base + "/download#macos", { waitUntil: "networkidle" });
@@ -386,7 +418,7 @@ try {
     await v.context.close();
   }
 
-  console.log("Analytics: on by default, turning off is remembered, Do Not Track and GPC are asked first, CSP, sanitized URLs, one config per page, withdrawal across tabs and downloads with the tag blocked.");
+  console.log("Analytics: consent first where the law asks for it, on elsewhere, turning off is remembered, Do Not Track and GPC are asked first, CSP, sanitized URLs, one config per page, withdrawal across tabs and downloads with the tag blocked.");
 } finally {
   await browser?.close();
   for (const s of servers) s.close();

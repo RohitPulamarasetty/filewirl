@@ -33,8 +33,14 @@ mod settings;
 #[cfg(all(test, not(windows)))]
 mod ui_contract;
 mod wirl;
+#[cfg(target_os = "linux")]
+pub(crate) use wirl::awaits_files as wirl_awaits_files;
 #[cfg(not(target_os = "macos"))]
-pub(crate) use wirl::show_studio;
+pub(crate) use wirl::{choose as choose_for_wirl, show_studio};
+pub(crate) use wirl::{
+    drag_began as wirl_drag_began, drag_ended as wirl_drag_ended, prepare as wirl_prepare,
+    rest as wirl_rest,
+};
 
 #[derive(Clone, Serialize)]
 struct Selected {
@@ -182,8 +188,15 @@ struct FrameExportProgress {
     completed_frames: Option<u16>,
     total_frames: Option<u16>,
 }
+/// The last edit preview's file, deleted with its folder when another replaces it.
+struct Trial {
+    id: String,
+    path: PathBuf,
+    _folder: tempfile::TempDir,
+}
 #[derive(Default)]
 struct Inner {
+    trial: Option<Trial>,
     animation: Option<AnimationSelection>,
     output_order: VecDeque<String>,
     files: Vec<Selected>,
@@ -251,6 +264,10 @@ impl Inner {
                 Some(document.path.clone())
             })
             .or_else(|| self.outputs.get(id).cloned())
+            .or_else(|| {
+                let trial = self.trial.as_ref().filter(|t| t.id == id)?;
+                Some(trial.path.clone())
+            })
             .ok_or_else(|| "This image token expired.".to_owned())
     }
     fn utility_selection(&self, ids: &[String]) -> Result<Vec<UtilityFile>, String> {
@@ -308,6 +325,7 @@ struct Workspace {
     smoke_crop: Option<Crop>,
     pending_open_paths: Mutex<Option<Vec<PathBuf>>>,
     wirl: wirl::Hub,
+    laid_out: files::LaidOut,
     /// PDFs dropped or opened outside the PDF workspace, waiting for it to open.
     pending_pdf_paths: Mutex<Option<Vec<PathBuf>>>,
     /// Documents, sheets, audio and other files waiting for the Files workspace.
@@ -375,6 +393,8 @@ struct Bootstrap {
 }
 #[derive(Serialize)]
 struct EditPreview {
+    /// Names the kept file for `preview_detail`.
+    detail_id: Option<String>,
     webp_compression: Option<filewirl_core::WebpCompression>,
     quality: Option<u8>,
     gif_transparency: Option<filewirl_core::GifTransparency>,
@@ -428,6 +448,7 @@ fn preview(path: &std::path::Path, width: u32, height: u32) -> Option<String> {
             path,
             width.try_into().ok()?,
             height.try_into().ok()?,
+            None,
             &ActiveJob::default(),
         )
         .ok()?;
@@ -1204,17 +1225,35 @@ async fn choose_animation(
     let file = utility_file(path.into_path().map_err(|_| "Choose a local GIF file.")?)?;
     let job = Arc::new(ActiveJob::default());
     state.inner.lock().unwrap().active = Some(job.clone());
+    let slot = JobSlot::new(&app, &job);
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let result =
-            runner::animation_info(&file.path, &job).map(|info| AnimationSelection { file, info });
-        app.state::<Workspace>().inner.lock().unwrap().active = None;
-        result
+        let _slot = slot;
+        runner::animation_info(&file.path, &job).map(|info| AnimationSelection { file, info })
     })
     .await
     .map_err(|_| "Animation inspection ended unexpectedly.")?;
     let selected = result?;
     state.inner.lock().unwrap().animation = Some(selected.clone());
     Ok(Some(selected))
+}
+/// Frees Studio's one job slot when dropped, so work that ends in a panic does
+/// not leave Studio busy. A newer job in the slot is left alone.
+struct JobSlot<R: tauri::Runtime> {
+    app: tauri::AppHandle<R>,
+    job: Arc<ActiveJob>,
+}
+impl<R: tauri::Runtime> JobSlot<R> {
+    fn new(app: &tauri::AppHandle<R>, job: &Arc<ActiveJob>) -> Self {
+        Self {
+            app: app.clone(),
+            job: job.clone(),
+        }
+    }
+}
+impl<R: tauri::Runtime> Drop for JobSlot<R> {
+    fn drop(&mut self) {
+        self.app.state::<Workspace>().release(&self.job);
+    }
 }
 fn animation_path(inner: &Inner, id: &str) -> Result<PathBuf, String> {
     inner
@@ -1241,20 +1280,14 @@ async fn preview_animation(
         inner.active = Some(job.clone());
         path
     };
-    let permit = match PreviewPermit::acquire(&state.previewing) {
-        Ok(p) => p,
-        Err(e) => {
-            state.inner.lock().unwrap().active = None;
-            return Err(e);
-        }
-    };
+    let slot = JobSlot::new(&app, &job);
+    let permit = PreviewPermit::acquire(&state.previewing)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _slot = slot;
         let _permit = permit;
-        let result = filewirl_core::preview_animation_frame(&path, index, 2048, job.cancellation())
+        filewirl_core::preview_animation_frame(&path, index, 2048, job.cancellation())
             .map(|preview| format!("data:image/png;base64,{}", STANDARD.encode(preview.png)))
-            .map_err(|e| e.to_string());
-        app.state::<Workspace>().inner.lock().unwrap().active = None;
-        result
+            .map_err(|e| e.to_string())
     })
     .await
     .map_err(|_| "The frame preview ended unexpectedly.".to_owned())?
@@ -1284,7 +1317,9 @@ async fn save_animation_frame(
         None
     };
     let smoke = receipt.is_some();
+    let slot = JobSlot::new(&app, &job);
     tauri::async_runtime::spawn_blocking(move|| {
+        let slot = slot;
         let result=runner::extract_frame(&path,index,&job,|stage| {
             if smoke && stage=="decoding" {
                 match mode {SmokeMode::Convert=>{},SmokeMode::Cancel=>job.cancel(),SmokeMode::Close=>{if let Some(window)=app.get_webview_window("studio"){let _=window.close();}}}
@@ -1299,7 +1334,7 @@ async fn save_animation_frame(
             app.state::<Workspace>().inner.lock().unwrap().remember_output(token.clone(),done.output);
             Ok(AnimationSaved{id:token,name,index,width:done.width,height:done.height,bytes:done.bytes,delay_ms:done.delay_ms})
         });
-        app.state::<Workspace>().inner.lock().unwrap().active=None;
+        drop(slot);
         if let Some(receipt)=receipt {
             let record=serde_json::json!({"result":saved.as_ref().ok(),"error":saved.as_ref().err(),"output":output,"cancelled":job.cancelled()});
             let mut file=OpenOptions::new().write(true).create_new(true).open(receipt).map_err(|_|"The animation test receipt could not be created.")?;
@@ -1333,7 +1368,9 @@ async fn save_animation_frames(
         None
     };
     let smoke = receipt.is_some();
+    let slot = JobSlot::new(&app, &job);
     tauri::async_runtime::spawn_blocking(move|| {
+        let slot = slot;
         let result=runner::extract_frames(&path,&job,|stage,completed_frames,total_frames| {
             if smoke && completed_frames==Some(1) {
                 match mode {SmokeMode::Convert=>{},SmokeMode::Cancel=>job.cancel(),SmokeMode::Close=>{if let Some(window)=app.get_webview_window("studio"){let _=window.close();}}}
@@ -1347,7 +1384,7 @@ async fn save_animation_frames(
             app.state::<Workspace>().inner.lock().unwrap().remember_output(token.clone(),done.output);
             Ok(AnimationGroupSaved{id:token,name,frames:done.frames,width:done.width,height:done.height,bytes:done.bytes})
         });
-        app.state::<Workspace>().inner.lock().unwrap().active=None;
+        drop(slot);
         if let Some(receipt)=receipt {
             let record=serde_json::json!({"result":saved.as_ref().ok(),"error":saved.as_ref().err(),"output":output,"cancelled":job.cancelled()});
             let mut file=OpenOptions::new().write(true).create_new(true).open(receipt).map_err(|_|"The frame-folder test receipt could not be created.")?;
@@ -1568,6 +1605,37 @@ async fn preview_image(
     }
     result
 }
+/// Actual pixels of a picture from a point on, for comparing fine detail.
+#[tauri::command]
+async fn preview_detail(
+    state: State<'_, Workspace>,
+    id: String,
+    from: filewirl_core::DetailPoint,
+    width: u16,
+    height: u16,
+) -> Result<String, String> {
+    let path = state.inner.lock().unwrap().preview_path(&id)?;
+    let permit = PreviewPermit::acquire(&state.previewing)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        let png = if filewirl_core::decodes_out_of_process(&path) {
+            runner::preview(&path, width, height, Some(from), &ActiveJob::default())?
+        } else {
+            filewirl_core::make_detail(
+                &path,
+                from,
+                width.into(),
+                height.into(),
+                &Cancellation::default(),
+            )
+            .map(|p| STANDARD.encode(p.png))
+            .map_err(|e| e.to_string())?
+        };
+        Ok(format!("data:image/png;base64,{png}"))
+    })
+    .await
+    .map_err(|_| "The preview ended unexpectedly.".to_owned())?
+}
 #[tauri::command]
 fn clear_selection(state: State<'_, Workspace>) -> Result<(), String> {
     let mut inner = state.inner.lock().unwrap();
@@ -1575,6 +1643,7 @@ fn clear_selection(state: State<'_, Workspace>) -> Result<(), String> {
         return Err("Finish the current operation first.".into());
     }
     inner.files.clear();
+    inner.trial = None;
     Ok(())
 }
 /// The page removed or reordered images; later additions start from this list.
@@ -1782,7 +1851,7 @@ async fn preview_edits(
     let computation = tauri::async_runtime::spawn_blocking(move || {
         let _permit = permit;
         let cache = tempfile::Builder::new()
-            .prefix("filewirl-edit-preview-")
+            .prefix(&filewirl_core::scratch::temporary_prefix("edit-preview"))
             .tempdir()
             .map_err(|_| "The temporary preview folder could not be created.".to_owned())?;
         let result = (|| {
@@ -1827,7 +1896,7 @@ async fn preview_edits(
                 let job = ActiveJob::default();
                 Some(format!(
                     "data:image/png;base64,{}",
-                    runner::preview(&done.output, edge as u16, edge as u16, &job)?
+                    runner::preview(&done.output, edge as u16, edge as u16, None, &job)?
                 ))
             } else {
                 match filewirl_core::make_preview(&done.output, edge, edge, worker.cancellation()) {
@@ -1846,7 +1915,8 @@ async fn preview_edits(
                 );
             }
             worker.cancellation().check().map_err(|e| e.to_string())?;
-            Ok(EditPreview {
+            let preview = EditPreview {
+                detail_id: None,
                 webp_compression: done.webp_compression,
                 quality: done.quality,
                 gif_transparency: done.gif_transparency,
@@ -1858,20 +1928,37 @@ async fn preview_edits(
                 bytes: done.output_bytes,
                 image,
                 metadata_retained: done.metadata_retained,
-            })
+            };
+            Ok((preview, done.output))
         })();
-        // Deletion completes before clearing active admission or returning to the renderer.
-        // Explicit close also makes cleanup failures observable instead of silently ignoring them.
-        cache
-            .close()
-            .map_err(|_| "The temporary preview could not be cleaned up.".to_owned())?;
-        observed_cleanup.store(true, Ordering::Release);
-        result
+        // The trial's file is kept until the next one, so its detail can be looked at.
+        // Without a trial to keep, deletion completes before returning to the renderer, and
+        // an explicit close makes a cleanup failure observable.
+        match result {
+            Ok((preview, output)) if !verify => Ok((preview, Some((cache, output)))),
+            other => {
+                cache
+                    .close()
+                    .map_err(|_| "The temporary preview could not be cleaned up.".to_owned())?;
+                observed_cleanup.store(true, Ordering::Release);
+                other.map(|(preview, _)| (preview, None))
+            }
+        }
     })
     .await;
     let mut inner = state.inner.lock().unwrap();
     inner.active = None;
-    let result = computation.map_err(|_| "The edit preview ended unexpectedly.".to_owned())?;
+    let result = computation
+        .map_err(|_| "The edit preview ended unexpectedly.".to_owned())?
+        .map(|(mut preview, kept)| {
+            inner.trial = kept.map(|(folder, path)| Trial {
+                id: Uuid::new_v4().to_string(),
+                path,
+                _folder: folder,
+            });
+            preview.detail_id = inner.trial.as_ref().map(|t| t.id.clone());
+            preview
+        });
     if state.smoke_edit_preview
         && let Some(path) = &state.smoke_receipt
     {
@@ -2275,7 +2362,26 @@ async fn split_image(
 const AUTHOR_PAGE: &str = "https://filewirl.app/about#creator";
 #[tauri::command]
 async fn open_author_page() -> Result<(), String> {
-    open_fixed_page(AUTHOR_PAGE).await
+    open_fixed_page(AUTHOR_PAGE.into()).await
+}
+/// The website's guide to a tool, by the name its screen shows. The address is
+/// built from the app's own list, so the page can't ask for any other.
+fn guide_page(name: &str) -> Option<String> {
+    let tool = filewirl_core::tool_capabilities()
+        .into_iter()
+        .find(|t| t.title == name)?;
+    let words: Vec<String> = tool
+        .title
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(String::from)
+        .collect();
+    Some(format!("https://filewirl.app/tools/{}", words.join("-")))
+}
+#[tauri::command]
+async fn open_tool_guide(name: String) -> Result<(), String> {
+    open_fixed_page(guide_page(&name).ok_or("There is no guide for this tool.")?).await
 }
 const COFFEE_PAGE: &str = "https://www.buymeacoffee.com/rohitpulamarasetty";
 const SPONSORS_PAGE: &str = "https://github.com/sponsors/RohitPulamarasetty/";
@@ -2287,22 +2393,26 @@ enum SupportPlace {
 }
 #[tauri::command]
 async fn open_support_page(place: SupportPlace) -> Result<(), String> {
-    open_fixed_page(match place {
-        SupportPlace::Coffee => COFFEE_PAGE,
-        SupportPlace::Sponsors => SPONSORS_PAGE,
-    })
+    open_fixed_page(
+        match place {
+            SupportPlace::Coffee => COFFEE_PAGE,
+            SupportPlace::Sponsors => SPONSORS_PAGE,
+        }
+        .into(),
+    )
     .await
 }
 /// Opens one of the addresses written here; the page never supplies one.
-async fn open_fixed_page(page: &'static str) -> Result<(), String> {
+async fn open_fixed_page(page: String) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let program = "/usr/bin/open";
     #[cfg(target_os = "windows")]
     let program = "explorer";
     #[cfg(all(unix, not(target_os = "macos")))]
     let program = "xdg-open";
+    let address = page.clone();
     let status = tauri::async_runtime::spawn_blocking(move || {
-        std::process::Command::new(program).arg(page).status()
+        std::process::Command::new(program).arg(address).status()
     })
     .await
     .map_err(|_| "The browser task ended unexpectedly.".to_owned())?
@@ -2735,6 +2845,21 @@ fn history_open(history: State<'_, History>, id: String, index: usize) -> Result
 fn history_reveal(history: State<'_, History>, id: String, index: usize) -> Result<(), String> {
     crate::platform::reveal(&history.output_path(&id, index)?)
 }
+/// Whether this computer's own codec can open and save HEIC photos.
+#[derive(serde::Serialize)]
+struct HeicSupport {
+    open: bool,
+    save: bool,
+}
+#[tauri::command(async)]
+fn heic_support() -> HeicSupport {
+    let has = |formats: Vec<filewirl_core::Format>| formats.contains(&filewirl_core::Format::Heif);
+    HeicSupport {
+        open: has(filewirl_core::Format::inputs()),
+        save: has(filewirl_core::Format::outputs()),
+    }
+}
+
 /// Audio formats this installation can actually write.
 #[tauri::command]
 fn audio_outputs() -> Vec<&'static str> {
@@ -2815,6 +2940,23 @@ pub fn release_restart(app: &tauri::AppHandle) {
     app.state::<Workspace>().inner.lock().unwrap().active = None;
 }
 impl Workspace {
+    /// Deletes the copies kept for previews. Quitting ends the process without
+    /// dropping its state, so it has to be asked for.
+    fn forget_previews(&self) {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).trial = None;
+        self.laid_out.forget();
+    }
+    /// Frees the job slot if `job` still holds it.
+    fn release(&self, job: &Arc<ActiveJob>) {
+        // This runs while a panic unwinds, so it must not panic on the lock.
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if inner.active.as_ref().is_some_and(|a| Arc::ptr_eq(a, job)) {
+            inner.active = None;
+        }
+    }
     fn claim_idle(&self) -> bool {
         let mut inner = self.inner.lock().unwrap();
         if inner.active.is_some() || self.choosing.load(Ordering::Acquire) {
@@ -3078,7 +3220,14 @@ pub fn start() {
     };
     workspace.smoke_image_pdf = args.iter().any(|arg| arg == "--image-pdf");
     let smoke = workspace.smoke_receipt.is_some();
+    let background = !smoke && args.iter().any(|arg| arg == crate::startup::BACKGROUND);
     let mut context = tauri::generate_context!();
+    // Started at sign-in for Wirl: Studio is made when it is first opened.
+    if background {
+        for window in &mut context.config_mut().app.windows {
+            window.create = false;
+        }
+    }
     // Started for Wirl: Studio waits hidden until it is asked for.
     if launch
         .as_ref()
@@ -3159,8 +3308,18 @@ pub fn start() {
             }
             #[cfg(feature = "ui-driver")]
             crate::driver::start(app.handle().clone());
+            app.manage(match app.path().app_data_dir() {
+                Ok(folder) if !smoke => crate::drag::Drag::load(folder.join("wirl.json")),
+                _ => crate::drag::Drag::disabled(),
+            });
             if !smoke {
-                crate::tray::setup(app.handle());
+                crate::tray::setup(app.handle(), background);
+                crate::startup::refresh();
+                crate::drag::apply(app.handle());
+                if background && !crate::tray::reachable(app.handle()) {
+                    // Nothing to wait for and nowhere to show it.
+                    app.handle().exit(0);
+                }
             }
             if let Some(launch) = launch.clone() {
                 wirl::receive(app.handle(), launch);
@@ -3192,6 +3351,7 @@ pub fn start() {
             clear_files,
             hash_files,
             preview_image,
+            preview_detail,
             choose_images,
             choose_any_files,
             choose_any_folder,
@@ -3215,9 +3375,11 @@ pub fn start() {
             open_result,
             open_wirl_settings,
             open_author_page,
+            open_tool_guide,
             open_support_page,
             app_version,
             audio_outputs,
+            heic_support,
             video_outputs,
             system_video_outputs,
             ocr_languages,
@@ -3263,7 +3425,9 @@ pub fn start() {
             files::preview_table,
             files::preview_text,
             files::preview_bytes,
+            files::document_layout,
             files::document_pages,
+            files::media_bytes,
             files::media_preview,
             files::subscribe_file_drop,
             files::enable_file_drop,
@@ -3280,7 +3444,10 @@ pub fn start() {
             crate::notify::notification_set,
             crate::notify::notify_update,
             crate::integrate::integration_status,
-            crate::integrate::integration_set
+            crate::integrate::integration_set,
+            wirl::wirl_subscribe,
+            crate::drag::wirl_settings_get,
+            crate::drag::wirl_settings_set
         ])
         // Local previews only: the page asks by id, never by path, and only
         // the Studio window is answered.
@@ -3302,6 +3469,9 @@ pub fn start() {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     wirl::dismiss(window.app_handle());
+                }
+                if let tauri::WindowEvent::DragDrop(event) = event {
+                    wirl::drag_event(window, event);
                 }
                 return;
             }
@@ -3407,10 +3577,16 @@ pub fn start() {
                 if let Some(place) = app.try_state::<crate::place::Place>() {
                     place.save();
                 }
+                app.state::<Workspace>().forget_previews();
                 updater::apply_on_exit(app);
                 return;
             }
-            if let tauri::RunEvent::ExitRequested { api, .. } = event {
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+                // The last window closed while Filewirl waits in the background.
+                if code.is_none() && crate::tray::holds_studio(app) {
+                    api.prevent_exit();
+                    return;
+                }
                 // A restart-to-update already holds the job slot.
                 if app.state::<Updater>().restarting() {
                     return;
@@ -3457,6 +3633,69 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn quitting_leaves_no_copy_of_a_previewed_file() {
+        let workspace = Workspace::default();
+        let [picture, pages] = [0, 1].map(|_| tempfile::tempdir().unwrap());
+        let folders = [picture.path().to_owned(), pages.path().to_owned()];
+        std::fs::write(folders[0].join("photo.png"), b"x").unwrap();
+        workspace.inner.lock().unwrap().trial = Some(Trial {
+            id: "a".into(),
+            path: folders[0].join("photo.png"),
+            _folder: picture,
+        });
+        workspace.laid_out.keep(pages);
+        assert!(folders.iter().all(|f| f.is_dir()));
+        workspace.forget_previews();
+        assert!(folders.iter().all(|f| !f.exists()));
+    }
+
+    #[test]
+    fn every_tool_opens_its_own_guide() {
+        let site: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../website/features.json")).unwrap();
+        let pages: Vec<(String, String)> = site["categories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|c| c["tools"].as_array().unwrap())
+            .map(|t| {
+                let text = |key: &str| t[key].as_str().unwrap().to_owned();
+                (
+                    text("name"),
+                    format!("https://filewirl.app/{}", text("page")),
+                )
+            })
+            .collect();
+        for tool in filewirl_core::tool_capabilities() {
+            let page = guide_page(tool.title).unwrap();
+            assert!(pages.contains(&(tool.title.into(), page)), "{}", tool.id);
+        }
+        assert_eq!(guide_page("https://example.org"), None);
+    }
+
+    #[test]
+    fn work_that_panics_frees_the_job_slot_and_leaves_a_newer_job() {
+        let app = tauri::test::mock_builder()
+            .manage(Workspace::default())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let state = app.state::<Workspace>();
+        let job = Arc::new(ActiveJob::default());
+        state.inner.lock().unwrap().active = Some(job.clone());
+        let slot = JobSlot::new(app.handle(), &job);
+        let work = std::thread::spawn(move || {
+            let _slot = slot;
+            panic!("a damaged animation");
+        });
+        assert!(work.join().is_err());
+        assert!(state.inner.lock().unwrap().active.is_none());
+        let newer = Arc::new(ActiveJob::default());
+        state.inner.lock().unwrap().active = Some(newer);
+        drop(JobSlot::new(app.handle(), &job));
+        assert!(state.inner.lock().unwrap().active.is_some());
+    }
 
     fn file() -> Selected {
         Selected {

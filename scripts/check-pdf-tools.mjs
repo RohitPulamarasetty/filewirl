@@ -80,20 +80,56 @@ try {
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     assert.equal(await pages.getByRole("listitem").count(), count);
 
+    // A long document: few cards exist, and a page dragged to the edge scrolls on.
+    await page.addInitScript(() => {
+      const real = window.__TAURI_INTERNALS__.invoke;
+      window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+        const reply = await real(command, args);
+        if (command === "choose_pdfs" && localStorage.getItem("long")) {
+          const [doc] = reply.documents;
+          doc.info.pages = 2000;
+          doc.info.sizes = Array.from({ length: 2000 }, () => [595, 842, 0]);
+          reply.documents = [doc];
+        }
+        return reply;
+      };
+    });
+    await page.evaluate(() => localStorage.setItem("long", "1"));
+    await open("pdf-organize", "Organise PDF pages");
+    await page.waitForFunction(() => document.querySelectorAll(".pdf-page-card").length < 100);
+    const board = page.locator(".pdf-board");
+    const grab = await pages.getByRole("button", { name: /^Page 1:/ }).boundingBox(), around = await board.boundingBox();
+    await page.mouse.move(grab.x + 30, grab.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(grab.x + 60, around.y + around.height - 6, { steps: 6 });
+    await page.waitForFunction(() => document.querySelector(".pdf-board").scrollTop > 1500);
+    await page.mouse.move(grab.x + 60, around.y + around.height / 2, { steps: 3 });
+    await page.mouse.up();
+    await page.getByText(/^1 page moved to position \d+\./).first().waitFor();
+    const [run] = (await save()).pages;
+    assert(run.first === 2 && run.last > 15, "page 1 went past the pages first on screen");
+    await page.getByRole("textbox", { name: "Select pages by number" }).fill("1990");
+    await page.getByRole("textbox", { name: "Select pages by number" }).press("Enter");
+    await page.getByRole("button", { name: "Preview page" }).click();
+    await page.getByRole("dialog", { name: "Page 1990 preview" }).waitFor();
+    await page.keyboard.press("Escape");
+    await pages.getByRole("button", { name: /^Page 1990:/ }).waitFor();
+    await page.evaluate(() => localStorage.removeItem("long"));
+
     await open("pdf-split", "Split PDF");
     await settings.getByRole("radio", { name: "Bookmarks" }).check();
     const files = page.getByRole("list", { name: "Files that will be created" }).getByRole("listitem");
-    assert.deepEqual(await files.evaluateAll((l) => l.map((e) => e.querySelector("span:last-child").innerText.replace(/\s+/g, " "))), ["File 1 Page 1", "Overview Pages 2–5", "Accounts Pages 6–12"]);
+    assert.deepEqual(await files.evaluateAll((l) => l.map((e) => e.querySelector(":scope > button > span:last-of-type").innerText.replace(/\s+/g, " "))), ["File 1 Page 1", "Overview Pages 2–5", "Accounts Pages 6–12"]);
     await shot("split-bookmarks");
     assert.deepEqual((await save()).split, { kind: "bookmarks" });
     await again();
     await settings.getByRole("radio", { name: "File size" }).check();
     await settings.getByRole("spinbutton", { name: "Largest file" }).fill("2.5");
     await shot("split-size");
-    assert.deepEqual((await save()).split, { kind: "max_size", bytes: 2621440 });
+    assert.deepEqual((await save()).split, { kind: "max_size", bytes: 2_500_000 });
 
     await open("pdf-watermark", "Watermark PDF");
-    const marks = page.locator(".pdf-stamp-page svg text");
+    const marks = page.locator('[data-page="1"] .pdf-marks text');
     await marks.first().waitFor();
     assert.equal(await marks.count(), 1);
     await settings.getByRole("switch", { name: "Repeat over the page" }).check();
@@ -121,7 +157,7 @@ try {
     await open("pdf-crop", "Crop PDF", ".tw-settings:visible");
     const panel = page.locator(".tw-settings:visible");
     const margin = (name) => panel.getByRole("spinbutton", { name, exact: true });
-    const frame = page.getByRole("group", { name: "Crop frame" }).first();
+    const frame = page.getByRole("group", { name: /^Crop frame/ }).first();
     await frame.waitFor();
     // The left edge follows the pointer: a tenth of A4's 210 mm.
     const paper = await frame.boundingBox();
@@ -131,13 +167,13 @@ try {
     await page.mouse.up();
     assert.equal(await margin("Left").inputValue(), "21");
     // Arrow keys move an edge a millimetre at a time, Shift ten.
-    await frame.getByRole("slider", { name: "Crop from the bottom" }).focus();
+    await frame.getByRole("slider", { name: /^Crop from the bottom( of page 1)?$/ }).focus();
     await page.keyboard.press("Shift+ArrowUp");
     await page.keyboard.press("ArrowUp");
     assert.equal(await margin("Bottom").inputValue(), "11");
     await shot("crop-frame");
     await panel.getByRole("button", { name: "Trim white edges" }).click();
-    await page.getByText("White edges measured on the 3 pages shown.").first().waitFor();
+    await page.getByText("White edges measured on all 3 pages.").first().waitFor();
     assert(Number(await margin("Left").inputValue()) > 5);
     await shot("crop-white");
 
@@ -145,7 +181,7 @@ try {
     await chooseOption(panel.getByRole("combobox", { name: "Save as", exact: true }), "webm");
     await openAdvanced();
     await panel.getByRole("switch", { name: "Crop the picture" }).check();
-    const scene = await page.getByRole("group", { name: "Crop frame" }).boundingBox();
+    const scene = await page.getByRole("group", { name: /^Crop frame/ }).boundingBox();
     assert(Math.abs(scene.width / scene.height - 16 / 9) < 0.01, "the frame covers the letterboxed picture");
     await page.mouse.move(scene.x + scene.width - 4, scene.y + scene.height - 4);
     await page.mouse.down();
@@ -154,16 +190,19 @@ try {
     assert(Math.abs(Number(await margin("Right").inputValue()) - 480) <= 2);
     assert(Math.abs(Number(await margin("Bottom").inputValue()) - 540) <= 2);
     // Dragging inside moves the whole frame and keeps its size.
-    await page.mouse.move(scene.x + scene.width * 0.3, scene.y + scene.height * 0.2);
+    // Whole pixels, as a pointer moves: one of them is several of the video's.
+    const inside = [Math.round(scene.x + scene.width * 0.3), Math.round(scene.y + scene.height * 0.2)], by = Math.round(scene.width * 0.1);
+    await page.mouse.move(...inside);
     await page.mouse.down();
-    await page.mouse.move(scene.x + scene.width * 0.4, scene.y + scene.height * 0.2, { steps: 5 });
+    await page.mouse.move(inside[0] + by, inside[1], { steps: 5 });
     await page.mouse.up();
     const [l, r] = [Number(await margin("Left").inputValue()), Number(await margin("Right").inputValue())];
-    assert(Math.abs(l - 192) <= 2 && Math.abs(l + r - 480) <= 3, `${l} ${r}`);
+    assert(Math.abs(l - (by / scene.width) * 1920) <= 2 && Math.abs(l + r - 480) <= 3, `${l} ${r} after ${by}px of ${scene.width}`);
     await shot("crop-video");
 
     await open("pdf-compress", "Compress PDF");
-    await save();
+    const compressed = await save();
+    assert.deepEqual([compressed.options.repack, compressed.options.smaller_only], [true, true]);
     await page.getByLabel("Size before and after").waitFor();
     await shot("compress-saved");
     assert.deepEqual(errors, []);

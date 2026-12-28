@@ -34,6 +34,7 @@ import tempfile
 import traceback
 import wave
 import zipfile
+from fractions import Fraction
 from pathlib import Path
 
 import av
@@ -1532,7 +1533,7 @@ def _():
     return "all targets written (a top-level array is refused for TOML, which needs a table)", "file written"
 
 
-@row("data-convert", "pretty / indent", "pretty, 2", "compact; indent 4")
+@row("data-format", "pretty / indent", "pretty, 2", "compact; indent 4")
 def _():
     j = write("d2.json", '{"b":1,"a":[1,2]}')
     compact = one("data-format", [j], pretty=False).read_text()
@@ -1843,6 +1844,31 @@ def _():
     u = one("audio-tags", [mp3], tags={"title": "Zażółć 日本語"})
     assert {k.lower(): v for k, v in av.open(str(u)).metadata.items()}.get("title") == "Zażółć 日本語"
     return "set, clear one tag keeping the others, Unicode round trip", "PyAV metadata"
+
+
+@row("audio-tags", "every tag", "-", "all nine, in MP3, M4A, FLAC and Opus", needs_media=True)
+def _():
+    wav = make_wav("nine.wav", seconds=1)
+    wanted = {"title": "Rain", "artist": "Ana", "album": "Coast", "album_artist": "Various", "genre": "Jazz", "date": "2024", "track": "7", "composer": "C. Søren", "comment": "Zażółć 日本語"}
+    for to in ("mp3", "m4a", "flac", "opus"):
+        if to == "m4a":
+            # Not every system can encode AAC, but its tags can be edited on all of them.
+            song = wav.with_name("nine.m4a")
+            with av.open(str(wav)) as source, av.open(str(song), "w", format="ipod") as made:
+                track = made.add_stream("aac", rate=44100)
+                for frame in source.decode(audio=0):
+                    made.mux(track.encode(frame))
+                made.mux(track.encode(None))
+        else:
+            song = one("audio-convert", [wav], to)
+        copy = one("audio-tags", [song], tags=wanted)
+        with av.open(str(copy)) as read:
+            kept = {k.lower(): v for tags in (read.metadata, read.streams.audio[0].metadata) for k, v in tags.items()}
+        wrong = {k: kept.get(k) for k, v in wanted.items() if kept.get(k) != v}
+        assert not wrong, f"{to}: {wrong}"
+        if to == "mp3":
+            assert b"COMM" in copy.read_bytes()[:4096], "the comment is not in the frame other players read"
+    return "36 tags kept", "PyAV metadata"
 
 
 # ===================================================================== VIDEO
@@ -2390,6 +2416,8 @@ def _():
         v = make_mp4("ff.mp4", seconds=3, size=(1280, 720))
         base = one("video-convert", [v], "mp4")
         assert probe(base)["video"]["codec"] == "h264"
+        kept, had = probe(base)["video"]["frames"], probe(v)["video"]["frames"]
+        assert abs(kept - had) <= 1, f"{kept} frames of {had}"
         noisy = make_noisy_mp4("ffnoise.mp4", seconds=3)
         s, h = one("video-convert", [noisy], "mp4", quality="smaller"), one("video-convert", [noisy], "mp4", quality="high")
         assert s.stat().st_size < h.stat().st_size * 0.8, (s.stat().st_size, h.stat().st_size)
@@ -2770,9 +2798,10 @@ def _():
     blob = write("blob.bin", bytes(range(256)) * 4096)
     parts = [p for p in tree(one("file-split", [blob], part_bytes=262144)) if not p.name.endswith("sha256")]
     assert len(parts) == 4 and all(p.stat().st_size == 262144 for p in parts)
-    assert one("file-join", parts).read_bytes() == blob.read_bytes()
+    assert one("file-join", parts[::-1]).read_bytes() == blob.read_bytes()
+    bad("file-join", [parts[0], parts[2], parts[3]])
     bad("file-split", [blob], part_bytes=10)
-    return "4 parts of 256 KiB, joined byte-exact; 10 B refused", "sizes, bytes"
+    return "4 parts of 256 KiB, joined byte-exact in any order; a missing part and 10 B refused", "sizes, bytes"
 
 
 @row("qr-create", "text / size / error-correction / to", "medium, 1024, png", "svg; size 512 vs 2048; low vs high")
@@ -3557,6 +3586,99 @@ def _():
     greater(peaks[1], peaks[0], "peak sample", 2.0)
     bad("audio-convert", [w], "wav", loudness=-14, normalize=True)
     return f"peak sample {peaks[0]} at -23, {peaks[1]} at -14; refused together with normalize", "Python wave samples (the LUFS value itself is not re-measured)"
+
+
+def numbered_video(name, times, codec="libvpx", tracks=0, sideways=False):
+    """A video whose every frame shows its own number in black and white bars."""
+    path = src / name
+    with av.open(str(path), "w") as c:
+        v = c.add_stream(codec, rate=30)
+        v.width, v.height, v.pix_fmt, v.bit_rate = 640, 360, "yuv420p", 3_000_000
+        v.time_base = v.codec_context.time_base = Fraction(1, 1000)
+        sounds = [c.add_stream("libopus", rate=48000, layout="mono") for _ in range(tracks)]
+        for n, t in enumerate(times):
+            img = Image.new("RGB", (640, 360), (90, 90, 90))
+            d = ImageDraw.Draw(img)
+            d.rectangle([0, 0, 79, 39], fill=(220, 30, 30))
+            for bit in range(10):
+                d.rectangle([bit * 64 + 4, 100, bit * 64 + 60, 260], fill=(230,) * 3 if n >> bit & 1 else (15,) * 3)
+            frame = av.VideoFrame.from_image(img)
+            frame.pts, frame.time_base = round(t * 1000), Fraction(1, 1000)
+            for packet in v.encode(frame):
+                c.mux(packet)
+        for packet in v.encode():
+            c.mux(packet)
+        for k, s in enumerate(sounds):
+            for n in range(int(times[-1] * 50) + 1):
+                frame = av.AudioFrame(format="s16", layout="mono", samples=960)
+                tone = array.array("h", (int(8000 * math.sin(2 * math.pi * 440 * (k + 1) * (n * 960 + i) / 48000)) for i in range(960)))
+                frame.planes[0].update(tone.tobytes())
+                frame.sample_rate, frame.pts = 48000, n * 960
+                for packet in s.encode(frame):
+                    c.mux(packet)
+            for packet in s.encode():
+                c.mux(packet)
+    if sideways:
+        # The matrix a phone writes when it is held upright.
+        data = bytearray(path.read_bytes())
+        at = data.index(b"tkhd") + 44
+        assert struct.unpack(">i", data[at : at + 4])[0] == 65536
+        data[at : at + 36] = struct.pack(">9i", 0, 65536, 0, -65536, 0, 0, 360 * 65536, 0, 1 << 30)
+        path.write_bytes(data)
+    return path
+
+
+def numbered_frames(path):
+    """(time, number shown) for each frame."""
+    found = []
+    with av.open(str(path)) as c:
+        for f in c.decode(video=0):
+            img = f.to_image().convert("L")
+            found.append((float(f.time), sum(1 << bit for bit in range(10) if img.getpixel((bit * 64 + 32, 180)) > 128)))
+    return found
+
+
+@row("video-convert", "start / end, frame by frame", "-", "1.5 to 3.5 s; a recording whose frame rate varies", needs_media=True)
+def _():
+    even = numbered_video("numbered.webm", [n / 30 for n in range(150)])
+    cut = numbered_frames(one("video-convert", [even], "webm", start=1.5, end=3.5))
+    assert [n for _, n in cut] == list(range(45, 105)), (len(cut), cut[0], cut[-1])
+    # 2 s at 30, 2 s at 5 and 1 s at 60 frames a second, as screen recorders write.
+    times = [n / 30 for n in range(60)] + [2 + n / 5 for n in range(10)] + [4 + n / 60 for n in range(60)]
+    varied = numbered_video("varied.webm", times)
+    # Whatever encoder this computer has, no frame is repeated and none is lost at an even rate.
+    counted = []
+    for to in ["mp4", "mov", "m4v", "mkv"]:
+        done = engine("tool", "video-convert", even, "--to", to, "--output-dir", (folder := fresh()))
+        if done.returncode and ("can't save" in done.stdout or "needs" in done.stdout):
+            continue
+        assert done.returncode == 0, (to, done.stdout[-300:])
+        with av.open(str(next(Path(folder).iterdir()))) as c:
+            frames = sum(1 for _ in c.decode(video=0))
+        assert abs(frames - 150) <= 2, (to, f"{frames} frames of 150")
+        counted.append(to)
+    # The encoders that keep an uneven rate: VP9 everywhere, Apple's on the Mac.
+    targets = ["webm"] + (["mkv", "mp4"] if sys.platform == "darwin" else [])
+    for to in targets:
+        got = numbered_frames(one("video-convert", [varied], to))
+        assert [n for _, n in got] == list(range(130)), (to, len(got))
+        assert max(abs(t - times[n]) for t, n in got) < 0.01, to
+    return f"frames 45 to 104 exactly; all 130 frames at their own times ({', '.join(targets)}); even rate kept in {', '.join(counted) or 'no other format here'}", "PyAV frames and times"
+
+
+@row("video-convert", "phone rotation, two sound tracks", "-", "a sideways MP4; an MKV with two tracks", needs_media=True)
+def _():
+    phone = numbered_video("phone.mp4", [n / 30 for n in range(30)], codec="libvpx-vp9", sideways=True)
+    with av.open(str(one("video-convert", [phone], "webm"))) as c:
+        first = next(c.decode(video=0)).to_image()
+    assert first.size == (360, 640) and first.getpixel((350, 10))[0] > 150 > first.getpixel((10, 10))[0], first.size
+    two = numbered_video("two tracks.mkv", [n / 30 for n in range(60)], tracks=2)
+    said = []
+    for tool_id, inputs, to in [("video-convert", [two], "webm"), ("video-merge", [two, two], "webm"), ("video-audio", [two], "wav")] + ([("video-convert", [two], "mp4")] if sys.platform == "darwin" else []):
+        done = engine("tool", tool_id, *inputs, "--to", to, "--output-dir", fresh())
+        assert done.returncode == 0 and "only the first sound track" in done.stdout, (tool_id, to, done.stdout[-200:])
+        said.append(tool_id)
+    return f"shown upright, 360 x 640; the dropped track is reported by {', '.join(said)}", "PyAV picture, engine notices"
 
 
 @row("video-convert", "speed", "1", "2 / 0.5", needs_media=True)

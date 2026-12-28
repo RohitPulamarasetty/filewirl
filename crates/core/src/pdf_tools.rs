@@ -102,6 +102,11 @@ pub struct PdfWriteOptions {
     /// Lossless: compresses uncompressed streams and packs objects into
     /// object streams. Fonts are never re-encoded.
     pub compress: bool,
+    /// Lossless and slower: keeps identical streams once and deflates again
+    /// what was deflated weakly.
+    pub repack: bool,
+    /// Saves nothing unless the result is smaller than what went in.
+    pub smaller_only: bool,
     /// Lossy: re-saves photos as JPEG at this quality, and reduces very large
     /// ones. `None` leaves every picture exactly as it is.
     pub images: Option<PdfImageQuality>,
@@ -122,6 +127,8 @@ impl Default for PdfWriteOptions {
         Self {
             metadata: PdfMetadataEdit::Keep,
             compress: true,
+            repack: false,
+            smaller_only: false,
             images: None,
             protect: None,
             stamp: None,
@@ -1387,6 +1394,9 @@ fn save(
     if options.compress {
         doc.compress();
     }
+    if options.repack {
+        crate::pdf_repack::repack(&mut doc, cancel)?;
+    }
     let mut bytes = Vec::new();
     if let Some(settings) = &options.protect {
         protect(&mut doc, settings)?;
@@ -1591,6 +1601,23 @@ pub fn edit_pdfs(
     }
 }
 
+/// What a person should know when a file that needed its password becomes a
+/// copy that does not.
+pub const OPENS_WITHOUT_PASSWORD: &str =
+    "The new copy opens without a password. Use Protect PDF to add one.";
+
+fn loses_password(
+    sources: &[Source],
+    used: impl Fn(usize) -> bool,
+    options: &PdfWriteOptions,
+) -> bool {
+    options.protect.is_none()
+        && sources
+            .iter()
+            .enumerate()
+            .any(|(i, s)| s.protected && used(i))
+}
+
 fn organize(
     request: &PdfToolRequest,
     cancel: &Cancellation,
@@ -1648,14 +1675,41 @@ fn organize(
             notes.truncate(before);
         }
     }
+    if loses_password(
+        &sources,
+        |i| picks.iter().any(|p| p.0 == i),
+        &request.options,
+    ) {
+        notes.push(OPENS_WITHOUT_PASSWORD.into());
+    }
     cancel.check()?;
     stage("compressing");
     let (bytes, images) = save(doc, &request.options, cancel)?;
+    let before = used_bytes(&sources, &picks);
+    if request.options.smaller_only && bytes.len() as u64 >= before {
+        return Err(Error::InvalidInput(format!(
+            "{} is already compact: packing it again would not make it smaller{}. Nothing was saved.",
+            crate::files::display_name(first),
+            if request.options.images.is_some() {
+                " at this picture quality"
+            } else {
+                " without changing its pictures"
+            }
+        )));
+    }
     stage("validating");
     verify(&bytes, &sizes, &request.options)?;
     unchanged(&sources)?;
     stage("saving");
-    let output = output::commit(&bytes, first, &directory, "pdf", Some(&stem), cancel)?;
+    let output = output::commit(
+        &bytes,
+        first,
+        &directory,
+        "pdf",
+        Some(&stem),
+        output::Audience::of(&request.inputs),
+        cancel,
+    )?;
     Ok(PdfToolCompleted {
         output,
         files: 1,
@@ -1709,6 +1763,9 @@ fn split(
     let stem = output_stem(&request.options, &source.path, "")?;
     let images = std::cell::Cell::new(0);
     let notes = std::cell::RefCell::new(BTreeSet::new());
+    if loses_password(&sources, |_| true, &request.options) {
+        notes.borrow_mut().insert(OPENS_WITHOUT_PASSWORD.into());
+    }
     let build = |(first, last): (usize, usize)| -> Result<(Vec<u8>, u32), Error> {
         cancel.check()?;
         let picks: Vec<Pick> = (first..=last).map(|page| (0, page, 0)).collect();
@@ -1789,8 +1846,15 @@ fn split(
         };
         if files == 0 && done {
             unchanged(&sources)?;
-            let output =
-                output::commit(&bytes, &source.path, &directory, "pdf", Some(&name), cancel)?;
+            let output = output::commit(
+                &bytes,
+                &source.path,
+                &directory,
+                "pdf",
+                Some(&name),
+                output::Audience::of(&request.inputs),
+                cancel,
+            )?;
             return Ok(PdfToolCompleted {
                 output,
                 files: 1,
@@ -1832,7 +1896,13 @@ fn split(
     unchanged(&sources)?;
     let mut folder = stem;
     folder.push("-split");
-    let output = output::commit_directory(stage, &directory, &folder, cancel)?;
+    let output = output::commit_directory(
+        stage,
+        &directory,
+        &folder,
+        output::Audience::of(&request.inputs),
+        cancel,
+    )?;
     Ok(PdfToolCompleted {
         output,
         files: files as u32,
@@ -2573,6 +2643,11 @@ mod tests {
         let out = edit_pdfs(&edit, &Cancellation::default(), &quiet).unwrap();
         let doc = Document::load_mem(&fs::read(&out.output).unwrap()).unwrap();
         assert!(!doc.is_encrypted());
+        // … and says so, unless the copy gets a password of its own.
+        assert_eq!(out.notes, [OPENS_WITHOUT_PASSWORD]);
+        edit.options.protect = protect.options.protect.clone();
+        let kept = edit_pdfs(&edit, &Cancellation::default(), &quiet).unwrap();
+        assert!(kept.notes.is_empty(), "{:?}", kept.notes);
         let page = *doc.get_pages().values().next().unwrap();
         assert!(text_of(&doc, page).contains("A-PAGE-3"));
         // Pages render with the password too.
@@ -2595,6 +2670,27 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn a_compact_pdf_is_not_saved_again_as_a_larger_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.pdf", &picture_pdf(900));
+        let mut ask = request(PdfToolOperation::PdfOrganize, vec![a]);
+        ask.pages = vec![PdfPageRun(0, 1, 1, 0)];
+        ask.options.repack = true;
+        ask.options.name = Some("once".into());
+        let once = edit_pdfs(&ask, &Cancellation::default(), &quiet).unwrap();
+        ask.inputs = vec![once.output];
+        ask.options.name = Some("twice".into());
+        ask.options.smaller_only = true;
+        let count = fs::read_dir(dir.path()).unwrap().count();
+        let error = edit_pdfs(&ask, &Cancellation::default(), &quiet).unwrap_err();
+        assert!(
+            error.to_string().contains("once.pdf is already compact"),
+            "{error}"
+        );
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), count);
     }
 
     #[test]
@@ -2636,6 +2732,52 @@ mod tests {
             max_edge: 600,
         });
         assert!(edit_pdfs(&lossy, &Cancellation::default(), &quiet).is_err());
+    }
+
+    #[test]
+    fn a_page_full_of_fine_detail_still_has_a_picture() {
+        // Every pixel differs from its neighbours, the worst case for JPEG.
+        let mut seed = 7u32;
+        let noise: Vec<u8> = (0..1200 * 1200 * 3)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 24) as u8
+            })
+            .collect();
+        let mut doc = Document::with_version("1.5");
+        let picture = doc.add_object(Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => 1200, "Height" => 1200, "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8 },
+            noise,
+        ));
+        let content = doc.add_object(Stream::new(
+            dictionary! {},
+            b"600 0 0 600 0 0 cm /P Do".to_vec(),
+        ));
+        let pages = doc.new_object_id();
+        let page = doc.add_object(dictionary! { "Type" => "Page", "Parent" => pages, "MediaBox" => vec![0.into(), 0.into(), 600.into(), 600.into()], "Contents" => content, "Resources" => dictionary! { "XObject" => dictionary! { "P" => picture } } });
+        doc.objects.insert(
+            pages,
+            Object::Dictionary(
+                dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 },
+            ),
+        );
+        let root = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        doc.trailer.set("Root", root);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut draw = request(
+            PdfToolOperation::PdfRender,
+            vec![write(dir.path(), "scan.pdf", &bytes)],
+        );
+        for max_edge in [900, 2048] {
+            draw.render = Some(PdfRenderPages {
+                pages: vec![1],
+                max_edge,
+            });
+            let drawn = crate::render_pdf(&draw, &Cancellation::default()).unwrap();
+            assert_eq!(drawn.pages[0].width, max_edge);
+        }
     }
 
     #[test]

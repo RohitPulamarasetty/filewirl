@@ -124,6 +124,9 @@ fn decode(doc: &Document, stream: &Stream) -> Option<DynamicImage> {
             if raw.len() as u64 != size {
                 return None;
             }
+            if flat(&raw, n) {
+                return None;
+            }
             if n == 1 {
                 DynamicImage::ImageLuma8(GrayImage::from_raw(width, height, raw)?)
             } else {
@@ -133,6 +136,27 @@ fn decode(doc: &Document, stream: &Stream) -> Option<DynamicImage> {
         _ => return None,
     };
     Some(image)
+}
+
+/// Whether a losslessly stored picture is a chart, a screenshot or line art:
+/// few shades, in even areas. JPEG would smudge its edges and rarely save much.
+/// A grey photo also has few shades, 256 at most, however it is stored.
+fn flat(raw: &[u8], channels: u8) -> bool {
+    let mut shades = std::collections::HashSet::new();
+    let (mut grey, mut same, mut before) = (true, 0, None);
+    for pixel in raw.chunks_exact(usize::from(channels)) {
+        if before == Some(pixel) {
+            same += 1;
+            continue;
+        }
+        before = Some(pixel);
+        grey &= pixel.iter().all(|v| *v == pixel[0]);
+        shades.insert(pixel);
+        if shades.len() > if grey { 16 } else { 256 } {
+            return false;
+        }
+    }
+    same * 2 >= raw.len() / usize::from(channels)
 }
 
 fn encode(image: DynamicImage, settings: &PdfImageQuality) -> Option<(Vec<u8>, u32, u32)> {
@@ -364,4 +388,23 @@ pub(crate) fn externalize_inline(doc: &mut Document, cancel: &Cancellation) -> R
         moved += added.len() as u32;
     }
     Ok(moved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_grey_photo_is_not_taken_for_a_chart() {
+        // A photo's shades, stored as grey and as colour.
+        let grey: Vec<u8> = (0..4000u32).map(|i| (i * 97 % 251) as u8).collect();
+        let colour: Vec<u8> = grey.iter().flat_map(|v| [*v; 3]).collect();
+        assert!(!flat(&grey, 1) && !flat(&colour, 3));
+        // Two colours, but never two alike side by side: a dithered photo.
+        let two = [[250, 20, 20], [20, 20, 250]];
+        let dithered: Vec<u8> = (0..4000).flat_map(|i| two[i % 2]).collect();
+        assert!(!flat(&dithered, 3));
+        let chart: Vec<u8> = (0..4000).flat_map(|i| two[i / 500 % 2]).collect();
+        assert!(flat(&chart, 3));
+    }
 }

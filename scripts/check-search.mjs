@@ -3,15 +3,18 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { searchTools, searchPlatform, distance, highlight, highlightTerms } from "../apps/studio/src/search.ts";
+import { searchTools, heicSearch, distance, highlight, highlightTerms } from "../apps/studio/src/search.ts";
 import { corpus } from "./search-corpus.mjs";
 import { heldout } from "./search-heldout.mjs";
 import { heldoutFiles } from "./search-heldout-files.mjs";
+import { heldoutRound5 } from "./search-heldout-round5.mjs";
 import { syntheticCatalogue } from "./search-catalogue.mjs";
 const root = resolve(import.meta.dirname, "..");
 const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
 const top = (q, n = 1) => searchTools(q, registry).results.slice(0, n).map((r) => r.tool.id);
 const first = (q) => searchTools(q, registry).results[0];
+// A computer without a HEIC codec, until it is given one below.
+heicSearch({ open: false, save: false });
 const cases = [
   ["HEIC to JPG", null, /HEIC/],
   ["png to jpg", "convert", null, { format: "jpeg" }],
@@ -134,7 +137,7 @@ const report = (name, m) =>
 
 // Corpus: realistic, messy and unsupported requests that search was built
 // against. Every case must pass.
-searchPlatform("mac");
+heicSearch({ open: true, save: true });
 const tuned = evaluate(corpus, registry);
 report("Corpus", tuned);
 for (const f of tuned.failures) {
@@ -165,6 +168,17 @@ assert.ok(unseenFiles.top3 / unseenFiles.ranked >= 0.88, "held-out files top-3 f
 assert.ok(unseenFiles.recognised / unseenFiles.unsupported >= 0.6, "held-out files unsupported recognition fell below 60%");
 assert.ok(unseenFiles.incorrect <= 5, "held-out files confidently wrong results rose above 5");
 
+// Held-out everyday requests: broken English, typos and words run together.
+const everyday = evaluate(heldoutRound5, registry);
+report("Held-out round 5", everyday);
+for (const f of everyday.failures) console.log("  · miss:", f);
+// First measurement of this round: top-1 82.1%, top-3 91.1%, 6 confidently
+// wrong, all unsupported recognised. Floors sit just under.
+assert.ok(everyday.top1 / everyday.ranked >= 0.8, "round 5 top-1 fell below 80%");
+assert.ok(everyday.top3 / everyday.ranked >= 0.9, "round 5 top-3 fell below 90%");
+assert.ok(everyday.recognised === everyday.unsupported, "round 5 listed tools for a request Filewirl can't do");
+assert.ok(everyday.incorrect <= 6, "round 5 confidently wrong results rose above 6");
+
 // A larger catalogue of genuinely different capabilities (audio, video,
 // archives, documents, data, fonts and more, each with its own verbs and
 // formats) must keep search fast and must not bury today's tools.
@@ -174,18 +188,18 @@ report(`Corpus over ${big.length} tools`, scaled);
 assert.ok(scaled.p95 < 60, `search over ${big.length} tools took ${scaled.p95.toFixed(1)} ms at p95`);
 assert.ok(scaled.top3 / scaled.ranked >= 0.9, `today's tools left the top 3 too often in a large catalogue: ${pct(scaled.top3, scaled.ranked)}`);
 // Highlighting marks the words that matched, including plurals and prefixes.
-assert.deepEqual(highlight("Compress images", highlightTerms("compres")).filter((p) => p.hit).map((p) => p.text), ["Compres"]);
+assert.deepEqual(highlight("Compress images", highlightTerms("compres")).filter((p) => p.hit).map((p) => p.text), ["Compress"], "a misspelt word marks the word it was read as");
 assert.deepEqual(highlight("Merge PDFs", highlightTerms("merge pdf")).filter((p) => p.hit).map((p) => p.text), ["Merge", "PDF"]);
 assert.equal(distance("compres", "compress"), 1);
 assert.equal(distance("wtaermark", "watermark"), 1);
 // Empty searches list everything; nonsense lists nothing.
 assert.equal(searchTools("", registry).results.length, registry.length);
 assert.equal(searchTools("zzqxv", registry).results.length, 0);
-// HEIC needs a platform codec: macOS opens and saves it, other platforms explain.
-searchPlatform("other");
-assert.match(searchTools("HEIC to JPG", registry).notice ?? "", /open and save on macOS today/);
-assert.match(searchTools("png to heic", registry).notice ?? "", /on macOS today/);
-searchPlatform("mac");
+// HEIC needs the computer's codec: where it is missing, search says which one.
+heicSearch({ open: false, save: false });
+assert.match(searchTools("HEIC to JPG", registry).notice ?? "", /Opening HEIC photos needs a codec.*Microsoft.*libheif/);
+assert.match(searchTools("png to heic", registry).notice ?? "", /Saving HEIC photos needs a codec/);
+heicSearch({ open: true, save: true });
 assert.equal(searchTools("HEIC to JPG", registry).notice, undefined);
 assert.deepEqual(first("HEIC to JPG").params, { format: "jpeg" });
 assert.equal(first("heic photos to pdf").tool.id, "images-pdf");

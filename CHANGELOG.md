@@ -4,7 +4,92 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
-The published release is 1.0.0.
+The published release is 1.0.0. Builds of this source are 1.1.0 release candidates until it is published.
+
+### Added
+- A page viewer for every PDF tool. It shows every page of a document of any length, with zoom, thumbnails, go to page and keys, and draws only the pages you look at.
+- Compare a picture with its original at actual pixels, with a divider you can drag or move with the arrow keys.
+- Previews for more kinds of file, and a button to try again when one can't be drawn.
+- A **Guide** button in each tool. It opens that tool's page on the website in your browser.
+- The Linux packages read text in scans without installing anything, for English. An installed Tesseract still comes first and adds its languages.
+- Wirl on Windows and Linux: hold Shift while you drag files and drop them on an action. Settings, Wirl and startup turns it on, off, or on for every drag. Native Wayland windows don't let other programs see a drag, so there Wirl opens from the file manager's menu, and Settings says so.
+
+### Changed
+- Search understands misspelt words and words run together. It still works without a connection.
+- Compress PDF packs text, fonts and drawings tighter without touching the pictures, and never saves a copy that isn't smaller: it says the file is already compact.
+- Compress PDF leaves charts, screenshots and line art lossless, because JPEG would blur them.
+- Trimming video and sound happens in one place: drag the two ends of the timeline, or move them with the arrow keys one picture at a time. The second trim slider and the separate seek bar beneath it are gone.
+- The start and end boxes, the timeline and the player always show the same times.
+- File sizes are counted one way everywhere: 1 MB is 1,000,000 bytes, as in Finder. The same file could read 9.4 MB in its result and 9.8 MB in History. *Split a file*, *Split PDF* and `pdf split --max-size` use the same megabyte.
+- Sliders look the same everywhere and show how far they are set. Those that go both ways colour from zero.
+- The buttons for zoom and comparing sit above the picture. They used to cover part of it.
+- Each choice is made in one place. Videos have one Play button, Extract GIF frames one frame picker, and Edit a table picks its sheet above the table. Resize, Crop and Canvas no longer have a switch for the only thing they do, and Create icons only makes icons.
+- Extract GIF frames shows the chosen frame at once, without a button to preview it.
+- Every setting's name has the same look, and choosing a picture uses one button instead of the browser's own.
+- A finished run is headed Result in every tool, and a page with one kind of tool no longer has a filter.
+- Tool cards have the same height and larger text on every page.
+- The wheel on Linux is drawn at once. The first one could take most of a second.
+- Wirl on the Mac opens sooner for large tables, archives and many files: it looks at what each file is without reading all of it, several at a time.
+- HEIC is offered for saving on Windows and Linux when the computer has the codec, and search says what is missing when it doesn't.
+- On Linux, another program could stop Filewirl's notifications until a restart, through a flaw in the `zbus` library (RUSTSEC-2026-0724). The library is updated to a fixed version. See the [security notes](docs/security.md).
+
+### Fixed
+- A tool opened right after Filewirl starts stays open, with the files chosen in it. The app could go back to Home and forget them once it had finished starting.
+- A preview of edits that is interrupted, for example while the app is still starting, is made again. It could stay missing until a setting was changed.
+- Pressing ⌘+ or ⌘− (Ctrl on Windows and Linux) quickly changes the interface size by every press. A late answer could undo a step.
+- A short message such as "Diagnostics copied" closes by itself again after an earlier one was dismissed with the pointer resting on it. On macOS and Linux it could stay until it was closed by hand.
+- *Edit a table*: Reset no longer leaves a workbook with several sheets unable to save. It asked to choose the sheet to edit, and choosing the one on screen did nothing.
+- A PDF opens and shows its pages at once while another Filewirl window, the menu-bar app or the command line is converting something. It used to wait in line behind that job, for up to five minutes. The same goes for reading audio tags and archive contents.
+- Dragging a page to the edge of a long PDF scrolls at the same speed on every computer and screen.
+- *Audio tags*: a comment can be saved in MP3, FLAC, Ogg and Opus files, and a composer in M4A files. Filewirl wrote these tags but did not recognise them when it checked the copy, so it refused to save. An MP3 comment now goes where other players look for it.
+- On Linux, videos and recordings play in the window. Studio showed still frames, and said it couldn't play any sound, because WebKitGTK plays nothing from an app's own address. Files over 256 MB still show still frames.
+- On Linux, Reset in the audio tools goes back to MP3, the format they open with. It chose WAV.
+- *Images to PDF*, *Combine images* and *Split image* say what is missing when their button is off, such as a folder to save in.
+- Reset also replaces a colour code that is still being typed.
+- In a narrow window, or with the settings hidden, a finished result now comes into view. It was left inside the closed settings panel, so only “Done” was visible. The image tools also scroll to the saved copy under the picture.
+- The settings panel of the PDF, GIF, *Combine images* and *Split image* tools has a close button in a narrow window.
+- *Extract GIF frames*: the picture no longer covers the frame slider in a small window, and saved frames are listed at the top of the panel.
+- *Verify a file*: finished files keep the full width of the list.
+- A preview that is still loading when its result is closed no longer raises an error in the background.
+- Screen readers can tell the page buttons of the original from those of the result.
+- Voice control can press the theme switch, *Use again* and the files bar by the words they show. Their spoken names left those words out.
+- Settings could not be opened again after its panel was closed.
+- **More tools** in Wirl opened the tool used last instead of the tools that fit the chosen files.
+- On the Mac, Wirl offered to turn a CSV file into a CSV. It now offers Excel, JSON and, for several files, Combine.
+- A tip reading "Reading files…" could cover the middle of the Wirl wheel on Windows and Linux.
+- The crop box could not be made small, jumped when it was grabbed near an edge, and lost its settings panel.
+- Contact sheets drew file names in Arabic, Hebrew, Hindi, Thai, Chinese and Japanese as rows of one symbol, and put accents beside their letters.
+- Creating an archive left out very deep folders and some hidden files without saying so. They are now included or named.
+- A TAR file could make Filewirl read far more than its limit through entries it skips.
+- Joining parts without their manifest could save a shortened file. A rename that failed half way could leave some files with their new names.
+- New files on macOS and Linux keep the permissions of a private original.
+- The copy of a password-protected PDF opens without a password, and the result now says so.
+- **Clear temporary files** could remove the files of a job that was still running.
+- History: a change that could not be saved looked saved, expired entries could stay on the disk, and repeating a task could drop its image watermark or change its output folder.
+- Hiding Wirl while it worked lost the files dropped in the meantime, and warnings about files left out were not shown.
+- The spreadsheet editor kept your new column names and hidden columns only until the first save. A second save lost them.
+- Cancel now stops a large picture at once while it is read, saved or checked, instead of after that step. HEIC still finishes the step it is on.
+- Cancel now stops a job within about 15 seconds even when the program reading the file no longer answers.
+- The strip of pages beside a PDF scrolled sideways, in all the tools that edit pages.
+- Two buttons did nothing: clearing the file in Extract GIF frames, and choosing a subtitle file to look at in Add subtitles to video.
+- The end of a trim could not be moved back to the very end of a recording whose length is not a whole tenth of a second, so the last moment was cut off.
+- Taking hold of a trim handle off its middle moved it.
+- In "Edit a table", choosing another sheet and saving before it had been read could apply the first sheet's removed and renamed columns to it. The columns now wait for the chosen sheet.
+- One damaged file stopped the rest of a batch of documents, sheets, archives, sound, video or text, and the page said nothing was saved although the files before it had been. The others are now finished, and each file that failed is named with the reason. Files finished before you press Cancel are listed too.
+- Pressing Cancel was reported as an error in most tools. Every tool now says "Stopped. Nothing was saved."
+- After a run, a notice could cover the buttons for the new files, and Protect PDF asked for a password again.
+- In "Edit a table", choosing another sheet threw away the cells you had changed without a word. It now asks first.
+- In "Video to pictures", the end of the timeline chose a moment after the last picture.
+- The row with the kept time could sit below the bottom of the window.
+- A saved picture could be called 77% smaller beside a comparison saying 78%. Every place now rounds the same way, and dragging across a comparison no longer selects it.
+- On the Mac and Linux, the list for switching tools jumped back to the top as it opened, away from the tool in use. Home and End now move through a list whose search box is empty.
+- Converting a recording whose frame rate changes, as many phones and screen recorders make, dropped frames when it came from WebM, MKV or AVI. Saved as WebM, or as MP4, MOV or M4V on the Mac, every frame is now kept at its own time.
+- When a video has several sound tracks and only the first is kept, Filewirl says so for MP4 on the Mac, split and joined videos, and saved soundtracks too.
+- The tools could move under the pointer while a window grew, most of all on Linux when it had just opened.
+- When the computer runs out of memory during a job, Filewirl says so. It used to say the file may be damaged.
+- Quitting Studio removes the copies it made for previews.
+- The Mac menu uses the same words for Wirl as Settings, and Cancel is offered only while something runs.
+- Preferences that could not be saved were shown as saved. Many smaller keyboard, focus and label problems were fixed. Screen readers now hear which file an Open button opens and which page a crop edge is on.
 
 ## [1.0.0] - 2026-12-25
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { intoView } from "./intoView";
   import SliderField from "./SliderField.svelte";
+  import { ended } from "./errors";
   import DropStart from "./DropStart.svelte";
   import PresetChoice from "./PresetChoice.svelte";
   import { tools } from "./tools";
@@ -29,6 +30,7 @@
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import PanelHandle from "./PanelHandle.svelte";
   import PreviewZoom from "./PreviewZoom.svelte";
+  import PreviewProblem from "./PreviewProblem.svelte";
   import ImageViewer from "./ImageViewer.svelte";
   import ImageThumbnail from "./ImageThumbnail.svelte";
   import {
@@ -41,41 +43,38 @@
   import NavIcon from "./NavIcon.svelte";
   import Sidebar from "./shell/Sidebar.svelte";
   import Home from "./pages/Home.svelte";
+  import { heic, loadHeic } from "./heic.svelte";
+  import SettingsPage from "./pages/Settings.svelte";
   import { formatBytes } from "./pdfPages";
   import TopBar, { type Crumb } from "./shell/TopBar.svelte";
-  import { applyScale, clampScale, isMac, maxScale, minScale, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
+  import { applyScale, clampScale, isMac, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
   import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
   import FilesWorkspace, { type FileSaveRecord } from "./FilesWorkspace.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ShowResult from "./workspace/ShowResult.svelte";
+  import { keepInView } from "./workspace/keepInView";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import SettingsPanel from "./workspace/SettingsPanel.svelte";
   import type { ManagerItem } from "./FileManager.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
-  import { fileFamilies, familyForCategory, familyForIndex, formatLabel, imageInputs } from "./files";
+  import { fileFamilies, familyForCategory, familyForIndex, imageInputs, percentSmaller } from "./files";
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
   import { type Destination } from "./ToolSearch.svelte";
   import CommandPalette from "./CommandPalette.svelte";
-  import { mostUsed, resetToolPrefs, toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
+  import { mostUsed, toolPrefs, noteUse, POPULAR } from "./toolPrefs.svelte";
   import { onMount, tick, untrack } from "svelte";
   import { version as appVersion } from "../package.json";
-  import { updates, loadUpdates, dismissRelease, remindLater, openPage, pendingRelease, megabytes } from "./updates.svelte";
+  import { updates, loadUpdates, dismissRelease, remindLater, openPage, pendingRelease } from "./updates.svelte";
   import UpdatePanel from "./UpdatePanel.svelte";
   import SupportButtons from "./SupportButtons.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import Toaster from "./Toaster.svelte";
   import { notify, dismissKey, showWork } from "./toast.svelte";
-  import { allowSupportNote, supportNoteAllowed } from "./support";
-  import { ask } from "./dialog.svelte";
-  import { chooseOutputDefault, clearOutputDefault, loadOutputDefault, outputDefault } from "./outputDefault.svelte";
-  import { resetAllSettings } from "./resetSettings";
-  import { diagnostics } from "./diagnostics";
-  import DesktopSettings from "./DesktopSettings.svelte";
-  import PerformancePanel from "./PerformancePanel.svelte";
+  import { loadOutputDefault, outputDefault } from "./outputDefault.svelte";
   import Onboarding from "./Onboarding.svelte";
-  import { showWelcome } from "./welcome.svelte";
-  import { loadPerformance, performance as performanceState } from "./performance.svelte";
+  import { loadPerformance } from "./performance.svelte";
   import { invoke as native, Channel } from "@tauri-apps/api/core";
   import LookPicker from "./LookPicker.svelte";
   import { NEUTRAL, sameTone, type Tone } from "./imageLooks";
@@ -110,6 +109,8 @@
     };
   };
   type EditedPreview = {
+    /** Names the trial file while its actual pixels can be looked at. */
+    detail_id?: string | null;
     webp_compression?: WebpCompression | null;
     quality?: number | null;
     gif_transparency?: GifTransparency | null;
@@ -194,7 +195,6 @@
     gif: "GIF",
   };
   /** macOS provides the system HEIC encoder Filewirl uses. */
-  const onMac = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
   /** Output formats for the format picker, grouped and described briefly. */
   const outputChoices: FormatChoice[] = [
     { value: "jpeg", label: "JPEG", group: "Common", description: "Best for photographs.", keywords: "jpg jpe", recommended: true },
@@ -204,7 +204,7 @@
     { value: "avif", label: "AVIF", group: "Modern", description: "Modern, very small files.", keywords: "av1 heif", recommended: true },
     { value: "jxl", label: "JPEG XL", group: "Modern", description: "Lossless, smaller than PNG for photos.", keywords: "jxl jpegxl lossless" },
     // HEIC is written by the operating system's encoder, available on macOS.
-    ...(onMac ? [{ value: "heic", label: "HEIC", group: "Modern", description: "Apple photo format, small files.", keywords: "heif hif iphone apple" }] : []),
+    ...(heic.save ? [{ value: "heic", label: "HEIC", group: "Modern", description: "Apple photo format, small files.", keywords: "heif hif iphone apple" }] : []),
     { value: "tiff", label: "TIFF", group: "Professional", description: "Lossless files for print and archiving.", keywords: "tif" },
     { value: "bmp", label: "BMP", group: "Professional", description: "Uncompressed bitmap.", keywords: "bitmap" },
     { value: "ico", label: "ICO", group: "Icons", description: "Windows and website icons.", keywords: "icon favicon" },
@@ -215,7 +215,7 @@
     jpeg: "Small photo files. Quality is adjustable.",
     avif: "Very small files with transparency.",
     jxl: "Exact pixels with transparency, in a modern format.",
-    heic: "Small photos with transparency. Made by macOS.",
+    heic: "Small photos with transparency. Made by your system’s own codec.",
     tiff: "Exact pixels for print and archives.",
     bmp: "Plain uncompressed pictures.",
     ico: "Icons up to 256 px.",
@@ -673,7 +673,7 @@
     applyToolDefaults(id);
     // Settings understood from a search are shown, never run automatically.
     const understood:string[]=[];
-    if(params?.format&&["webp","png","jpeg","avif","jxl",...(onMac?["heic"]:[]),"tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
+    if(params?.format&&["webp","png","jpeg","avif","jxl",...(heic.save?["heic"]:[]),"tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
     if(params?.dpi&&id==="convert"){dpiEnabled=true;dpi=params.dpi;if(format!=="jpeg"&&format!=="png")format=photoSelection?"jpeg":"png";understood.push(`${params.dpi} DPI`);}
     if(params?.targetKB&&id==="compress"){targetEnabled=true;targetKB=params.targetKB;understood.push(`a ${params.targetKB} KB limit`);}
     if(params?.percent&&id==="resize"){resizeMode="percent";percent=params.percent;understood.push(`${params.percent}% size`);}
@@ -798,8 +798,8 @@
       operation: record.tool,
       title: record.title,
       files: record.files.length,
-      failed: 0,
-      cancelled: false,
+      failed: record.saved.failures?.length ?? 0,
+      cancelled: record.saved.stopped ?? false,
       input_formats: [...new Set(record.files.map((f) => f.report.format))].slice(0, 32),
       input_bytes: record.files.reduce((n, f) => n + f.report.bytes, 0),
       outputs: record.saved.outputs.map((o) => ({ id: o.id, bytes: o.bytes, width: 0, height: 0 })),
@@ -839,102 +839,11 @@
     aboutDialog?.close();
     aboutOpen = false;
   }
-  /** Settings: the section in view and History's current state. */
+  /** The section of Settings in view, kept while other pages are open. */
   let settingsSection = $state("general");
-  let supportNote = $state(supportNoteAllowed());
-  // "Don’t show again" on the note itself changes the same choice.
-  $effect(() => { if (settings) supportNote = supportNoteAllowed(); });
   async function openSupport(place: "coffee" | "sponsors") {
     try { await invoke("open_support_page", { place }); } catch (e) { error = message(e); }
   }
-  let settingsHistory = $state<HistoryView | null>(null);
-  let savingHistory = $state(false);
-  let historySettingsError = $state("");
-  async function loadSettingsHistory() {
-    try { settingsHistory = await invoke<HistoryView>("history_list"); } catch { settingsHistory = null; }
-  }
-  async function setHistoryEnabled(input: HTMLInputElement) {
-    if (!settingsHistory || savingHistory) return;
-    const previous = settingsHistory;
-    const enabled = input.checked;
-    savingHistory = true;
-    historySettingsError = "";
-    try {
-      await invoke("history_configure", { enabled, retentionDays: previous.retention_days });
-      settingsHistory = { ...previous, enabled };
-      historyVersion++;
-      await loadSettingsHistory();
-    } catch (e) {
-      input.checked = previous.enabled;
-      historySettingsError = message(e);
-    } finally {
-      savingHistory = false;
-    }
-  }
-  /** What this installation can write, as the app itself reports it. */
-  let writable = $state("");
-  async function loadWritable() {
-    try {
-      const [audio, video] = await Promise.all([invoke<string[]>("audio_outputs"), invoke<string[]>("video_outputs")]);
-      const names = (list: string[]) => list.map(formatLabel).join(", ");
-      writable = `This installation saves audio as ${names(audio)}${video.length ? ` and video as ${names(video)}` : ""}.`;
-    } catch { writable = ""; }
-  }
-  /** H.264, HEVC and AAC come from the computer, so Settings says which route each has. */
-  type CodecSupport = { codec: string; decode: string[]; encode: string[]; notes: string[] };
-  let codecs = $state<CodecSupport[]>([]);
-  async function loadCodecs() {
-    try {
-      const list = await invoke<CodecSupport[]>("media_codecs");
-      codecs = Array.isArray(list) ? list : [];
-    } catch { codecs = []; }
-  }
-  async function changeOutputDefault(change: () => Promise<void>) {
-    try {
-      await change();
-      outputFolder = outputDefault.folder;
-      outputMode = outputFolder ? "folder" : "originals";
-    } catch (e) {
-      notify("error", "That output setting could not be changed", message(e), "pref");
-    }
-  }
-  async function clearTemporary() {
-    try {
-      const done = await invoke<{ items: number; bytes: number }>("temporary_clear");
-      if (done.items) notify("success", `Removed ${done.items} temporary ${done.items === 1 ? "item" : "items"}`, megabytes(done.bytes), "temporary");
-      else notify("info", "There was nothing to remove", undefined, "temporary");
-    } catch (e) {
-      notify("error", "Temporary files could not be cleared", message(e), "temporary");
-    }
-  }
-  let diagnosticsText = $state("");
-  async function copyDiagnostics() {
-    diagnosticsText = diagnostics({
-      version: updates.version,
-      system: navigator.userAgent,
-      performance: performanceState.view,
-      scale: interfaceScale,
-      media: writable,
-      codecs,
-    });
-    try {
-      await navigator.clipboard.writeText(diagnosticsText);
-      notify("success", "Diagnostics copied", "It holds no file names or folders.", "diagnostics");
-    } catch {
-      notify("info", "Select the text below to copy it", undefined, "diagnostics");
-    }
-  }
-  async function resetSettingsToDefaults() {
-    if (!(await ask({ title: "Reset all settings?", body: "Appearance, layout, output folder, performance, notifications and update choices return to their defaults. Studio reloads and lets go of the open files. History, favourites and your files stay.", action: "Reset", danger: true }))) return;
-    try {
-      await resetAllSettings();
-      location.reload();
-    } catch (e) {
-      notify("error", "Settings could not be reset", message(e), "pref");
-    }
-  }
-  const routes = (list: string[]) => (list.length ? list.join("; ") : "nothing on this computer");
-  $effect(() => { if (settings) { void loadSettingsHistory(); void loadWritable(); void loadCodecs(); } });
   let licenses = $state("");
   let licenseTitle = $state("Apache License 2.0");
   let editedPreview = $state<EditedPreview | null>(null);
@@ -959,6 +868,16 @@
   const activeCopyPreview = $derived(
     showingEdit && currentEdit ? currentEdit.image : outputPreview,
   );
+  /** Names the copy on show for its actual pixels: the saved file or the last trial. */
+  const activeCopyId = $derived(showingEdit && currentEdit ? currentEdit.detail_id : output?.id);
+  /** The copy has the original's proportions, so both can be drawn over each other. */
+  const sameShape = $derived(!!selected && !!activeCopy && Math.abs((selected.info.width * activeCopy.height) / (selected.info.height * activeCopy.width) - 1) < 0.01);
+  const comparisonFacts = $derived.by(() => {
+    if (!selected || !activeCopy) return "";
+    const change = 1 - activeCopy.bytes / Math.max(1, selected.info.bytes);
+    const words = change > 0.005 ? `${percentSmaller(change)}% smaller` : change < -0.005 ? `${Math.round(-change * 100)}% larger` : "the same size";
+    return `${activeCopy.width} × ${activeCopy.height} · ${sizes(activeCopy.bytes)}, ${words}`;
+  });
   const colourBlocked = $derived(files.some((f) => !f.info.editable));
   const imageOptions = $derived({
     colour_policy: colourOut,
@@ -1286,8 +1205,6 @@
     editedPreview = null;
     showingEdit = false;
     files = picked;
-    // On a tablet-width window the preview keeps the full width and settings open as a drawer on request.
-    if (firstFiles && matchMedia("(max-width: 900px)").matches) settingsCollapsed = true;
     // A short batch starts as the compact strip; a long one opens the list so order and selection are visible.
     if (fromHome || firstFiles) filesCollapsed = picked.length <= 4;
     const pickedIds = new Set(picked.map((file) => file.id));
@@ -1500,6 +1417,9 @@
       if (handed.tool) {
         activateImageTool(handed.tool, undefined, false);
       } else {
+        // More tools starts from the files, so the tool used before must not stay open.
+        pdfMode = "";
+        filesTool = "";
         const first = handedInputs[0]?.category;
         if (first && handedInputs.every((file) => file.category === first)) {
           if (first === "images") needsTool = true;
@@ -1578,7 +1498,7 @@
     homeQuery = request;
     homeSearch?.focus();
   }
-  const homeFormats = ["JPG", "PNG", "WebP", ...(isMac ? ["HEIC"] : []), "AVIF", "PDF", "DOCX", "XLSX", "CSV", "JSON", "ZIP", "MP3", "MP4"];
+  const homeFormats = $derived(["JPG", "PNG", "WebP", ...(heic.open ? ["HEIC"] : []), "AVIF", "PDF", "DOCX", "XLSX", "CSV", "JSON", "ZIP", "MP3", "MP4"]);
   const popularTools = POPULAR.map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t);
   const usedTools = $derived(mostUsed().map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t));
   const favouriteTools = $derived(toolPrefs.favourites.map((id) => toolRegistry.find((t) => t.id === id)).filter((t): t is (typeof toolRegistry)[number] => !!t));
@@ -1620,8 +1540,7 @@
       }
       status = `${result.total_fields} metadata fields inspected. No files were changed.`;
     } catch (e) {
-      error = message(e);
-      status = "Your files are unchanged.";
+      [error, status] = ended(e, "Your files are unchanged.", "Stopped.");
     } finally {
       busy = false;
       metadataLoading = false;
@@ -1650,8 +1569,7 @@
       }
       status = `${result.colours.length} palette colours are ready. No files were changed.`;
     } catch (e) {
-      error = message(e);
-      status = "Your files are unchanged.";
+      [error, status] = ended(e, "Your files are unchanged.", "Stopped.");
     } finally {
       busy = false;
       paletteLoading = false;
@@ -1731,11 +1649,15 @@
   }
   /** Commands that run beside a refreshing preview; anything else stops it first. */
   const BESIDE = ["compatible_image_tools", "history_list", "enable_image_drop", "keep_images", "cancel_job", "reveal_result"];
+  /** Counts the previews stopped for other work. The settings are as they were, so each is made again. */
+  let interrupted = $state(0);
   async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-    if (autoRun && !BESIDE.includes(command)) await stopRefresh();
-    return native<T>(command, args);
+    if (!autoRun || BESIDE.includes(command)) return native<T>(command, args);
+    await stopRefresh();
+    try { return await native<T>(command, args); } finally { interrupted++; }
   }
   $effect(() => {
+    void interrupted;
     const signature = editSignature;
     if (!imageWorkspace || !previewsItself || busy || choosing) return;
     // The saved copy already shows these settings.
@@ -1909,8 +1831,7 @@
         : `${results.length} new file${results.length === 1 ? " is" : "s are"} ready${failures.length ? `; ${failures.length} could not be processed` : ""}.`;
       after = !!results.length;
     } catch (e) {
-      error = message(e);
-      status = "Your original files are unchanged.";
+      [error, status] = ended(e, "Your original files are unchanged.");
     } finally {
       busy = false;
     }
@@ -1919,7 +1840,8 @@
   /** Settings safe to reuse later: session-only tokens are dropped. */
   function historySettings() {
     const v = captureSettings();
-    return { ...v, outputFolder: null, outputMode: v.outputMode === "folder" ? "originals" : v.outputMode, watermarkImage: null, imageWatermarkEnabled: false };
+    const left = [v.imageWatermarkEnabled && "the watermark picture", v.outputMode === "folder" && "the output folder"].filter(Boolean);
+    return { ...v, outputFolder: null, outputMode: v.outputMode === "folder" ? "originals" : v.outputMode, watermarkImage: null, imageWatermarkEnabled: false, left };
   }
   async function recordHistory(record: Record<string, unknown>) {
     try {
@@ -1939,10 +1861,17 @@
       needsTool = false;
     } else activateImageTool(entry.operation);
     const saved = entry.settings as ReturnType<typeof captureSettings> | null;
-    if (saved && typeof saved === "object" && "format" in saved)
+    const usable = !!saved && typeof saved === "object" && "format" in saved;
+    // What History does not keep has to be chosen again, and is named.
+    const again: string[] = usable ? [...((saved as { left?: string[] }).left ?? [])] : [];
+    if (usable) {
       restoreSettings({ ...captureSettings(), ...saved, outputFolder: null, watermarkImage: null });
-      if (outputDefault.folder) { outputFolder = outputDefault.folder; outputMode = "folder"; }
-    status = saved ? `${entry.title} is ready with the settings you used before.` : `${entry.title} is open.`;
+      if (cropping && files.length && !cropValid) { resetCrop(); again.push("the crop"); }
+    }
+    if (outputDefault.folder) { outputFolder = outputDefault.folder; outputMode = "folder"; }
+    const missing = again.filter((x) => x !== "the output folder" || !outputDefault.folder);
+    status = !usable ? `${entry.title} is open.`
+      : `${entry.title} is ready with the settings you used before.${missing.length ? ` Choose ${missing.join(" and ")} again.` : ""}`;
   }
   async function cancel() {
     editAbort?.abort();
@@ -1995,7 +1924,6 @@
     fileWidth = $state(240),
     settingsWidth = $state(312);
   let filesCollapsed = $state(false),
-    settingsCollapsed = $state(false),
     focusPreview = $state(false);
   let previewPan = $state({ x: 0.5, y: 0.5 });
   function captureSettings() {
@@ -2161,6 +2089,8 @@
     tool: string;
     catalog: boolean;
     options: ReturnType<typeof captureSettings>;
+    /** The pictures the settings were for. */
+    pictures: string;
   };
   let history = $state<Route[]>([]),
     future = $state<Route[]>([]);
@@ -2192,6 +2122,7 @@
       tool: pdfTools ? pdfMode : filesView ? filesTool : imageToolId,
       catalog: needsTool,
       options: captureSettings(),
+      pictures: pictureIds(),
     };
   }
   function remember() {
@@ -2205,7 +2136,10 @@
     else imageToolId = r.tool;
     needsTool = r.catalog;
     restoreSettings(r.options);
+    // A crop is pixels of the pictures it was drawn on, so it never moves to others.
+    if (cropping && files.length && r.pictures !== pictureIds()) resetCrop();
   }
+  const pictureIds = () => files.map((f) => f.id).join();
   /** Settings and History can be read while files are worked on, and only the way back to that work is open. */
   const visiting = $derived((busy || utilityBusy) && !choosing && (settings || activity));
   function backToWork() {
@@ -2248,9 +2182,10 @@
   let sidebarCollapsed = $state(false);
   let interfaceScale = $state(1);
   let lastScaleKey = -Infinity;
-  async function setInterfaceScale(value: number) {
+  function setInterfaceScale(value: number) {
     interfaceScale = clampScale(value);
-    interfaceScale = await applyScale(interfaceScale);
+    // The answer comes later and must not set the size: by then a quick second press has.
+    void applyScale(interfaceScale);
   }
   let navigationButton: HTMLButtonElement | undefined = $state();
   function navigateTool(index: number, record=true) {
@@ -2302,6 +2237,7 @@
   onMount(() => {
     void loadUpdates();
     void loadPerformance();
+    void loadHeic();
     try {
       const saved = localStorage.getItem("filewirl-sidebar");
       sidebarCollapsed = saved
@@ -2329,7 +2265,13 @@
     };
     const compactWindow = matchMedia("(max-width: 850px)");
     const resizeNavigation = () => {
-      if (compactWindow.matches) closeSidebar();
+      // The window's width decides here: the saved choice and the focus stay as they are.
+      // At once, too: a sliding sidebar would move the tools under the pointer,
+      // most of all on Linux, where a new window grows to its size.
+      const page = document.documentElement;
+      page.style.setProperty("--dur-sidebar", "0ms");
+      requestAnimationFrame(() => requestAnimationFrame(() => page.style.removeProperty("--dur-sidebar")));
+      if (compactWindow.matches) sidebarCollapsed = true;
       else {
         try {
           sidebarCollapsed =
@@ -2347,7 +2289,7 @@
       event.stopPropagation();
       if (event.repeat && action === 0) return;
       lastScaleKey = performance.now();
-      void setInterfaceScale(action === 0 ? 1 : stepScale(interfaceScale, action));
+      setInterfaceScale(action === 0 ? 1 : stepScale(interfaceScale, action));
     };
     addEventListener("keydown", scaleKeys, { capture: true });
     // macOS View menu items arrive here; a key press that WebKit already
@@ -2355,10 +2297,10 @@
     const zoomMenu = new Channel<number>();
     zoomMenu.onmessage = (action) => {
       if (performance.now() - lastScaleKey < 250) return;
-      void setInterfaceScale(action === 0 ? 1 : stepScale(interfaceScale, action > 0 ? 1 : -1));
+      setInterfaceScale(action === 0 ? 1 : stepScale(interfaceScale, action > 0 ? 1 : -1));
     };
     void invoke("subscribe_interface_zoom", { updates: zoomMenu }).catch(() => {});
-    void setInterfaceScale(savedScale());
+    setInterfaceScale(savedScale());
     addEventListener("studio-appearance", syncAppearance);
     const escapeDrop = (event: KeyboardEvent) => {
       if (event.key === "Escape" && dropState === "loading") {
@@ -2467,13 +2409,15 @@
         hostSettings = !!initial.host_settings;
         imagePdf = !!initial.image_pdf;
         pdfSmoke = !!initial.image_pdf && (initial.smoke || !!initial.drop_smoke);
-        files = initial.files;
-        home = !initial.files.length && !initial.animation && !initial.checksum && !initial.smoke && !initial.drop_smoke && !initial.image_pdf;
-        watermarkImage = initial.watermark ?? null;
+        // This answer comes after the window is in use. With nothing to open it changes nothing:
+        // a tool may be open by now, with pictures in it.
+        if (initial.files.length) files = initial.files;
+        if (initial.files.length || initial.animation || initial.checksum || initial.smoke || initial.drop_smoke || initial.image_pdf) home = false;
+        if (initial.watermark) watermarkImage = initial.watermark;
         await loadOutputDefault();
         outputFolder = initial.destination ?? outputDefault.folder;
         if (outputFolder) outputMode = "folder";
-        selectedId = files[0]?.id ?? "";
+        if (initial.files.length) selectedId = files[0].id;
         if (initial.resize) {
           const value = initial.resize;
           if (value.webp_compression) {
@@ -2600,14 +2544,14 @@
           cropWidth = initial.crop.width;
           cropHeight = initial.crop.height;
         }
-        moreEditsOpen = adjusting || canvasEnabled || borderEnabled || textWatermarkEnabled || imageWatermarkEnabled;
-        exportOptionsOpen = outputMode === "folder" || namingEnabled;
+        moreEditsOpen ||= adjusting || canvasEnabled || borderEnabled || textWatermarkEnabled || imageWatermarkEnabled;
+        exportOptionsOpen ||= outputMode === "folder" || namingEnabled;
         dropReady = true;
         const handoffs = new Channel<null>();
         handoffs.onmessage = () => { handoffWaiting = true; };
         void invoke("subscribe_handoff", { updates: handoffs }).catch(() => {});
         checksumSmoke = initial.checksum;
-        utilities = initial.checksum;
+        if (initial.checksum) utilities = true;
         if (
           initial.smoke &&
           !initial.checksum &&
@@ -2669,7 +2613,7 @@
   });
   let trayOpen = $state(false);
   let thumbs = $state<Record<string, string>>({});
-  const thumbRequested = new Set<string>();
+  const thumbRequested = new Set<string>(), thumbFailed = new Set<string>();
   $effect(() => {
     if (!imageWorkspace) return;
     const controller = new AbortController();
@@ -2677,9 +2621,12 @@
     void (async () => {
       for (const f of wanted) {
         if (controller.signal.aborted) return;
-        thumbRequested.add(f.id);
         const uri = await requestPreview(f.id, 96, controller.signal, true).catch(() => null);
+        // An abandoned request is asked again; one that failed gets a second try.
+        if (controller.signal.aborted) return;
         if (uri) thumbs[f.id] = uri;
+        if (uri || thumbFailed.has(f.id)) thumbRequested.add(f.id);
+        else thumbFailed.add(f.id);
       }
     })();
     return () => controller.abort();
@@ -2703,7 +2650,6 @@
     files.length > 0}
   class:sidebar-collapsed={sidebarCollapsed}
   class:files-collapsed={filesCollapsed}
-  class:settings-collapsed={settingsCollapsed}
   class:focus-preview={focusPreview}
   class:animation-mode={animations}
   style={`--nav-width:${navWidth}px;--file-width:${fileWidth}px;--settings-width:${settingsWidth}px`}
@@ -2818,112 +2764,22 @@
       <section class="heading"><div><h1 tabindex="-1">All tools</h1><p>Every tool Filewirl offers today. Search by task or format, or filter by file type.</p></div></section>
       <ToolCatalog layout="all" onselect={activateImageTool} onopen={(family)=>{remember();navigateTool(family==="images"?0:family==="pdf"?6:fileFamilies.find(f=>f.id===family)?.index??2);}} disabled={busy||utilityBusy||choosing} bind:query={catalogQuery} bind:group={catalogGroup} bind:filter={catalogFilter}/>
     {:else if settings}
-      <div class="settings-layout">
-        <nav class="settings-nav" aria-label="Settings sections">
-          <h1 tabindex="-1">Settings</h1>
-          <p class="settings-sub">Everything stays on this computer.</p>
-          {#each [["general","General","M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"],["appearance","Appearance","M12 3a9 9 0 1 0 9 9c0-.5-.4-1-1-1a4 4 0 0 1-4-4c0-.6-.5-1-1-1-.7-.2-2-3-3-3z"],["output","Files and output","M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"],["performance","Performance","M4 17a8 8 0 1 1 16 0M12 17l4-5"],["wirl","Wirl and startup","M13 3 5 14h6l-1 7 8-11h-6z"],["privacy","Privacy and history","M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.500 7-10V6zm-3 9 2 2 4-4"],["updates","Updates","M20 12a8 8 0 1 1-2.500-5.800M20 4v5h-5"],["shortcuts","Keyboard shortcuts","M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8"],["advanced","Advanced","M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4"]] as [id,label,icon]}
-            <button class="settings-tab" aria-current={settingsSection===id?"page":undefined} onclick={()=>{settingsSection=id;}}>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon}/></svg>{label}
-            </button>
-          {/each}
-        </nav>
-        <section class="preferences" aria-label="Studio settings">
-          <section class="pref-group" id="pref-general-panel" hidden={settingsSection!=="general"} aria-labelledby="pref-general"><header class="pref-head"><h2 id="pref-general">General</h2><p>Search, the tools Home remembers and how things are set now.</p></header>
-            <div class="pref-row"><div><strong>Find any tool</strong><p>Search understands everyday requests, such as “make this photo smaller” or “word to pdf”.</p></div>
-              <button class="secondary" onclick={()=>{searchOpen=true;}}><kbd>{modKey}</kbd> <kbd>K</kbd> Search</button></div>
-            <div class="pref-row"><div><strong>Favourite and most used tools</strong><p>{toolPrefs.favourites.length} favourite{toolPrefs.favourites.length===1?"":"s"} and {toolPrefs.recent.length} recent tool{toolPrefs.recent.length===1?"":"s"} remembered on this computer. Home puts the ones you use most first.</p></div>
-              <button class="secondary" disabled={!toolPrefs.favourites.length&&!toolPrefs.recent.length} onclick={async()=>{if(await ask({title:"Forget favourites and most used tools?",body:"Your files and History are not affected.",action:"Forget",danger:true}))resetToolPrefs();}}>Reset</button></div>
-            <h3 class="pref-sub">At a glance</h3>
-            <div class="pref-glance">
-              {#each [
-                ["appearance", "Appearance", `${appearance === "system" ? "System" : appearance === "dark" ? "Dark" : "Light"} · ${Math.round(interfaceScale * 100)}%`],
-                ["output", "New files go", outputDefault.folder ? outputDefault.folder.name : "Beside the originals"],
-                ["privacy", "History", settingsHistory ? (settingsHistory.enabled ? "On, kept on this computer" : "Off") : "Kept on this computer"],
-                ["shortcuts", "Keyboard", `${modKey} K finds any tool`],
-              ] as [id, label, value] (id)}
-                <button type="button" onclick={() => (settingsSection = id)}><span>{label}</span><strong title={value}>{value}</strong></button>
-              {/each}
-            </div>
-            <h3 class="pref-sub">Support Filewirl</h3>
-            <div class="pref-row"><div><strong>Help keep Filewirl free</strong><p>Optional, and nothing is locked either way. Both links open in your browser.</p></div>
-              <SupportButtons onsupport={openSupport} /></div>
-            <div class="pref-row"><div><strong>Support note</strong><p>A small note at the bottom of Home, at most once every three days and never while files are being worked on. Your choice is kept on this computer.</p></div>
-              <label class="pref-switch"><input type="checkbox" checked={supportNote} onchange={(event)=>{allowSupportNote(event.currentTarget.checked);supportNote=supportNoteAllowed();event.currentTarget.checked=supportNote;}}/> Show</label></div>
-          </section>
-          <section class="pref-group" id="pref-appearance-panel" hidden={settingsSection!=="appearance"} aria-labelledby="pref-appearance"><header class="pref-head"><h2 id="pref-appearance">Appearance</h2><p>Colours, text size and the sidebar.</p></header>
-            <div class="pref-row"><div><strong id="pref-theme">Theme</strong><p>{appearance === "system" ? "Following your computer’s appearance." : `Always ${appearance}.`}</p></div>
-              <div class="theme-cards" role="radiogroup" aria-labelledby="pref-theme">
-                {#each [["system","System"],["light","Light"],["dark","Dark"]] as [value,label]}
-                  <label class={`theme-card t-${value}`}><input type="radio" name="appearance-preference" {value} checked={appearance===value} onchange={(event) => changeAppearance(value as AppearancePreference, event.currentTarget)}/><span class="theme-prev" aria-hidden="true"><i></i><i></i><i></i></span><span>{label}</span></label>
-                {/each}
-              </div></div>
-            <div class="pref-row"><div><strong>Interface size</strong><p>Text, controls and panels scale together. {modKey} + and {modKey} − also work; {modKey} 0 resets.</p></div>
-              <div class="scale-control" role="group" aria-label="Interface size">
-                <button aria-label="Smaller interface" onclick={()=>setInterfaceScale(stepScale(interfaceScale,-1))} disabled={interfaceScale<=minScale}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
-                <output aria-live="polite" aria-label="Current interface size">{Math.round(interfaceScale*100)}%</output>
-                <button aria-label="Larger interface" onclick={()=>setInterfaceScale(stepScale(interfaceScale,1))} disabled={interfaceScale>=maxScale}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
-                <button class="scale-reset" onclick={()=>setInterfaceScale(1)} disabled={interfaceScale===1}>Reset</button>
-              </div></div>
-            <div class="pref-row"><div><strong>Sidebar</strong><p>Show labels, or only icons for more room. {modKey} \ switches.</p></div>
-              <div class="segmented" role="radiogroup" aria-label="Sidebar">
-                <label><input type="radio" name="sidebar-preference" checked={!sidebarCollapsed} onchange={()=>{if(sidebarCollapsed)toggleSidebar();}}/>Labels</label>
-                <label><input type="radio" name="sidebar-preference" checked={sidebarCollapsed} onchange={()=>{if(!sidebarCollapsed)toggleSidebar();}}/>Icons</label>
-              </div></div>
-          </section>
-          <section class="pref-group" id="pref-output-panel" hidden={settingsSection!=="output"} aria-labelledby="pref-output"><header class="pref-head"><h2 id="pref-output">Files and output</h2><p>Where results go and what happens to your originals.</p></header>
-            <div class="pref-row"><div><strong>Where new files go</strong><p>{outputDefault.folder ? `Studio tools start with the folder “${outputDefault.folder.name}”. Wirl’s quick actions still save beside the originals.` : "Beside the originals, unless you choose a folder here or in a tool."} A name that’s taken gets a number; existing files are never replaced.</p>{#if outputDefault.missing}<p class="pref-note">The saved folder “{outputDefault.missing}” is not there, so files go beside the originals.</p>{/if}</div>
-              <div class="pref-actions">
-                <button class="secondary" disabled={busy||utilityBusy} onclick={()=>changeOutputDefault(chooseOutputDefault)}>Choose folder…</button>
-                {#if outputDefault.folder||outputDefault.missing}<button class="secondary" disabled={busy||utilityBusy} onclick={()=>changeOutputDefault(clearOutputDefault)}>Beside originals</button>{/if}
-              </div></div>
-            <div class="pref-row"><div><strong>Originals</strong><p>Every tool writes new files and checks them before saving. Only Rename files can change an original’s name, and only after you confirm.</p></div></div>
-          </section>
-          <section class="pref-group" id="pref-performance-panel" hidden={settingsSection!=="performance"} aria-labelledby="pref-performance"><header class="pref-head"><h2 id="pref-performance">Performance</h2><p>How much of this computer Filewirl may use.</p></header>
-            <PerformancePanel />
-          </section>
-          <section class="pref-group" id="pref-wirl-panel" hidden={settingsSection!=="wirl"} aria-labelledby="pref-wirl"><header class="pref-head"><h2 id="pref-wirl">Wirl and startup</h2><p>Quick actions outside the main window.</p></header>
-            <div class="pref-row"><div><strong>Wirl</strong><p>{onMac ? "Quick actions from the menu bar and Finder: when Wirl appears, its quality preset, and whether Filewirl starts when you log in." : "Quick actions for selected files, opened from your file manager’s menu."}</p></div>
-              {#if hostSettings}<button class="secondary" onclick={async()=>{try{await invoke("open_wirl_settings");}catch(e){error=message(e);}}}>Open Wirl settings</button>{:else if onMac}<p class="pref-note">Available in the Filewirl app, or from the Wirl menu-bar icon.</p>{/if}</div>
-            <DesktopSettings />
-          </section>
-          <section class="pref-group" id="pref-privacy-panel" hidden={settingsSection!=="privacy"} aria-labelledby="pref-privacy"><header class="pref-head"><h2 id="pref-privacy">Privacy and history</h2><p>What is kept, and where.</p></header>
-            <div class="pref-row"><div><strong>Offline by design</strong><p>Files are processed on this computer. Nothing is uploaded and there is no usage tracking.</p></div></div>
-            <div class="pref-row"><div><strong>History</strong><p>{settingsHistory ? (settingsHistory.enabled ? `On, kept for ${settingsHistory.retention_days ? `${settingsHistory.retention_days} days` : "until cleared"} · ${settingsHistory.entries.length} ${settingsHistory.entries.length === 1 ? "entry" : "entries"}` : "Off. Nothing new is recorded.") : "A private list of what you made, on this computer."}</p></div>
-              <div class="pref-actions">
-                {#if settingsHistory}<label class="pref-switch"><input type="checkbox" checked={settingsHistory.enabled} disabled={savingHistory} onchange={(event) => setHistoryEnabled(event.currentTarget)}/> Keep</label>{/if}
-                <button class="secondary" onclick={()=>navigateTool(1)}>Open History</button>
-              </div></div>
-            {#if historySettingsError}<p class="pref-note" role="alert">{historySettingsError}</p>{/if}
-          </section>
-          <section class="pref-group" id="pref-updates-panel" hidden={settingsSection!=="updates"} aria-labelledby="pref-updates"><header class="pref-head"><h2 id="pref-updates">Updates</h2><p>Check for new versions, and choose how they arrive.</p></header>
-            <UpdatePanel variant="settings" />
-          </section>
-          <section class="pref-group" id="pref-shortcuts-panel" hidden={settingsSection!=="shortcuts"} aria-labelledby="pref-shortcuts"><header class="pref-head"><h2 id="pref-shortcuts">Keyboard shortcuts</h2><p>Everything here can be done from the keyboard.</p></header>
-            <dl class="pref-shortcuts"><dt>Find a tool</dt><dd><kbd>{modKey}</kbd><kbd>K</kbd></dd><dt>Home · Images · PDF · File utilities · History</dt><dd><kbd>{modKey}</kbd><kbd>1–5</kbd></dd><dt>Show or hide the sidebar</dt><dd><kbd>{modKey}</kbd><kbd>\</kbd></dd><dt>Back · Forward</dt><dd><kbd>{modKey}</kbd><kbd>[</kbd> · <kbd>{modKey}</kbd><kbd>]</kbd></dd><dt>Interface size</dt><dd><kbd>{modKey}</kbd><kbd>+</kbd> · <kbd>{modKey}</kbd><kbd>−</kbd> · <kbd>{modKey}</kbd><kbd>0</kbd></dd></dl>
-          </section>
-          <section class="pref-group" id="pref-advanced-panel" hidden={settingsSection!=="advanced"} aria-labelledby="pref-advanced"><header class="pref-head"><h2 id="pref-advanced">Advanced</h2><p>Encoders, diagnostics and starting over.</p></header>
-            <div class="pref-row"><div><strong>Audio and video encoders</strong><p>{writable || "WAV and FLAC are always built in. Other formats depend on this installation."}</p></div></div>
-            {#if codecs.length}
-              <div class="pref-row"><div><strong>Phone video: H.264, HEVC and AAC</strong>
-                <p>Filewirl's bundled engine includes none of these. It uses what this computer has, and only when it is there.</p>
-                {#each codecs as c (c.codec)}<p><strong>{c.codec}</strong>Opens with: {routes(c.decode)}. Saves with: {routes(c.encode)}.{#each c.notes as note}{` ${note}`}{/each}</p>{/each}
-              </div></div>
-            {/if}
-            <div class="pref-row"><div><strong>Welcome tour</strong><p>What Filewirl does, how it keeps your files private, where results go and how to open files.</p></div>
-              <button class="secondary" onclick={showWelcome}>Show welcome</button></div>
-            <div class="pref-row"><div><strong>About and licences</strong><p>Version, author and the open-source software Filewirl uses.</p></div>
-              <button class="secondary" onclick={openAbout}>About Filewirl</button></div>
-            <div class="pref-row"><div><strong>Temporary files</strong><p>Removes what an interrupted job left in the system’s temporary folder, once it is an hour old.</p></div>
-              <button class="secondary" disabled={busy||utilityBusy} onclick={clearTemporary}>Clear</button></div>
-            <div class="pref-row"><div><strong>Diagnostics</strong><p>Version, system and encoders, to paste into a bug report. Nothing is sent.</p></div>
-              <button class="secondary" onclick={copyDiagnostics}>Copy</button></div>
-            <div class="pref-row"><div><strong>Reset settings</strong><p>Back to the defaults. History, favourites and your files stay.</p></div>
-              <button class="secondary" disabled={busy||utilityBusy} onclick={resetSettingsToDefaults}>Reset…</button></div>
-            {#if diagnosticsText}<textarea readonly rows="6" style="width:100%;box-sizing:border-box" aria-label="Diagnostics text" value={diagnosticsText}></textarea>{/if}
-          </section>
-        </section>
-      </div>
+      <SettingsPage
+        bind:section={settingsSection}
+        busy={busy || utilityBusy}
+        {appearance}
+        {interfaceScale}
+        {sidebarCollapsed}
+        {hostSettings}
+        onappearance={changeAppearance}
+        onscale={setInterfaceScale}
+        ontogglesidebar={toggleSidebar}
+        onsearch={() => { searchOpen = true; }}
+        onabout={openAbout}
+        onhistory={() => navigateTool(1)}
+        onhistorychange={() => { historyVersion++; }}
+        onoutputchange={() => { outputFolder = outputDefault.folder; outputMode = outputFolder ? "folder" : "originals"; }}
+      />
     {/if}
     <!-- Combine, Split and Images to PDF share the image chooser and drops; their failures show here. -->
     {#if error && (imagePdf || combineImages || splitImage)}<div role="alert" use:intoView class="error">{error}</div>{/if}
@@ -2935,7 +2791,7 @@
     {/snippet}
     {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
       {#if !pdfMode}
-        <section class="heading"><div><h1 tabindex="-1">PDF tools</h1><p>{pdfCatalogSelection.names.length ? "Choose what to do with your selection." : "Arrange, compress and protect documents."}</p></div></section>
+        <section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">PDF tools</h1><p>{pdfCatalogSelection.names.length ? "Choose what to do with your selection." : "Arrange, compress and protect documents."}</p></div></section>
         {#if pdfCatalogSelection.names.length}
           <ul class="opened-file-list" aria-label="Selected PDFs">{#each pdfCatalogSelection.names as name}<li title={name}>{name}</li>{/each}</ul>
         {/if}
@@ -2962,7 +2818,7 @@
         {/if}
         <ToolCatalog category={filesFamily.category} formats={displayedFiles.map((f) => f.format)} allowed={handedInputs.length && displayedFiles.length ? toolsForFiles(displayedFiles.map((f) => f.format)) : undefined} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
       {#key handoffRevision}
-        <div hidden={!filesTool}><FilesWorkspace bind:this={filesWorkspace} bind:selection={filesSelection} family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={onMac} bind:arriving={filesArriving} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
+        <div hidden={!filesTool}><FilesWorkspace bind:this={filesWorkspace} bind:selection={filesSelection} family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={isMac} bind:arriving={filesArriving} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
       {/key}
     </div>{/if}
     {#if !imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools && !filesView}
@@ -2980,7 +2836,7 @@
       {#if !imageWorkspace}
       <section class="heading" class:tool-identity={!!selectedTool && !needsTool && !activity}>
         <div>
-          {#if selectedTool && !needsTool && !activity}<span class="heading-icon"><OperationIcon kind={selectedTool.icon} size={36} /></span>{/if}
+          {#if selectedTool && !needsTool && !activity}<span class="heading-icon"><OperationIcon kind={selectedTool.icon} size={36} /></span>{:else if needsTool && !activity}<span class="heading-icon"><OperationIcon kind="image" size={36} /></span>{/if}
           <h1 tabindex="-1">{activity ? "History" : needsTool?"Images":selectedTool?.title??"Image tools"}</h1>
           <p>
             {activity
@@ -3033,7 +2889,7 @@
         </section>{/if}
         <HistoryWorkspace version={historyVersion} onrepeat={repeatFromHistory} disabled={busy || utilityBusy || choosing} />
       {:else if !files.length}
-        <DropStart icon={selectedTool?.icon ?? "convert"} title="Drop images here" label="Choose images" hovering={dropState === "hover"} note={imageInputs(isMac).join(" · ")}>
+        <DropStart icon={selectedTool?.icon ?? "convert"} title="Drop images here" label="Choose images" hovering={dropState === "hover"} note={imageInputs(heic.open).join(" · ")}>
           {#snippet actions()}<button class="choose" onclick={() => choose()} disabled={choosing}>{choosing ? "Reading…" : "Choose images"}</button>{/snippet}
         </DropStart>
       {:else}
@@ -3063,6 +2919,7 @@
           {#snippet wsStage()}
           <section class="preview-area" aria-label="Image preview">
             <div class="stage-frame">
+            <div class="view-bar">
             <div class="preview-toolbar" class:reserved={!(output || currentEdit)} inert={!(output || currentEdit)}>
                 <div
                   class="view-switch"
@@ -3106,7 +2963,11 @@
                     </button>{/if}
                 </div>
             </div>
-            {#if comparing && selected && activeCopy && selected.info.width===activeCopy.width && selected.info.height===activeCopy.height}<div class="comparison-controls"><button aria-pressed={!wipeComparison} onclick={()=>wipeComparison=false}>Side by side</button><button aria-pressed={wipeComparison} onclick={()=>wipeComparison=true}>Before / after slider</button>{#if wipeComparison}<label>Reveal edited<input aria-label="Reveal edited image" type="range" min="0" max="100" bind:value={comparisonSplit}/></label>{/if}</div>{/if}
+            {#if comparing && selected && activeCopy && sameShape}<div class="comparison-controls" role="group" aria-label="Comparison"><button aria-pressed={!wipeComparison} onclick={()=>wipeComparison=false}>Side by side</button><button aria-pressed={wipeComparison} onclick={()=>wipeComparison=true}>Divider</button></div>{/if}
+            {#if inputPreview && (!(cropping || redacting) || after || comparing) && !previewLoading}
+              <PreviewZoom bind:zoom={previewZoom} {fitPercent} oncenter={() => { previewPan = { x: 0.5, y: 0.5 }; }} />
+            {/if}
+            </div>
             <div
               class="image-stage"
               class:crop-stage={(cropping || redacting) &&
@@ -3120,8 +2981,14 @@
               {#if previewLoading}<p>
                   Preparing preview…
                 </p>{:else if comparing && inputPreview && activeCopyPreview && selected && activeCopy}
-                {#if wipeComparison && selected.info.width===activeCopy.width && selected.info.height===activeCopy.height}
-                  <ImageViewer source={inputPreview} name={`Original ${selected.name}`} comparisonSource={activeCopyPreview} split={comparisonSplit} bind:zoom={previewZoom} bind:pan={previewPan} onfit={p=>fitPercent=p}/>
+                {#if wipeComparison && sameShape}
+                  <div class="comparison one"><figure>
+                  <ImageViewer source={inputPreview} name={`Original ${selected.name}`} comparisonSource={activeCopyPreview} bind:split={comparisonSplit} id={selected.id} size={selected.info} comparisonId={activeCopyId} comparisonSize={activeCopy} bind:zoom={previewZoom} bind:pan={previewPan} onfit={p=>fitPercent=p}/>
+                    <figcaption>
+                      <strong>Original on the left, {showingEdit ? "edit preview" : "saved copy"} on the right</strong>
+                      <span>{selected.info.width} × {selected.info.height} · {sizes(selected.info.bytes)} → {comparisonFacts}</span>
+                    </figcaption>
+                  </figure></div>
                 {:else}
                 <div
                   class="comparison"
@@ -3132,6 +2999,8 @@
                   <figure>
                     <ImageViewer
                       source={inputPreview}
+                      id={selected.id}
+                      size={selected.info}
                       name={`Original ${selected.name}`}
                       onfit={p=>fitPercent=p}
                       bind:zoom={previewZoom}
@@ -3148,6 +3017,9 @@
                   <figure>
                     <ImageViewer
                       source={activeCopyPreview}
+                      id={activeCopyId}
+                      size={activeCopy}
+                      drawnAs={sameShape ? selected.info : undefined}
                       name={`${showingEdit ? "Preview" : "Saved"} ${activeCopy.name}`}
                       bind:zoom={previewZoom}
                       bind:pan={previewPan}
@@ -3156,15 +3028,15 @@
                       <strong>
                         {showingEdit ? "Edit preview" : "Saved copy"}
                       </strong><span>
-                        {activeCopy.width} × {activeCopy.height} · {sizes(
-                          activeCopy.bytes,
-                        )}
+                        {comparisonFacts}
                       </span>
                     </figcaption>
                   </figure>
                 </div>{/if}
               {:else if after && activeCopyPreview}<ImageViewer
                   source={activeCopyPreview}
+                  id={activeCopyId}
+                  size={activeCopy}
                   name={`${showingEdit ? "Edit preview" : "New copy"} of ${selected?.name}`}
                   onfit={p=>fitPercent=p}
                   bind:zoom={previewZoom}
@@ -3186,6 +3058,8 @@
                   />
                 {:else if !cropping}<ImageViewer
                     source={inputPreview}
+                    id={selected?.id}
+                    size={selected?.info}
                     name={`Original ${selected?.name}`}
                     onfit={p=>fitPercent=p}
                     bind:zoom={previewZoom}
@@ -3218,19 +3092,12 @@
                     }}
                   />
                 {/if}
-              {:else}<div class="no-preview">
-                  <span aria-hidden="true">▧</span>
-                  <p>
-                    {selected?.info.icc
-                      ? "Preview is not available for this colour profile."
-                      : "Preview is not available for this image."}
-                  </p>
-                  <small>Processing validates the actual file.</small>
-                </div>{/if}
+              {:else}<PreviewProblem
+                  text={selected?.info.icc ? "Preview is not available for this colour profile." : "Preview is not available for this image."}
+                  note="Processing validates the actual file."
+                  onretry={loadPreview}
+                />{/if}
             </div>
-            {#if inputPreview && (!(cropping || redacting) || after || comparing) && !previewLoading}
-              <PreviewZoom bind:zoom={previewZoom} {fitPercent} oncenter={() => { previewPan = { x: 0.5, y: 0.5 }; }} />
-            {/if}
             </div>
             <div class="image-caption">
               <strong>
@@ -3269,13 +3136,13 @@
                 {#if currentEdit.webp_compression === "lossy"}
                   Lossy WebP · quality {currentEdit.quality}.{/if}
               </p>{/if}
-            {#if output && !showingEdit}<div class="result-note">
+            {#if output && !showingEdit}<div class="result-note" use:keepInView>
                 <span>
                   ✓ New copy saved{selected && selected.info.bytes > 0
                     ? output.bytes < selected.info.bytes
                       ? output.bytes / selected.info.bytes > 0.99
                         ? " · less than 1% smaller"
-                        : ` · ${Math.floor((1 - output.bytes / selected.info.bytes) * 100)}% smaller`
+                        : ` · ${percentSmaller(1 - output.bytes / selected.info.bytes)}% smaller`
                       : output.bytes > selected.info.bytes
                         ? " · larger than the original"
                         : " · same size"
@@ -3319,8 +3186,11 @@
               <!-- The metadata tool shows what it is named for before the output format. -->
               {#if imageToolId === "metadata"}{@render metadataSection()}<hr />{/if}
               <div hidden={!["all","convert","compress","icons","metadata"].includes(imageToolId)}>
-              <h3 class="set-title">Format</h3>
-              <FormatPicker bind:value={format} formats={conversionOutputChoices} describe={false} />
+              <!-- An icon is an ICO file; every other format belongs to Convert images. -->
+              {#if imageToolId !== "icons"}
+                <h3 class="set-title">Format</h3>
+                <FormatPicker bind:value={format} formats={conversionOutputChoices} describe={false} />
+              {/if}
               <p class="help">{formatHelp[format]}</p>
               {#if exportBlocked}<p class="error">{profileProblem}</p>
               {:else if profileLost}<p class="help">{formatLabels[format]} can’t hold a photo’s colour profile, so colours are converted to sRGB. They look the same on most screens.</p>{/if}
@@ -3437,12 +3307,12 @@
               </div>
               <div hidden={!["all","crop"].includes(imageToolId)}>
               <hr />
-              <Toggle label="Crop image" bind:checked={cropping} onchange={toggleCrop} />
+              {#if imageToolId === "all"}<Toggle label="Crop image" bind:checked={cropping} onchange={toggleCrop} />{/if}
               {#if cropping}
                 <AspectPicker label="Crop aspect" bind:value={cropAspect} onchange={applyCropAspect} options={[{ value: "free", label: "Freeform", ratio: null }, ...Object.entries(cropRatios).map(([name, ratio]) => ({ value: name, label: name, ratio: ratio as [number, number], disabled: files.some((f) => f.info.width < ratio[0] || f.info.height < ratio[1]), reason: "An image is smaller than this shape." }))]} />
                 <p class="help">
-                  Drag over the original, or enter pixels. Crop happens before
-                  resize and rotation.
+                  Drag a corner or edge to resize, drag inside to move, or enter
+                  pixels. Crop happens before resize and rotation.
                 </p>
                 <div class="field-grid">
                   <Stepper compact label="X" min={0} max={16384} bind:value={cropX} onchange={() => syncCropSize("width")} />
@@ -3454,7 +3324,8 @@
                   Reset crop
                 </button>
                 {#if files.length > 1}<p class="help">
-                    The same pixel rectangle applies to every image.
+                    The same pixel rectangle applies to every image, so it starts
+                    no larger than the smallest one.
                   </p>{/if}
                 {#if !cropValid}<p class="error">
                     Keep the crop inside every selected image.
@@ -3463,7 +3334,7 @@
               {/if}
               </div>
               <div hidden={!["all","resize"].includes(imageToolId)}>
-              <Toggle label="Resize image" bind:checked={resize} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
+              {#if imageToolId === "all" || colourBlocked}<Toggle label="Resize image" bind:checked={resize} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />{/if}
               {#if resize}
                 <div class="input-row resize-method"><span aria-hidden="true">Resize method</span><ChoiceSelect label="Resize method" bind:value={resizeMode} options={[{ value: "width", label: "Maximum width" }, { value: "fit", label: "Fit within bounds" }, { value: "exact", label: "Exact dimensions" }, { value: "percent", label: "Percentage" }]} /></div>
                 {#if resizeMode !== "percent"}
@@ -3540,7 +3411,7 @@
               </div>
               <div hidden={!["all","canvas"].includes(imageToolId)}>
               <hr />
-              <Toggle label="Canvas size" bind:checked={canvasEnabled} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
+              {#if imageToolId === "all" || colourBlocked}<Toggle label="Canvas size" bind:checked={canvasEnabled} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />{/if}
               {#if canvasEnabled}
                 <div class="field-grid">
                   <Stepper compact label="Canvas width" min={1} max={16384} bind:value={canvasWidth} unit="px" />
@@ -3567,7 +3438,7 @@
               <div hidden={imageToolId==='watermark'}><Toggle label="Text watermark" bind:checked={textWatermarkEnabled} disabledReason={colourBlocked ? "This colour profile cannot be edited yet." : ""} /></div>
               {#if textWatermarkEnabled}
                 <label class="input-row">
-                  Watermark text<textarea
+                  <span>Watermark text</span><textarea
                     rows="3"
                     maxlength="2048"
                     placeholder="For example © Your name"
@@ -3627,6 +3498,7 @@
               <hr />
               {#if imageToolId !== "metadata"}{@render metadataSection()}{/if}
               <div hidden={!["all","palette"].includes(imageToolId)}>
+                {#if paletteResult}{#key paletteResult}<ShowResult />{/key}{/if}
               <PalettePanel
                 bind:open={paletteOpen}
                 bind:source={paletteSource}
@@ -3682,7 +3554,7 @@
             </SettingsPanel>
           {/snippet}
           {#snippet wsFooter()}
-            <ToolActionBar failure={error} partialNote={failures.length ? status : ""}
+            <ToolActionBar tool={imageToolId} failure={error} partialNote={failures.length ? status : ""}
               count={files.length}
               outputSummary={imageToolId === "palette" ? "Colour palette · Preview only" : `${formatLabels[format]} · ${outputMode === 'folder' ? 'Chosen folder' : 'Original folder'}`}
               {status}

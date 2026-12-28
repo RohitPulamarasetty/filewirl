@@ -51,6 +51,56 @@ try {
 
     await open("sheet-edit", "Edit a table", ".sheet .table-scroll");
     await cell(1, 2).getByText("48210").waitFor();
+    // Reset leaves the sheet on screen ready to save, though nothing has to be read again.
+    const first = page.locator(".tool-action-bar button.primary:visible"), reset = page.locator("main").getByRole("button", { name: "Reset", exact: true }).first();
+    const savedSheet = async () => {
+      await page.evaluate(() => (window.__native.ran = null));
+      await first.click();
+      await page.waitForFunction(() => window.__native.ran);
+      return page.evaluate(() => window.__native.ran.options.sheet);
+    };
+    await page.waitForTimeout(600); // past the pause before the table is read
+    await reset.click();
+    assert.equal(await savedSheet(), "Sales", "Reset, then save");
+    // From another sheet it goes back to the first one, and that is the one saved.
+    await page.locator(".sheet-tabs").getByRole("button", { name: "Targets", exact: true }).click();
+    await page.locator('.sheet-tabs [aria-pressed="true"], .sheet-tabs [aria-current="true"]').filter({ hasText: "Targets" }).waitFor();
+    await reset.click();
+    await page.locator('.sheet-tabs [aria-pressed="true"], .sheet-tabs [aria-current="true"]').filter({ hasText: "Sales" }).waitFor();
+    assert.equal(await savedSheet(), "Sales", "Reset on another sheet, then save");
+    await open("sheet-edit", "Edit a table", ".sheet .table-scroll");
+    await cell(1, 2).getByText("48210").waitFor();
+    // While another sheet is being read, the columns of the one before can't be changed or saved under its name.
+    const save = page.locator(".tool-action-bar button.primary:visible"), rename = page.getByLabel("New name for Region");
+    await rename.fill("Area");
+    await page.evaluate(() => {
+      const native = window.__TAURI_INTERNALS__, answer = native.invoke;
+      native.invoke = async (command, args, options) => {
+        if (command === "preview_table" && args.options?.sheet === "Targets") await new Promise((go) => (window.__read = go));
+        return answer(command, args, options);
+      };
+    });
+    const sheet = (name) => page.locator(".sheet-tabs").getByRole("button", { name, exact: true });
+    assert.equal(await page.getByRole("combobox", { name: "Sheets", exact: true }).count(), 0, "one place chooses the sheet");
+    // Leaving a sheet with unsaved changes asks first, and Cancel keeps them.
+    await sheet("Targets").click();
+    const question = page.getByRole("dialog", { name: "Leave “Sales” without saving?" });
+    await question.getByText("1 renamed column", { exact: false }).waitFor();
+    await question.getByRole("button", { name: "Cancel" }).click();
+    assert.equal(await rename.inputValue(), "Area");
+    assert.equal(await page.evaluate(() => !!window.__read), false, "nothing was read");
+    await sheet("Targets").click();
+    await question.getByRole("button", { name: "Undo and switch" }).click();
+    await page.waitForFunction(() => window.__read);
+    assert.equal(await rename.count(), 0, "the last sheet's columns are still offered");
+    assert(await save.isDisabled(), "the new sheet could be saved with the last one's columns");
+    await page.evaluate(() => window.__read());
+    await rename.waitFor();
+    assert.equal(await rename.inputValue(), "", "a new sheet starts with its own names");
+    assert(await save.isEnabled());
+    await sheet("Sales").click();
+    await page.waitForFunction(() => document.querySelector(".sheet-tabs .on")?.textContent === "Sales");
+    await cell(1, 2).getByText("48210").waitFor();
     assert(await page.locator("table.grid tbody tr").count() < 60, "only rows on screen exist");
     // Scrolling is worked out from the row height, so a stylesheet must not change it.
     assert.deepEqual(await page.locator("table.grid tbody tr:not(.gap)").evaluateAll((rows) => [...new Set(rows.map((r) => r.getBoundingClientRect().height))]), [32]);

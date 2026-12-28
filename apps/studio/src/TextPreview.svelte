@@ -1,5 +1,6 @@
 <script lang="ts">
   import { explain } from "./errors";
+  import PreviewProblem from "./PreviewProblem.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { formatBytes } from "./pdfPages";
   import { languageOf, pieces, type Piece } from "./syntax";
@@ -12,13 +13,16 @@
   let shown = $state<Read | null>(null);
   let problem = $state("");
   let copied = $state(false);
+  let attempt = $state(0);
   $effect(() => {
-    const wanted = id;
+    void attempt;
+    let live = true;
     shown = null;
     problem = "";
-    void invoke<Read>("preview_text", { id: wanted })
-      .then((r) => { if (wanted === id) shown = r; })
-      .catch((e) => { if (wanted === id) problem = explain(e); });
+    void invoke<Read>("preview_text", { id })
+      .then((r) => { if (live) shown = r; })
+      .catch((e) => { if (live) problem = explain(e); });
+    return () => (live = false);
   });
 
   const LINES = 1500;
@@ -101,7 +105,7 @@
 </script>
 
 {#if problem}
-  <p class="help" role="status">{problem}</p>
+  <PreviewProblem text={problem} onretry={() => attempt++} />
 {:else if shown}
   <div class="editor" class:prose>
     <div class="bar">

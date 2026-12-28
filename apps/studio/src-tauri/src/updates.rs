@@ -231,34 +231,60 @@ fn newest(json: &serde_json::Value, current: &str) -> Result<Picked, String> {
 }
 
 /// One anonymous HTTPS GET with curl, which ships with every supported system.
+///
+/// curl's own size limit only covers answers that announce their length, so
+/// the answer is also counted as it arrives.
 fn fetch(url: &str, accept: &str, max_bytes: u32) -> Result<Vec<u8>, String> {
-    let output = curl_command()
-        .args([
-            "--silent",
-            "--show-error",
-            "--fail",
-            "--location",
-            "--proto",
-            PROTOCOLS,
-            "--proto-redir",
-            PROTOCOLS,
-            "--max-time",
-            "20",
-            "--max-filesize",
-            &max_bytes.to_string(),
-            "--header",
-            accept,
-            "--user-agent",
-            "Filewirl-update-check",
-            url,
-        ])
-        .output()
+    let mut command = curl_command();
+    command.args([
+        "--silent",
+        "--show-error",
+        "--fail",
+        "--location",
+        "--proto",
+        PROTOCOLS,
+        "--proto-redir",
+        PROTOCOLS,
+        "--max-time",
+        "20",
+        "--max-filesize",
+        &max_bytes.to_string(),
+        "--header",
+        accept,
+        "--user-agent",
+        "Filewirl-update-check",
+        url,
+    ]);
+    read_bounded(command, max_bytes)
+}
+
+/// Runs `command` and returns what it prints, stopping it past `max_bytes`.
+fn read_bounded(mut command: std::process::Command, max_bytes: u32) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let unreachable =
+        || "Couldn’t reach GitHub. Check your internet connection and try again.".to_owned();
+    let mut child = command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
         .map_err(|_| "Filewirl couldn’t start the update check on this computer.".to_owned())?;
-    if output.status.success() {
-        Ok(output.stdout)
-    } else {
-        Err("Couldn’t reach GitHub. Check your internet connection and try again.".into())
+    let mut body = Vec::new();
+    let read = child.stdout.take().ok_or_else(unreachable).and_then(|out| {
+        out.take(u64::from(max_bytes) + 1)
+            .read_to_end(&mut body)
+            .map_err(|_| unreachable())
+    });
+    let too_large = body.len() > max_bytes as usize;
+    if too_large || read.is_err() {
+        let _ = child.kill();
     }
+    let status = child.wait().map_err(|_| unreachable())?;
+    read?;
+    if too_large {
+        return Err("GitHub sent an unexpected answer. Try again later.".into());
+    }
+    status.success().then_some(body).ok_or_else(unreachable)
 }
 
 /// Reads the release's update feed and fills in whether it can be installed.
@@ -413,6 +439,21 @@ pub async fn open_filewirl_page(page: String) -> Result<(), String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[cfg(unix)]
+    #[test]
+    fn an_answer_of_unknown_length_is_stopped_at_the_limit() {
+        let run = |script: &str, limit| {
+            let mut command = std::process::Command::new("/bin/sh");
+            command.args(["-c", script]);
+            read_bounded(command, limit)
+        };
+        assert_eq!(run("printf 12345", 5).unwrap(), b"12345");
+        assert!(run("printf 123456", 5).is_err());
+        // Never ends by itself.
+        assert!(run("while :; do echo 1234567890; done", 100_000).is_err());
+        assert!(run("printf 1; exit 22", 5).is_err());
+    }
 
     fn v(s: &str) -> Version {
         Version::parse(s).unwrap()

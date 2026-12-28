@@ -183,7 +183,7 @@ pub enum PdfCommand {
         /// One file per top-level bookmark, named after it.
         #[arg(long, conflicts_with_all = ["every", "ranges", "max_size"])]
         bookmarks: bool,
-        /// Fill files up to this many megabytes.
+        /// Fill files up to this many megabytes (1 MB is 1,000,000 bytes).
         #[arg(long, value_name = "MB", conflicts_with_all = ["every", "ranges"])]
         max_size: Option<f64>,
         #[command(flatten)]
@@ -454,6 +454,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
                 Err(code) => return code,
             };
             request.options.compress = true;
+            request.options.repack = true;
             request.options.images = pictures.as_deref().map(|level| match level {
                 "high" => PdfImageQuality {
                     quality: 85,
@@ -640,7 +641,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
                 }
                 _ if bookmarks => PdfSplit::Bookmarks,
                 _ if max_size.is_some() => PdfSplit::MaxSize {
-                    bytes: (max_size.unwrap_or(0.0) * 1_048_576.0) as u64,
+                    bytes: (max_size.unwrap_or(0.0) * 1_000_000.0) as u64,
                 },
                 (Some(pages), None) => PdfSplit::Every { pages },
                 (None, None) => PdfSplit::EveryPage,
@@ -685,7 +686,12 @@ pub fn worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
         return failed("protocol_version", "Unsupported worker protocol.".into());
     }
     emit(&json!({"protocol":1,"event":"stage","stage":"waiting"}));
-    let _lease = match worker_gate::acquire(cancel) {
+    // Opening a PDF or drawing its pages does not wait for a conversion to end.
+    let line = match request.operation {
+        PdfToolOperation::PdfInspect | PdfToolOperation::PdfRender => worker_gate::acquire_reading,
+        _ => worker_gate::acquire,
+    };
+    let _lease = match line(cancel) {
         Ok(lease) => lease,
         Err(error) => return failed(error.code(), safe_message(&error)),
     };

@@ -12,8 +12,13 @@ struct FeedbackOutcome: Sendable {
     if !results.isEmpty { return !failures.isEmpty ? .partial : (cancelled ? .cancelled : .success) }
     return failures.isEmpty ? .cancelled : .failure
   }
-  /// Errors stay until the person dismisses them; success and "stopped" leave on their own.
-  var autoDismisses: Bool { kind == .success || kind == .cancelled }
+  /// What the engine left out or changed, from every result.
+  var notices: [String] { results.flatMap { $0.notices ?? [] } }
+  /// Errors and notices stay until the person dismisses them; success and
+  /// "stopped" leave on their own.
+  var autoDismisses: Bool { (kind == .success || kind == .cancelled) && notices.isEmpty }
+  /// Everything there is to read, one entry per line.
+  var report: String { (failures + notices).joined(separator: "\n") }
 
   var title: String {
     switch kind {
@@ -288,8 +293,13 @@ final class FeedbackPanel: NSPanel {
     } else {
       meta.isHidden = true
     }
+    if let notice = value.notices.first, value.failures.isEmpty {
+      meta.isHidden = false
+      meta.stringValue = notice
+    }
     let symbol: (String, NSColor) =
       switch value.kind {
+      case .success where !value.notices.isEmpty: ("exclamationmark.triangle.fill", .systemOrange)
       case .success: ("checkmark.circle.fill", .systemGreen)
       case .partial: ("exclamationmark.triangle.fill", .systemOrange)
       case .failure: ("xmark.octagon.fill", .systemRed)
@@ -304,6 +314,8 @@ final class FeedbackPanel: NSPanel {
     // An unpacked folder named like an app would start it, so it is only shown.
     let opens = urls.count == 1 && !(urls[0].hasDirectoryPath && !urls[0].pathExtension.isEmpty)
     switch value.kind {
+    case .success where !value.notices.isEmpty:
+      configure(primary: reveal, secondary: ("Details", { [weak self] in self?.showDetails() }))
     case .success:
       configure(
         primary: opens ? ("Open", { NSWorkspace.shared.open(urls[0]) }) : reveal,
@@ -317,7 +329,7 @@ final class FeedbackPanel: NSPanel {
     case .cancelled:
       configure(primary: urls.isEmpty ? nil : reveal, secondary: nil)
     }
-    present(announce: value.title + ". " + (value.sizeLine ?? value.detail))
+    present(announce: value.title + ". " + (value.notices.first ?? value.sizeLine ?? value.detail))
     if value.autoDismisses { startTimer(Self.dismissDelay) } else { stopTimer() }
   }
 
@@ -438,13 +450,26 @@ final class FeedbackPanel: NSPanel {
     stopTimer()
     let alert = NSAlert()
     alert.messageText = outcome.title
-    alert.informativeText =
-      (outcome.failures.prefix(12).joined(separator: "\n")
-        + (outcome.failures.count > 12 ? "\n…and \(outcome.failures.count - 12) more" : ""))
-      + "\n\nOriginal files are unchanged."
+    alert.informativeText = "Original files are unchanged."
+    alert.accessoryView = Self.reading(outcome.report)
     alert.addButton(withTitle: "OK")
     NSApp.activate(ignoringOtherApps: true)
     alert.runInView()
+  }
+
+  /// The whole text, to scroll through, select and copy.
+  private static func reading(_ text: String) -> NSView {
+    let scroll = NSTextView.scrollableTextView()
+    scroll.frame = NSRect(x: 0, y: 0, width: 380, height: 160)
+    scroll.borderType = .bezelBorder
+    if let view = scroll.documentView as? NSTextView {
+      view.string = text
+      view.isEditable = false
+      view.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+      view.textContainerInset = NSSize(width: 4, height: 6)
+      view.setAccessibilityLabel("Details")
+    }
+    return scroll
   }
 
   @objc private func closeClicked() { dismiss() }

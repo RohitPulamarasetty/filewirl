@@ -51,6 +51,10 @@ pub(super) struct FileToolSaved {
     notices: Vec<String>,
     preview: Vec<(String, String)>,
     groups: Vec<filewirl_core::files::FileGroup>,
+    /// Files of a batch that could not be processed; the others were.
+    failures: Vec<filewirl_core::files::FileFailure>,
+    /// Stopped part way: the results listed were finished before that.
+    stopped: bool,
 }
 
 /// A file the Files workspace opens, judged by its extension. Images and
@@ -287,6 +291,7 @@ pub(super) fn clear_documents(state: State<'_, Workspace>) -> Result<(), String>
         return Err("Finish the current operation first.".into());
     }
     inner.documents.clear();
+    state.laid_out.forget();
     Ok(())
 }
 
@@ -409,9 +414,6 @@ fn read_text_head(path: &std::path::Path) -> Result<TextPreview, String> {
 const LAYOUT_PREVIEWS: &[&str] = &["docx", "docm", "pptx", "pptm"];
 /// Beyond this, laying a package out would stall the window.
 const LAYOUT_PREVIEW_BYTES: u64 = 40 * 1024 * 1024;
-/// Pages drawn for one request.
-const PAGE_BATCH: u32 = 6;
-
 fn extension_of(path: &std::path::Path) -> String {
     path.extension()
         .and_then(|e| e.to_str())
@@ -456,95 +458,153 @@ pub(super) async fn preview_bytes(
         .map(tauri::ipc::Response::new)
 }
 
-#[derive(Serialize)]
-pub(super) struct DocumentPages {
-    pages: Vec<filewirl_core::PdfPagePicture>,
-    total: u32,
-    /// Width and height in points of each picture's page, as shown.
-    points: Vec<(f32, f32)>,
+/// The documents laid out as a PDF for their preview, newest last. Each lives in
+/// a private temporary folder that goes when the entry does.
+#[derive(Default)]
+pub(super) struct LaidOut(Mutex<Vec<LaidOutPdf>>);
+struct LaidOutPdf {
+    source: PathBuf,
+    stamp: Option<(u64, std::time::SystemTime)>,
+    pdf: PathBuf,
+    /// Shared with a drawing in progress, so the file outlives its entry.
+    folder: Arc<tempfile::TempDir>,
 }
+impl LaidOut {
+    #[cfg(test)]
+    pub(super) fn keep(&self, folder: tempfile::TempDir) {
+        self.0.lock().unwrap().push(LaidOutPdf {
+            source: PathBuf::new(),
+            stamp: None,
+            pdf: PathBuf::new(),
+            folder: Arc::new(folder),
+        });
+    }
+    pub(super) fn forget(&self) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+}
+/// Layouts kept, so going back to a document doesn't convert it again.
+const LAID_OUT: usize = 3;
 
-/// Pictures of a few pages. A PDF is drawn as it is; other documents are first
-/// laid out as a PDF in a private temporary folder that is removed again.
-fn draw_pages(
+/// The PDF whose pages stand for this file: the file itself, or its layout.
+/// The second value keeps a layout's folder while its pages are read.
+fn pages_pdf(
+    laid_out: &LaidOut,
     path: &std::path::Path,
-    password: Option<&str>,
-    from: u32,
-    max_edge: u32,
     job: &ActiveJob,
-) -> Result<DocumentPages, String> {
-    let scratch = tempfile::tempdir().map_err(|_| "The preview could not start.".to_owned())?;
-    let pdf = match extension_of(path).as_str() {
-        "pdf" => path.to_owned(),
-        extension => {
-            let tool = match extension {
-                "odp" => "slides-convert",
-                "epub" => "ebook-convert",
-                "odt" | "rtf" | "md" | "markdown" | "txt" | "text" | "html" | "htm" => {
-                    "document-convert"
-                }
-                _ => return Err("This kind of file has no page preview.".into()),
-            };
-            let request = FileToolRequest {
-                protocol: 1,
-                operation: "file_tool".into(),
-                tool: tool.into(),
-                inputs: vec![path.to_owned()],
-                output_dir: Some(scratch.path().to_owned()),
-                options: serde_json::from_value(serde_json::json!({ "to": "pdf" }))
-                    .map_err(|e| e.to_string())?,
-                roots: Vec::new(),
-            };
-            runner::run_file_tool(&request, job, |_, _, _| {})?
-                .outputs
-                .pop()
-                .ok_or("There is nothing to preview in this file.")?
-                .path
-        }
+) -> Result<(PathBuf, Option<Arc<tempfile::TempDir>>), String> {
+    let tool = match extension_of(path).as_str() {
+        "pdf" => return Ok((path.to_owned(), None)),
+        "odp" => "slides-convert",
+        "epub" => "ebook-convert",
+        "odt" | "rtf" | "md" | "markdown" | "txt" | "text" | "html" | "htm" => "document-convert",
+        _ => return Err("This kind of file has no page preview.".into()),
     };
-    let info = runner::inspect_pdf(&pdf, password, job).map_err(|_| {
-        "This file can't be previewed. A protected PDF needs its password.".to_owned()
-    })?;
-    let total = info.pages;
-    if from == 0 || from > total {
-        return Err("That page isn't in this file.".into());
+    let stamp = std::fs::metadata(path)
+        .ok()
+        .and_then(|m| Some((m.len(), m.modified().ok()?)));
+    // Held while converting: a second request for the same file waits for it.
+    let mut kept = laid_out.0.lock().unwrap_or_else(|e| e.into_inner());
+    kept.retain(|k| k.source != path || (k.stamp == stamp && stamp.is_some()));
+    if let Some(at) = kept.iter().position(|k| k.source == path) {
+        let entry = kept.remove(at);
+        let found = (entry.pdf.clone(), Some(entry.folder.clone()));
+        kept.push(entry);
+        return Ok(found);
     }
-    let wanted: Vec<u32> = (from..=total.min(from + PAGE_BATCH - 1)).collect();
-    let pages = runner::render_pdf(&pdf, password, wanted, max_edge, job)?.pages;
-    let points = pages
-        .iter()
-        .filter_map(|p| info.sizes.get(p.page as usize - 1))
-        .map(|&(w, h, turn)| if turn % 180 == 0 { (w, h) } else { (h, w) })
-        .collect();
-    Ok(DocumentPages {
-        pages,
-        total,
-        points,
-    })
+    let folder = tempfile::Builder::new()
+        .prefix(&filewirl_core::scratch::temporary_prefix("document-pages"))
+        .tempdir()
+        .map_err(|_| "The preview could not start.".to_owned())?;
+    let request = FileToolRequest {
+        protocol: 1,
+        operation: "file_tool".into(),
+        tool: tool.into(),
+        inputs: vec![path.to_owned()],
+        output_dir: Some(folder.path().to_owned()),
+        options: serde_json::from_value(serde_json::json!({ "to": "pdf" }))
+            .map_err(|e| e.to_string())?,
+        roots: Vec::new(),
+    };
+    let pdf = runner::run_file_tool(&request, job, |_, _, _| {})?
+        .outputs
+        .pop()
+        .ok_or("There is nothing to preview in this file.")?
+        .path;
+    let folder = Arc::new(folder);
+    if kept.len() >= LAID_OUT {
+        kept.remove(0);
+    }
+    kept.push(LaidOutPdf {
+        source: path.to_owned(),
+        stamp,
+        pdf: pdf.clone(),
+        folder: folder.clone(),
+    });
+    Ok((pdf, Some(folder)))
 }
 
+/// The file behind an id with pages to show, and the password it opened with.
+fn paged_file(state: &Workspace, id: &str) -> Result<(PathBuf, Option<String>), String> {
+    let open = {
+        let inner = state.inner.lock().unwrap();
+        inner
+            .pdfs
+            .iter()
+            .find(|d| d.id == id)
+            .map(|d| (d.path.clone(), d.password.clone()))
+    };
+    open.map_or_else(|| chosen_or_result(state, id).map(|path| (path, None)), Ok)
+}
+
+/// Width and height in points of every page as it is shown.
 #[tauri::command]
-pub(super) async fn document_pages(
-    state: State<'_, Workspace>,
+pub(super) async fn document_layout(
+    app: tauri::AppHandle,
     id: String,
-    from: u32,
-    max_edge: u32,
     password: Option<String>,
-) -> Result<DocumentPages, String> {
-    if !(200..=1600).contains(&max_edge) {
-        return Err("Page pictures must be 200 to 1600 pixels.".into());
-    }
-    let path = chosen_or_result(&state, &id)?;
+) -> Result<Vec<(f32, f32)>, String> {
+    let (path, opened) = paged_file(&app.state::<Workspace>(), &id)?;
     let permit = super::pdf::DrawPermit::acquire().ok_or("Pages are still drawing.")?;
     tauri::async_runtime::spawn_blocking(move || {
         let _permit = permit;
-        draw_pages(
-            &path,
-            password.as_deref().filter(|p| !p.is_empty()),
-            from,
-            max_edge,
-            &ActiveJob::default(),
-        )
+        let job = ActiveJob::default();
+        let (pdf, _folder) = pages_pdf(&app.state::<Workspace>().laid_out, &path, &job)?;
+        let password = password.filter(|p| !p.is_empty()).or(opened);
+        let info = runner::inspect_pdf(&pdf, password.as_deref(), &job).map_err(|_| {
+            "This file can't be previewed. A protected PDF needs its password.".to_owned()
+        })?;
+        Ok(info
+            .sizes
+            .into_iter()
+            .map(|(w, h, turn)| if turn % 180 == 0 { (w, h) } else { (h, w) })
+            .collect())
+    })
+    .await
+    .map_err(|_| "The preview ended unexpectedly.".to_owned())?
+}
+
+/// Pictures of the pages asked for, in that order. It may return fewer than
+/// asked; ask again for the rest.
+#[tauri::command]
+pub(super) async fn document_pages(
+    app: tauri::AppHandle,
+    id: String,
+    pages: Vec<u32>,
+    max_edge: u32,
+    password: Option<String>,
+) -> Result<Vec<filewirl_core::PdfPagePicture>, String> {
+    if pages.is_empty() || pages.len() > 16 || !(32..=2048).contains(&max_edge) {
+        return Err("Ask for 1 to 16 pages of 32 to 2048 pixels.".into());
+    }
+    let (path, opened) = paged_file(&app.state::<Workspace>(), &id)?;
+    let permit = super::pdf::DrawPermit::acquire().ok_or("Pages are still drawing.")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        let job = ActiveJob::default();
+        let (pdf, _folder) = pages_pdf(&app.state::<Workspace>().laid_out, &path, &job)?;
+        let password = password.filter(|p| !p.is_empty()).or(opened);
+        runner::render_pdf(&pdf, password.as_deref(), pages, max_edge, &job).map(|r| r.pages)
     })
     .await
     .map_err(|_| "The preview ended unexpectedly.".to_owned())?
@@ -708,6 +768,43 @@ pub(super) fn serve_media(
     response.body(body).unwrap_or_else(|_| status(500))
 }
 
+/// The largest recording a window may hold in memory to play it.
+const HELD_BYTES: u64 = 256 * 1024 * 1024;
+
+/// The next piece of a recording from byte `from`; empty at its end.
+fn media_piece(path: &std::path::Path, from: u64) -> Result<Vec<u8>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let unreadable = |_| "This file can't be read any more.".to_owned();
+    let mut file = std::fs::File::open(path).map_err(unreadable)?;
+    let meta = file.metadata().map_err(unreadable)?;
+    if !meta.is_file() || meta.len() > HELD_BYTES {
+        return Err(
+            "This recording is too large to play here. It is still processed in full.".into(),
+        );
+    }
+    let mut piece = Vec::new();
+    file.seek(SeekFrom::Start(from)).map_err(unreadable)?;
+    file.take(RANGE_BYTES)
+        .read_to_end(&mut piece)
+        .map_err(unreadable)?;
+    Ok(piece)
+}
+
+/// One piece of a previewed recording, for WebKitGTK: it passes a player's
+/// address on to GStreamer, which knows nothing of an app's own scheme.
+#[tauri::command]
+pub(super) async fn media_bytes(
+    state: State<'_, Workspace>,
+    id: String,
+    from: u64,
+) -> Result<tauri::ipc::Response, String> {
+    let path = previewable(&state, &id).ok_or("This preview expired.")?;
+    tauri::async_runtime::spawn_blocking(move || media_piece(&path, from))
+        .await
+        .map_err(|_| "The preview ended unexpectedly.".to_owned())?
+        .map(tauri::ipc::Response::new)
+}
+
 /// Runs one file tool on the chosen files, in the order given.
 #[tauri::command]
 pub(super) async fn run_file_tool<R: tauri::Runtime>(
@@ -809,7 +906,12 @@ pub(super) async fn run_file_tool<R: tauri::Runtime>(
     .await;
     match &result {
         _ if preview => {}
-        Ok(Ok((done, _))) => crate::notify::finished(&app, done.outputs.len(), 0, job.cancelled()),
+        Ok(Ok((done, _))) => crate::notify::finished(
+            &app,
+            done.outputs.len(),
+            done.failures.len(),
+            job.cancelled(),
+        ),
         _ => crate::notify::finished(&app, 0, 1, job.cancelled()),
     }
     let mut inner = state.inner.lock().unwrap();
@@ -854,6 +956,8 @@ pub(super) async fn run_file_tool<R: tauri::Runtime>(
         notices: done.notices,
         preview: done.preview,
         groups: done.groups,
+        failures: done.failures,
+        stopped: done.stopped,
     })
 }
 
@@ -959,6 +1063,31 @@ mod tests {
         assert_eq!(byte_range("bytes=0-", 1 << 30), Some((0, RANGE_BYTES - 1)));
     }
     #[test]
+    fn a_recording_is_read_in_pieces_up_to_a_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let clip = dir.path().join("a.webm");
+        let whole: Vec<u8> = (0..RANGE_BYTES + 5).map(|n| (n % 251) as u8).collect();
+        std::fs::write(&clip, &whole).unwrap();
+        let mut read = Vec::new();
+        loop {
+            let piece = media_piece(&clip, read.len() as u64).unwrap();
+            assert!(piece.len() as u64 <= RANGE_BYTES);
+            if piece.is_empty() {
+                break;
+            }
+            read.extend(piece);
+        }
+        assert_eq!(read, whole);
+        std::fs::File::options()
+            .write(true)
+            .open(&clip)
+            .unwrap()
+            .set_len(HELD_BYTES + 1)
+            .unwrap();
+        assert!(media_piece(&clip, 0).unwrap_err().contains("too large"));
+        assert!(media_piece(dir.path(), 0).is_err());
+    }
+    #[test]
     fn preview_serves_only_media() {
         let dir = tempfile::tempdir().unwrap();
         let clip = dir.path().join("a.mp4");
@@ -1000,6 +1129,8 @@ mod tests {
                 directory: false,
             }],
             groups: vec![],
+            failures: vec![],
+            stopped: false,
             source_bytes: 1,
             notices: Vec::new(),
             preview: Vec::new(),

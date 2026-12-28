@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 import ServiceManagement
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   private var item: NSStatusItem!
   private var wheel: WirlPanel?
   private lazy var feedback = FeedbackPanel()
@@ -158,7 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     menu.addItem(.separator())
     gestureItem = NSMenuItem(
-      title: "Experimental drag Wirl", action: #selector(toggleGesture), keyEquivalent: "")
+      title: "Open Wirl when I drag files", action: #selector(toggleGesture), keyEquivalent: "")
     gestureItem.target = self
     gestureItem.state = WirlDragMode.stored() != .off ? .on : .off
     menu.addItem(gestureItem)
@@ -226,33 +226,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var pdfs: [PdfInfo] = []
         var others: [FileInfo] = []
         var imageFormats: [String: String] = [:]
-        for file in files {
-          let ext = file.pathExtension.lowercased()
-          // A first part carries the whole file's signature, so go by the name.
-          if WirlAction.isNumberedPart(ext) {
-            let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            others.append(FileInfo(family: "other", format: "part", bytes: UInt64(bytes)))
-            continue
-          }
-          if ext == "pdf" {
-            pdfs.append(try await Self.pdfInfo(file, active: process, studio: studioURL != nil))
-            continue
-          }
-          // Pictures are inspected by the image engine; anything else is
-          // recognised by the file worker first, so an unknown file gets no actions.
-          var picture = Self.imageExtensions.contains(ext)
-          if !picture {
-            let info = try await Engine.inspectFile(file, active: process)
-            switch info.family {
-            case "image": picture = true
-            case "pdf": pdfs.append(try await Self.pdfInfo(file, active: process, studio: studioURL != nil))
-            default: others.append(info)
-            }
-          }
-          if picture {
-            let info = try await Engine.inspect(file, active: process)
+        let studio = studioURL != nil
+        let facts = try await Engine.each(files) { file in
+          try await Self.recognise(file, active: process, studio: studio)
+        }
+        for (file, fact) in zip(files, facts) {
+          switch fact {
+          case .image(let info):
             infos.append(info)
             imageFormats[file.path] = info.format
+          case .pdf(let info): pdfs.append(info)
+          case .other(let info): others.append(info)
           }
         }
         guard invocation == ticket else { return }
@@ -304,12 +288,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
       } catch {
         guard invocation == ticket else { return }
-        if !dragging { showError(error.localizedDescription) }
+        if !dragging {
+          showError(error.localizedDescription)
+        } else if monitor.mode == .shift, NSEvent.modifierFlags.contains(.shift), !(error is CancellationError) {
+          // Shift was held on purpose, so say why no wheel came. The banner
+          // takes no focus and leaves the drag alone.
+          feedback.finished(FeedbackOutcome(failures: [error.localizedDescription]))
+        }
         if CommandLine.arguments.contains("--smoke") {
           finishSmoke(error: error.localizedDescription)
         }
       }
     }
+  }
+  /// What one chosen file is, as far as its actions need to know.
+  private enum Fact: Sendable {
+    case image(ImageInfo)
+    case pdf(PdfInfo)
+    case other(FileInfo)
+  }
+  private static func recognise(_ file: URL, active: ActiveProcess, studio: Bool) async throws -> Fact {
+    let ext = file.pathExtension.lowercased()
+    // A first part carries the whole file's signature, so go by the name.
+    if WirlAction.isNumberedPart(ext) {
+      let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+      return .other(FileInfo(family: "other", format: "part", bytes: UInt64(bytes)))
+    }
+    if ext == "pdf" { return .pdf(try await pdfInfo(file, active: active, studio: studio)) }
+    // Pictures are inspected by the image engine; anything else is recognised
+    // by the file worker first, so an unknown file gets no actions.
+    if !imageExtensions.contains(ext) {
+      let info = try await Engine.inspectFile(file, active: active)
+      switch info.family {
+      case "image": break
+      case "pdf": return .pdf(try await pdfInfo(file, active: active, studio: studio))
+      default: return .other(info)
+      }
+    }
+    return .image(try await Engine.inspect(file, active: active))
   }
   /// A protected PDF still gets a wheel when Studio can ask for its password.
   private static func pdfInfo(_ file: URL, active: ActiveProcess, studio: Bool) async throws -> PdfInfo {
@@ -350,7 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// Runs one job that writes one or more verified outputs.
   private func performMany(
     _ files: [URL], stage: String,
-    job: @escaping @MainActor (ActiveProcess, @escaping @Sendable (WorkerEvent) -> Void) async throws -> [ConvertedFile]
+    job: @escaping @MainActor (ActiveProcess, @escaping @Sendable (WorkerEvent) -> Void) async throws -> FeedbackOutcome
   ) {
     busy = true
     let process = ActiveProcess()
@@ -361,7 +377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     task = Task { @MainActor in
       var outcome = FeedbackOutcome()
       do {
-        outcome.results = try await job(process) { _ in }
+        outcome = try await job(process) { _ in }
       } catch is CancellationError {
         outcome.cancelled = true
       } catch {
@@ -489,7 +505,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       options["crop"] = crop
     case .metadata: break
-    case .unavailable: return
     case .details:
       showDetails(files)
       return
@@ -543,7 +558,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .pdfCompress:
           payload["operation"] = "pdf_organize"
           payload["pages"] = pages
-          payload["options"] = ["compress": true, "images": ["quality": 70, "max_edge": 2000]]
+          payload["options"] = [
+            "compress": true, "repack": true, "smaller_only": true, "images": ["quality": 70, "max_edge": 2000],
+          ]
         default:
           payload["operation"] = "pdf_organize"
           payload["pages"] = pages
@@ -655,6 +672,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
   @objc private func cancelCurrentOperation() { cancel() }
+  /// Cancel is offered only while there is something to cancel.
+  func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    item.action != #selector(cancelCurrentOperation) || busy
+  }
   private func cancel() {
     active?.cancel()
     task?.cancel()
@@ -781,7 +802,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     defer { settings = nil }
     alert.messageText = "Filewirl settings"
     alert.informativeText =
-      "Filewirl stays in the menu bar when Studio closes. Use the Finder Service or enable experimental drag Wirl. Automatic mode watches for a new file drag; Hold Shift requires the modifier too. Some file managers don’t share what is being dragged, so Wirl may not open from them. All processing stays on this Mac."
+      "Filewirl stays in the menu bar when Studio closes. To open Wirl, use the Finder Service, or let it open while you drag files: Automatic opens it on every file drag, Hold Shift only while you hold Shift. Some file managers don’t share what is being dragged, so Wirl may not open from them. All processing stays on this Mac."
     let view = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 214))
     let qualityLabel = NSTextField(labelWithString: "Wirl conversion quality")
     qualityLabel.frame = NSRect(x: 0, y: 186, width: 340, height: 20)
@@ -794,17 +815,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     view.addSubview(quality)
     let login = NSButton(checkboxWithTitle: "Start Filewirl when I log in", target: nil, action: nil)
     login.frame = NSRect(x: 0, y: 126, width: 340, height: 24)
-    login.state = loginEnabled() ? .on : .off
+    let loginPending = LoginItem.state == .requiresApproval
+    login.state = loginEnabled() || loginPending ? .on : .off
+    let loginShown = login.state
+    if loginPending { login.title = "Start Filewirl when I log in (needs approval)" }
     if !loginSupported {
       login.isEnabled = false
       login.toolTip = "Starting at login needs macOS 13 or newer. Add Filewirl in System Settings → Users & Groups → Login Items."
     }
-    let gestureLabel = NSTextField(labelWithString: "Drag Wirl (experimental)")
+    let gestureLabel = NSTextField(labelWithString: "Open Wirl when I drag files")
     gestureLabel.frame = NSRect(x: 0, y: 98, width: 340, height: 20)
     let gesture = NSPopUpButton(frame: NSRect(x: 0, y: 66, width: 340, height: 26))
     gesture.addItems(withTitles: WirlDragMode.allCases.map(\.title))
     gesture.selectItem(at: WirlDragMode.allCases.firstIndex(of: monitor.mode) ?? 0)
-    gesture.setAccessibilityLabel("Drag Wirl mode")
+    gesture.setAccessibilityLabel("Open Wirl when I drag files")
     view.addSubview(login)
     view.addSubview(gestureLabel)
     view.addSubview(gesture)
@@ -849,7 +873,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showError("macOS could not start the drag observer. Use the Finder Service or Choose files.")
       }
       do {
-        if loginSupported { try setLoginEnabled(login.state == .on) }
+        // Only a change is acted on, so saving something else keeps a pending approval.
+        if loginSupported, login.state != loginShown { try setLoginEnabled(login.state == .on) }
       } catch {
         showError("The login setting could not be changed. Install Filewirl in Applications and try again. " + error.localizedDescription)
       }

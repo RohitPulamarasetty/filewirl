@@ -87,11 +87,17 @@
   .metadata-panel {
     margin-block: 16px;
   }
+  .metadata-panel[open] {
+    display: grid;
+    gap: 12px;
+  }
   summary {
     cursor: pointer;
     font-size: 12px;
     font-weight: 600;
-    margin-bottom: 12px;
+  }
+  .metadata-panel[open] > :global(*) {
+    margin-block: 0;
   }
   .metadata-fields {
     width: 100%;
@@ -99,7 +105,6 @@
     min-height: 180px;
     max-height: 420px;
     resize: vertical;
-    margin-block: 14px;
     padding: 8px;
     font: inherit;
     font-size: 11px;

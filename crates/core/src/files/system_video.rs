@@ -526,7 +526,7 @@ pub(crate) fn bridge_with_system_decoder(
     let mut audio: Option<(tempfile::TempPath, u32, u32)> = None;
     if sound.is_some() && !own_sound && !span.single {
         let raw = tempfile::Builder::new()
-            .prefix("filewirl-sound-")
+            .prefix(&crate::scratch::temporary_prefix("sound"))
             .suffix(".raw")
             .tempfile()?;
         let mut writer = BufWriter::with_capacity(1 << 20, raw.reopen()?);
@@ -577,7 +577,7 @@ pub(crate) fn bridge_with_system_decoder(
         )));
     }
     let out = tempfile::Builder::new()
-        .prefix("filewirl-video-")
+        .prefix(&crate::scratch::temporary_prefix("video"))
         .suffix(".mkv")
         .tempfile()?
         .into_temp_path();
@@ -662,6 +662,9 @@ pub(crate) fn bridge_with_system_decoder(
         return Err(Error::Cancelled);
     }
     let status = child.wait()?;
+    if crate::ran_out_of_memory(status) {
+        return Err(Error::OutOfMemory);
+    }
     let text = errors.and_then(|t| t.join().ok()).unwrap_or_default();
     let reason = text
         .lines()
@@ -705,7 +708,7 @@ fn join_sound(
     cancel: &Cancellation,
 ) -> Result<tempfile::TempPath, Error> {
     let out = tempfile::Builder::new()
-        .prefix("filewirl-video-")
+        .prefix(&crate::scratch::temporary_prefix("video"))
         .suffix(".mkv")
         .tempfile()?
         .into_temp_path();
@@ -774,6 +777,9 @@ fn finishes(command: &mut Command, cancel: &Cancellation) -> Result<bool, Error>
             return Err(Error::Cancelled);
         }
         if let Some(status) = child.try_wait()? {
+            if crate::ran_out_of_memory(status) {
+                return Err(Error::OutOfMemory);
+            }
             return Ok(status.success());
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -827,7 +833,7 @@ fn apple_container(
         return Ok(None);
     }
     let folder = tempfile::Builder::new()
-        .prefix("filewirl-open-")
+        .prefix(&crate::scratch::temporary_prefix("open"))
         .tempdir()?;
     let path = folder.path().join("video.mov");
     if quicktime && !relabel {
@@ -900,7 +906,7 @@ pub(crate) fn verify_with_system_decoder(path: &Path, cancel: &Cancellation) -> 
     // (error 0x80070020) while the program that wrote the result still holds
     // it open for writing. Check a private copy instead; it is deleted after.
     let copy = tempfile::Builder::new()
-        .prefix("filewirl-check-")
+        .prefix(&crate::scratch::temporary_prefix("check"))
         .suffix(
             path.extension()
                 .map_or(String::new(), |e| format!(".{}", e.to_string_lossy()))
@@ -1025,6 +1031,9 @@ pub(crate) fn decode_sound_to_wav(
             return Err(Error::Cancelled);
         }
         if let Some(status) = child.try_wait()? {
+            if crate::ran_out_of_memory(status) {
+                return Err(Error::OutOfMemory);
+            }
             return Ok(status.success());
         }
         std::thread::sleep(Duration::from_millis(50));

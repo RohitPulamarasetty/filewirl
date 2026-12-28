@@ -8,7 +8,12 @@
   // The stack starts just under the application's own top bar, so it is never hidden by the title
   // bar or header, in the browser or in the desktop window.
   let top = $state(64);
-  let hovered = $state(false);
+  // Whether the pointer or the focus is on a message. Neither trusts a "leave" event or :hover alone:
+  // when the message under the pointer goes away, WebKit sends no event and keeps the old :hover.
+  let over = $state(false);
+  let focused = $state(false);
+  const hovered = $derived(over || focused);
+  let point = { x: -1, y: -1 };
   let stack = $state<HTMLElement>();
   // Each timer belongs to one message. A "Working" that reuses the slot of an earlier "Done"
   // must not be closed by the timer that message left behind.
@@ -42,9 +47,14 @@
     }
   });
 
-  /** A card removed under the pointer or focus sends no "leave", which would pause the rest for good. */
+  function pointer(event: MouseEvent) {
+    point = { x: event.clientX, y: event.clientY };
+    over = !!stack?.contains(event.target as Node);
+  }
+  /** Looks again once a card is gone, so the rest are not paused for good. */
   function gone() {
-    if (hovered && !stack?.matches(":hover, :focus-within")) hovered = false;
+    focused = !!stack?.contains(document.activeElement);
+    over = over && !!stack?.contains(document.elementFromPoint(point.x, point.y));
   }
 
   function onkeydown(event: KeyboardEvent, t: Toast) {
@@ -61,16 +71,17 @@
   const live = (t: Toast) => (t.kind === "error" ? "alert" : "status");
 </script>
 
+<svelte:window onpointermove={pointer} />
 <div
   bind:this={stack}
   class="toaster"
   style:--top="{top}px"
   role="region"
   aria-label="Notifications"
-  onmouseenter={() => (hovered = true)}
-  onmouseleave={() => (hovered = false)}
-  onfocusin={() => (hovered = true)}
-  onfocusout={() => (hovered = false)}
+  onmouseenter={pointer}
+  onmouseleave={() => (over = false)}
+  onfocusin={() => (focused = true)}
+  onfocusout={() => (focused = false)}
 >
   {#each toasts.items as t (t.id)}
     <div class="toast {t.kind}" role={live(t)} tabindex="-1" onkeydown={(e) => onkeydown(e, t)} in:fly={{ x: 28, duration: ms(260), opacity: 0 }} out:fade={{ duration: ms(150) }} onoutroend={() => requestAnimationFrame(gone)} animate:flip={{ duration: ms(240) }}>

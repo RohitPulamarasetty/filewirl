@@ -6,7 +6,9 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
+import { misnamed } from "./ui-names.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { soon } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
@@ -29,6 +31,7 @@ const axe = async (page) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/home-${String(shot++).padStart(2, "0")}.png` });
   const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
   assert.deepEqual(found.map((v) => v.id), [], JSON.stringify(found.map((v) => v.nodes.map((n) => n.target))));
+  assert.deepEqual(await misnamed(page), []);
 };
 const noOverflow = async (page, where) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${where} overflows`);
 
@@ -116,7 +119,7 @@ try {
       await page.keyboard.press("Control+1");
       await title.waitFor();
       // Recent History is local and repeatable from Home.
-      await page.getByRole("button", { name: /^Use Compress images again, 4 files processed 2 min ago$/ }).waitFor();
+      await page.getByRole("button", { name: /^Use again: Compress images, 4 files processed 2 min ago$/ }).waitFor();
       await noOverflow(page, `Home ${width} ${theme}`);
       await axe(page);
 
@@ -204,7 +207,7 @@ try {
       await title.waitFor();
       await page.getByRole("button", { name: "Choose a folder", exact: true }).click();
       await page.getByRole("heading", { name: "Opened files", exact: true, level: 1 }).waitFor();
-      await page.getByText("From Album (41 files, 50 MB).").waitFor();
+      await page.getByText("From Album (41 files, 52 MB).").waitFor();
       await page.locator("p:visible").filter({ hasText: "The folder “Private” inside Album couldn’t be opened." }).first().waitFor();
       await page.getByText("and 28 more", { exact: true }).waitFor();
       await noOverflow(page, `Opened folder ${width} ${theme}`);
@@ -234,7 +237,7 @@ try {
         const url = page.url();
         await author.click();
         assert.equal(page.url(), url);
-        assert.deepEqual(await page.evaluate(() => window.__calls.at(-1)), ["open_author_page", {}]);
+        await soon(() => page.evaluate(() => window.__calls.at(-1)), ["open_author_page", {}]);
         await page.keyboard.press("Escape");
       }
       // A tool left mounted in the background must not reshape other pages.

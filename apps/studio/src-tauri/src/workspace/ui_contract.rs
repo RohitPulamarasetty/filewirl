@@ -143,8 +143,14 @@ fn every_screen_payload_is_understood_by_its_command() {
 }
 
 /// The engine and media engine go beside this test program, the only place the
-/// host looks for them.
+/// host looks for them. Tests run side by side in one process, so the first one
+/// installs them and the others wait for it.
 fn install_engine() -> bool {
+    static INSTALLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *INSTALLED.get_or_init(copy_engine)
+}
+
+fn copy_engine() -> bool {
     let Some(from) = std::env::var_os("FILEWIRL_TEST_ENGINE_DIR").map(PathBuf::from) else {
         eprintln!("FILEWIRL_TEST_ENGINE_DIR is not set: the recorded requests were not run.");
         return false;
@@ -1110,9 +1116,9 @@ fn run_requests(wanted: impl Fn(&Value) -> bool) {
             args["id"] = json!(kept);
         }
         fill(&mut args, &picture, &ids);
-        // Where the system converter writes a format, the screen hides the
-        // speed setting; the recorded request must then be refused, not run
-        // without it.
+        // Where the system converter writes a format, the screen hides Quality;
+        // the recorded request must then be refused and say why, not run
+        // without the quality it asks for.
         let to = args["options"]["to"].as_str().unwrap_or_default();
         if args["tool"] == "video-convert"
             && filewirl_core::files::system_video_outputs_with(runner::media_engine().as_deref())
@@ -1120,7 +1126,7 @@ fn run_requests(wanted: impl Fn(&Value) -> bool) {
         {
             let error = studio.call(command, args).expect_err(&name);
             assert!(
-                error.contains("can't apply those settings"),
+                error.contains("has no quality, bitrate or target size setting"),
                 "{name}: {error}"
             );
             ran += 1;

@@ -1,0 +1,14 @@
+{
+  "bundle": {
+    "externalBin": [
+      "binaries/filewirl-engine",
+      "binaries/filewirl-media",
+      "binaries/filewirl-ocr"
+    ],
+    "resources": {
+      "../../../ocr-engine/tessdata/eng.traineddata": "tessdata/eng.traineddata",
+      "../../../ocr-engine/licenses": "ocr-licenses",
+      "../../../assets/licenses/OCR-ENGINE.md": "ocr-licenses/OCR-ENGINE.md"
+    }
+  }
+}

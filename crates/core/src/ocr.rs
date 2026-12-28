@@ -1,8 +1,9 @@
-//! Text recognition with what the computer already has: Vision on a Mac,
-//! Windows' own recogniser, or an installed Tesseract on Linux.
+//! Text recognition: Vision on a Mac, Windows' own recogniser, and Tesseract on
+//! Linux. The Linux packages carry a small Tesseract that reads English; an
+//! installed one is used first and adds its languages.
 //!
-//! Nothing is bundled and nothing leaves the computer. Where none is present
-//! `languages` is empty, and the tool says so instead of running.
+//! Nothing leaves the computer. Where no recogniser is present `languages` is
+//! empty, and the tool says so instead of running.
 use crate::{Cancellation, Error};
 use image::RgbImage;
 use std::{sync::mpsc, time::Duration};
@@ -36,7 +37,7 @@ pub(crate) fn missing() -> Error {
         } else if cfg!(windows) {
             "Windows has no text recognition installed for your languages. Add one in Settings, Time & language, Language & region: open the language's options and add optical character recognition."
         } else {
-            "Text recognition uses Tesseract, which isn't installed. Install it with your package manager, for example `sudo apt install tesseract-ocr`."
+            "The text recogniser that comes with Filewirl is missing. Install Filewirl again, or install Tesseract with your package manager, for example `sudo apt install tesseract-ocr`."
         }
         .into(),
     )
@@ -476,35 +477,81 @@ mod system {
     use std::sync::OnceLock;
     use std::time::{Duration, Instant};
 
-    /// The installed Tesseract and its languages, looked up once.
-    fn installed() -> Option<&'static (PathBuf, Vec<String>)> {
-        static FOUND: OnceLock<Option<(PathBuf, Vec<String>)>> = OnceLock::new();
-        FOUND
-            .get_or_init(|| {
-                let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
-                    .map(|p| std::env::split_paths(&p).collect())
-                    .unwrap_or_default();
-                // Apps started from a desktop launcher don't get the shell's PATH.
-                dirs.extend(["/usr/bin", "/usr/local/bin", "/snap/bin"].map(PathBuf::from));
-                dirs.into_iter()
-                    .filter(|d| d.is_absolute())
-                    .map(|d| d.join("tesseract"))
-                    .filter(|p| p.is_file())
-                    .find_map(|path| {
-                        let mut command = Command::new(&path);
-                        command.arg("--list-langs");
-                        let out = run(command, &[], &Cancellation::default(), 15).ok()?;
-                        let known: Vec<String> = out
-                            .lines()
-                            .skip(1)
-                            .map(str::trim)
-                            .filter(|l| !l.is_empty() && !matches!(*l, "osd" | "equ" | "snum"))
-                            .map(String::from)
-                            .collect();
-                        (!known.is_empty()).then_some((path, known))
-                    })
-            })
-            .as_ref()
+    /// A Tesseract, where its languages are when they came with it, and which
+    /// languages those are.
+    struct Program {
+        path: PathBuf,
+        data: Option<PathBuf>,
+        languages: Vec<String>,
+    }
+
+    impl Program {
+        fn command(&self) -> Command {
+            let mut command = Command::new(&self.path);
+            if let Some(data) = &self.data {
+                command.arg("--tessdata-dir").arg(data);
+            }
+            command
+        }
+    }
+
+    /// The Tesseract shipped with Filewirl, with its English model.
+    fn bundled() -> Option<(PathBuf, PathBuf)> {
+        // Development builds and tests may point at a locally built one.
+        #[cfg(debug_assertions)]
+        if let Some(dir) = std::env::var_os("FILEWIRL_OCR_ENGINE").map(PathBuf::from) {
+            return Some((dir.join("filewirl-ocr"), dir.join("tessdata")));
+        }
+        let program = std::env::current_exe().ok()?.with_file_name("filewirl-ocr");
+        // The packages put programs in `usr/bin` and data in `usr/lib`.
+        let data = program
+            .parent()?
+            .parent()?
+            .join("lib/Filewirl Studio/tessdata");
+        Some((program, data))
+    }
+
+    /// Every usable Tesseract, looked up once: an installed one, which may know
+    /// more languages, before Filewirl's own.
+    fn programs() -> &'static [Program] {
+        static FOUND: OnceLock<Vec<Program>> = OnceLock::new();
+        FOUND.get_or_init(|| {
+            let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+                .map(|p| std::env::split_paths(&p).collect())
+                .unwrap_or_default();
+            // Apps started from a desktop launcher don't get the shell's PATH.
+            dirs.extend(["/usr/bin", "/usr/local/bin", "/snap/bin"].map(PathBuf::from));
+            let installed = dirs
+                .into_iter()
+                .filter(|d| d.is_absolute())
+                .map(|d| d.join("tesseract"))
+                .find_map(|path| usable(path, None));
+            let own = bundled().and_then(|(path, data)| usable(path, Some(data)));
+            installed.into_iter().chain(own).collect()
+        })
+    }
+
+    /// The program with its languages, when it runs and has any.
+    fn usable(path: PathBuf, data: Option<PathBuf>) -> Option<Program> {
+        if !path.is_file() || data.as_ref().is_some_and(|d| !d.is_dir()) {
+            return None;
+        }
+        let mut program = Program {
+            path,
+            data,
+            languages: Vec::new(),
+        };
+        let mut command = program.command();
+        command.arg("--list-langs");
+        let out = run(command, &[], &Cancellation::default(), 15).ok()?;
+        program.languages = out
+            .lines()
+            .skip(1)
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !matches!(*l, "osd" | "equ" | "snum"))
+            .map(String::from)
+            .collect();
+        (!program.languages.is_empty()).then_some(program)
     }
 
     /// Runs the program with `input`, stopping it on cancel or after a while.
@@ -537,6 +584,9 @@ mod system {
             let started = Instant::now();
             let good = loop {
                 match child.try_wait()? {
+                    Some(status) if crate::ran_out_of_memory(status) => {
+                        return Err(Error::OutOfMemory);
+                    }
                     Some(status) => break status.success(),
                     None if cancel.check().is_err()
                         || started.elapsed() > Duration::from_secs(seconds) =>
@@ -558,7 +608,13 @@ mod system {
     }
 
     pub fn languages() -> Vec<String> {
-        installed().map(|(_, l)| l.clone()).unwrap_or_default()
+        let mut all: Vec<String> = Vec::new();
+        for language in programs().iter().flat_map(|p| &p.languages) {
+            if !all.contains(language) {
+                all.push(language.clone());
+            }
+        }
+        all
     }
 
     pub fn read(
@@ -567,13 +623,17 @@ mod system {
         known: &[String],
         cancel: &Cancellation,
     ) -> Result<Vec<Line>, Error> {
-        let (program, _) = installed().ok_or_else(super::missing)?;
         let usual = known
             .iter()
             .find(|l| *l == "eng")
             .or(known.first())
             .map(String::as_str)
             .unwrap_or("eng");
+        let language = language.unwrap_or(usual);
+        let program = programs()
+            .iter()
+            .find(|p| p.languages.iter().any(|l| l == language))
+            .ok_or_else(super::missing)?;
         let mut bytes = Vec::new();
         image::codecs::bmp::BmpEncoder::new(&mut bytes).write_image(
             image.as_raw(),
@@ -581,8 +641,11 @@ mod system {
             image.height(),
             ExtendedColorType::Rgb8,
         )?;
-        let mut command = Command::new(program);
-        command.args(["stdin", "stdout", "-l", language.unwrap_or(usual), "tsv"]);
+        let mut command = program.command();
+        // A setting instead of the "tsv" configuration file, which Filewirl's
+        // own Tesseract doesn't carry.
+        command.args(["stdin", "stdout", "-l", language]);
+        command.args(["-c", "tessedit_create_tsv=1"]);
         let table = run(command, &bytes, cancel, 300)?;
         Ok(super::from_table(&table, image.width(), image.height()))
     }

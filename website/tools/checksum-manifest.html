@@ -105,6 +105,16 @@
           </ol>
         </div>
       </section>
+      <section class="section" aria-labelledby="example-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="example-title">Example</h2></div>
+          <dl class="spec-list tool-example">
+            <div><dt>You have</dt><dd>Every file in a release folder</dd></div>
+            <div><dt>You choose</dt><dd>SHA-256</dd></div>
+            <div><dt>You get</dt><dd>A manifest listing each file with its checksum</dd></div>
+          </dl>
+        </div>
+      </section>
       <section class="section" aria-labelledby="options-title">
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="options-title">Settings you can change</h2></div>
@@ -120,6 +130,22 @@
           <ul class="tool-list">
               <li>MD5 and SHA-1 are not safe against deliberate tampering; prefer SHA-256</li>
           </ul>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="problems-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="problems-title">If something goes wrong</h2></div>
+          <dl class="tool-problems">
+            <div><dt>“A manifest lists files by name, so choose files from one folder”</dt><dd>Two files have the same name. Make one manifest per folder.</dd></div>
+          </dl>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="systems-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="systems-title">On your system</h2></div>
+          <dl class="tool-options">
+            <div><dt>macOS, Windows and Linux</dt><dd>Works the same on all three. Nothing else to install.</dd></div>
+          </dl>
         </div>
       </section>
       <section class="section" aria-labelledby="questions-title">
@@ -138,6 +164,7 @@
           <div class="section-head"><h2 id="related-title">Related tools</h2></div>
           <ul class="tool-list tool-related">
             <li><a href="/tools/verify-a-checksum-list">Verify a checksum list</a></li>
+            <li><a href="/tools/verify-a-file">Verify a file</a></li>
             <li><a href="/tools/find-duplicates">Find duplicates</a></li>
             <li><a href="/tools/compare-files">Compare files</a></li>
             <li><a href="/tools/rename-files">Rename files</a></li>

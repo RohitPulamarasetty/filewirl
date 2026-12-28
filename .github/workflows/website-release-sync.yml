@@ -50,6 +50,7 @@ jobs:
           node scripts/check-website.mjs
           node scripts/check-site-discovery.mjs
           node scripts/check-seo.mjs
+          node scripts/check-guides.mjs
           node scripts/check-site-domain.mjs
           node website/scripts/seo-validate.mjs
           node website/scripts/claims-check.mjs

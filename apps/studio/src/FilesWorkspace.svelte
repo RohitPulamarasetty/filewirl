@@ -17,7 +17,7 @@
   import AspectPicker from "./controls/AspectPicker.svelte";
   import Advanced from "./controls/Advanced.svelte";
   import DropStart from "./DropStart.svelte";
-  import { explain } from "./errors";
+  import { ended, explain } from "./errors";
   import { ask } from "./dialog.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -28,17 +28,18 @@
   import { type TablePreview, type TableView } from "./sheetGrid";
   import TextPreview from "./TextPreview.svelte";
   import PicturePreview from "./PicturePreview.svelte";
+  import PreviewProblem from "./PreviewProblem.svelte";
   import { requestPreview } from "./previewClient";
   import DiffView from "./DiffView.svelte";
   import DuplicateGroups from "./DuplicateGroups.svelte";
   import DocumentPreview from "./DocumentPreview.svelte";
   import CropFrame, { type Edges } from "./CropFrame.svelte";
-  import { MM, toEdges, toMargins, whiteMargins, type PreviewPage } from "./pageCrop";
+  import { MM, leastWhite, toEdges, toMargins, whiteMargins, type Margins } from "./pageCrop";
   import ArchiveTree from "./ArchiveTree.svelte";
   import type { ManagerItem } from "./FileManager.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
   import registry from "./toolRegistry.json";
-  import { formatBytes } from "./pdfPages";
+  import { formatBytes, parseRanges } from "./pdfPages";
   import { type FileFamily, clockTime, exactTime, extensionsFor, familyForReport, formatLabel, parseTime } from "./files";
 
   type Report = { family: string; format: string; bytes: number; details: [string, string][]; items: string[] };
@@ -56,6 +57,10 @@
     notices: string[];
     preview?: [string, string][];
     groups?: { identical: boolean; files: number[]; folders?: string[] }[];
+    /** Files of a batch that could not be processed; the others were. */
+    failures?: { file: number; name: string; message: string }[];
+    /** Stopped part way: the results listed were finished before that. */
+    stopped?: boolean;
   };
   export type FileSaveRecord = { tool: string; title: string; files: OpenFile[]; saved: FileSaved };
 
@@ -225,19 +230,51 @@
   let partMb = $state(100);
   /** The largest common part size that still splits the file; about half of a smaller file. */
   const usualPart = () => {
-    const mb = (files[0]?.report.bytes ?? Infinity) / 1048576;
+    const mb = (files[0]?.report.bytes ?? Infinity) / 1_000_000;
     return [100, 25, 10].find((size) => size < mb) ?? Math.max(0.001, Math.ceil(mb * 500) / 1000);
   };
   let partFor = "";
   let pageList = $state("");
   let cropMm = $state({ top: 0, right: 0, bottom: 0, left: 0 });
-  let cropPages = $state<PreviewPage[]>([]);
+  /** Every page of the PDF being cropped, in points. */
+  let cropSizes = $state.raw<[number, number][]>([]);
+  let measuring = $state(false);
+  /** Pages measured for white edges; a longer PDF is measured evenly through it. */
+  const MEASURED = 400;
   async function cropWhite() {
-    const found = await whiteMargins(cropPages).catch(() => null);
-    if (found && Object.values(found).some((v) => v > 0)) {
-      cropMm = found;
-      status = `White edges measured on the ${cropPages.length === 1 ? "page" : `${cropPages.length} pages`} shown.`;
-    } else status = "The pages shown have no white edge to trim.";
+    const doc = textFile, sizes = cropSizes, secret = password;
+    if (!doc || measuring || !sizes.length) return;
+    const chosen = pageList.trim() ? parseRanges(pageList, sizes.length) : null;
+    const all = Array.isArray(chosen) ? [...new Set(chosen.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)))] : sizes.map((_, i) => i + 1);
+    const pages = all.length <= MEASURED ? all : Array.from({ length: MEASURED }, (_, i) => all[Math.floor((i * all.length) / MEASURED)]);
+    measuring = true;
+    let least: Margins | null = null;
+    try {
+      for (let i = 0; i < pages.length; ) {
+        if (textFile?.id !== doc.id || !current || tool !== "pdf-crop") return;
+        status = `Measuring white edges, page ${i + 1} of ${pages.length}`;
+        let drawn: { page: number; width: number; height: number; picture: string }[];
+        try {
+          drawn = await invoke("document_pages", { id: doc.id, pages: pages.slice(i, i + 8), maxEdge: 480, password: secret || null });
+        } catch (e) {
+          if (!String(e).includes("still drawing")) throw e;
+          await new Promise((r) => setTimeout(r, 150));
+          continue;
+        }
+        if (!drawn.length) throw new Error("No page was drawn.");
+        least = await leastWhite(drawn.map((p) => ({ ...p, points: sizes[p.page - 1] })), least);
+        i += drawn.length;
+      }
+      const found = least && whiteMargins(least);
+      if (found && Object.values(found).some((v) => v > 0)) {
+        cropMm = found;
+        status = all.length > pages.length ? `White edges measured on ${pages.length} of ${all.length.toLocaleString()} pages. Check the others before saving.` : `White edges measured on ${pages.length === 1 ? "the page" : `all ${pages.length} pages`}.`;
+      } else status = "These pages have no white edge in common to trim.";
+    } catch {
+      status = "The white edges couldn’t be measured. Set the margins by hand.";
+    } finally {
+      measuring = false;
+    }
   }
   let qrText = $state("");
   let qrSize = $state(1024);
@@ -432,6 +469,12 @@
     "file-hashes": "sha256",
   };
   const pureConverters = ["document-convert", "sheet-convert", "data-convert", "archive-convert", "subtitle-convert"];
+  /** What a tool opens with and Reset goes back to. Where the usual format can't be written
+   *  (the open-formats engine has no AAC or H.264), the most widely playable one that can. */
+  function usualFormat(id: string, list: string[]) {
+    const fallbacks = id.startsWith("audio") || id === "video-audio" ? ["mp3", "opus", "flac", "wav"] : id.startsWith("video") ? ["webm", "mkv"] : [];
+    return [defaults[id], ...fallbacks].find((f) => f && list.includes(f)) ?? list[0] ?? "";
+  }
   // Each tool opens with its own sensible format.
   $effect(() => {
     const id = tool;
@@ -441,10 +484,7 @@
       return;
     }
     if (!list.includes(to)) {
-      // Where the usual default cannot be written (the open-formats engine has no
-      // AAC or H.264), fall back to the most widely playable format that can.
-      const fallbacks = id.startsWith("audio") || id === "video-audio" ? ["mp3", "opus", "flac", "wav"] : id.startsWith("video") ? ["webm", "mkv"] : [];
-      to = [defaults[id], ...fallbacks].find((f) => f && list.includes(f)) ?? list[0];
+      to = usualFormat(id, list);
     }
   });
   // Pick an actual conversion when all selected sources share a format.
@@ -490,33 +530,43 @@
     const pick = files[0].report.format === "tsv" ? "tsv" : "csv";
     if (targets.includes(pick) && to !== pick) to = pick;
   });
+  /** Another sheet was chosen and is still being read: the table on screen is not the one to edit. */
+  const sheetComing = $derived(tool === "sheet-edit" && !!previewSheet && !!tablePreview && tablePreview.sheet !== previewSheet);
   /** Column names for the editor, from the first previewed row. */
   const editColumns = $derived.by(() => {
+    if (sheetComing) return [];
     const first = (tablePreview?.rows[0] ?? []).slice(0, 20);
     return first.map((v, i) => (header && v.trim() ? v : `Column ${i + 1}`));
   });
   // A different table or sheet starts with every column kept.
   // Values typed into the table, keyed "row:column" (both counted from 1). They belong to one file and sheet.
   let cellEdits = $state<Record<string, string>>({});
-  const canEditCells = $derived(tool === "sheet-edit" && files.length === 1);
+  const canEditCells = $derived(tool === "sheet-edit" && files.length === 1 && !sheetComing);
   const tableKey = $derived(`${previewFile?.id ?? ""}|${tablePreview?.sheet ?? ""}`);
   $effect(() => {
     void tableKey;
     cellEdits = {};
   });
   const changedCells = $derived(Object.keys(cellEdits).length);
-  /** The edit belongs to the sheet on screen, so that is the sheet that gets saved. */
-  $effect(() => {
-    if (tool === "sheet-edit" && tablePreview && tablePreview.sheets.length > 1) sheetName = tablePreview.sheet;
-  });
+  /** Changes belong to one sheet, so leaving it with some unsaved asks first. */
+  async function chooseSheet(next: string) {
+    const from = tablePreview?.sheet ?? "";
+    if (next === from && !sheetComing) return;
+    const renamed = Object.values(renames).filter((name) => name?.trim()).length;
+    const lost = [changedCells && plural(changedCells, "changed cell"), hiddenCols.length && plural(hiddenCols.length, "removed column"), renamed && plural(renamed, "renamed column")].filter(Boolean);
+    if (tool === "sheet-edit" && lost.length && !(await ask({ title: `Leave “${from}” without saving?`, body: `Each sheet is saved on its own. This undoes ${lost.join(", ")} in “${from}”.`, action: "Undo and switch", danger: true }))) return;
+    previewSheet = next;
+  }
   /** Another part of the table on screen, read the same way. */
   function loadTable(view: TableView) {
     const o: Record<string, unknown> = readsSettings.includes(tool) ? readOptions({}) : {};
     if (previewSheet) o.sheet = previewSheet;
     return invoke<TablePreview>("preview_table", { id: previewFile!.id, options: o, view });
   }
+  // Reading the same sheet again, as after every run, keeps them.
+  const columnsKey = $derived(`${tableKey}|${header}`);
   $effect(() => {
-    void [previewFileId, tablePreview?.sheet, header];
+    void columnsKey;
     hiddenCols = [];
     renames = {};
     edFindCol = "";
@@ -558,8 +608,9 @@
     return o;
   }
   // The preview reads with the settings on screen, so what is shown is what is converted.
-  let tableTicket = 0;
+  let tableTicket = 0, tableAttempt = $state(0);
   $effect(() => {
+    void tableAttempt;
     if (!previewTools.includes(tool) || !previewFile || busy) {
       if (!previewFile || !previewTools.includes(tool)) { tablePreview = null; tablePreviewError = ""; }
       return;
@@ -676,10 +727,9 @@
     if (tool === "file-compare" && files.length !== 2) return "Choose exactly two files to compare.";
     if (tool === "file-split" && files.length !== 1) return "Choose one file to split.";
     if (tool === "file-split" && !(typeof partMb === "number" && partMb >= 0.001 && partMb <= 1_000_000)) return "Choose a part size.";
-    if (tool === "file-split" && partMb * 1048576 >= files[0].report.bytes) return `${files[0].name} is smaller than one part. Choose a smaller part size.`;
+    if (tool === "file-split" && partMb * 1_000_000 >= files[0].report.bytes) return `${files[0].name} is smaller than one part. Choose a smaller part size.`;
     if (tool === "batch-rename" && renameProblem) return renameProblem;
-    if (tool === "sheet-edit" && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1 && !sheetName)
-      return "Choose the sheet to edit.";
+    if (sheetComing) return "Reading the sheet…";
     if (tool === "sheet-edit" && editColumns.length && hiddenCols.length >= (tablePreview?.total_columns ?? editColumns.length)) return "Keep at least one column.";
     if (tool === "subtitle-add") {
       const videos = files.filter((f) => f.report.family === "video").length;
@@ -692,7 +742,7 @@
     if (tool === "subtitle-add" && subtitleLanguage && !/^[a-z]{3}$/.test(subtitleLanguage))
       return "Write the language as three small letters, such as eng.";
     if (tool === "ocr" && ocrLanguages?.length === 0)
-      return navigator.userAgent.includes("Linux") ? "Reading text needs Tesseract. Install it with your package manager, for example: sudo apt install tesseract-ocr, then reopen Filewirl."
+      return navigator.userAgent.includes("Linux") ? "The text recogniser that comes with Filewirl is missing. Install Filewirl again, or install Tesseract with your package manager, then reopen Filewirl."
         : navigator.userAgent.includes("Windows") ? "Windows has no text recognition for your languages yet. Add it in Settings, Time & language, Language & region, under a language’s options."
         : "Text recognition isn’t available on this computer.";
     if (lockable && protect && !password) return "Enter a password, or turn protection off.";
@@ -704,8 +754,8 @@
       const m = Object.values(cropMm);
       if (m.some((v) => !Number.isFinite(v) || v < 0 || v > 2000)) return "Margins are 0 to 2000 millimetres.";
       if (m.every((v) => v === 0)) return "Enter a margin to trim from at least one side.";
-      const page = pageList.trim() ? undefined : cropPages.find((p) => p.points[0] - (cropMm.left + cropMm.right) * MM < 14 || p.points[1] - (cropMm.top + cropMm.bottom) * MM < 14);
-      if (page) return `Those margins leave nothing of page ${page.page}. Trim less.`;
+      const page = pageList.trim() ? 0 : cropSizes.findIndex(([w, h]) => w - (cropMm.left + cropMm.right) * MM < 14 || h - (cropMm.top + cropMm.bottom) * MM < 14) + 1;
+      if (page) return `Those margins leave nothing of page ${page}. Trim less.`;
     }
     if (tool === "csv-split" && (!Number.isFinite(rowsPerFile) || rowsPerFile < 1)) return "Choose how many rows each part holds.";
     if (tool === "video-frames" && frameMode === "many" && !(framesPerSecond >= 1 && framesPerSecond <= 30))
@@ -797,7 +847,8 @@
         o.trim = edTrim;
         o.dedupe = edDedupe;
         o.drop_empty = edDropEmpty;
-        if (sheetName && files.length === 1) o.sheet = sheetName;
+        // The edit belongs to the sheet on screen, so that is the sheet that gets saved.
+        if (files.length === 1 && tablePreview && tablePreview.sheets.length > 1) o.sheet = tablePreview.sheet;
         if ((to === "csv" || to === "tsv") && editDelim !== "keep") o.delimiter = editDelim;
         readOptions(o);
         o.edit = editOptions();
@@ -973,7 +1024,7 @@
         delete o.to;
         break;
       case "file-split":
-        o.part_bytes = Math.round(partMb * 1024 * 1024);
+        o.part_bytes = Math.round(partMb * 1_000_000);
         break;
       case "video-frames":
         o.preset = videoSize;
@@ -1350,7 +1401,7 @@
     destination = startDestination();
     previewSheet = "";
     toTouched = false;
-    to = targets.includes(defaults[tool]) ? defaults[tool] : (targets[0] ?? "");
+    to = usualFormat(tool, targets);
   }
   /** Save a QR code from typed text: there are no originals to save beside. */
   async function saveTypedQr() {
@@ -1445,12 +1496,16 @@
         status = `Renamed ${plural(n, "file")}. Their contents are unchanged.`;
         await invoke("clear_documents").catch(() => {});
         opened = [];
-      } else status = `${n === 1 ? saved.outputs[0].name : `${n} results`} ready. Originals unchanged.`;
+      } else {
+        const made = n === 1 ? saved.outputs[0].name : `${n} results`;
+        const left = saved.failures?.length ?? 0;
+        status = saved.stopped ? `Stopped. ${made} saved before that. Originals unchanged.`
+          : `${made} ready${left ? `; ${plural(left, "file")} could not be processed` : ""}. Originals unchanged.`;
+      }
       await tick();
       savedCard?.scrollIntoView({ block: "nearest" });
     } catch (e) {
-      error = explain(e);
-      status = "Nothing was saved. Your originals are unchanged.";
+      [error, status] = ended(e, "Nothing was saved. Your originals are unchanged.");
     } finally {
       clearTimeout(preparing);
       busy = false;
@@ -1514,8 +1569,10 @@
   // Media preview ---------------------------------------------------------------
   const previewKinds = ["audio-convert", "audio-merge", "audio-split", "audio-tags", "video-audio", "video-convert", "video-split", "video-merge", "video-gif-edit", "video-frames", "video-mute", "video-add-audio", "subtitle-extract", "subtitle-add"];
   let mediaId = $state("");
+  /** A subtitle file chosen beside its video is shown as text. */
+  const wordsPicked = $derived(tool === "subtitle-add" ? files.find((f) => f.id === mediaId && ["srt", "vtt", "ass", "ssa"].includes(f.report.format)) : undefined);
   const mediaFile = $derived(
-    previewKinds.includes(tool)
+    previewKinds.includes(tool) && !wordsPicked
       ? (files.find((f) => f.id === mediaId && ["audio", "video"].includes(f.report.family)) ??
           files.find((f) => ["audio", "video"].includes(f.report.family)))
       : undefined,
@@ -1539,7 +1596,7 @@
   const sizeChange = $derived.by(() => {
     if (!saved?.source_bytes || !["audio-convert", "audio-merge", "video-convert", "video-mute", "video-merge", "video-gif-edit", "media-strip", "pdf-target-size", "video-add-audio"].includes(tool)) return "";
     const after = saved.outputs.reduce((s, o) => s + o.bytes, 0);
-    const percent = Math.round((after / saved.source_bytes - 1) * 100);
+    const percent = Math.max(-99, Math.round((after / saved.source_bytes - 1) * 100));
     return `${percent === 0 ? "about the same as" : `${Math.abs(percent)}% ${percent < 0 ? "smaller" : "larger"} than`} the original ${formatBytes(saved.source_bytes)}`;
   });
   /** Tools whose outputs are named after their sources. */
@@ -1570,13 +1627,13 @@
       ? []
       : files.filter((f) => textInputs.includes(f.report.format) || isPicture(f)),
   );
-  const textFile = $derived(readable.find((f) => f.id === textId) ?? readable[0]);
+  const textFile = $derived(wordsPicked ?? readable.find((f) => f.id === textId) ?? readable[0]);
   /** The file the preview shows; the tray highlights it and a click on another file chip switches to it. */
   const selectable = $derived(!!mediaFile || !!textFile || previewTools.includes(tool));
   const activePreviewId = $derived(mediaFile?.id ?? textFile?.id ?? (previewTools.includes(tool) ? previewFile?.id : undefined));
   function pickPreview(id: string) {
-    if (mediaFile) mediaId = id;
-    if (textFile) textId = id;
+    mediaId = id;
+    textId = id;
     if (previewTools.includes(tool)) { previewFileId = id; previewSheet = ""; }
   }
   const resultText = $derived(
@@ -1605,7 +1662,7 @@
   const duplicateItems = $derived(files.map((f, i) => ({ id: f.id, name: f.name, bytes: f.report.bytes, kind: f.report.format.toUpperCase(), thumb: managerItems[i]?.thumb })));
   /** How a file will be cut, before anything is written. */
   const splitPlan = $derived.by(() => {
-    const bytes = files[0]?.report.bytes ?? 0, part = partMb * 1048576;
+    const bytes = files[0]?.report.bytes ?? 0, part = partMb * 1_000_000;
     if (tool !== "file-split" || !(part > 0) || !bytes) return null;
     const count = Math.ceil(bytes / part);
     return { count, part, last: bytes - (count - 1) * part };
@@ -1614,9 +1671,9 @@
   const stageMeta = $derived(resultOnStage ? (saved?.outputs[0].name ?? "") : browsable ? (files[0]?.name ?? "") : realStage ? (mediaFile?.name ?? textFile?.name ?? previewFile?.name ?? "") : "");
 </script>
 
-{#snippet pageFrame(page: PreviewPage)}
-  <CropFrame edges={toEdges(cropMm, page.points)} stepX={MM / page.points[0]} stepY={MM / page.points[1]} describe={(side) => `${cropMm[side] || 0} mm`} disabled={busy}
-    onchange={(next) => (cropMm = toMargins(next, page.points))} />
+{#snippet pageFrame(points: [number, number], page?: number)}
+  <CropFrame edges={toEdges(cropMm, points)} stepX={MM / points[0]} stepY={MM / points[1]} describe={(side) => `${cropMm[side] || 0} mm`} of={page ? ` of page ${page}` : ""} disabled={busy}
+    onchange={(next) => (cropMm = toMargins(next, points))} />
 {/snippet}
 {#snippet videoFrame(w: number, h: number)}
   <CropFrame edges={videoEdges(w, h)} stepX={1 / w} stepY={1 / h} describe={(side) => `${videoCrop[side] || 0} pixels`} disabled={busy}
@@ -1678,7 +1735,7 @@
         </SettingsPanel>
       {/snippet}
       {#snippet wsFooter()}
-        <ToolActionBar failure={error} primaryLabel="Choose a folder and save" primaryDisabled={!qrText.trim()} {busy} count={qrText.trim() ? 1 : 0} outputSummary={to ? formatLabel(to) : ""} status={qrText.trim() ? status : "Type something to turn into a code."} problem="" onprimary={saveTypedQr} oncancel={cancel} />
+        <ToolActionBar {tool} failure={error} primaryLabel="Choose a folder and save" primaryDisabled={!qrText.trim()} {busy} count={qrText.trim() ? 1 : 0} outputSummary={to ? formatLabel(to) : ""} status={qrText.trim() ? status : "Type something to turn into a code."} problem="" onprimary={saveTypedQr} oncancel={cancel} />
       {/snippet}
     </ToolWorkspace>
   {:else if !files.length}
@@ -1774,7 +1831,7 @@
               <PicturePreview id={textFile.id} name={textFile.name} />
             {:else if drawn(textFile.report.format)}
               {#key textFile.id}
-                <DocumentPreview id={textFile.id} name={textFile.name} format={textFile.report.format} password={textFile.report.format === "pdf" ? password : ""} overlay={tool === "pdf-crop" ? pageFrame : undefined} onpages={(p) => (cropPages = p)} />
+                <DocumentPreview id={textFile.id} name={textFile.name} format={textFile.report.format} password={textFile.report.format === "pdf" ? password : ""} overlay={tool === "pdf-crop" ? pageFrame : undefined} onlayout={(sizes) => (cropSizes = sizes)} />
               {/key}
             {:else}
               <TextPreview id={textFile.id} name={textFile.name} />
@@ -1784,12 +1841,12 @@
         {#if previewTools.includes(tool)}
           <div class="table-preview">
             {#if tablePreviewError}
-              <p class="help" role="status">{tablePreviewError}</p>
+              <PreviewProblem text={tablePreviewError} onretry={() => tableAttempt++} />
             {:else if tablePreview}
               {#if tablePreview.sheets.length > 1}
                 <div class="sheet-tabs" role="group" aria-label="Sheets">
                   {#each tablePreview.sheets as s}
-                    <button class:on={s === tablePreview.sheet} aria-pressed={s === tablePreview.sheet} onclick={() => (previewSheet = s)}>{s}</button>
+                    <button class:on={s === tablePreview.sheet} aria-pressed={s === tablePreview.sheet} disabled={busy} onclick={() => chooseSheet(s)}>{s}</button>
                   {/each}
                 </div>
               {/if}
@@ -1851,7 +1908,7 @@
         </PreviewStage>
       {/snippet}
       {#snippet wsSettings()}
-        <SettingsPanel onreset={resetSettings} {busy}>
+        <SettingsPanel title={saved ? "Result" : "Settings"} onreset={saved ? undefined : resetSettings} {busy}>
           <div hidden={!!saved} class="tw-form">
         <fieldset disabled={busy}>
           {#if targets.length && !["base64", "csv-split", "video-gif-edit", "archive-test", "qr-create", "barcode-create"].includes(tool)}
@@ -1860,8 +1917,9 @@
           {#if typedCodes}
             <Segmented label="Save as" bind:value={to} onchange={() => (toTouched = true)} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} />
           {/if}
-          {#if (tool === "sheet-convert" || tool === "sheet-edit") && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}
-            <div class="input-row"><span aria-hidden="true">Sheets</span><ChoiceSelect label="Sheets" bind:value={sheetName} onchange={() => (previewSheet = sheetName)} options={[...(tool === "sheet-edit" ? [] : [{ value: "", label: `All sheets (${tablePreview?.sheets.length})` }]), ...(tablePreview?.sheets ?? []).map((s) => ({ value: s, label: s }))]} /></div>
+          {#if tool === "sheet-edit" && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}<p class="help">Edits and saves the sheet on screen, “{previewSheet || tablePreview?.sheet}”. Choose another above the table.</p>{/if}
+          {#if tool === "sheet-convert" && files.length === 1 && (tablePreview?.sheets.length ?? 0) > 1}
+            <div class="input-row"><span aria-hidden="true">Sheets</span><ChoiceSelect label="Sheets" bind:value={sheetName} onchange={() => (previewSheet = sheetName)} options={[{ value: "", label: `All sheets (${tablePreview?.sheets.length})` }, ...(tablePreview?.sheets ?? []).map((s) => ({ value: s, label: s }))]} /></div>
             {#if tool === "sheet-convert" && !sheetName && (to === "csv" || to === "tsv")}<p class="help">Each sheet is saved as its own file in a new folder.</p>{/if}
           {/if}
           {#if tool === "sheet-edit"}
@@ -1878,8 +1936,8 @@
               </fieldset>
             {/if}
             <fieldset class="edit-group"><legend>Find and replace</legend>
-              <label class="input-row">Find<input bind:value={edFind} /></label>
-              <label class="input-row">Replace with<input bind:value={edReplace} placeholder="Nothing" /></label>
+              <TextField label="Find" bind:value={edFind} />
+              <TextField label="Replace with" bind:value={edReplace} placeholder="Nothing" />
               {#if edFind}
                 <div class="input-row"><span aria-hidden="true">In</span><ChoiceSelect label="In" bind:value={edFindCol} options={[{ value: "", label: "Every column" }, ...editColumns.map((c, i) => ({ value: `#${i + 1}`, label: c }))]} /></div>
                 <Toggle label="Whole cell only" bind:checked={edWhole} />
@@ -1891,7 +1949,7 @@
               {#if edFilterOn}
                 <div class="input-row"><span aria-hidden="true">Column</span><ChoiceSelect label="Column" bind:value={edFilterCol} options={editColumns.map((c, i) => ({ value: `#${i + 1}`, label: c }))} /></div>
                 <div class="input-row"><span aria-hidden="true">Condition</span><ChoiceSelect label="Condition" bind:value={edFilterOp} options={[{ value: "equals", label: "is" }, { value: "not_equals", label: "is not" }, { value: "contains", label: "contains" }, { value: "not_contains", label: "doesn’t contain" }, { value: "starts_with", label: "starts with" }, { value: "ends_with", label: "ends with" }, { value: "greater", label: "is greater than" }, { value: "greater_or_equal", label: "is at least" }, { value: "less", label: "is less than" }, { value: "less_or_equal", label: "is at most" }, { value: "is_empty", label: "is empty" }, { value: "is_not_empty", label: "isn’t empty" }]} /></div>
-                {#if edFilterOp !== "is_empty" && edFilterOp !== "is_not_empty"}<label class="input-row">Value<input bind:value={edFilterValue} /></label>{/if}
+                {#if edFilterOp !== "is_empty" && edFilterOp !== "is_not_empty"}<TextField label="Value" bind:value={edFilterValue} />{/if}
               {/if}
               <Toggle label="Sort rows" bind:checked={edSortOn} />
               {#if edSortOn}
@@ -1905,7 +1963,7 @@
               <Toggle label="Remove duplicate rows" bind:checked={edDedupe} />
               <Toggle label="Remove empty columns" bind:checked={edEmptyCols} />
               <Toggle label="Fill empty cells with…" bind:checked={edFillOn} />
-              {#if edFillOn}<label class="input-row">Fill with<input bind:value={edFill} /></label>{/if}
+              {#if edFillOn}<TextField label="Fill with" bind:value={edFill} />{/if}
               <Toggle label="Swap rows and columns" bind:checked={edTranspose} />
             </fieldset>
             {#if to === "csv" || to === "tsv"}
@@ -1933,7 +1991,7 @@
             <p class="help">Saves each text subtitle track of the video. Disc subtitles stored as pictures, and words drawn into the picture, can't be turned into text here.</p>
           {/if}
           {#if tool === "pdf-repair"}
-            <TextField label="PDF password" type="password" autocomplete="off" bind:value={password} help="Only for a protected PDF. The copy is saved without protection." />
+            <TextField label="Password" type="password" autocomplete="off" placeholder="If it has one" bind:value={password} help="The copy is saved without protection." />
             <p class="help">Rebuilds the file's index and saves the pages that can still be read as a new PDF. Lost data can't be brought back.</p>
           {/if}
           {#if tool === "media-strip"}
@@ -1953,7 +2011,7 @@
             <Segmented label="Common limits" bind:value={targetKB} options={[{ value: 100, label: "100 KB" }, { value: 200, label: "200 KB" }, { value: 500, label: "500 KB" }, { value: 1000, label: "1 MB" }, { value: 2000, label: "2 MB" }]} />
             {#key resets}<SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={1} max={1000000} help="1 KB is 1,000 bytes." />{/key}
             <SliderField label="Lowest picture quality" min={20} max={95} bind:value={minQuality} defaultValue={30} />
-            <TextField label="PDF password" type="password" autocomplete="off" bind:value={password} help="Only for a protected PDF. The copy is saved without protection." />
+            <TextField label="Password" type="password" autocomplete="off" placeholder="If it has one" bind:value={password} help="The copy is saved without protection." />
             <p class="help">Lossless first, then pictures are reduced step by step. Text is never removed. If the limit can't be met, nothing is saved.</p>
           {/if}
           {#if tool === "file-report" && multi}
@@ -2053,7 +2111,7 @@
             <Segmented label="Speed" bind:value={gifSpeed} options={["0.5", "0.75", "1", "1.5", "2", "3"].map((x) => ({ value: x, label: x === "1" ? "1×" : `${x}×` }))} help="1× leaves the speed unchanged." />
           {/if}
           {#if tool === "audio-tags"}
-            {#each mainTags as key}<label class="input-row">{tagNames[key]}<input bind:value={tags[key]} placeholder={multi ? "Keep" : ""} /></label>{/each}
+            {#each mainTags as key}<TextField label={tagNames[key]} bind:value={() => tags[key] ?? "", (v) => (tags[key] = v)} placeholder={multi ? "Keep" : ""} />{/each}
             <p class="help">{multi ? "Filled fields are set on every file; empty ones are left as they are." : "Empty a field to remove that tag."} Copies are saved and the sound isn’t re-encoded.</p>
           {/if}
           {#if (tool === "audio-convert" && !manyIntoOne) || tool === "video-audio" || tool === "video-convert"}
@@ -2123,8 +2181,8 @@
             <p class="help">Every byte is checked. Text files, and the words in documents and PDFs, are also compared line by line.</p>
           {/if}
           {#if tool === "file-split"}
-            {#key resets}<SizeField label="Part size" bind:value={partMb} units={[{ id: "MB", factor: 1 }, { id: "GB", factor: 1000 }]} min={0.001} max={1000000} help="1 MB is 1,048,576 bytes, and 1 GB is 1,000 of those." />{/key}
-            <Segmented label="Common part sizes" hideLabel bind:value={partMb} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB", title: "Fits most email" }, { value: 100, label: "100 MB" }, { value: 650, label: "650 MB", title: "Fits a CD" }, { value: 2000, label: "2 GB" }, { value: 4000, label: "4 GB", title: "Fits FAT32 drives" }].map((o) => (files[0] && o.value * 1048576 >= files[0].report.bytes ? { ...o, disabled: true, title: "Larger than this file" } : o))} />
+            {#key resets}<SizeField label="Part size" bind:value={partMb} units={[{ id: "MB", factor: 1 }, { id: "GB", factor: 1000 }]} min={0.001} max={1000000} help="1 MB is 1,000,000 bytes." />{/key}
+            <Segmented label="Common part sizes" hideLabel bind:value={partMb} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB", title: "Fits most email" }, { value: 100, label: "100 MB" }, { value: 650, label: "650 MB", title: "Fits a CD" }, { value: 2000, label: "2 GB" }, { value: 4000, label: "4 GB", title: "Fits FAT32 drives" }].map((o) => (files[0] && o.value * 1_000_000 >= files[0].report.bytes ? { ...o, disabled: true, title: "Larger than this file" } : o))} />
           {/if}
           {#if tool === "qr-create"}
             <Segmented label="Size" bind:value={qrSize} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />
@@ -2133,13 +2191,13 @@
           {#if tool === "ocr"}
             <div class="input-row"><span aria-hidden="true">Language of the text</span><ChoiceSelect label="Language of the text" bind:value={ocrLanguage} options={ocrChoices} /></div>
             {#if hasPdf}
-              <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
+              <TextField label="Pages" bind:value={pageList} placeholder="All pages, or 1-3, 5" inputmode="numeric" />
               <TextField label="Password" type="password" autocomplete="off" placeholder="If a PDF has one" bind:value={password} />
             {/if}
             <p class="help">{to === "pdf" ? "The copy looks the same, and its words can be searched, selected and copied. Pages that already have text are kept as they are." : "Saves the words in reading order. Pages that already have text are used as they are."} Reading happens on this computer. Sharp, straight scans work best, so check names and numbers.</p>
           {/if}
           {#if tool === "pdf-text"}
-            <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
+            <TextField label="Pages" bind:value={pageList} placeholder="All pages, or 1-3, 5" inputmode="numeric" />
             <TextField label="Password" type="password" autocomplete="off" placeholder="If it has one" bind:value={password} />
             <p class="help">Saves the text that is stored in the PDF. For scanned pages, which hold pictures, use Read text in scans.</p>
           {/if}
@@ -2151,7 +2209,7 @@
             <Segmented label="Paper" bind:value={sheetPaper} options={[{ value: "a4", label: "A4" }, { value: "a3", label: "A3" }, { value: "letter", label: "Letter" }]} />
             <SliderField label="Space between pages" min={0} max={30} bind:value={sheetGap} defaultValue={5} unit="mm" />
             <Toggle label="Line round each page" bind:checked={sheetBorder} />
-            <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
+            <TextField label="Pages" bind:value={pageList} placeholder="All pages, or 1-3, 5" inputmode="numeric" />
             <TextField label="Password" type="password" autocomplete="off" placeholder="If it has one" bind:value={password} />
             <p class="help">{sheetLayout === "booklet" ? "Two pages on each side, ordered so the printed stack folds into a booklet. Print on both sides, flipping on the short edge. Blank places are added when the page count isn’t a multiple of four." : "Pages run left to right, then down, and the sheet turns to show them as large as it can."} Text stays text. Links, bookmarks and form fields are not carried over; what is filled in stays visible.</p>
           {/if}
@@ -2162,8 +2220,8 @@
               <Stepper compact label="Left" unit="mm" min={0} max={2000} defaultValue={0} bind:value={cropMm.left} />
               <Stepper compact label="Right" unit="mm" min={0} max={2000} defaultValue={0} bind:value={cropMm.right} />
             </div>
-            <button type="button" class="crop-reset" onclick={cropWhite} disabled={!cropPages.length}>Trim white edges</button>
-            <label class="input-row">Pages<input bind:value={pageList} placeholder="All pages, or 1-3, 5" spellcheck="false" inputmode="numeric" /></label>
+            <button type="button" class="crop-reset" onclick={cropWhite} disabled={!cropSizes.length || measuring || busy}>Trim white edges</button>
+            <TextField label="Pages" bind:value={pageList} placeholder="All pages, or 1-3, 5" inputmode="numeric" />
             <p class="help">Drag the frame on a page, or type the margins. They are measured on the page as you see it. Cropping hides the trimmed edges but doesn’t delete what’s in them, so don’t use it to remove private content. Protected PDFs need unlocking first.</p>
           {/if}
           {#if tool === "video-mute"}
@@ -2241,7 +2299,7 @@
                 <Segmented label="Colours" bind:value={gifColors} options={[256, 128, 64, 32].map((n) => ({ value: n, label: String(n) }))} />
               {/if}
               {#if tool === "audio-tags"}
-                {#each moreTags as key}<label class="input-row">{tagNames[key]}<input bind:value={tags[key]} placeholder={multi ? "Keep" : ""} /></label>{/each}
+                {#each moreTags as key}<TextField label={tagNames[key]} bind:value={() => tags[key] ?? "", (v) => (tags[key] = v)} placeholder={multi ? "Keep" : ""} />{/each}
               {/if}
               {#if tool === "audio-split" && audioQuality === "custom" && ["m4a", "aac", "mp3", "opus"].includes(to)}
                 <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={bitrate} options={bitrates} /></div>
@@ -2287,7 +2345,7 @@
                 <Segmented label="Letter case" bind:value={letterCase} options={[{ value: "keep", label: "Keep" }, { value: "lower", label: "lower case" }, { value: "upper", label: "UPPER CASE" }, { value: "title", label: "Title Case" }]} />
               {/if}
               {#if nameShown}
-                <label class="input-row">File name<input bind:value={name} placeholder="Automatic" maxlength="200" /></label>
+                <TextField label="File name" bind:value={name} placeholder="Automatic" maxlength={200} />
               {/if}
             </Advanced>
           {/if}
@@ -2300,6 +2358,7 @@
                 size={`${formatBytes(saved.outputs.reduce((s, o) => s + o.bytes, 0))}${saved.outputs.some((o) => o.directory) ? " · folder" : ""}`}
                 change={sizeChange ?? ""}
                 notices={saved.notices}
+                failures={saved.failures}
                 onopen={(id) => access("open_result", id)}
                 onreveal={(id) => access("reveal_result", id)}
                 onagain={() => (saved = null)}
@@ -2323,7 +2382,7 @@
         </SettingsPanel>
       {/snippet}
       {#snippet wsFooter()}
-      <ToolActionBar failure={error} primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={files.length} outputSummary={to ? formatLabel(to) : ""} {status} problem={files.length ? problem : ""} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel={stage === "encoding" && previewKinds.includes(tool) && total === 1000 ? `${Math.floor(completed / 10)}%` : ""} onprimary={confirmRun} oncancel={cancel} />
+      <ToolActionBar {tool} failure={error} partialNote={saved?.failures?.length ? status : ""} primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={files.length} outputSummary={to ? formatLabel(to) : ""} {status} problem={files.length ? problem : ""} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel={stage === "encoding" && previewKinds.includes(tool) && total === 1000 ? `${Math.floor(completed / 10)}%` : ""} onprimary={confirmRun} oncancel={cancel} />
       {/snippet}
     </ToolWorkspace>
   {/if}

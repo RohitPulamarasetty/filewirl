@@ -148,7 +148,9 @@
         return;
       }
       if (e.key === "Escape" && !open) return;
-      if (e.key === " " && e.target === search) return;
+      // In the search box these edit the text; with no text, Home and End
+      // move through the list.
+      if (e.target === search && (e.key === " " || (query && ["Home", "End"].includes(e.key)))) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.key === "Escape") {
@@ -368,10 +370,19 @@
     border: 1px solid var(--line);
     border-radius: 11px;
     box-shadow: 0 12px 40px #0003;
+    display: flex;
+    flex-direction: column;
+  }
+  /* Only the options scroll. With the search field inside the scrolling box,
+     WebKit scrolled back up to the field right after the list had opened at
+     the chosen option. */
+  .choice-popup > [role="listbox"] {
+    min-height: 0;
     overflow: auto;
     overscroll-behavior: contain;
   }
   .choice-popup > input {
+    flex: none;
     width: 100%;
     margin-bottom: 6px;
   }

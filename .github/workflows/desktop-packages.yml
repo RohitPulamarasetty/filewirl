@@ -12,7 +12,7 @@ on:
         options: [extended, open]
         default: extended
   pull_request:
-    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "apps/studio/src-tauri/tauri.bundle.conf.json", "apps/studio/src-tauri/icons/**", "scripts/sign-windows.ps1", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/test-desktop-ui.py", "scripts/desktop_new_tools.py", "scripts/sweep-all-tools.py", "scripts/test-settings.py", "VERSION"]
+    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "scripts/build-ocr-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "apps/studio/src-tauri/tauri.bundle.conf.json", "apps/studio/src-tauri/icons/**", "scripts/sign-windows.ps1", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/test-desktop-ui.py", "scripts/desktop_new_tools.py", "scripts/sweep-all-tools.py", "scripts/test-settings.py", "VERSION"]
 permissions:
   contents: write # draft releases for internal installers
   actions: read # SignPath reads the unsigned installer this run uploaded
@@ -48,8 +48,7 @@ jobs:
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y nasm yasm zlib1g-dev pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm xvfb xauth dbus-x11 file imagemagick
+          bash scripts/ci-apt.sh --no-install-recommends nasm yasm zlib1g-dev pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev cmake rpm xvfb xauth dbus-x11 file imagemagick
       - name: Install NASM (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -66,6 +65,18 @@ jobs:
       - name: Build the media engine (Linux)
         if: runner.os == 'Linux' && steps.media.outputs.cache-hit != 'true'
         run: scripts/build-media-engine.sh media-engine media-sources
+      - name: Restore the text recogniser (Linux)
+        if: runner.os == 'Linux'
+        id: ocr
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ocr-engine
+            ocr-sources
+          key: ocr-${{ matrix.os }}-${{ hashFiles('scripts/build-ocr-engine.sh') }}
+      - name: Build the text recogniser (Linux)
+        if: runner.os == 'Linux' && steps.ocr.outputs.cache-hit != 'true'
+        run: scripts/build-ocr-engine.sh ocr-engine ocr-sources
       - name: Set up MSYS2 (Windows)
         if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
@@ -91,6 +102,7 @@ jobs:
           mkdir -p apps/studio/src-tauri/binaries
           cp "target/release/filewirl$EXT" "apps/studio/src-tauri/binaries/filewirl-engine-${{ matrix.triple }}$EXT"
           cp "media-engine/filewirl-media$EXT" "apps/studio/src-tauri/binaries/filewirl-media-${{ matrix.triple }}$EXT"
+          if [[ "$RUNNER_OS" == Linux ]]; then cp ocr-engine/filewirl-ocr "apps/studio/src-tauri/binaries/filewirl-ocr-${{ matrix.triple }}"; fi
       - name: Test the Rust engine against the media engine
         run: |
           EXT=""; [[ "$RUNNER_OS" == Windows ]] && EXT=".exe"
@@ -133,8 +145,9 @@ jobs:
             printf '{"bundle":{"windows":{"signCommand":{"cmd":"pwsh","args":["-NoProfile","-File","%s","%%1"]}}}}' "$script" > "$RUNNER_TEMP/sign.json"
             signing=(--config "$RUNNER_TEMP/sign.json")
           fi
+          extra=(); if [[ "$RUNNER_OS" == Linux ]]; then extra=(--config tauri.bundle.linux.conf.json); fi
           node "$RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build \
-            --config tauri.bundle.conf.json "${signing[@]}" --bundles ${{ matrix.bundles }} --ci
+            --config tauri.bundle.conf.json "${extra[@]}" "${signing[@]}" --bundles ${{ matrix.bundles }} --ci
       - name: Collect artifacts
         run: |
           mkdir -p out
@@ -198,6 +211,12 @@ jobs:
           python3 -c "import wave; w=wave.open('tone.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(bytes(88200)); w.close()"
           mkdir -p made && /usr/bin/filewirl-engine tool audio-convert tone.wav --to mp3 --output-dir made
           test -s made/*.mp3
+          # The recogniser in the package reads a page with nothing else installed.
+          if command -v tesseract; then echo 'Tesseract is installed; this would prove nothing' >&2; exit 1; fi
+          sudo apt-get install --no-install-recommends -y fonts-dejavu-core
+          convert -size 900x200 xc:white -font /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf -pointsize 48 -fill black -annotate +40+110 'Invoice number 2041' page.png
+          /usr/bin/filewirl-engine tool ocr page.png --to txt --output-dir made
+          grep -q 'Invoice number 2041' made/page*.txt
           set +e
           xvfb-run -a timeout 20 dbus-run-session -- /usr/bin/filewirl-studio
           code=$?
@@ -437,8 +456,7 @@ jobs:
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y nasm pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus-x11 file curl libfuse2
+          bash scripts/ci-apt.sh --no-install-recommends nasm pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus-x11 file curl libfuse2
       - name: Install NASM (Windows)
         if: runner.os == 'Windows'
         run: |

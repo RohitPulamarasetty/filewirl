@@ -14,6 +14,7 @@ pub(crate) fn commit(
     directory: &Path,
     extension: &str,
     custom_stem: Option<&std::ffi::OsStr>,
+    audience: Audience,
     cancel: &Cancellation,
 ) -> Result<PathBuf, Error> {
     cancel.check()?;
@@ -29,7 +30,15 @@ pub(crate) fn commit(
         .tempfile_in(&directory)?;
     stage.write_all(bytes)?;
     stage.as_file().sync_all()?;
-    commit_staged(stage, input, &directory, extension, custom_stem, cancel)
+    commit_staged(
+        stage,
+        input,
+        &directory,
+        extension,
+        custom_stem,
+        audience,
+        cancel,
+    )
 }
 
 /// Publish an independently validated file already staged on the destination volume.
@@ -39,6 +48,7 @@ pub(crate) fn commit_staged(
     directory: &Path,
     extension: &str,
     custom_stem: Option<&std::ffi::OsStr>,
+    audience: Audience,
     cancel: &Cancellation,
 ) -> Result<PathBuf, Error> {
     let directory = fs::canonicalize(directory)?;
@@ -49,7 +59,7 @@ pub(crate) fn commit_staged(
         .or_else(|| input.file_stem())
         .ok_or_else(|| Error::InvalidInput("The file needs a name.".into()))?;
     let stem = fitting(stem);
-    publishable(stage.path(), 0o644)?;
+    audience.apply(stage.path(), false)?;
     for attempt in 0..10_000 {
         cancel.check()?;
         let mut name = stem.clone();
@@ -91,6 +101,7 @@ pub(crate) fn commit_directory(
     stage: tempfile::TempDir,
     directory: &Path,
     stem: &std::ffi::OsStr,
+    audience: Audience,
     cancel: &Cancellation,
 ) -> Result<PathBuf, Error> {
     let directory = directory.canonicalize()?;
@@ -99,7 +110,7 @@ pub(crate) fn commit_directory(
             "Folder staging must use the destination filesystem.".into(),
         ));
     }
-    publishable(stage.path(), 0o755)?;
+    audience.apply(stage.path(), true)?;
     let stem = fitting(stem);
     for attempt in 0..10_000 {
         cancel.check()?;
@@ -137,27 +148,83 @@ fn fitting(stem: &std::ffi::OsStr) -> OsString {
     }
 }
 
-/// Stages are private while they are written. A published output gets the
-/// ordinary permissions of a document the person saved themselves.
-#[cfg(unix)]
-fn publishable(path: &Path, mode: u32) -> Result<(), Error> {
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
-    Ok(())
-}
-#[cfg(not(unix))]
-fn publishable(_path: &Path, _mode: u32) -> Result<(), Error> {
-    Ok(())
+/// Who may read a published output. Stages are private while they are written;
+/// the result gets what the person's umask gives any new document, but never
+/// lets in someone who could not read every file it was made from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Audience {
+    #[cfg(unix)]
+    mode: u32,
 }
 
-/// How many files a staging folder holds. macOS keeps extra attributes in
-/// `._name` companions on exFAT and FAT drives; they are not results.
+impl Audience {
+    #[cfg(unix)]
+    pub(crate) fn of<P: AsRef<Path>>(sources: impl IntoIterator<Item = P>) -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = sources
+            .into_iter()
+            .filter_map(|source| fs::metadata(source).ok())
+            .fold(0o666 & !umask(), |mode, meta| {
+                mode & (meta.permissions().mode() | 0o600)
+            });
+        Self { mode }
+    }
+    #[cfg(not(unix))]
+    pub(crate) fn of<P: AsRef<Path>>(_sources: impl IntoIterator<Item = P>) -> Self {
+        Self {}
+    }
+
+    #[cfg(unix)]
+    fn apply(self, path: &Path, directory: bool) -> Result<(), Error> {
+        use std::os::unix::fs::PermissionsExt;
+        // Whoever may read a folder may also open it.
+        let search = if directory {
+            (self.mode & 0o444) >> 2
+        } else {
+            0
+        };
+        fs::set_permissions(path, fs::Permissions::from_mode(self.mode | search))?;
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    fn apply(self, _path: &Path, _directory: bool) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+/// The umask can only be read by setting it, so that happens once, with a
+/// value that keeps anything created in between private.
+#[cfg(unix)]
+fn umask() -> u32 {
+    static UMASK: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    #[allow(clippy::unnecessary_cast)] // 16 bits on macOS, 32 on Linux
+    *UMASK.get_or_init(|| unsafe {
+        let current = libc::umask(0o077);
+        libc::umask(current);
+        current as u32
+    })
+}
+
+/// Whether this is the `._name` companion in which macOS keeps the extra
+/// attributes of `name` on exFAT and FAT drives. Other files may start with
+/// `._` too, and those belong to the person.
+pub(crate) fn is_companion(path: &Path) -> bool {
+    use std::io::Read;
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let Some(owner) = name.strip_prefix("._") else {
+        return false;
+    };
+    let mut magic = [0; 4];
+    path.with_file_name(owner).exists()
+        && fs::File::open(path).is_ok_and(|mut f| f.read_exact(&mut magic).is_ok())
+        && magic == [0, 5, 0x16, 7]
+}
+
+/// How many results a staging folder holds.
 pub(crate) fn staged_count(folder: &Path) -> std::io::Result<usize> {
     let mut count = 0;
     for entry in fs::read_dir(folder)? {
-        if !entry?.file_name().to_string_lossy().starts_with("._") {
-            count += 1;
-        }
+        count += usize::from(!is_companion(&entry?.path()));
     }
     Ok(count)
 }
@@ -290,19 +357,69 @@ mod tests {
         let input = folder.path().join("photo.png");
         fs::write(&input, b"source").unwrap();
         let cancel = Cancellation::default();
-        let file = commit(b"output", &input, folder.path(), "webp", None, &cancel).unwrap();
+        let file = commit(
+            b"output",
+            &input,
+            folder.path(),
+            "webp",
+            None,
+            Audience::of([&input]),
+            &cancel,
+        )
+        .unwrap();
         assert_eq!(
             fs::metadata(&file).unwrap().permissions().mode() & 0o777,
-            0o644
+            0o666 & !umask()
         );
         let root = folder.path().canonicalize().unwrap();
         let stage = tempfile::Builder::new().tempdir_in(&root).unwrap();
-        let published = commit_directory(stage, folder.path(), "frames".as_ref(), &cancel).unwrap();
+        let published = commit_directory(
+            stage,
+            folder.path(),
+            "frames".as_ref(),
+            Audience::of([&input]),
+            &cancel,
+        )
+        .unwrap();
         assert_eq!(
             fs::metadata(&published).unwrap().permissions().mode() & 0o777,
-            0o755
+            0o777 & !umask()
         );
         assert_eq!(fs::read(&input).unwrap(), b"source");
+    }
+
+    #[test]
+    fn a_result_is_as_private_as_its_most_private_source() {
+        let folder = tempfile::tempdir().unwrap();
+        let [open, private] = ["open.pdf", "private.pdf"].map(|n| folder.path().join(n));
+        for (path, mode) in [(&open, 0o644), (&private, 0o600)] {
+            fs::write(path, b"source").unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        }
+        let cancel = Cancellation::default();
+        let audience = Audience::of([&open, &private]);
+        let file = commit(b"x", &open, folder.path(), "zip", None, audience, &cancel).unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        let stage = tempfile::Builder::new().tempdir_in(&root).unwrap();
+        let made = commit_directory(stage, &root, "out".as_ref(), audience, &cancel).unwrap();
+        for (path, mode) in [(&file, 0o600), (&made, 0o700)] {
+            let found = fs::metadata(path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(found, mode, "{}", path.display());
+        }
+    }
+
+    #[test]
+    fn only_real_companions_are_left_out_of_the_count() {
+        let folder = tempfile::tempdir().unwrap();
+        for (name, bytes) in [
+            ("page-1.png", &b"picture"[..]),
+            ("._page-1.png", b"\0\x05\x16\x07rest"),
+            ("._report-page-1.png", b"picture"),
+            ("._page-2.png", b"\0\x05\x16\x07no owner"),
+        ] {
+            fs::write(folder.path().join(name), bytes).unwrap();
+        }
+        assert_eq!(staged_count(folder.path()).unwrap(), 3);
     }
 
     #[test]
@@ -311,8 +428,26 @@ mod tests {
         let input = folder.path().join(format!("{}.png", "é".repeat(120)));
         let cancel = Cancellation::default();
         let name = std::ffi::OsString::from(format!("{} converted", "é".repeat(120)));
-        let first = commit(b"a", &input, folder.path(), "webp", Some(&name), &cancel).unwrap();
-        let second = commit(b"b", &input, folder.path(), "webp", Some(&name), &cancel).unwrap();
+        let first = commit(
+            b"a",
+            &input,
+            folder.path(),
+            "webp",
+            Some(&name),
+            Audience::of([&input]),
+            &cancel,
+        )
+        .unwrap();
+        let second = commit(
+            b"b",
+            &input,
+            folder.path(),
+            "webp",
+            Some(&name),
+            Audience::of([&input]),
+            &cancel,
+        )
+        .unwrap();
         assert!(second.file_name().unwrap().len() <= 255 && first != second);
     }
 

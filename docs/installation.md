@@ -6,7 +6,7 @@ Download Filewirl 1.0.0 from the [download page](https://filewirl.app/download) 
 | --- | --- |
 | macOS 13 or later | Open the DMG and drag Filewirl into Applications. |
 | Windows 11 (64-bit) | Run the installer. It installs for your account only. |
-| Linux (64-bit x86) | DEB: `sudo apt install ./file.deb`. RPM: `sudo dnf install ./file.rpm`. AppImage: make it executable and run it. |
+| Linux (64-bit x86), Ubuntu 22.04, Debian 12 or newer | DEB: `sudo apt install ./file.deb`. RPM: `sudo dnf install ./file.rpm`. AppImage: make it executable and run it. |
 
 ## The first time you open it
 

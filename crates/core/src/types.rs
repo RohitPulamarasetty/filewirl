@@ -829,6 +829,9 @@ pub enum FileOperation {
     Preview {
         width: u16,
         height: u16,
+        /// Actual pixels from this point on instead of the whole picture.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<DetailPoint>,
     },
 }
 
@@ -888,6 +891,14 @@ pub struct ExportedAnimationFrames {
     pub height: u32,
     /// Total PNG and manifest bytes; filesystem overhead is excluded.
     pub bytes: u64,
+}
+
+/// The top left pixel of a part of a picture, as the picture is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DetailPoint {
+    pub x: u32,
+    pub y: u32,
 }
 
 #[derive(Debug)]
@@ -1028,6 +1039,11 @@ pub enum Error {
         "No acceptable image fits the requested byte limit. Try a larger limit or allow smaller dimensions."
     )]
     TargetTooSmall,
+    /// The system ended the engine or one of its helpers to free memory.
+    #[error(
+        "This computer ran out of memory. Close other programs or use a smaller file, then try again. Your files are unchanged."
+    )]
+    OutOfMemory,
     #[error("The source changed during processing. No result was committed.")]
     InputChanged,
     #[error("PDF processing failed: {0}")]
@@ -1114,6 +1130,21 @@ fn codec_message(error: &image::ImageError) -> String {
         other => format!("The image could not be read or encoded: {other}"),
     }
 }
+/// Whether a program was ended because memory ran out. It has no chance to say
+/// so itself: Linux and macOS end it with SIGKILL, which nothing else here sends
+/// to a program that is still wanted, and Windows leaves a status.
+pub fn ran_out_of_memory(status: std::process::ExitStatus) -> bool {
+    #[cfg(unix)]
+    return std::os::unix::process::ExitStatusExt::signal(&status) == Some(libc::SIGKILL);
+    // STATUS_NO_MEMORY, STATUS_COMMITMENT_LIMIT
+    #[cfg(windows)]
+    return matches!(
+        status.code().map(|c| c as u32),
+        Some(0xC000_0017 | 0xC000_012D)
+    );
+    #[cfg(not(any(unix, windows)))]
+    return false;
+}
 impl Error {
     pub fn code(&self) -> &'static str {
         match self {
@@ -1121,7 +1152,7 @@ impl Error {
             Self::InvalidOptions(_) => "invalid_options",
             Self::CodecUnavailable(_) => "codec_unavailable",
             Self::Cancelled => "cancelled",
-            Self::TooLarge => "resource_limit",
+            Self::TooLarge | Self::OutOfMemory => "resource_limit",
             Self::Unsupported => "unsupported",
             Self::Animation => "animation_requires_engine",
             Self::ExtensionMismatch => "extension_mismatch",

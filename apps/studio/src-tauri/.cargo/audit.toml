@@ -24,4 +24,8 @@ ignore = [
   "RUSTSEC-2026-0370", # zvariant
   "RUSTSEC-2026-0371", # zbus_names
   "RUSTSEC-2026-0372", # zvariant_derive
+  # zbus 5, Linux only. Fixed in the 5.19.1 used here, but the advisory lists only
+  # 6.9.0 as patched until rustsec/advisory-db#3841 is merged. Remove it then
+  # (issue 162). Never go back below 5.19.1. See docs/security.md.
+  "RUSTSEC-2026-0724",
 ]

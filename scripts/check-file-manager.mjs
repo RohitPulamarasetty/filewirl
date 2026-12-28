@@ -72,7 +72,7 @@ for (const theme of ["light", "dark"]) {
   await page.waitForFunction(() => document.querySelectorAll(".fm-row")[1]?.getAttribute("data-id") === "f5");
 
   // Scrolling brings later files into the page.
-  await page.locator(".fm-scroll").evaluate((el) => (el.scrollTop = 150 * 60));
+  await page.locator(".fm-scroll").evaluate((el) => (el.scrollTop = 150 * 66));
   await page.locator('.fm-row[data-id="f160"]').waitFor();
   assert((await rows.count()) < 60);
 

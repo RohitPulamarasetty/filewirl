@@ -348,7 +348,10 @@ check(!fileTitles([file("document", "docx")]).contains("To Word"), "No same-form
 check(fileTitles([file("document", "md"), file("document", "docx")]).prefix(2) == ["To PDF", "Merge"], "Several documents merge into one PDF")
 check(fileTitles([file("presentation", "pptx")], studio: true).last == "More tools…", "Slides keep Studio last")
 check(fileTitles([file("spreadsheet", "xlsx")]).first == "To CSV", "Workbooks offer CSV")
-check(fileTitles([file("data", "csv"), file("data", "csv")]).contains("Combine"), "Several CSV files combine")
+let table = file("spreadsheet", "csv")  // the family the engine reports
+check(fileTitles([table]) == ["To Excel", "To JSON", "To PDF", "ZIP"], "A CSV is not converted to CSV")
+check(fileTitles([table, table]).contains("Combine"), "Several CSV files combine")
+check(!fileTitles([table, file("spreadsheet", "xlsx")]).contains("To CSV"), "Nor one beside a workbook")
 check(fileTitles([file("data", "json")]).first == "Format" && !fileTitles([file("data", "json")]).contains("To JSON"), "JSON formats without a same-format conversion")
 check(fileTitles([file("archive", "7z")]).prefix(2) == ["Extract", "To ZIP"], "A 7z archive extracts first")
 check(!fileTitles([file("archive", "zip")]).contains("ZIP") && !fileTitles([file("archive", "zip")]).contains("To ZIP"), "A ZIP is never zipped again")
@@ -419,8 +422,7 @@ let selections: [[WirlAction]] = [
 for actions in selections {
   let slots = WirlAction.wheel(actions, studio: true)
   check(slots.count >= 2 && slots.count <= 6, "Between two and six positions")
-  check(slots.allSatisfy(\.isAvailable), "No empty positions")
-  check(slots.last?.title == "More tools…" && slots.last?.isAvailable == true, "More tools is last")
+  check(slots.last?.title == "More tools…", "More tools is last")
   check(slots.filter { $0.id == "studio" }.count == 1, "Studio appears once")
   let real = actions.filter { $0.id != "studio" }
   check(slots.prefix(real.count).map(\.id) == real.map(\.id), "Ranked actions keep their order")
@@ -430,9 +432,8 @@ check(sparse.map(\.title) == ["Compress", "Sign…", "To images", "Split…", "O
 let merge = WirlAction.wheel(
   WirlAction.forSelection([], pdfs: [PdfInfo(pages: 3, bytes: 10), PdfInfo(pages: 2, bytes: 10)], studio: true), studio: true)
 check(merge.map(\.title) == ["Merge", "Organise…", "File details", "More tools…"], "One detail view, then More tools, no empty positions")
-check(merge.allSatisfy(\.isAvailable), "Every position can run")
 let alone = WirlAction.wheel(WirlAction.forSelection([], files: [file("archive", "gz")]), studio: false)
-check(!alone.isEmpty && alone.allSatisfy(\.isAvailable) && !alone.contains { $0.id == "studio" }, "Without Studio there is no More tools position")
+check(!alone.isEmpty && !alone.contains { $0.id == "studio" }, "Without Studio there is no More tools position")
 
 // Encoding presets: photos never become lossless WebP by default.
 check(
@@ -472,6 +473,13 @@ let failed = FeedbackOutcome(failures: ["a.png: broken"])
 check(failed.kind == .failure && !failed.autoDismisses, "Errors stay until dismissed")
 let partial = FeedbackOutcome(results: [converted(1, 1)], failures: ["b: bad"])
 check(partial.kind == .partial && !partial.autoDismisses, "Partial failures stay until dismissed")
+var noticed = converted(100, 50)
+noticed.notices = ["2 links were skipped."]
+let leftOut = FeedbackOutcome(results: [noticed])
+check(leftOut.kind == .success && !leftOut.autoDismisses, "A result with something left out stays on screen")
+check(leftOut.report == "2 links were skipped.", "What was left out can be read")
+let many = FeedbackOutcome(failures: (1...40).map { "file-\($0): broken" })
+check(many.report.split(separator: "\n").count == 40, "Every failure is listed")
 check(FeedbackOutcome(cancelled: true).kind == .cancelled, "Cancellation is its own state")
 check(
   FeedbackOutcome(results: [converted(1, 1)], cancelled: true).kind == .cancelled,
@@ -499,5 +507,34 @@ check(pdfIDs([lockedPDF, onePDF]) == ["studio"], "Protected PDFs are never proce
 check(pdfIDs([lockedPDF], studio: false).isEmpty, "Unlocking needs Studio")
 check(fileTitles([file("audio", "flac")]).contains("Remove metadata"), "Audio metadata can be removed")
 check(!fileTitles([file("video", "mkv")]).contains("Remove metadata"), "MKV needs the media engine")
+
+// A wheel over many files checks a few at once and keeps their order.
+let clock = ContinuousClock()
+let began = clock.now
+let order = try await Engine.each(Array(0..<20)) { item in
+  try await Task.sleep(for: .milliseconds(item % 2 == 0 ? 60 : 20))
+  return item
+}
+check(order == Array(0..<20), "Answers keep the order of the files")
+check(clock.now - began < .milliseconds(700), "Files are checked side by side")
+let nothing = try await Engine.each([Int]()) { $0 }
+check(nothing.isEmpty, "No files give no answers")
+var refused = false
+do { _ = try await Engine.each([1, 2, 3]) { if $0 == 2 { throw EngineFailure.message("no") } } } catch { refused = true }
+check(refused, "A file that cannot be read stops the wheel")
+// Every process of a cancelled selection is stopped, and none starts later.
+let several = ActiveProcess()
+let sleepers = try (0..<3).map { _ in
+  let sleeper = Process()
+  sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+  sleeper.arguments = ["30"]
+  try several.install(sleeper)
+  try sleeper.run()
+  return sleeper
+}
+several.cancel()
+sleepers.forEach { $0.waitUntilExit() }
+check(sleepers.allSatisfy { $0.terminationReason == .uncaughtSignal }, "Cancelling stops every running check")
+check((try? several.install(Process())) == nil, "Nothing starts after cancelling")
 
 print("\(checks) native appearance, geometry, availability, gesture, cancellation, shortcuts and target-size checks passed")

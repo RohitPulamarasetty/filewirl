@@ -31,6 +31,7 @@ fn main() {
             "preview_text",
             "preview_bytes",
             "document_pages",
+            "media_bytes",
             "media_preview",
             "media_codecs",
             "animation_selection",
@@ -69,9 +70,13 @@ fn main() {
             "open_result",
             "open_wirl_settings",
             "open_author_page",
+            "open_tool_guide",
+            "document_layout",
+            "preview_detail",
             "open_support_page",
             "app_version",
             "audio_outputs",
+            "heic_support",
             "video_outputs",
             "system_video_outputs",
             "ocr_languages",
@@ -130,6 +135,9 @@ fn main() {
             "notify_update",
             "integration_status",
             "integration_set",
+            "wirl_subscribe",
+            "wirl_settings_get",
+            "wirl_settings_set",
         ]));
     tauri_build::try_build(attributes).expect("Studio configuration must validate");
 }

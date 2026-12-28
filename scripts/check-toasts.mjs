@@ -9,6 +9,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, firefox, webkit } from "../website/node_modules/playwright/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
+import { still } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -47,8 +48,7 @@ for (const engine of engines) {
       await page.getByRole("button", { name: "Copy", exact: true }).click();
       const toast = page.locator(".toast", { hasText: "Diagnostics copied" });
       await toast.waitFor({ timeout: 3000 });
-      await page.waitForTimeout(250);
-      const box = await toast.boundingBox();
+      const box = await still(() => toast.boundingBox());
       const bar = await page.locator("main .topbar").boundingBox();
       assert(box.y >= bar.y + bar.height, `${where}: the notification starts under the top bar (${box.y} vs ${bar.y + bar.height})`);
       assert(box.x >= 0 && box.x + box.width <= width + 0.5 && box.y + box.height <= height, `${where}: the notification leaves the window ${JSON.stringify(box)}`);
@@ -56,7 +56,12 @@ for (const engine of engines) {
       assert.notEqual(text[0], text[1], `${where}: text and background match`);
       const topAt = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest(".toast") !== null, [box.x + box.width / 2, box.y + box.height / 2]);
       assert(topAt, `${where}: something covers the notification`);
-      // Keyboard: focus it and press Escape.
+      // Keyboard: focus it and press Escape. WebKit may still call the stack hovered after the card under
+      // a resting pointer is gone; the messages below must close all the same.
+      await page.evaluate(() => {
+        const stack = document.querySelector(".toaster"), matches = stack.matches;
+        stack.matches = (what) => /:hover/.test(what) || matches.call(stack, what);
+      });
       await toast.focus();
       await page.keyboard.press("Escape");
       await toast.waitFor({ state: "detached", timeout: 2000 });

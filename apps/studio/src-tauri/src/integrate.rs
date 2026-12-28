@@ -5,7 +5,8 @@
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-const MARKER: &str = "Added by Filewirl Studio settings";
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) const MARKER: &str = "Added by Filewirl Studio settings";
 const NAME: &str = "Quick actions with Filewirl";
 /// What Studio reads, for "Open With". Matches linux/filewirl.desktop.
 const MIME_TYPES: &str = "image/png;image/jpeg;image/webp;image/gif;image/bmp;image/tiff;image/vnd.microsoft.icon;image/avif;image/jp2;image/jxl;image/svg+xml;application/pdf;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;text/markdown;text/plain;text/html;application/epub+zip;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.oasis.opendocument.presentation;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.ms-excel;application/vnd.oasis.opendocument.spreadsheet;text/csv;text/tab-separated-values;application/json;application/yaml;application/toml;application/xml;application/zip;application/x-7z-compressed;application/x-tar;application/x-compressed-tar;application/x-bzip-compressed-tar;application/x-xz-compressed-tar;application/gzip;application/x-bzip2;application/x-xz;audio/mpeg;audio/mp4;audio/aac;audio/x-wav;audio/flac;audio/ogg;audio/x-aiff;audio/x-caf;video/mp4;video/quicktime;video/x-matroska;video/webm;video/x-msvideo;video/3gpp;";
@@ -16,7 +17,7 @@ fn shell_quote(text: &str) -> String {
 }
 
 /// A quoted program path in a desktop entry's Exec line.
-fn exec_quote(text: &str) -> String {
+pub(crate) fn exec_quote(text: &str) -> String {
     let mut out = String::from("\"");
     for c in text.chars() {
         match c {
@@ -61,7 +62,7 @@ fn entries(program: &str, appimage: bool) -> Vec<(PathBuf, String)> {
     entries
 }
 
-fn ours(path: &Path) -> bool {
+pub(crate) fn ours(path: &Path) -> bool {
     std::fs::read_to_string(path).is_ok_and(|text| text.contains(MARKER))
 }
 
@@ -134,17 +135,22 @@ pub fn integration_set(enabled: bool) -> Result<(), String> {
         return Err("File-manager entries are added by the installer on this system.".into());
     }
     let data = data_folder().ok_or("Your home folder is unavailable.")?;
-    // Inside an AppImage the running program is a temporary mount.
-    let appimage = std::env::var("APPIMAGE").ok().filter(|p| !p.is_empty());
-    let program = match &appimage {
-        Some(path) => path.clone(),
-        None => std::env::current_exe()
-            .map_err(|e| e.to_string())?
-            .into_os_string()
-            .into_string()
-            .map_err(|_| "Filewirl's location is not valid Unicode.")?,
-    };
-    apply(&data, &program, appimage.is_some(), enabled)
+    let (program, appimage) = program()?;
+    apply(&data, &program, appimage, enabled)
+}
+
+/// How to start Filewirl again, and whether it is an AppImage. Inside one the
+/// running program is a temporary mount, so the image itself is named.
+pub(crate) fn program() -> Result<(String, bool), String> {
+    if let Some(image) = std::env::var("APPIMAGE").ok().filter(|p| !p.is_empty()) {
+        return Ok((image, true));
+    }
+    let program = std::env::current_exe()
+        .map_err(|e| e.to_string())?
+        .into_os_string()
+        .into_string()
+        .map_err(|_| "Filewirl's location is not valid Unicode.")?;
+    Ok((program, false))
 }
 
 #[cfg(test)]

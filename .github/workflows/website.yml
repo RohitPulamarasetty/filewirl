@@ -9,6 +9,7 @@ on:
         "scripts/check-website.mjs",
         "scripts/check-site-discovery.mjs",
         "scripts/check-seo.mjs",
+        "scripts/check-guides.mjs",
         "scripts/check-site-domain.mjs",
         "apps/studio/src/toolRegistry.json",
         ".github/workflows/website.yml",
@@ -20,6 +21,7 @@ on:
         "scripts/check-website.mjs",
         "scripts/check-site-discovery.mjs",
         "scripts/check-seo.mjs",
+        "scripts/check-guides.mjs",
         "scripts/check-site-domain.mjs",
         "apps/studio/src/toolRegistry.json",
         ".github/workflows/website.yml",
@@ -40,6 +42,7 @@ jobs:
       - run: node scripts/check-website.mjs
       - run: node scripts/check-site-discovery.mjs
       - run: node scripts/check-seo.mjs
+      - run: node scripts/check-guides.mjs
       - run: node scripts/check-site-domain.mjs
       - run: node website/scripts/seo-validate.mjs
       - run: node website/scripts/content-audit.mjs
@@ -47,8 +50,7 @@ jobs:
       - name: Install browser test tooling
         run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
       - name: Install Chromium
-        working-directory: website
-        run: npx playwright install --with-deps chromium
+        run: bash scripts/ci-browser.sh chromium
       - name: Browser interaction and accessibility checks
         run: npm test --prefix website
   visual-review:
@@ -66,7 +68,7 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
-      - run: npx --prefix website playwright install --with-deps chromium
+      - run: bash scripts/ci-browser.sh chromium
       - name: All routes, both themes, viewport screenshot and layout checks
         env:
           WIDTHS: ${{ matrix.width }}
@@ -105,7 +107,7 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
-      - run: npx --prefix website playwright install --with-deps ${{ matrix.browser }}
+      - run: bash scripts/ci-browser.sh ${{ matrix.browser }}
       - name: Cross-browser route families, both themes
         env:
           BROWSER: ${{ matrix.browser }}
@@ -113,3 +115,7 @@ jobs:
           ROUTES: /,/features,/download,/about,/docs,/compare,/faq,/changelog,/merge-pdf,/filewirl-vs-ilovepdf,/privacy,/this-page-does-not-exist
           NO_SHOTS: "1"
         run: node website/scripts/review-screenshots.mjs "$PWD" "$RUNNER_TEMP/cross-browser"
+      - name: The Copy button counts every press
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: node website/scripts/copy-check.mjs

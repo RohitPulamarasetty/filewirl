@@ -3,62 +3,67 @@
   import { watchSize } from "./watchSize";
   import { invoke } from "@tauri-apps/api/core";
   import { explain } from "./errors";
+  import PreviewProblem from "./PreviewProblem.svelte";
   import type { Deck, Slide } from "./slides";
   import { validateOfficePackage } from "./officePackage";
-  import type { PreviewPage } from "./pageCrop";
+  import PageViewer, { type ViewPage } from "./PageViewer.svelte";
+  import { pageStore } from "./pagePictures";
 
   /**
    * What a document looks like, drawn on this computer: PDF pages as they are,
    * Word and PowerPoint laid out here, other documents as the PDF they become.
    */
-  let { id, name, format, password = "", overlay, onpages }: {
+  let { id, name, format, password = "", overlay, onlayout, before }: {
     id: string; name: string; format: string; password?: string;
     /** Drawn over each page. */
-    overlay?: Snippet<[PreviewPage]>;
-    /** The pages drawn so far. */
-    onpages?: (pages: PreviewPage[]) => void;
+    overlay?: Snippet<[[number, number], number?]>;
+    /** Width and height in points of every page. */
+    onlayout?: (sizes: [number, number][]) => void;
+    /** The same pages before the change, compared when there are as many. */
+    before?: { id: string; page: number }[];
   } = $props();
 
-  type Page = PreviewPage;
   const kind = $derived(
     format === "docx" || format === "docm" ? "word" : format === "pptx" || format === "pptm" ? "slides" : "pages",
   );
 
-  let pages = $state<Page[]>([]);
-  let total = $state(0);
+  let pages = $state.raw<ViewPage[]>([]);
   let deck = $state<Deck | null>(null);
   let loading = $state(true);
   let problem = $state("");
   let word = $state<HTMLDivElement | null>(null);
   let region = $state<HTMLDivElement | null>(null);
-  /** The slide on show, or the page nearest the top, from 0. */
+  /** The slide on show, from 0. */
   let at = $state(0);
-  let zoom = $state(1);
-  const count = $derived(kind === "slides" ? (deck?.slides.length ?? 0) : kind === "pages" ? total : 0);
+  let attempt = $state(0);
+  const count = $derived(kind === "slides" ? (deck?.slides.length ?? 0) : 0);
   let ticket = 0;
 
   const message = (e: unknown) => (e instanceof Error ? e.message : explain(e));
 
-  async function morePages(mine: number, from: number, secret: string) {
+  /** Every page's size comes first, so the whole scroll is in place at once. */
+  async function readLayout(mine: number, secret: string) {
     loading = true;
-    try {
-      const r = await invoke<{ pages: Omit<Page, "points">[]; total: number; points?: [number, number][] }>("document_pages", { id, from, maxEdge: 900, password: secret || null });
-      if (mine !== ticket) return;
-      total = r.total;
-      const read = r.pages.map((p, i) => ({ ...p, points: r.points?.[i] ?? ([p.width, p.height] as [number, number]) }));
-      pages = from === 1 ? read : [...pages, ...read];
-      onpages?.(pages);
-      problem = "";
-    } catch (e) {
-      if (mine !== ticket) return;
-      // Only two files are drawn at once; wait for a turn.
-      if (String(e).includes("still drawing")) {
-        setTimeout(() => mine === ticket && void morePages(mine, from, secret), 400);
-        return;
+    onlayout?.([]);
+    while (mine === ticket) {
+      try {
+        const sizes = await invoke<[number, number][]>("document_layout", { id, password: secret || null });
+        if (mine !== ticket) return;
+        pageStore.forget(id);
+        pages = sizes.map(([width, height], i) => ({ id, page: i + 1, width, height, before: before?.length === sizes.length ? before[i] : undefined }));
+        onlayout?.(sizes);
+      } catch (e) {
+        if (mine !== ticket) return;
+        // Only two files are drawn at once; wait for a turn.
+        if (String(e).includes("still drawing")) {
+          await new Promise((r) => setTimeout(r, 200));
+          continue;
+        }
+        problem = message(e);
       }
-      problem = message(e);
+      loading = false;
+      return;
     }
-    loading = false;
   }
 
   async function layOut(mine: number, target: HTMLDivElement | null) {
@@ -90,43 +95,11 @@
     }
   }
 
-  let seeking = false;
-  /** Shows a slide, or scrolls to a page, reading the ones before it first. */
+  /** Shows a slide. */
   async function show(n: number) {
-    const target = Math.max(0, Math.min(count - 1, n));
-    at = target;
-    if (kind === "slides") {
-      await tick();
-      region?.querySelector(`[data-thumb="${target}"]`)?.scrollIntoView({ block: "nearest" });
-      return;
-    }
-    const mine = ticket;
-    seeking = true;
-    while (mine === ticket && pages.length <= target && !problem) {
-      const had = pages.length;
-      if (!loading) await morePages(mine, had + 1, password);
-      else await new Promise((r) => setTimeout(r, 100));
-    }
+    at = Math.max(0, Math.min(count - 1, n));
     await tick();
-    const sheet = region?.querySelector<HTMLElement>(`[data-page="${target + 1}"]`);
-    if (sheet && region) region.scrollTop += sheet.getBoundingClientRect().top - region.getBoundingClientRect().top - 12;
-    at = target;
-    const rest = region?.scrollTop;
-    // Our own scroll isn't the person's; anything they did meanwhile is.
-    setTimeout(() => { seeking = false; if (mine === ticket && region?.scrollTop !== rest) scrolled(); }, 120);
-  }
-  function scrolled() {
-    if (kind !== "pages" || seeking || !region) return;
-    const top = region.getBoundingClientRect().top + 60;
-    const sheets = [...region.querySelectorAll<HTMLElement>("[data-page]")];
-    const nearest = sheets.findIndex((s) => s.getBoundingClientRect().bottom > top);
-    if (nearest >= 0) at = nearest;
-  }
-  /** The next pages are read as the end comes near. */
-  function nearEnd(node: HTMLElement) {
-    const watch = new IntersectionObserver((seen) => { if (seen.some((s) => s.isIntersecting) && !loading) void morePages(ticket, pages.length + 1, password); }, { root: region, rootMargin: "600px" });
-    watch.observe(node);
-    return { destroy: () => watch.disconnect() };
+    region?.querySelector(`[data-thumb="${at}"]`)?.scrollIntoView({ block: "nearest" });
   }
   function keys(e: KeyboardEvent) {
     if (kind !== "slides" || (e.target as HTMLElement).tagName === "INPUT") return;
@@ -146,12 +119,11 @@
   }
 
   $effect(() => {
-    const wanted = [id, kind, password] as const;
+    const wanted = [id, kind, password, attempt] as const;
     const target = kind === "word" ? word : null;
     if (wanted[1] === "word" && !target) return;
     const mine = ++ticket;
     pages = [];
-    total = 0;
     deck = null;
     problem = "";
     loading = true;
@@ -159,17 +131,20 @@
     target?.replaceChildren();
     // A password is typed a letter at a time.
     const timer = setTimeout(() => {
-      if (wanted[1] === "pages") void morePages(mine, 1, wanted[2]);
+      if (wanted[1] === "pages") void readLayout(mine, wanted[2]);
       else void layOut(mine, target);
     }, wanted[2] ? 400 : 0);
     const stop = target && watchSize(target, () => fit(target));
     return () => {
+      // A reply that arrives after this has nothing to be shown in; the file may be gone.
+      ticket++;
       clearTimeout(timer);
       stop?.();
     };
   });
 </script>
 
+{#snippet over(page: ViewPage, i: number)}{@render overlay?.([page.width, page.height], pages.length > 1 ? i + 1 : undefined)}{/snippet}
 {#snippet art(slide: Slide)}
   {#if slide.picture}<img class="backdrop" src={slide.picture} alt="" />{/if}
   {#each slide.items as item}
@@ -194,24 +169,21 @@
 
 {#if count > 1}
   <div class="pager-row">
-  <div class="pager" role="group" aria-label={kind === "slides" ? "Slides" : "Pages"}>
-    <button type="button" onclick={() => show(at - 1)} disabled={at <= 0} aria-label={kind === "slides" ? "Previous slide" : "Previous page"}>‹</button>
-    <label><span class="page-word">{kind === "slides" ? "Slide" : "Page"}</span><input type="number" min="1" max={count} value={at + 1} onchange={(e) => { const n = Math.round(e.currentTarget.valueAsNumber); void show(Number.isFinite(n) ? n - 1 : at).then(() => (e.target as HTMLInputElement).value = String(at + 1)); }} /></label>
-    <span>of {kind === "slides" ? deck?.total : total}</span>
-    <button type="button" onclick={() => show(at + 1)} disabled={at >= count - 1} aria-label={kind === "slides" ? "Next slide" : "Next page"}>›</button>
-    {#if kind === "pages" && !overlay}
-      <span class="gap"></span>
-      <button type="button" onclick={() => (zoom = Math.max(0.5, zoom - 0.25))} disabled={zoom <= 0.5} aria-label="Zoom out">−</button>
-      <button type="button" class="wide" onclick={() => (zoom = 1)} aria-label="Fit the page to the width">{Math.round(zoom * 100)}%</button>
-      <button type="button" onclick={() => (zoom = Math.min(3, zoom + 0.25))} disabled={zoom >= 3} aria-label="Zoom in">+</button>
-    {/if}
+  <div class="pager" role="group" aria-label={`Slides of ${name}`}>
+    <button type="button" onclick={() => show(at - 1)} disabled={at <= 0} aria-label="Previous slide">‹</button>
+    <label><span class="page-word">Slide</span><input type="number" min="1" max={count} value={at + 1} onchange={(e) => { const n = Math.round(e.currentTarget.valueAsNumber); void show(Number.isFinite(n) ? n - 1 : at).then(() => (e.target as HTMLInputElement).value = String(at + 1)); }} /></label>
+    <span>of {deck?.total}</span>
+    <button type="button" onclick={() => show(at + 1)} disabled={at >= count - 1} aria-label="Next slide">›</button>
   </div>
   </div>
 {/if}
+{#if kind === "pages" && pages.length}
+  <PageViewer {pages} {name} {password} whole={!!overlay} overlay={overlay ? over : undefined} />
+{:else}
 <!-- A scrollable preview must be reachable by keyboard. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="document-preview" class:deck={kind === "slides" && !!deck} role="region" aria-label={`Preview of ${name}`} tabindex="0" bind:this={region} onscroll={scrolled} onkeydown={keys}>
+<div class="document-preview" class:deck={kind === "slides" && !!deck} role="region" aria-label={`Preview of ${name}`} tabindex="0" bind:this={region} onkeydown={keys}>
   {#if kind === "word"}
     <div class="word" bind:this={word}></div>
   {:else if kind === "slides" && deck}
@@ -229,42 +201,23 @@
         {#if slide.notes}<div class="notes"><strong>Speaker notes</strong><p>{slide.notes}</p></div>{/if}
       {/if}
     </div>
-  {:else}
-    {#each pages as p (p.page)}
-      <div class="sheet" class:framed={!!overlay} class:zoomed={zoom !== 1} data-page={p.page} style:--zoom={zoom}><img class="page" draggable="false" src={p.picture} width={p.width} height={p.height} alt={`Page ${p.page}`} />{@render overlay?.(p)}</div>
-      <span class="number">Page {p.page} of {total}</span>
-    {/each}
-    {#if !loading && pages.length && pages[pages.length - 1].page < total}
-      <span class="more" use:nearEnd></span>
-    {/if}
   {/if}
   {#if loading}<p class="help" role="status">Drawing the preview…</p>{/if}
-  {#if problem}<div class="doc-problem" role="status"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 14h6M10 17h4"/></svg><p>{problem}</p><small>The file is still processed normally.</small></div>{/if}
+  {#if problem}<PreviewProblem text={problem} onretry={() => attempt++} />{/if}
 </div>
+{/if}
 {#if !problem && (kind !== "pages" || format !== "pdf")}
   <p class="help">An approximate preview. Fonts and some effects can differ from the original app.</p>
 {/if}
 
 <style>
   .document-preview { max-height: min(70vh, 760px); overflow: auto; margin: 8px 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); display: flex; flex-direction: column; align-items: center; gap: 8px; }
-  .sheet { position: relative; flex: none; max-width: 100%; line-height: 0; }
-  /* A page being cropped fits whole, so every edge can be reached. */
-  .framed { user-select: none; }
-  .framed .page { width: auto; max-height: min(58vh, 620px); }
-  .zoomed { max-width: none; width: calc(100% * var(--zoom)); }
-  .zoomed .page { width: 100%; max-width: none; }
-  .document-preview:has(.zoomed) { align-items: flex-start; }
-  .more { height: 1px; }
-  .page { max-width: 100%; height: auto; background: #fff; box-shadow: 0 1px 8px rgb(0 0 0 / 0.25); }
-  .number { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
   .word { width: 100%; color: #000; text-align: left; }
   .word :global(.docx-wrapper) { background: transparent; padding: 0; }
   .word :global(.docx-wrapper > section.docx) { margin-bottom: 16px; box-shadow: 0 1px 8px rgb(0 0 0 / 0.25); }
   .slide { position: relative; width: 100%; max-width: 720px; flex: none; overflow: hidden; container-type: inline-size; box-shadow: 0 1px 8px rgb(0 0 0 / 0.25); text-align: left; }
   .pager { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: var(--t-sm, 13px); color: var(--fw-muted); font-variant-numeric: tabular-nums; }
-  .pager .gap { width: 12px; }
   .pager button { min-width: 32px; height: 32px; padding: 0 6px; border: 0; border-radius: var(--r-sm, 8px); background: transparent; color: var(--fw-ink); font: inherit; font-size: 17px; cursor: pointer; }
-  .pager button.wide { min-width: 52px; font-size: var(--t-xs, 12px); font-weight: 600; }
   .pager button:hover:not(:disabled) { background: var(--hover); }
   .pager button:disabled { opacity: .4; cursor: default; }
   .pager label { display: inline-flex; align-items: center; gap: 6px; }
@@ -275,10 +228,8 @@
   @container (max-width: 350px) {
     .pager { gap: 1px; }
     .pager .page-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .pager .gap { flex: 1; width: auto; }
-    .pager button { min-width: 28px; }
-    .pager button.wide { min-width: 44px; }
-    .pager input { width: 42px; }
+      .pager button { min-width: 28px; }
+      .pager input { width: 42px; }
     .pager label { margin-right: 4px; }
   }
   .deck { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: start; gap: 14px; overflow: hidden; }

@@ -192,6 +192,7 @@ try {
       assert.equal(saved.options.layout, "grid");
       assert.equal(saved.options.labels, true);
       assert.equal(saved.options.format, "jpeg");
+      await page.waitForFunction(() => window.__history?.length);
       const record = await page.evaluate(() => window.__history.at(-1));
       assert.equal(record.operation, "combine");
       assert.equal(record.outputs[0].width, 1200);
@@ -202,7 +203,9 @@ try {
       await closeSettings();
       await page.getByRole("button", { name: "Combine 3 images", exact: true }).click();
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await page.getByRole("alert").filter({ hasText: "Cancelled" }).first().waitFor();
+      // Cancelling is a choice: it is said plainly, and nothing calls it a failure.
+      await page.getByText("Stopped. Nothing was saved.").first().waitFor();
+      assert.equal(await page.getByRole("alert").filter({ hasText: /cancel/i }).count(), 0);
       assert.equal(await page.evaluate(() => window.__cancelled), true);
       // Settings are remembered locally for next time.
       assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem("filewirl-combine-settings"))).layout, "grid");

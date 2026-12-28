@@ -18,6 +18,9 @@ h3 { font-size: var(--t-md); font-weight: 600; }
 small { font-size: var(--t-xs); }
 p { text-wrap: pretty; }
 button, input, select, textarea { font: inherit; letter-spacing: inherit; }
+/* A button takes every press itself. A browser drops a click when the pressed element is gone by the
+   time it is let go, and icons and labels change while a button is held (check-button-press.mjs). */
+button > * { pointer-events: none; }
 code, kbd, samp, pre, .mono, .hash { font-family: var(--font-mono); font-feature-settings: "calt" 0; letter-spacing: 0; }
 .num, time, [data-num] { font-variant-numeric: tabular-nums; }
 kbd { font-size: 0.86em; }

@@ -11,6 +11,7 @@
     stepX,
     stepY,
     describe,
+    of = "",
     disabled = false,
     onchange,
   }: {
@@ -21,6 +22,8 @@
     stepY: number;
     /** The amount cut from an edge in the page's own unit, such as "12 mm". */
     describe: (side: Side) => string;
+    /** What the frame is on, such as " of page 2", when several are in view. */
+    of?: string;
     disabled?: boolean;
     onchange: (next: Edges) => void;
   } = $props();
@@ -73,12 +76,12 @@
   const pct = (v: number) => `${v * 100}%`;
 </script>
 
-<div class="crop-frame" class:cut class:disabled bind:this={frame} role="group" aria-label="Crop frame">
+<div class="crop-frame" class:cut class:disabled bind:this={frame} role="group" aria-label={`Crop frame${of}`}>
   <!-- svelte-ignore a11y_no_static_element_interactions: the four edge sliders are the keyboard route -->
   <div class="crop-keep" style:top={pct(edges.top)} style:right={pct(edges.right)} style:bottom={pct(edges.bottom)} style:left={pct(edges.left)}
     onpointerdown={(e) => down(e, sides)} onpointermove={move} onpointerup={up} onpointercancel={up}>
     {#each sides as side (side)}
-      <div class="crop-edge {side}" role="slider" tabindex={disabled ? -1 : 0} aria-label={`Crop from the ${side}`} aria-orientation={across(side) ? "horizontal" : "vertical"}
+      <div class="crop-edge {side}" role="slider" tabindex={disabled ? -1 : 0} aria-label={`Crop from the ${side}${of}`} aria-orientation={across(side) ? "horizontal" : "vertical"}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(edges[side] * 100)} aria-valuetext={describe(side)} aria-disabled={disabled}
         onpointerdown={(e) => down(e, [side])} onpointermove={move} onpointerup={up} onpointercancel={up} onkeydown={(e) => key(e, side)}></div>
     {/each}

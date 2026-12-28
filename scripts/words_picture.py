@@ -1,5 +1,5 @@
 """A picture of printed words, for the text recognition tests, and whether this
-computer has a recogniser at all (Linux needs Tesseract installed)."""
+computer has a recogniser at all (a Linux engine run outside its package needs Tesseract installed)."""
 import json
 import subprocess
 

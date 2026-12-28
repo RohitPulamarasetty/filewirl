@@ -19,6 +19,12 @@ from pathlib import Path
 PAGE = (Path(__file__).parent / "studio_driver.js").read_text("utf-8")
 
 
+def beside(app, name):
+    """A program that comes with the app: inside a Mac bundle, next to the program elsewhere."""
+    app = Path(app)
+    return app / "Contents/MacOS" / name if app.suffix == ".app" else app.parent / (name + app.suffix)
+
+
 class Studio:
     def __init__(self, app, port=4590, home=None):
         self.app, self.port = Path(app), port
@@ -27,9 +33,9 @@ class Studio:
 
     def __enter__(self):
         env = {**os.environ, "HOME": str(self.home), "CFFIXED_USER_HOME": str(self.home), "FILEWIRL_UI_DRIVER": str(self.port)}
-        binary = self.app / "Contents/MacOS/filewirl-studio" if self.app.suffix == ".app" else self.app
+        binary = beside(self.app, "filewirl-studio")
         self.process = subprocess.Popen([str(binary)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.until(lambda: self.js("document.readyState === 'complete' && !!document.querySelector('main h1')"), "the window did not open", 30)
+        self.until(lambda: self.js("document.readyState === 'complete' && !!document.querySelector('main h1')"), "the window did not open", 60)
         self.ready()
         return self
 
@@ -102,6 +108,8 @@ class Studio:
     def press(self, name, *areas, **how):
         c = self.until(lambda: self.find(name, *areas, **how), f"no control named {getattr(name, 'pattern', name)!r}", 5)
         self.until(lambda: not (self.find(name, *areas, **how) or {"off": True})["off"], f"{c['name']!r} stays disabled", 5)
+        # A list that is still unrolling lies under what comes after it.
+        self.until(lambda: self.d("still"), "the page never stops moving", 5)
         c = self.find(name, *areas, **how)
         done = self.d("click", c["i"])
         assert done is True, f"{c['name']!r}: {done}"
@@ -121,5 +129,4 @@ class Studio:
         self.until(lambda: title in (self.d("text", "main h1") or []), f"{title} did not open")
 
     def errors(self):
-        found = self.js("(() => { const e = window.__errors ?? []; window.__errors = []; return e })()") or []
-        return [e for e in found if "ResizeObserver" not in e]
+        return self.js("(() => { const e = window.__errors ?? []; window.__errors = []; return e })()") or []

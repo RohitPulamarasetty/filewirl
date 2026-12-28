@@ -1,9 +1,10 @@
 <script lang="ts">
+  import TextField from "./controls/TextField.svelte";
   import MarkIcon from "./MarkIcon.svelte";
   import { intoView } from "./intoView";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import { imageInputs } from "./files";
-  import { isMac } from "./interfaceScale";
+  import { heic } from "./heic.svelte";
   import { formatBytes } from "./pdfPages";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ResultView from "./workspace/ResultView.svelte";
@@ -11,7 +12,7 @@
   import FileTray from "./workspace/FileTray.svelte";
   import type { ManagerItem } from "./FileManager.svelte";
   import DropStart from "./DropStart.svelte";
-  import { explain } from "./errors";
+  import { ended, explain } from "./errors";
   import OperationIcon from "./OperationIcon.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import Toggle from "./controls/Toggle.svelte";
@@ -67,7 +68,7 @@
   $effect(()=>{if(smoke&&valid&&!smokeStarted){smokeStarted=true;void tick().then(()=>make());}});
   function resetSettings(){paper="a4";orientation="auto";margin=10;fit="fit";columns=1;rows=1;gap=5;customWidth=210;customHeight=297;dpi=96;alignment="center";background="#ffffff";separate=false;lossy=false;quality=85;pageNumbers=false;title="";author="";mode=startDestination();directory=outputDefault.folder??directory;}
   async function folder(){try{directory=(await invoke<typeof directory>("choose_output_directory"))??directory;}catch(e){error=explain(e);}}
-  async function make(){if(!valid||busy)return;const exportingSignature=signature;busy=true;error="";status="Preparing your PDF…";stage="waiting";completed=0;total=ordered.length;const progress=new Channel<{stage:string;completed?:number;total?:number}>();progress.onmessage=p=>{stage=p.stage;completed=p.completed??completed;total=p.total??total;status=stage==="validating"?"Checking the PDF and its images…":stage==="committing"?"Saving the verified result…":stage==="waiting"?"Waiting for another job…":`Preparing images · ${completed} of ${total}`;};try{saved=await invoke<Saved>("create_image_pdf",{items,options,outputDirectoryId:mode==="folder"?directory?.id:null,progress});savedSignature=exportingSignature;onsaved?.(saved);status=`${saved.pages} page${saved.pages===1?"":"s"} ready. Originals unchanged.`;}catch(e){error=explain(e);status="No new result was published. Your originals are unchanged.";}finally{busy=false;stage="";}}
+  async function make(){if(!valid||busy)return;const exportingSignature=signature;busy=true;error="";status="Preparing your PDF…";stage="waiting";completed=0;total=ordered.length;const progress=new Channel<{stage:string;completed?:number;total?:number}>();progress.onmessage=p=>{stage=p.stage;completed=p.completed??completed;total=p.total??total;status=stage==="validating"?"Checking the PDF and its images…":stage==="committing"?"Saving the verified result…":stage==="waiting"?"Waiting for another job…":`Preparing images · ${completed} of ${total}`;};try{saved=await invoke<Saved>("create_image_pdf",{items,options,outputDirectoryId:mode==="folder"?directory?.id:null,progress});savedSignature=exportingSignature;onsaved?.(saved);status=`${saved.pages} page${saved.pages===1?"":"s"} ready. Originals unchanged.`;}catch(e){[error,status]=ended(e,"Nothing was saved. Your originals are unchanged.");}finally{busy=false;stage="";}}
   async function cancel(){status="Stopping at a safe checkpoint…";await invoke("cancel_job");}
   async function access(action:string){if(!saved)return;try{await invoke(action,{id:saved.id});}catch(e){error=explain(e);}}
   let trayOpen=$state(false);
@@ -77,7 +78,7 @@
 
 {#if !files.length}
   <section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">Images to PDF</h1><p>Arrange your images. Choose a page style. Save a new document.</p></div></section>
-  <DropStart icon="pdf" title="Drop images here" label="Choose images" {hovering} note={`One document from any mix of ${imageInputs(isMac).join(", ")}.`}>
+  <DropStart icon="pdf" title="Drop images here" label="Choose images" {hovering} note={`One document from any mix of ${imageInputs(heic.open).join(", ")}.`}>
     {#snippet actions()}<button class="choose" onclick={()=>onchoose(false)}>Choose images</button>{/snippet}
   </DropStart>
 {:else}
@@ -104,7 +105,6 @@
     {#snippet wsBody()}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the preview scrolls, so it needs a keyboard stop -->
     <section class="pdf-preview" tabindex="0" aria-label="PDF layout preview">
-      <div class="preview-toolbar"><span>LAYOUT PREVIEW</span><span>{pages.length} page{pages.length===1?"":"s"}</span></div>
       {#if page}<div class="pdf-page" style:aspect-ratio={`${page.width}/${page.height}`} style:max-width={`min(520px, calc(65vh * ${page.width/page.height}))`} style:background={background}>
         {#each page.placements as p}{@const file=ordered[p.input_index]}{@const rotate=rotations[file?.id]??0}
           <div class="pdf-clip" style:left={`${p.clip[0]/page.width*100}%`} style:top={`${(page.height-p.clip[1]-p.clip[3])/page.height*100}%`} style:width={`${p.clip[2]/page.width*100}%`} style:height={`${p.clip[3]/page.height*100}%`}>
@@ -135,7 +135,7 @@
         <Toggle label="Add page numbers" bind:checked={pageNumbers}/>
         <Toggle label="Use JPEG compression for smaller PDFs" bind:checked={lossy}/>
         {#if lossy}<SliderField label="JPEG quality" min={1} max={100} bind:value={quality} defaultValue={85}/><p class="help">Image colours may change. Transparency stays lossless.</p>{:else}<p class="help">Lossless image storage keeps the decoded pixels. Images with supported colour profiles are converted to sRGB.</p>{/if}
-        <label class="input-row">PDF title<input maxlength="1000" bind:value={title}/></label><label class="input-row">PDF author<input maxlength="1000" bind:value={author}/></label>
+        <TextField label="PDF title" maxlength={1000} bind:value={title} /><TextField label="PDF author" maxlength={1000} bind:value={author} />
       </Advanced>
       <Segmented label="Save PDF" bind:value={mode} options={[{ value: "originals", label: "Beside the first image" }, { value: "folder", label: "Selected folder" }]} />
       {#if mode==="folder"}<button class="crop-reset" onclick={folder}>{directory?`Change ${directory.name}`:"Choose output folder"}</button>{/if}
@@ -145,7 +145,7 @@
     </section>
     {/snippet}
     {#snippet wsFooter()}
-  <ToolActionBar failure={error} primaryLabel={separate ? "Create individual PDFs" : "Create PDF"} primaryDisabled={!valid} {busy} count={ordered.length} outputSummary={`${separate ? "Individual PDFs" : "One PDF"} · ${mode === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Enter valid page dimensions, spacing and quality values." : layoutError || error} progress={completed} progressMax={total} progressLabel="Images prepared" onprimary={make} oncancel={cancel} cancelAriaLabel="Cancel operation" />
+  <ToolActionBar failure={error} primaryLabel={separate ? "Create individual PDFs" : "Create PDF"} primaryDisabled={!valid} {busy} count={ordered.length} outputSummary={`${separate ? "Individual PDFs" : "One PDF"} · ${mode === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Enter valid page dimensions, spacing and quality values." : layoutError || (mode === "folder" && !directory ? "Choose an output folder." : error)} progress={completed} progressMax={total} progressLabel="Images prepared" onprimary={make} oncancel={cancel} cancelAriaLabel="Cancel operation" />
     {/snippet}
   </ToolWorkspace>
 {/if}

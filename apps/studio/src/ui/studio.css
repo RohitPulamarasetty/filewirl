@@ -67,11 +67,13 @@
 .tw-pane-bar { min-height: 52px; padding: 0 var(--pad-x); border-bottom: 0; }
 .tw-pane-bar h2 { font-size: var(--t-sm); font-weight: 650; color: var(--fw-ink); }
 .tw-pane-body { padding: 4px var(--pad-x) var(--s-6); background: transparent; }
-.tw-pane-body > .table-preview, .tw-pane-body > .table-preview > :is(.editor, .document-preview, .sheet-wrap) { border-radius: var(--r-lg); }
+.tw-pane-body > .table-preview, .tw-pane-body > .table-preview > :is(.editor, .document-preview) { border-radius: var(--r-lg); }
 
 .tw-settings { background: var(--fw-panel); box-shadow: inset 1px 0 0 var(--hairline); }
 .tw-panel { border-radius: 0; box-shadow: none; background: transparent; }
 .tw-panel-head { min-height: 52px; padding: 0 var(--s-4) 0 var(--s-5); border-bottom: 1px solid var(--hairline); }
+/* In the drawer of a narrow window the head shares its row with the close button. */
+@media (max-width: 980px) { .tw:not(.solo) .tw-panel-head { padding-right: 60px; } }
 .tw-panel-head h2 { font-size: var(--t-md); font-weight: 650; }
 .tw-panel-body { padding: var(--s-5); gap: 0; }
 .tw-panel-body > fieldset, .tw-panel-body > fieldset > * { margin: 0; }
@@ -80,7 +82,7 @@
 
 /* Edge-to-edge custom bodies (PDF boards, editors, Verify, GIF frames) follow the same split */
 .tw-body.custom { row-gap: 0; }
-.tw-body.custom > :is(.pdf-board, .pdf-editor-board, .pdf-preview, .combine-preview, .animation-workspace, .checksum-workspace) { border-radius: 0; box-shadow: none; background: transparent; padding: var(--s-5) var(--pad-x); }
+.tw-body.custom > :is(.pdf-board, .pdf-editor-board, .pdf-preview, .combine-preview, .animation-workspace) { border-radius: 0; box-shadow: none; background: transparent; padding: var(--s-5) var(--pad-x); }
 .tw-body.custom > .pdf-settings { border-radius: 0; box-shadow: inset 1px 0 0 var(--hairline); background: var(--fw-panel); padding: 0 var(--s-5) var(--s-5); }
 .tw .panel-head, .tw .settings-head { margin-inline: calc(var(--s-5) * -1); padding-inline: var(--s-5) var(--s-4); min-height: 52px; margin-bottom: var(--s-4); }
 .tw .panel-head .panel-title, .tw .panel-head h2, .tw .settings-head h2, .tw .settings-head .inspector-title { font-size: var(--t-md); font-weight: 650; }
@@ -89,7 +91,9 @@
 /* ── Inspector controls ────────────────────────────────────────────── */
 .tw-panel-body .set-title, .tw-body.custom > .pdf-settings .set-title { margin: var(--s-6) 0 var(--s-3); font-size: var(--t-sm); font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--fw-ink); }
 .tw-panel-body .set-title:first-child { margin-top: 0; }
-.tw-panel-body .field > .field-label, .tw-panel-body .input-row > span:first-child { font-size: var(--t-sm); font-weight: 620; color: var(--fw-ink); letter-spacing: 0; text-transform: none; }
+/* Every setting's name looks the same, whichever control it belongs to. */
+.studio .tw :is(.tw-panel-body, .pdf-settings) :is(.field > .field-label, .picture-field > .field-label, .input-row > span:first-child, .form-label) { font-size: var(--t-sm); font-weight: 620; color: var(--fw-ink); letter-spacing: 0; text-transform: none; }
+.studio .tw .pdf-settings .input-row { padding: 0; margin: 0; border: 0; }
 .tw-panel-body :is(.field-help, .help) { font-size: var(--t-xs); line-height: 1.5; color: var(--fw-muted); }
 
 /* Segmented controls: one rounded track, a raised selected segment */
@@ -97,6 +101,7 @@
    breaks a word; when they cannot share a row they wrap as whole segments. */
 .studio .segmented { display: flex; flex-wrap: wrap; gap: 2px; box-sizing: border-box; width: 100%; margin: 0; padding: 3px; border: 0; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--hairline); }
 .studio .segmented label { position: relative; flex: 1 1 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: max-content; min-height: 32px; margin: 0; padding: 0 var(--s-2); border-radius: 8px; background: transparent; box-shadow: none; color: var(--fw-muted); font-size: 12.5px; font-weight: 580; text-align: center; white-space: nowrap; cursor: pointer; }
+.studio .segmented.thirds label { flex-basis: 30%; }
 .studio .segmented input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
 .studio .segmented label:hover { color: var(--fw-ink); }
 .studio .segmented label:has(input:checked) { font-weight: 650; }
@@ -254,6 +259,7 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .tw-result-head h2 { font-size: var(--t-lg); font-weight: 680; }
 .tw-result-head p { font-size: var(--t-sm); margin-top: 2px; }
 .tw-check { width: 44px; height: 44px; background: color-mix(in srgb, var(--fw-success) 16%, transparent); color: var(--fw-success); }
+.is-partial .tw-check { background: color-mix(in srgb, var(--fw-warning) 16%, transparent); color: var(--fw-warning); }
 .tw-check .ring { stroke-dasharray: 64; stroke-dashoffset: 64; animation: ab-draw 520ms var(--ease) forwards; }
 .tw-check .tick { stroke-dasharray: 16; stroke-dashoffset: 16; animation: ab-draw 360ms 320ms var(--ease) forwards; }
 .tw-outputs { gap: var(--s-2); max-height: min(44vh, 360px); padding: 2px; margin: -2px; }
@@ -314,18 +320,11 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .studio main { overflow-x: clip; }
 
 /* Hidden settings keep their re-open handle on the edge */
-.tw.settings-hidden .tw-edge { visibility: visible; }
 @media (min-width: 981px) { .tw-settings { position: relative; z-index: 5; } .tw-edge { z-index: 6; } }
 .tw.settings-hidden .tw-settings { overflow: visible; }
 .tw.settings-hidden .tw-edge { right: 8px; }
 
-/* The Before / After / Compare switch sits above the picture, never over it, so drawing and cropping start anywhere on the image */
 .studio .stage-frame { position: relative; }
-/* The Before / Edit preview / Compare switch floats over the top edge of the picture frame, so showing it never moves the picture; only its buttons take clicks. */
-.studio .stage-frame > .preview-toolbar, .studio .stage-frame > .comparison-controls { position: absolute; top: 8px; left: 50%; translate: -50% 0; margin: 0; z-index: 3; pointer-events: none; }
-.studio .stage-frame > .preview-toolbar > *, .studio .stage-frame > .comparison-controls > * { pointer-events: auto; }
-.studio .stage-frame > .preview-toolbar:not(:has(button)), .studio .stage-frame > .comparison-controls:not(:has(button)) { display: none; }
-.studio .stage-frame > .comparison-controls { margin-top: calc(var(--s-1) * -1); }
 
 /* Controls scrolled into view (keyboard focus, find) clear the sticky panel head and the footer dock */
 .tw-settings, .tw-panel, .tw-panel-body, .tw-stage { scroll-padding-block: 64px 120px; }
@@ -367,20 +366,13 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 .tw-settings .qr-options { display: grid; gap: var(--s-4); }
 
 /* A preview that cannot be drawn says so plainly, centred, and the file is still processed */
-.studio .document-preview:has(.doc-problem) { display: grid; place-items: center; min-height: 320px; }
-.doc-problem { display: grid; justify-items: center; gap: var(--s-2); max-width: 420px; padding: var(--s-6); text-align: center; color: var(--fw-muted); }
-.doc-problem svg { color: var(--fw-accent); opacity: .8; }
-.doc-problem p { margin: 0; color: var(--fw-ink); font-size: var(--t-sm); }
-.doc-problem small { font-size: var(--t-xs); }
+.studio .document-preview:has(.preview-problem) { display: grid; place-items: center; min-height: 320px; }
 
 /* Video interior when the window cannot play the format: the still frame fills the stage, the scrubber is a control bar beneath it. */
 .studio .tw-pane-body .media-preview:has(> img) { display: flex; flex-direction: column; gap: 10px; }
 .studio .tw-pane-body .media-preview > img { flex: 1 1 0; width: 100%; max-width: none; max-height: none; margin: 0; object-fit: contain; background: #05070d; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06); }
 .studio .tw-pane-body .media-preview > .help { flex: none; align-self: flex-start; margin: 0; padding: 5px 12px; border-radius: 999px; background: var(--hover); color: var(--fw-muted); font-size: var(--t-xs, 12px); }
-.studio .tw-pane-body .media-preview > :is(.trim-row, fieldset.trim, .dock) { flex: none; padding: 10px 14px; border-radius: var(--r-md); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); }
-.studio .tw-pane-body .media-preview > .dock { padding: 10px 14px; }
-.studio .tw-pane-body .media-preview > .trim-row { font-size: var(--t-sm, 13px); font-weight: 600; color: var(--fw-muted); }
-.studio .tw-pane-body .media-preview > .trim-row input[type="range"] { accent-color: var(--fw-accent); }
+.studio .tw-pane-body .media-preview > .dock { flex: none; padding: 10px 14px; border-radius: var(--r-md); background: var(--fw-panel); box-shadow: inset 0 0 0 1px var(--hairline), var(--elev-1); }
 
 /* Rename: the table of new names is the stage. */
 .studio .rename-stage { display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; }
@@ -429,11 +421,10 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 /* Video: the picture keeps room; the timeline and audio track stack compactly beneath it. */
 .studio .tw-pane-body .media-preview > img, .studio .tw-pane-body .media-preview > .stage.video { min-height: 170px; }
 /* Rows are sized by their content, so the timeline can never ride up over the picture (WebKit). */
-.studio .tw-pane-body .media-preview:has(.filmstrip) { height: auto; min-height: 100%; grid-template-rows: minmax(190px, 1fr); grid-auto-rows: max-content; }
-.studio .tw-pane-body .media-preview:has(.filmstrip) > .stage.video { height: 100%; min-height: 190px; overflow: hidden; }
-.studio .tw-pane-body .media-preview:has(.filmstrip) > .stage.video video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.studio .media-preview .filmstrip ~ .wave-card { height: 34px; }
-.studio .tw-pane-body .media-preview:has(.filmstrip) .dock { gap: 8px; padding: 10px 12px; }
+.studio .tw-pane-body .media-preview:has(.timeline) { height: auto; min-height: auto; grid-template-rows: minmax(190px, 1fr); grid-auto-rows: max-content; }
+.studio .tw-pane-body .media-preview:has(.timeline) > .stage.video { height: 100%; min-height: 190px; overflow: hidden; }
+.studio .tw-pane-body .media-preview:has(.timeline) > .stage.video video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.studio .tw-pane-body .media-preview:has(.timeline) .dock { gap: 8px; padding: 10px 12px; }
 
 /* Settings, General: the current choices, each one a way into its section. */
 .studio .pref-sub { margin: var(--s-4, 16px) 0 0; font-size: var(--t-xs, 12px); letter-spacing: .06em; text-transform: uppercase; color: var(--fw-muted); }
@@ -459,8 +450,8 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
 
 /* Short windows: let the picture give up height so the timeline stays in view. */
 @media (max-height: 720px) {
-  .studio .tw-pane-body .media-preview:has(.filmstrip) { grid-template-rows: minmax(130px, 1fr); }
-  .studio .tw-pane-body .media-preview:has(.filmstrip) > .stage.video { min-height: 130px; }
+  .studio .tw-pane-body .media-preview:has(.timeline) { grid-template-rows: minmax(130px, 1fr); }
+  .studio .tw-pane-body .media-preview:has(.timeline) > .stage.video { min-height: 130px; }
 }
 
 /* The files a category page was handed: quiet chips, not a bulleted list. */
@@ -485,7 +476,7 @@ body:has(.tool-action-bar) .toaster { bottom: 100px; }
   .studio .tw-add-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .studio .tw .tool-action-bar .ab-actions { flex-wrap: wrap; width: 100%; }
   .studio .tw .tool-action-bar .ab-actions button { flex: 1 1 auto; min-width: max-content; }
-  .studio .tw-body.custom > .pdf-preview { grid-template-rows: auto minmax(200px, 1fr) auto auto; }
+  .studio .tw-body.custom > .pdf-preview { grid-template-rows: minmax(200px, 1fr) auto auto; }
   .studio .tw-body.custom > .pdf-preview > .help { display: none; }
 }
 @media (max-width: 520px) {

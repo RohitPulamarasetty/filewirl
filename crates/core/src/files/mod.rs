@@ -312,6 +312,21 @@ pub struct FileToolCompleted {
     /// Files that belong together, such as copies of one another.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<FileGroup>,
+    /// Files of a batch that could not be processed; the others were.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failures: Vec<FileFailure>,
+    /// Stopped part way through a batch: `outputs` were finished before that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
+}
+
+/// One file of a batch that could not be processed, and why.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FileFailure {
+    /// Its place among the inputs.
+    pub file: usize,
+    pub name: String,
+    pub message: String,
 }
 
 /// Files that are identical or look alike, by their place among the inputs.
@@ -640,17 +655,22 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
     Some((reads.to_vec(), writes.to_vec()))
 }
 
-/// Describe a file without writing anything.
-pub fn inspect_file(path: &Path, cancel: &Cancellation) -> Result<FileReport, Error> {
+/// What a file is and its size, without reading its contents.
+pub fn recognise_file(path: &Path) -> Result<FileReport, Error> {
     let format = detect_format(path)?;
-    let bytes = fs::metadata(path)?.len();
-    let mut report = FileReport {
+    Ok(FileReport {
         family: family(&format),
-        format: format.clone(),
-        bytes,
+        format,
+        bytes: fs::metadata(path)?.len(),
         details: Vec::new(),
         items: Vec::new(),
-    };
+    })
+}
+
+/// Describe a file without writing anything.
+pub fn inspect_file(path: &Path, cancel: &Cancellation) -> Result<FileReport, Error> {
+    let mut report = recognise_file(path)?;
+    let format = report.format.clone();
     let details = match report.family {
         FileFamily::Archive => archive::inspect(path, &format, &mut report, cancel),
         FileFamily::Audio | FileFamily::Video => media::inspect(path, &format, &mut report),
@@ -834,6 +854,144 @@ fn reject_unused_settings(tool: &str, options: &FileToolOptions) -> Result<(), E
     Ok(())
 }
 
+/// Whether each of several files gets a result of its own, so that they can be
+/// processed one by one. Other tools make one result from all of them.
+fn one_by_one(request: &FileToolRequest) -> bool {
+    let options = &request.options;
+    request.inputs.len() > 1
+        && matches!(
+            request.tool.as_str(),
+            "data-convert"
+                | "data-format"
+                | "csv-split"
+                | "csv-clean"
+                | "text-encoding"
+                | "base64"
+                | "archive-extract"
+                | "archive-convert"
+                | "document-convert"
+                | "slides-convert"
+                | "ebook-convert"
+                | "office-media"
+                | "sheet-convert"
+                | "sheet-edit"
+                | "audio-convert"
+                | "audio-split"
+                | "audio-tags"
+                | "video-convert"
+                | "video-split"
+                | "video-gif-edit"
+                | "video-frames"
+                | "video-audio"
+                | "video-mute"
+                | "media-strip"
+                | "pdf-text"
+                | "pdf-sheets"
+                | "pdf-crop"
+                | "pdf-target-size"
+                | "pdf-repair"
+                | "ocr"
+                | "subtitle-convert"
+                | "subtitle-extract"
+        )
+        && options.combine != Some(true)
+        // These belong to one file; the tools say so when given several.
+        && options.preview != Some(true)
+        && options.entries.is_none()
+        && options.edit.as_ref().is_none_or(|e| e.cells.is_empty())
+}
+
+/// Processes several files one after the other. A file that can't be processed
+/// is reported and the rest still are; it is an error only when none could be.
+fn run_batch(
+    request: &FileToolRequest,
+    cancel: &Cancellation,
+    progress: Progress,
+) -> Result<FileToolCompleted, Error> {
+    let files = request.inputs.len();
+    let mut done = FileToolCompleted::default();
+    let mut first_error = None;
+    let mut notices: Vec<(usize, String)> = Vec::new();
+    for (index, input) in request.inputs.iter().enumerate() {
+        let one = FileToolRequest {
+            inputs: vec![input.clone()],
+            options: FileToolOptions {
+                // A typed name is for a single result.
+                name: None,
+                ..request.options.clone()
+            },
+            ..request.clone()
+        };
+        let step = |p: FileToolProgress| {
+            // A long encode counts in thousandths; everything else counts files.
+            if p.stage == "encoding" && p.total == 1000 {
+                progress(p)
+            } else {
+                progress(FileToolProgress {
+                    completed: index + usize::from(p.total > 0 && p.completed >= p.total),
+                    total: files,
+                    ..p
+                })
+            }
+        };
+        let result = cancel.check().and_then(|()| {
+            progress(FileToolProgress {
+                stage: "working".into(),
+                completed: index,
+                total: files,
+            });
+            run_file_tool(&one, cancel, &step)
+        });
+        match result {
+            Ok(made) => {
+                done.outputs.extend(made.outputs);
+                done.source_bytes += made.source_bytes;
+                done.preview.extend(made.preview);
+                notices.extend(made.notices.into_iter().map(|n| (index, n)));
+            }
+            Err(Error::Cancelled) if done.outputs.is_empty() => return Err(Error::Cancelled),
+            Err(Error::Cancelled) => {
+                done.stopped = true;
+                break;
+            }
+            Err(error) => {
+                done.failures.push(FileFailure {
+                    file: index,
+                    name: display_name(input),
+                    message: error.to_string(),
+                });
+                first_error.get_or_insert(error);
+            }
+        }
+    }
+    if done.outputs.is_empty() {
+        return Err(first_error.unwrap_or(Error::InvalidOutput));
+    }
+    // What holds for every file is said once; the rest names its file.
+    for (index, notice) in &notices {
+        let everywhere = (0..files)
+            .filter(|i| done.failures.iter().all(|f| f.file != *i))
+            .all(|i| notices.contains(&(i, notice.clone())));
+        let name = display_name(&request.inputs[*index]);
+        let text = if everywhere || notice.contains(&name) {
+            notice.clone()
+        } else {
+            format!("{name}: {notice}")
+        };
+        if !done.notices.contains(&text) {
+            done.notices.push(text);
+        }
+    }
+    if !done.stopped {
+        progress(FileToolProgress {
+            stage: "finishing".into(),
+            completed: files,
+            total: files,
+        });
+    }
+    Ok(done)
+}
+
 /// Run one file tool.
 pub fn run_file_tool(
     request: &FileToolRequest,
@@ -864,6 +1022,9 @@ pub fn run_file_tool(
         return Err(Error::InvalidOptions(
             "The folder to save into isn't there. Choose a folder that exists.".into(),
         ));
+    }
+    if one_by_one(request) {
+        return run_batch(request, cancel, progress);
     }
     // A folder given to a new archive stands for the visible files inside it.
     let expanded;
@@ -1041,6 +1202,7 @@ impl Context<'_> {
             &directory,
             extension,
             stem.map(OsStr::new),
+            output::Audience::of(self.inputs()),
             self.cancel,
         )?;
         done.outputs.push(FileToolOutput {
@@ -1085,6 +1247,7 @@ impl Context<'_> {
             &directory,
             extension,
             stem.map(OsStr::new),
+            output::Audience::of(self.inputs()),
             self.cancel,
         )?;
         done.outputs.push(FileToolOutput {
@@ -1110,7 +1273,13 @@ impl Context<'_> {
     ) -> Result<PathBuf, Error> {
         let bytes = directory_bytes(stage.path())?;
         let directory = fs::canonicalize(self.directory(input)?)?;
-        let path = output::commit_directory(stage, &directory, OsStr::new(stem), self.cancel)?;
+        let path = output::commit_directory(
+            stage,
+            &directory,
+            OsStr::new(stem),
+            output::Audience::of(self.inputs()),
+            self.cancel,
+        )?;
         done.outputs.push(FileToolOutput {
             bytes,
             path: path.clone(),

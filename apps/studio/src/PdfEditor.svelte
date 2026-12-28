@@ -17,11 +17,12 @@
   import Toggle from "./controls/Toggle.svelte";
   import Segmented from "./controls/Segmented.svelte";
   import Stepper from "./controls/Stepper.svelte";
+  import PictureField from "./controls/PictureField.svelte";
   import TextField from "./controls/TextField.svelte";
   import ColorField from "./controls/ColorField.svelte";
   import Advanced from "./controls/Advanced.svelte";
   import { ask } from "./dialog.svelte";
-  import { explain } from "./errors";
+  import { ended, explain } from "./errors";
   import { formatBytes, parseRanges } from "./pdfPages";
   import { cleaned, pictureSize, readPicture } from "./picture";
   import {
@@ -648,8 +649,7 @@
       await tick();
       savedCard?.closest(".pdf-settings")?.scrollTo(0, 0);
     } catch (e) {
-      error = explain(e);
-      status = "Nothing was saved. Your original is unchanged.";
+      [error, status] = ended(e, "Nothing was saved. Your original is unchanged.");
     } finally {
       busy = false;
       stage = "";
@@ -686,7 +686,8 @@
   <div class="stage-bar" role="toolbar" aria-label="Page tools">
     <div class="stage-nav">
       <button onclick={() => go(page - 1)} disabled={page <= 1} aria-label="Previous page" title="Previous page">‹</button>
-      <Stepper label="Page" bind:value={() => page, go} min={1} max={count} />
+      <label><span>Page</span><input type="number" min="1" max={count} value={page}
+        onchange={(e) => { const n = Math.round(e.currentTarget.valueAsNumber); if (Number.isFinite(n)) go(Math.max(1, Math.min(count, n))); e.currentTarget.value = String(page); }} /></label>
       <span>of {count}</span>
       <button onclick={() => go(page + 1)} disabled={page >= count} aria-label="Next page" title="Next page">›</button>
     </div>
@@ -701,8 +702,8 @@
         <button onclick={() => zoomBy(0.8)} disabled={percent <= 25} aria-label="Zoom out" title="Zoom out">−</button>
         <button class="stage-percent" onclick={() => (zoom = 1)} aria-label={`Zoom ${percent}%. Show actual size`} title="Actual size">{percent}%</button>
         <button onclick={() => zoomBy(1.25)} disabled={percent >= 400} aria-label="Zoom in" title="Zoom in">+</button>
-        <button aria-pressed={zoom === "page"} onclick={() => (zoom = "page")}>Fit page</button>
         <button aria-pressed={zoom === "width"} onclick={() => (zoom = "width")}>Fit width</button>
+        <button aria-pressed={zoom === "page"} onclick={() => (zoom = "page")}>Fit page</button>
       </div>
     {/if}
   </div>
@@ -842,7 +843,7 @@
         {/if}
         <SignaturePad kind={armed} {ink} onmake={(picture, uploaded, keep) => addPicture(armed === "initials" ? "initials" : "signature", picture, uploaded, keep)} />
       {:else if armed === "image"}
-        <label class="file-pick">PNG, JPEG or WebP picture<input type="file" accept="image/png,image/jpeg,image/webp" onchange={pickPicture} /></label>
+        <PictureField label="PNG, JPEG or WebP picture" onpick={pickPicture} />
       {:else if armed && annotationKinds.includes(armed)}
         <ColorField label="Colour" bind:value={() => nextColour[armed!] ?? "#000000", (v) => (nextColour[armed!] = v)} defaultValue={defaultColour[armed]} />
         {#if strokedKinds.includes(armed)}<Stepper label="Thickness" bind:value={nextStroke} min={0.5} max={20} step={0.5} unit="pt" defaultValue={2} />{/if}
@@ -962,7 +963,7 @@
       {/each}
       {#if info?.fields.length}<Toggle label="Flatten the form" bind:checked={flatten} help="Turns every field into ordinary page content, so it can't be edited again." />{/if}
     {:else if mode === "pdf-image-watermark"}
-      <label class="file-pick">{markPicture ? "Change the picture" : "PNG, JPEG or WebP picture"}<input type="file" accept="image/png,image/jpeg,image/webp" onchange={pickPicture} /></label>
+      <PictureField label="PNG, JPEG or WebP picture" button={markPicture ? "Change picture…" : "Choose picture…"} onpick={pickPicture} />
       <SliderField label="Width" min={5} max={100} bind:value={scale} defaultValue={50} unit="%" />
       <SliderField label="Opacity" min={5} max={100} bind:value={opacity} defaultValue={25} unit="%" />
       <AnchorPicker label="Position" bind:value={position} ids={["top_left", "top_center", "top_right", "middle_left", "center", "middle_right", "bottom_left", "bottom_center", "bottom_right"]} />
@@ -984,7 +985,7 @@
     <Segmented label="Save to" bind:value={destination} options={[{ value: "originals", label: "Beside the original" }, { value: "folder", label: "A folder you choose" }]} />
     {#if destination === "folder"}<button class="crop-reset" onclick={folder}>{directory ? `Change ${directory.name}` : "Choose output folder"}</button>{/if}
     <Advanced>
-      <label class="input-row">File name<input bind:value={name} placeholder="Automatic" maxlength="200" /></label>
+      <TextField label="File name" bind:value={name} placeholder="Automatic" maxlength={200} />
       <Toggle label="Protect the copy with a password" bind:checked={protect} />
       {#if protect}
         <TextField label="Password" type="password" autocomplete="new-password" bind:value={password} />
@@ -1000,5 +1001,5 @@
   {/if}
 </section>
 <div class="pdf-action-area">
-  <ToolActionBar failure={error} primaryLabel={runLabel} primaryDisabled={!!problem || !info || info.xfa === "only"} {busy} count={1} outputSummary={saved?.name ?? ""} {status} {problem} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel="Pages processed" onprimary={save} oncancel={cancel} />
+  <ToolActionBar tool={mode} failure={error} primaryLabel={runLabel} primaryDisabled={!!problem || !info || info.xfa === "only"} {busy} count={1} outputSummary={saved?.name ?? ""} {status} {problem} progress={completed} progressMax={busy && total > 1 ? total : 0} progressLabel="Pages processed" onprimary={save} oncancel={cancel} />
 </div>

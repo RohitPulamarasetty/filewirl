@@ -60,8 +60,12 @@ fn every_invoked_command_is_registered_listed_and_granted() {
         if !build.contains(&format!("\"{name}\"")) {
             problems.push(format!("{name}: missing from build.rs"));
         }
-        // The radial window has its own, smaller grant.
-        let granted = if name.starts_with("wirl_") {
+        // The radial window has its own, smaller grant. Wirl's settings are in
+        // Studio, and the wheel may not change them.
+        let granted = if name.starts_with("wirl_settings_") {
+            assert!(!wirl.contains(&name.replace('_', "-")), "{name}");
+            &capability
+        } else if name.starts_with("wirl_") {
             &wirl
         } else {
             &capability

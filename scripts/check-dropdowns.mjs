@@ -7,6 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { still, within } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
@@ -89,10 +90,14 @@ try {
         if (rows.some((h) => h < 24)) problems.push(`${here}: an option is shorter than 24 px (${Math.min(...rows)})`);
         const labels = await popup.locator("[role=option]").evaluateAll((o) => o.filter((x) => x.scrollWidth > x.clientWidth + 1).length);
         if (labels) problems.push(`${here}: ${labels} option label(s) overflow their row`);
+        // It opens at the chosen option and stays there: WebKit used to scroll back to the search field.
+        const shown = await still(() => page.evaluate(() => { const o = document.querySelector(".choice-popup .highlighted")?.getBoundingClientRect(), p = document.querySelector(".choice-popup").getBoundingClientRect(); return !!o && o.top >= p.top - 1 && o.bottom <= p.bottom + 1; }));
+        if (!shown) problems.push(`${here}: opens with the chosen option out of view`);
         // Keyboard: down, up, End, Home stay inside the list and keep one option highlighted.
         await page.keyboard.press("End");
         const last = await page.evaluate(() => document.querySelector(".choice-popup [role=option].highlighted")?.id);
         if (!last) problems.push(`${here}: End highlights nothing`);
+        else if (await page.evaluate((id) => id !== [...document.querySelectorAll(".choice-popup [role=option]:not([aria-disabled=true])")].at(-1).id, last)) problems.push(`${here}: End does not reach the last option`);
         else {
           const visible = await page.evaluate((id) => { const o = document.getElementById(id).getBoundingClientRect(), p = document.querySelector(".choice-popup").getBoundingClientRect(); return o.top >= p.top - 1 && o.bottom <= p.bottom + 1; }, last);
           if (!visible) problems.push(`${here}: the highlighted last option is scrolled out of view`);
@@ -108,9 +113,7 @@ try {
           if (document.documentElement.scrollHeight > innerHeight + 4) { scrollBy(0, 40); return true; }
           return false;
         });
-        await page.waitForTimeout(150);
-        const stillOpen = await popup.count();
-        if (scrolled && stillOpen) problems.push(`${here}: the page scrolled but the open list stayed behind`);
+        if (scrolled && !(await within(2000, async () => !(await popup.count())))) problems.push(`${here}: the page scrolled but the open list stayed behind`);
         if (!scrolled) { if (await popup.count()) await page.keyboard.press("Escape"); }
         if (await popup.count()) await page.keyboard.press("Escape");
         if (await popup.count()) problems.push(`${here}: Escape does not close the list`);
@@ -180,13 +183,12 @@ try {
       const more = await popup.locator("[role=option]:not([aria-disabled=true])").count() > 1;
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
-      await page.waitForTimeout(60);
-      if (await popup.count()) problems.push(`“${name}” opened with the mouse: Return does not choose`);
-      if (more && await trigger.getAttribute("data-value") === before) problems.push(`“${name}” opened with the mouse: the arrow keys do nothing`);
+      if (!(await within(2000, async () => !(await popup.count())))) problems.push(`“${name}” opened with the mouse: Return does not choose`);
+      if (more && !(await within(2000, async () => (await trigger.getAttribute("data-value")) !== before))) problems.push(`“${name}” opened with the mouse: the arrow keys do nothing`);
       if (await popup.count()) await page.mouse.click(5, 845);
       await trigger.click();
       await page.keyboard.press("Escape");
-      if (await popup.count()) problems.push(`“${name}” opened with the mouse: Escape does not close it`);
+      if (!(await within(2000, async () => !(await popup.count())))) problems.push(`“${name}” opened with the mouse: Escape does not close it`);
       tried++;
     }
     assert(tried, "no list was tried with the mouse");

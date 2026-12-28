@@ -1210,20 +1210,20 @@ pub(super) fn rename(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         return Ok(());
     }
     // In place: every target must be free, apart from names this batch
-    // itself gives up. Two phases through unique temporary names make swaps
-    // and case-only changes safe; any failure puts every name back.
-    let sources: HashSet<String> = plan
-        .iter()
-        .map(|(p, _)| p.to_string_lossy().to_lowercase())
-        .collect();
-    for (input, name) in &plan {
-        let target = input.with_file_name(name);
-        if target.exists() && !sources.contains(&target.to_string_lossy().to_lowercase()) {
+    // itself gives up.
+    let folded = |path: &Path| path.to_string_lossy().to_lowercase();
+    let sources: HashSet<String> = plan.iter().map(|(p, _)| folded(p)).collect();
+    let targets: Vec<PathBuf> = plan.iter().map(|(p, n)| p.with_file_name(n)).collect();
+    for ((_, name), target) in plan.iter().zip(&targets) {
+        if target.exists() && !sources.contains(&folded(target)) {
             return Err(Error::InvalidOptions(format!(
                 "{name} already exists in that folder. Nothing was renamed."
             )));
         }
     }
+    // A name another file of the batch still has is taken in two steps, through
+    // a temporary name, which makes swaps and case-only changes safe. All other
+    // files change name in one step, so a crash can't leave them half renamed.
     let token = format!(
         "{:x}",
         u64::from(std::process::id())
@@ -1232,31 +1232,71 @@ pub(super) fn rename(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
                 .map(|d| d.as_nanos() as u64)
                 .unwrap_or(0)
     );
-    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let temporary = |i: usize| {
+        plan[i]
+            .0
+            .with_file_name(format!(".filewirl-rename-{token}-{i}"))
+    };
+    let waits: Vec<bool> = targets
+        .iter()
+        .map(|t| sources.contains(&folded(t)))
+        .collect();
+    // Where each file is now.
+    let mut moved: Vec<PathBuf> = plan.iter().map(|(p, _)| p.clone()).collect();
     let result = (|| -> Result<(), Error> {
-        for (i, (input, _)) in plan.iter().enumerate() {
+        for i in (0..total).filter(|&i| waits[i]) {
             ctx.cancel.check()?;
-            let temp = input.with_file_name(format!(".filewirl-rename-{token}-{i}"));
-            crate::output::rename_exclusive(input, &temp)?;
-            moved.push((input.clone(), temp));
+            crate::output::rename_exclusive(&moved[i], &temporary(i))?;
+            moved[i] = temporary(i);
         }
-        for (i, (input, name)) in plan.iter().enumerate() {
-            ctx.step("Renaming", i, total);
-            let temp = moved[i].1.clone();
-            let target = input.with_file_name(name);
-            crate::output::rename_exclusive(&temp, &target)?;
-            moved[i].1 = target;
+        let order = (0..total).filter(|&i| !waits[i]);
+        for (done, i) in order.chain((0..total).filter(|&i| waits[i])).enumerate() {
+            ctx.step("Renaming", done, total);
+            ctx.cancel.check()?;
+            crate::output::rename_exclusive(&moved[i], &targets[i])?;
+            moved[i] = targets[i].clone();
         }
         Ok(())
     })();
     if let Err(e) = result {
-        for (original, current) in moved.iter().rev() {
-            let _ = crate::output::rename_exclusive(current, original);
+        // New names are given up first, because they may be the old name of
+        // another file in the batch.
+        for (i, now) in moved.iter_mut().enumerate() {
+            let held = temporary(i);
+            if *now == targets[i]
+                && *now != plan[i].0
+                && crate::output::rename_exclusive(now, &held).is_ok()
+            {
+                *now = held;
+            }
         }
-        return Err(e);
+        let mut stranded = Vec::new();
+        for ((original, _), now) in plan.iter().zip(&moved) {
+            if now != original && crate::output::rename_exclusive(now, original).is_err() {
+                stranded.push(format!(
+                    "{} is now {}",
+                    display_name(original),
+                    display_name(now)
+                ));
+            }
+        }
+        if stranded.is_empty() {
+            return Err(e);
+        }
+        let more = stranded.len().saturating_sub(5);
+        stranded.truncate(5);
+        return Err(Error::InvalidInput(format!(
+            "The rename stopped ({e}) and some files couldn't get their old names back, because something else has taken them. No file was lost: {}{}.",
+            stranded.join(", "),
+            if more > 0 {
+                format!(", and {more} more")
+            } else {
+                String::new()
+            }
+        )));
     }
     ctx.step("Renaming", total, total);
-    for (_, path) in &moved {
+    for path in &moved {
         done.outputs.push(super::FileToolOutput {
             bytes: fs::metadata(path).map(|m| m.len()).unwrap_or(0),
             path: path.clone(),
@@ -1276,8 +1316,8 @@ pub(super) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     let [input] = ctx.inputs() else {
         return Err(Error::InvalidInput("Choose one file to split.".into()));
     };
-    let part = ctx.options().part_bytes.unwrap_or(100 * 1024 * 1024);
-    if part < 1024 {
+    let part = ctx.options().part_bytes.unwrap_or(100_000_000);
+    if part < 1000 {
         return Err(Error::InvalidOptions("Parts must be at least 1 KB.".into()));
     }
     let len = fs::metadata(input)?.len();
@@ -1345,10 +1385,9 @@ pub(super) fn join(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
     let mut parts: Vec<&PathBuf> = ctx
         .inputs()
         .iter()
-        // `._name.001` is the companion macOS keeps on exFAT and FAT drives.
         .filter(|p| {
             super::extension(p).chars().all(|c| c.is_ascii_digit())
-                && !display_name(p).starts_with("._")
+                && !crate::output::is_companion(p)
         })
         .collect();
     if parts.len() < 2 {
@@ -1396,23 +1435,43 @@ pub(super) fn join(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
     ctx.step("Joining", parts.len(), parts.len());
     let digest = hex(&hasher.finalize());
     // A manifest written by Split names the whole file; check against it.
-    let manifest = parts[0].with_file_name(format!("{joined}.sha256"));
-    if let Ok(text) = fs::read_to_string(&manifest) {
-        let expected = text.lines().find_map(|l| {
-            l.split_once("  ")
-                .filter(|(_, n)| *n == joined)
-                .map(|(h, _)| h.to_owned())
+    let manifest = format!("{joined}.sha256");
+    let expected = ctx
+        .inputs()
+        .iter()
+        .filter(|p| display_name(p) == manifest)
+        .cloned()
+        .chain([parts[0].with_file_name(&manifest)])
+        .filter_map(|p| fs::read_to_string(p).ok())
+        .find_map(|text| {
+            text.lines().find_map(|l| {
+                l.split_once("  ")
+                    .filter(|(_, n)| *n == joined)
+                    .map(|(h, _)| h.to_owned())
+            })
         });
-        match expected {
-            Some(h) if h == digest => done
-                .notices
-                .push("The joined file matches the checksum Split recorded.".into()),
-            Some(_) => {
-                return Err(Error::InvalidInput(
-                    "The joined file doesn't match the checksum recorded when it was split. A part is damaged or from another file.".into(),
-                ));
-            }
-            None => {}
+    match expected {
+        Some(h) if h == digest => done
+            .notices
+            .push("The joined file matches the checksum Split recorded.".into()),
+        Some(_) => {
+            return Err(Error::InvalidInput(
+                "The joined file doesn't match the checksum recorded when it was split. A part is missing, damaged or from another file.".into(),
+            ));
+        }
+        // Without it nothing says how many parts there were. Only the last one
+        // is normally smaller, which is the best hint left.
+        None => {
+            let size = |p: &Path| fs::metadata(p).map(|m| m.len()).ok();
+            let whole = size(parts[0]) == size(parts[parts.len() - 1]);
+            done.notices.push(format!(
+                "Not checked: {manifest} wasn't found beside the parts, so Filewirl can't tell whether this is the whole file. {}",
+                if whole {
+                    "The last part is as large as the first, so a later part may be missing."
+                } else {
+                    "Open the joined file and check it before you delete the parts."
+                }
+            ));
         }
     }
     let (stem_name, ext) = match joined.rsplit_once('.') {
@@ -1816,5 +1875,106 @@ mod tests {
             assert!(text.replace('\\', "/").contains(line), "{line}: {text}");
         }
         assert!(done.notices.iter().any(|n| n.contains("Folder totals")));
+    }
+
+    /// Everything in a folder, by name, with its contents.
+    fn listing(folder: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut found: Vec<_> = fs::read_dir(folder)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .map(|p| (display_name(&p), fs::read(&p).unwrap()))
+            .collect();
+        found.sort();
+        found
+    }
+
+    /// Renames `1`, `2` and `3` to one more than they are, and runs `meddle`
+    /// before each file is moved to its new name.
+    fn rename_chain(folder: &Path, meddle: &(dyn Fn(usize) + Sync)) -> Result<(), Error> {
+        let inputs = ["1", "2", "3"].map(|n| folder.join(format!("{n}.txt")));
+        let options = FileToolOptions {
+            pattern: Some("{n}".into()),
+            start_number: Some(2),
+            digits: Some(1),
+            in_place: Some(true),
+            ..Default::default()
+        };
+        super::super::run_file_tool(
+            &request("batch-rename", inputs.into(), options),
+            &crate::Cancellation::default(),
+            &|p| {
+                if p.stage == "Renaming" {
+                    meddle(p.completed);
+                }
+            },
+        )
+        .map(drop)
+    }
+
+    #[test]
+    fn a_chain_of_names_is_renamed_or_put_back_whole() {
+        let fill = || {
+            let dir = tempfile::tempdir().unwrap();
+            for n in ["1", "2", "3"] {
+                write(dir.path(), &format!("{n}.txt"), n.as_bytes());
+            }
+            dir
+        };
+        let entry = |n: &str, c: &str| (format!("{n}.txt"), c.as_bytes().to_vec());
+
+        let dir = fill();
+        rename_chain(dir.path(), &|_| {}).unwrap();
+        assert_eq!(
+            listing(dir.path()),
+            [entry("2", "1"), entry("3", "2"), entry("4", "3")]
+        );
+
+        // Another program takes the last free name just before it is needed.
+        for at in 0..3 {
+            let dir = fill();
+            let taken = ["4.txt", "2.txt", "3.txt"][at];
+            let failed = rename_chain(dir.path(), &|step| {
+                if step == at {
+                    write(dir.path(), taken, b"other");
+                }
+            });
+            let message = failed.unwrap_err().to_string();
+            let found = listing(dir.path());
+            assert!(found.iter().any(|(n, c)| n == taken && c == b"other"));
+            for n in ["1", "2", "3"] {
+                let (name, _) = found.iter().find(|(_, c)| c == n.as_bytes()).unwrap();
+                if format!("{n}.txt") == taken {
+                    assert!(message.contains(name.as_str()), "{message}");
+                } else {
+                    assert_eq!(*name, format!("{n}.txt"), "step {at}: {message}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn joining_without_the_manifest_says_it_was_not_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = write(dir.path(), "._data", &[7; 3000]);
+        let options = FileToolOptions {
+            part_bytes: Some(1024),
+            ..Default::default()
+        };
+        let made = run(&request("file-split", vec![input], options)).unwrap();
+        let folder = made.outputs[0].path.clone();
+        let part = |n: u32| folder.join(format!("._data.00{n}"));
+        let join = |parts: Vec<PathBuf>| run(&request("file-join", parts, Default::default()));
+
+        // A name that starts with `._` is still the person's own file.
+        let whole = join(vec![part(1), part(2), part(3)]).unwrap();
+        assert_eq!(whole.source_bytes, 3000);
+        assert!(whole.notices[0].contains("matches"), "{:?}", whole.notices);
+        assert!(join(vec![part(1), part(2)]).is_err(), "the manifest knows");
+
+        fs::remove_file(folder.join("._data.sha256")).unwrap();
+        let cut = join(vec![part(1), part(2)]).unwrap();
+        assert!(cut.notices[0].contains("a later part may be missing"));
+        let all = join(vec![part(1), part(2), part(3)]).unwrap();
+        assert!(all.notices[0].starts_with("Not checked"));
     }
 }

@@ -63,6 +63,7 @@ pub(crate) fn run(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Err
             request.passwords = passwords.clone();
             request.pages = vec![PdfPageRun(0, 1, pages, 0)];
             request.output_dir = Some(scratch.path().to_path_buf());
+            request.options.repack = true;
             request.options.images = images;
             request.options.name = Some(format!("step{step}"));
             let written = edit_pdfs(&request, ctx.cancel, &|_| {})?;
@@ -87,6 +88,10 @@ pub(crate) fn run(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Err
             .filter(|_| total == 1)
             .unwrap_or_else(|| format!("{}-compressed", stem(input)));
         ctx.publish(done, &bytes, input, "pdf", Some(&name))?;
+        for note in &written.notes {
+            done.notices
+                .push(format!("{}: {note}", display_name(input)));
+        }
         done.notices.push(match images {
             None => format!(
                 "{}: {} with every picture unchanged.",

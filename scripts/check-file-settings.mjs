@@ -7,6 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { chooseOption, chosenOption, offeredOptions } from "./choose-option.mjs";
+import { soon } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
@@ -48,14 +49,14 @@ try {
         if (command === "preview_table") await new Promise((done) => setTimeout(done, window.__previewDelay ?? 0));
         if (command === "preview_table") return { sheets: ["one"], sheet: "one", rows: [["a"]], total_rows: 1, total_columns: 1, delimiter: ",", notices: [] };
         if (command === "history_list") return { enabled: false, retention_days: 30, available: true, entries: [] };
-        if (command === "audio_outputs") await new Promise((done) => setTimeout(done, window.__slowEngine ?? 0));
+        if (command === "audio_outputs") { await new Promise((done) => setTimeout(done, window.__slowEngine ?? 0)); window.__said = true; }
         if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a"];
         // Fewer than the registry lists, as an engine without some encoders would.
         if (command === "video_outputs") return ["webm", "mkv", "mp4", "gif"];
         // As on macOS, where the system rather than the engine writes MP4.
         if (command === "system_video_outputs") return ["mp4"];
         if (command === "video_codecs") return ["hevc", "prores"];
-        if (command === "media_preview") return { seconds: 90, details: [["Duration", "01:30"]], frame: null, peaks: [10, 200, 90] };
+        if (command === "media_preview") return { seconds: window.__seconds ?? 90, details: [["Duration", "01:30"], ["Frame rate", "30 fps"]], frame: null, peaks: [10, 200, 90] };
         if (command === "clear_documents") return null;
         // Previews list contents or tags without writing, as the engine does.
         if (command === "run_file_tool" && args.options.preview) {
@@ -66,7 +67,7 @@ try {
         }
         if (command === "run_file_tool") {
           window.__run = { tool: args.tool, options: args.options };
-          return { outputs: [{ id: "o", name: "out", bytes: 1, directory: false }], source_bytes: 1, notices: [] };
+          return { outputs: [{ id: "o", name: "out", bytes: window.__saved ?? 1, directory: false }], source_bytes: 1, notices: [] };
         }
         return null;
       },
@@ -76,7 +77,9 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
-  const settings = page.getByRole("complementary", { name: "Settings", exact: true });
+  const settings = page.getByRole("complementary", { name: "Settings", exact: true })
+    // Under 980px the drawer is a dialog.
+    .or(page.getByRole("dialog", { name: "Settings", exact: true }));
   const saveAs = settings.getByLabel("Save as");
   const open = async (title, format, query = title) => {
     await page.keyboard.press("Control+k");
@@ -93,6 +96,8 @@ try {
     // Under 980px the settings are a drawer opened from the workspace.
     if ((page.viewportSize()?.width ?? 1280) < 980) await page.locator(".tw-settings-open").click();
     await settings.waitFor();
+    await page.locator(".tool-action-bar button.primary").first().waitFor(); // the files are in, and the settings follow them
+    await page.waitForTimeout(60);
   };
   const run = async () => {
     await page.evaluate(() => (window.__run = null));
@@ -112,7 +117,7 @@ try {
   await chooseOption(saveAs, "tsv");
   assert.deepEqual(await run(), { to: "tsv", trim: true, dedupe: true, drop_empty: true });
   await open("Merge CSV files", "tsv");
-  assert.equal(await chosenOption(saveAs), "tsv", "TSV input stays TSV");
+  await soon(() => chosenOption(saveAs), "tsv", "TSV input stays TSV");
   await chooseOption(saveAs, "csv");
   assert.equal((await run()).to, "csv");
   await open("Split CSV", "csv");
@@ -142,8 +147,8 @@ try {
   await chooseOption(saveAs, "tar");
   assert.equal(await settings.getByLabel("Compression").count(), 0);
   await settings.getByRole("button", { name: "Reset", exact: true }).click();
-  assert.equal(await chosenOption(saveAs), "zip");
-  assert.equal(await chosenOption(settings.getByLabel("Compression")), "6");
+  await soon(() => chosenOption(saveAs), "zip");
+  await soon(() => chosenOption(settings.getByLabel("Compression")), "6");
 
   // A format with no stored mode drops "None".
   await chooseOption(settings.getByLabel("Compression"), "0");
@@ -166,7 +171,7 @@ try {
   assert.ok(bar.inWindow, `the action bar leaves the window ${JSON.stringify(bar)}`);
   assert.ok(!bar.coversPanel, `the action bar covers the settings panel ${JSON.stringify(bar)}`);
 
-  // Video: only writable formats, a keyboard trim bar and honest quality.
+  // Video: only writable formats, trimming by keyboard and honest quality.
   await open("Convert video", "mp4");
   assert.deepEqual(await offeredOptions(saveAs), ["mp4", "webm", "mkv", "gif"]);
   // The engine hands other videos to a Mac's converter, so an MKV can become an MP4.
@@ -190,7 +195,7 @@ try {
   await page.keyboard.press("PageDown");
   await chooseOption(saveAs, "webm");
   let sent = await run();
-  assert.equal(sent.start, 5.1);
+  assert.equal(sent.start, 5.03, "one picture past five seconds");
   assert.equal(sent.end, 85);
   assert.equal(sent.quality, "balanced");
   assert.equal("video_bitrate" in sent, false);
@@ -204,6 +209,31 @@ try {
   await videoRate.fill("4000");
   sent = await run();
   assert.deepEqual([sent.quality, sent.video_bitrate], ["high", 4000]);
+
+  // A length that is not a whole tenth: the end handle still reaches the end,
+  // from the keyboard and by dragging, so nothing is cut off unasked.
+  await page.evaluate(() => (window.__seconds = 1.448));
+  await open("Video to audio", "mp4");
+  const short = page.getByRole("group", { name: "Preview of one.mp4" });
+  await short.getByText("Drag either end to trim · 0:01.45").waitFor();
+  const lastHandle = short.getByRole("slider", { name: "Trim end" });
+  await lastHandle.focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  assert.equal((await run()).end, 1.4, "two pictures off the end");
+  await lastHandle.focus();
+  await page.keyboard.press("End");
+  assert.equal((await run()).end ?? null, null, "End restores the whole length");
+  const line = await short.locator(".timeline").boundingBox(), middle = line.y + line.height / 2;
+  for (const [x, wanted] of [[0.5, "cut"], [1, "whole"]]) {
+    const handle = await short.locator('[data-handle="end"]').boundingBox();
+    await page.mouse.move(handle.x + handle.width / 2, middle);
+    await page.mouse.down();
+    await page.mouse.move(line.x + line.width * x + 8, middle, { steps: 4 });
+    await page.mouse.up();
+    assert.equal((await run()).end == null ? "whole" : "cut", wanted, `dragged to ${x}`);
+  }
+  await page.evaluate(() => delete window.__seconds);
 
   await open("Convert audio", "wav");
   await chooseOption(saveAs, "mp3");
@@ -243,7 +273,7 @@ try {
   const frame = page.getByRole("slider", { name: "Frame time" });
   await frame.focus();
   await page.keyboard.press("ArrowRight");
-  assert.equal((await run()).start, 0.1);
+  assert.equal((await run()).start, 0.03, "the second picture");
   await chooseOption(settings.getByLabel("Save", { exact: true }), "many");
   await settings.getByLabel("Pictures per second").fill("60");
   assert.equal(await page.locator(".tool-action-bar button.primary").isDisabled(), true, "not silently lowered to 30");
@@ -346,16 +376,16 @@ try {
   // Shared controls. A part size has a unit, common sizes and a limit.
   await page.evaluate(() => (window.__count = 2));
   await page.evaluate(() => (window.__count = 1));
-  await page.evaluate(() => (window.__bytes = 3000 * 1048576));
+  await page.evaluate(() => (window.__bytes = 3000 * 1_000_000));
   await open("Split a file", "csv", "split a file into parts");
-  assert.equal((await run()).part_bytes, 100 * 1048576);
+  assert.equal((await run()).part_bytes, 100 * 1_000_000);
   await chooseOption(settings.getByRole("radiogroup", { name: "Common part sizes" }), "25");
-  assert.equal((await run()).part_bytes, 25 * 1048576);
+  assert.equal((await run()).part_bytes, 25 * 1_000_000);
   const size = settings.getByRole("spinbutton", { name: "Part size" });
   await settings.getByRole("radiogroup", { name: "Part size unit" }).getByRole("radio", { name: "GB" }).check();
   assert.equal(await size.inputValue(), "0.025", "changing the unit keeps the size");
   await size.fill("2");
-  assert.equal((await run()).part_bytes, 2000 * 1048576);
+  assert.equal((await run()).part_bytes, 2000 * 1_000_000);
   await size.fill("0");
   assert.equal(await size.getAttribute("aria-invalid"), "true");
   assert(await page.locator(".tool-action-bar button.primary").isDisabled());
@@ -363,10 +393,17 @@ try {
   await page.getByText(/is smaller than one part/).first().waitFor();
   assert(await page.locator(".tool-action-bar button.primary").isDisabled(), "one part is no split");
   // A small file starts with a part size that splits it.
-  await page.evaluate(() => (window.__bytes = 6 * 1048576));
+  await page.evaluate(() => (window.__bytes = 6 * 1_000_000));
   await open("Split a file", "csv", "split a file into parts");
-  assert.equal((await run()).part_bytes, 3 * 1048576);
+  assert.equal((await run()).part_bytes, 3 * 1_000_000);
   await page.evaluate(() => delete window.__bytes);
+  // A result counts 1 MB as 1,000,000 bytes, as History and Finder do.
+  await page.evaluate(() => (window.__saved = 9_837_566));
+  await open("Check an archive", "zip", "check zip for damage");
+  await page.locator(".tool-action-bar button.primary").click();
+  await page.getByText(/\b9\.8 MB/).first().waitFor();
+  await page.getByRole("button", { name: "Change settings and run again" }).click();
+  await page.evaluate(() => delete window.__saved);
 
   // A stepper moves by buttons and keys, explains a bad value and resets.
   await open("Split CSV", "csv");
@@ -415,7 +452,8 @@ try {
     await page.reload();
     await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
     await open("Convert audio", "wav", query);
-    await page.waitForTimeout(700);
+    await page.waitForFunction(() => window.__said); // the engine has answered
+    await page.waitForTimeout(200);
     assert.equal((await run()).to, format, `“${query}” with a slow engine`);
   }
 

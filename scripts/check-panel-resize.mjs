@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit, firefox } from "../website/node_modules/playwright/index.mjs";
+import { still } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
@@ -89,14 +90,7 @@ for (const name of which) {
     // 4. Rapid repeated drags leave no stuck state.
     for (let k = 0; k < 15; k++) {
       // The panel eases to its new width after each drag; aim at the handle once it has settled.
-      let b = await handle.boundingBox();
-      for (let i = 0; i < 20; i++) {
-        await page.waitForTimeout(40);
-        const next = await handle.boundingBox();
-        const settled = Math.abs(next.x - b.x) < 0.5;
-        b = next;
-        if (settled) break;
-      }
+      const b = await still(() => handle.boundingBox(), 120);
       await page.mouse.move(b.x + 3, b.y + 100);
       await page.mouse.down();
       await page.mouse.move(b.x + 3 + (k % 2 ? -20 : 20), b.y + 300);

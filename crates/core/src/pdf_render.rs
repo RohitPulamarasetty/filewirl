@@ -17,10 +17,9 @@ use std::{collections::BTreeSet, fs::OpenOptions, io::Write};
 
 /// Most pages drawn in one request.
 pub const MAX_RENDER_PAGES: usize = 64;
-/// The base64 pictures of one reply stay under this many bytes, so a reply
-/// fits the worker's line limit. Pages that don't fit are left for a later
-/// request.
-const REPLY_BUDGET: usize = 180 * 1024;
+/// The base64 pictures of one reply stay under this many bytes, well inside the
+/// 32 MiB line Studio reads. Pages that don't fit are left for a later request.
+const REPLY_BUDGET: usize = 6 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfPagePicture {
@@ -293,6 +292,7 @@ pub(crate) fn export_images(
             &directory,
             extension,
             Some(&name(chosen[0])),
+            output::Audience::of([&path]),
             cancel,
         )?;
         return Ok(PdfToolCompleted {
@@ -339,7 +339,13 @@ pub(crate) fn export_images(
     crate::codec::unchanged(&path, &before)?;
     let mut folder = stem;
     folder.push("-images");
-    let output = output::commit_directory(stage, &directory, &folder, cancel)?;
+    let output = output::commit_directory(
+        stage,
+        &directory,
+        &folder,
+        output::Audience::of([&path]),
+        cancel,
+    )?;
     Ok(PdfToolCompleted {
         output,
         files: total as u32,

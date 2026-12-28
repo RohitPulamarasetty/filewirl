@@ -27,7 +27,7 @@ Merge, organise, split, extract, rotate, crop, resize, compress, sign, fill, red
 - Redaction turns each marked page into a picture. Check the saved file before you share it.
 - Crop hides the margins without deleting what is in them.
 - Extracted text follows the order in the file, so columns and tables may come out mixed.
-- Read text in scans uses your system's recogniser and its languages. It is good with clean print and poor with handwriting. Linux needs Tesseract.
+- Read text in scans uses your system's recogniser and its languages. It is good with clean print and poor with handwriting. The Linux packages include Tesseract for English; install your distribution's for more languages.
 - Pages per sheet doesn't carry over links, bookmarks or form fields.
 - Repair saves the pages that can still be read. It can't bring back lost data.
 - Limits: 1 GiB per file, 4 GiB per job, 50,000 pages.

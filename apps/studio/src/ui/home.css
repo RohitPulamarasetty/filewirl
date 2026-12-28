@@ -155,7 +155,10 @@
   .studio .home { padding: var(--s-4) var(--s-4) var(--s-8); gap: var(--s-6); }
   .hm-hero { border-radius: var(--r-xl); padding: var(--s-4); }
   .hm-lede { font-size: var(--t-md); }
-  .hm-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .studio .home { grid-template-columns: minmax(0, 1fr); }
+  .hm-bento { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }
+  .hm-tile { overflow-wrap: anywhere; }
+  .hm-head { flex-wrap: wrap; gap: var(--s-1, 4px) var(--s-3); }
   .hm-pair > section { padding: var(--s-4); }
   .hm-last { grid-template-columns: auto minmax(0, 1fr); }
   .hm-last-actions, .hm-last .hm-tag { grid-column: 1 / -1; justify-self: start; }

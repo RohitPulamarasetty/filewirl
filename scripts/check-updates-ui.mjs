@@ -8,6 +8,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { soon } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
@@ -176,12 +177,12 @@ try {
     await pane(page).getByText("Faster PDF merging.").waitFor({ state: "attached" });
     await pane(page).getByRole("button", { name: "Download update", exact: true }).click();
     await pane(page).getByText("Version 0.2.0 is downloaded and verified.").waitFor();
-    assert.deepEqual(await calls(page, "download_update"), [{ installOnQuit: false }]);
+    await soon(() => calls(page, "download_update"), [{ installOnQuit: false }]);
     await pane(page).getByRole("checkbox", { name: "Install when I quit" }).check();
-    assert.deepEqual(await calls(page, "set_install_on_quit"), [{ enabled: true }]);
+    await soon(() => calls(page, "set_install_on_quit"), [{ enabled: true }]);
     await axe(page, "Settings with a ready update");
     await pane(page).getByRole("button", { name: "Restart to update", exact: true }).click();
-    assert.equal((await calls(page, "install_update")).length, 1);
+    await soon(async () => (await calls(page, "install_update")).length, 1);
     await context.close();
   }
   // A ready update from an earlier run is shown at launch, and can be discarded.
@@ -199,7 +200,7 @@ try {
   {
     const { page, context } = await open(browser, { welcomed: true, mode: "auto", scenario: { installable: true } });
     await page.waitForFunction(() => window.__calls.some(([c]) => c === "download_update"));
-    assert.deepEqual(await calls(page, "download_update"), [{ installOnQuit: true }]);
+    await soon(() => calls(page, "download_update"), [{ installOnQuit: true }]);
     await context.close();
   }
   // Notify mode checks but never downloads.
@@ -221,7 +222,7 @@ try {
     assert.equal(await about.getByRole("button", { name: "Download update" }).count(), 0, "unverifiable updates are never downloaded in-app");
     await axe(page, "About with an update");
     await about.getByRole("button", { name: "Download from GitHub", exact: true }).click();
-    assert.deepEqual(await calls(page, "open_filewirl_page"), [{ page: "release:v0.2.0" }]);
+    await soon(() => calls(page, "open_filewirl_page"), [{ page: "release:v0.2.0" }]);
     await context.close();
   }
 

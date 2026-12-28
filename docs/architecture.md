@@ -23,6 +23,8 @@ A per-user lock decides how many jobs run at once, so Studio and Wirl don't comp
 
 Cancelling is cooperative. The worker checks between stages, between blocks and between encoder attempts, removes its temporary files and reports that it stopped. Some codec calls have to finish first.
 
+A tool that makes one result per file runs them one by one. A file that fails is listed with its reason and the rest go on. The job itself fails only when nothing could be made. If it is stopped half way, it reports the results already saved (`run_batch` in `crates/core/src/files/mod.rs`).
+
 ## Writing a file
 
 Every tool ends the same way:
@@ -54,7 +56,7 @@ Previews are scaled copies. The saved file is always made from the original.
 
 Redaction replaces each marked page with a picture of it, so the text underneath is gone and not only covered. Password protection uses AES-256.
 
-Reading text in scans asks the system for the words: Vision on macOS, Windows.Media.Ocr on Windows, or an installed Tesseract on Linux. The words are added as an invisible layer over the page.
+Reading text in scans asks the system for the words: Vision on macOS, Windows.Media.Ocr on Windows, and Tesseract on Linux, where the packages carry an English one (`filewirl-ocr`) and an installed one comes first. The words are added as an invisible layer over the page.
 
 ## Documents, sheets and data
 

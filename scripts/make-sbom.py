@@ -34,6 +34,10 @@ ENGINE = [
     ("LAME", "3.100", "LGPL-2.0-or-later", "https://lame.sourceforge.io/"),
     ("Opus", "1.5.2", "BSD-3-Clause", "https://opus-codec.org/"),
     ("libvpx", "1.15.2", "BSD-3-Clause", "https://github.com/webmproject/libvpx"),
+    # The separate filewirl-ocr program and its model, in the Linux packages.
+    ("Tesseract", "5.5.6", "Apache-2.0", "https://github.com/tesseract-ocr/tesseract"),
+    ("Leptonica", "1.87.0", "BSD-2-Clause", "https://github.com/DanBloomberg/leptonica"),
+    ("tessdata_fast English", "87416418657359cb625c412a48b6e1d6d41c29bd", "Apache-2.0", "https://github.com/tesseract-ocr/tessdata_fast"),
 ]
 FONTS = [
     ("Filewirl Sans", "1.0", "OFL-1.1", "https://github.com/github/mona-sans"),
@@ -111,6 +115,19 @@ def npm_components():
     return [found[key] for key in sorted(found)]
 
 
+def stale_notices():
+    """Crates whose shipped licence text is for another version than the lockfile has."""
+    stale = []
+    for lock, notices in [("Cargo.lock", "RUST-NOTICES.txt"), ("apps/studio/src-tauri/Cargo.lock", "STUDIO-RUST-NOTICES.txt")]:
+        locked = {}
+        for name, version in re.findall(r'^name = "(.+)"\nversion = "(.+)"$', (ROOT / lock).read_text(), re.M):
+            locked.setdefault(name, set()).add(version)
+        shipped = re.findall(r"^=+\n(\S+) (\S+)\nDeclared license:", (ROOT / "assets/licenses" / notices).read_text(), re.M)
+        assert shipped, f"{notices} lists nothing"
+        stale += [f"{notices}: {name} {version}" for name, version in shipped if version not in locked.get(name, ())]
+    return stale
+
+
 def build():
     components = cargo_components() + npm_components()
     problems = [f"{c['name']} {c['version']}: {c['licenses'][0]['expression']}"
@@ -144,6 +161,8 @@ def main():
     if args.check:
         if not OUTPUT.exists() or OUTPUT.read_text() != text:
             sys.exit("The SBOM is stale. Run scripts/make-sbom.py and regenerate the notices.")
+        if stale := stale_notices():
+            sys.exit("These notices are stale. Run scripts/collect-notices.py for both workspaces:\n  " + "\n  ".join(stale))
     else:
         OUTPUT.write_text(text)
     print(f"{len(json.loads(text)['components'])} components; every licence is on the allowed list.")

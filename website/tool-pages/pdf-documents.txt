@@ -3,7 +3,10 @@ Rearrange a PDF on a board of page thumbnails: drag pages, turn them, repeat the
 U: Put scanned pages back in order | Remove a blank or private page before sharing | Duplicate a form page that needs filling twice
 S: Choose a PDF | Drag, rotate, repeat or delete pages | Save a new PDF
 O: Page board = drag, turn, repeat or remove pages before anything is saved | Keep bookmarks = on by default | Compress losslessly = repacks the file without touching pictures | Document details = keep or remove title, author and keywords
+E: scan.pdf with page 3 upside down | Turn page 3, delete the blank page 6 | scan-edited.pdf with the pages as shown on the board
 L: A digital signature no longer validates once pages are changed | Password-protected files need the password first
+T: “This page order is too fragmented to save” = save it in two steps: larger moves first, then the rest.
+R: pdf-merge | pdf-extract | pdf-rotate
 Q: Can I undo a deletion? Yes, before saving. The source file is never edited.
 Q: Can the same page appear twice? Yes, repeat it on the board.
 
@@ -13,7 +16,10 @@ V: 0.8.0 | Join two or more PDFs into a single document, in the order you set.
 U: Combine a cover letter, CV and certificates | Put monthly statements into one yearly file | Assemble report chapters written separately
 S: Choose the PDFs | Drag them into order and check the total page count | Set document details, or blank pages for two-sided printing, if wanted | Merge
 O: Add a bookmark for each file = turns file names into chapters of the merged PDF | Keep bookmarks = keeps the ones already in your files | Compress losslessly = repacks the file without touching pictures | Document details = set or remove title, author and keywords
+E: cover.pdf (1 page) and report.pdf (12 pages) | Order as listed | cover-merged.pdf with 13 pages
 L: Digital signatures in the sources will not validate in the merged file | Up to 1,000 files and 50,000 pages per job
+T: “Choose PDFs with up to” = the total is over the page limit. Merge fewer files. | “A page refers to a PDF that isn't selected” = a file was removed or moved after you chose it. Add it again.
+R: pdf-split | pdf-organize | pdf-number | document-merge
 Q: Does the order of choosing matter? You can drag the files into any order before merging.
 Q: Is quality reduced? Pages are copied, not re-rendered, so text and vector art stay sharp.
 
@@ -23,7 +29,10 @@ V: 0.8.0 | Break a PDF into single pages, fixed-size chunks or ranges you type, 
 U: Separate a batch scan into one file per invoice | Cut a long manual into chapters | Send only pages 4 to 9 of a report
 S: Choose a PDF | Pick every page, every few pages, custom ranges, bookmarks or a size limit | Save the folder of new files
 O: Split into = single pages, groups of pages, ranges you type, bookmarked chapters, or parts under a file size | Pages per file = for groups of the same length | Ranges = such as 1-3, 5, 8-10 | Largest file = useful for an email or upload limit | Keep bookmarks = each part keeps the ones that belong to its pages
+E: statements.pdf with 12 pages | Every page | A folder named statements-split with 12 PDFs
 L: Splitting by bookmarks needs a PDF that has them; the tool does not guess where scanned documents start
+T: “This PDF has no bookmarks to split at” = split by pages or ranges instead. | “is larger than the size you chose on its own” = one page is bigger than your limit. Compress the PDF first.
+R: pdf-extract | pdf-merge
 Q: How do I write ranges? For example 1-3, 5, 8-10.
 Q: Are pages re-compressed? No, they are copied as they are.
 
@@ -32,7 +41,10 @@ Save PDF pages as PNG or JPEG pictures at the resolution you choose.
 U: Put a page into a slide or chat message | Make thumbnails of documents | Give a site that only accepts images a copy of a form
 S: Choose a PDF | Select the pages, format and DPI | Export
 O: Image format = PNG for sharp text, JPEG for smaller files | Resolution = low, medium, high, or an exact DPI | Pages to save = all, or the ones you list | JPEG quality = shown when you pick JPEG
+E: brochure.pdf with 8 pages | JPEG, 150 DPI | A folder named brochure-images with eight pictures
 L: The pictures are no longer selectable text | Very high DPI on large pages is limited to keep memory use safe, and up to 1,000 pages are exported at once
+T: “Choose a lower resolution” = the page is very large, so this resolution would make an enormous picture.
+R: images-pdf | pdf-extract
 Q: Which DPI should I pick? 150 suits screens; 300 suits printing.
 Q: PNG or JPEG? PNG keeps text crisp; JPEG is smaller for photographic pages.
 
@@ -41,7 +53,10 @@ Pick the pages you need and save them together as a new, smaller PDF.
 U: Share one chapter of a textbook you own | Keep only the signed pages of a contract scan | Pull a single certificate from a bundle
 S: Choose a PDF | Click pages or type their numbers | Save the new PDF
 O: Pages = click the pages or type their numbers, in the order you want them | Keep bookmarks = on by default | Compress losslessly = repacks the file without touching pictures | Document details = keep or remove title, author and keywords
+E: thesis.pdf | Pages 14-32 | thesis-edited.pdf with 19 pages
 L: A signature that covered the whole document will not validate on an extract
+T: “A page number is outside its PDF” = the PDF has fewer pages than you typed. Page 1 is the first sheet, whatever number is printed on it.
+R: pdf-split | pdf-organize
 Q: Do I get one file or many? One PDF with the chosen pages. Use Split PDF for separate files.
 Q: Is the original trimmed? No.
 
@@ -50,7 +65,10 @@ Turn all pages, or only the ones you choose, the right way up.
 U: Fix a scan that went through the feeder sideways | Turn landscape tables for reading on screen | Correct a few upside-down pages in the middle
 S: Choose a PDF | Select all or some pages and a turn | Save
 O: Turn = a quarter turn either way, or upside down | Pages = all of them, or only the ones you select | Compress losslessly = repacks the file without touching pictures
+E: landscape-scan.pdf | All pages, 90° clockwise | landscape-scan-edited.pdf, upright
 L: Rotation is in quarter turns; it does not straighten a slightly tilted scan
+T: Pages of a mixed scan turn the wrong way = select only the pages that need turning, then run it again for the others.
+R: pdf-organize | pdf-crop
 Q: Is the text still selectable? Yes. The page is turned, not turned into an image.
 Q: Will other readers show it rotated? Yes, the rotation is saved in the file.
 
@@ -59,7 +77,10 @@ Shrink a heavy PDF by re-compressing its pictures and repacking its structure, w
 U: Get a scanned contract under an email limit | Reduce a photo-rich brochure for download | Repack a bloated export without touching its images
 S: Choose a PDF | Pick how strongly to compress pictures, or lossless | Save and compare sizes
 O: Smallest = for email and the web; pictures look softer | Balanced = the default, a middle ground | High quality = for printing, with a smaller saving | Lossless = pictures stay exactly as they are and only the file structure is repacked
+E: photo-report.pdf, 38 MB | Balanced | photo-report-compressed.pdf, with both sizes shown
 L: Text-only PDFs are already compact and may barely shrink | Lower picture quality is visible when zoomed in
+T: “is already compact” = nothing would be gained, so nothing was saved. Choose a stronger setting if it has pictures. | Pictures look soft = choose High quality or Lossless.
+R: pdf-target-size | pdf-images | compress
 Q: Will text stay sharp? Yes, text and vector drawings are not converted to images.
 Q: What if the result is not smaller? Filewirl reports the sizes so you can keep the original.
 
@@ -68,7 +89,10 @@ Make a PDF fit a size limit for email or an upload form, lowering picture qualit
 U: Meet a 2 MB government portal limit | Attach a portfolio to an application | Send a scan through a mail server with a cap
 S: Choose a PDF | Enter the size limit and the lowest quality you accept | Run and check the result
 O: Common limits = 100 KB, 200 KB, 500 KB, 1 MB or 2 MB | Maximum size = any size in KB or MB | Lowest picture quality = Filewirl stops here and tells you, instead of saving something unreadable
+E: application.pdf, 6 MB | At most 2 MB | application-compressed.pdf under 2 MB
 L: A limit cannot always be met, for example when the file is mostly text or fonts; the tool says so | Heavily compressed scans can become hard to read
+T: “can't be made to fit” = the message gives the smallest size it could reach. Allow a lower picture quality, or split the PDF.
+R: pdf-compress | pdf-split
 Q: Does it split the file to fit? No. It only compresses.
 Q: Should I check the output? Yes, open it and zoom in on small print before sending.
 
@@ -77,7 +101,10 @@ Edit or remove the title, author, subject and keywords stored inside a PDF.
 U: Replace a template's old author name before publishing | Give a report a proper title for search | Strip document details before sharing
 S: Choose a PDF | Edit the fields or remove them | Save a new copy
 O: Title, author, subject and keywords = edit each one separately | Remove all = clears every field in one step | Compress losslessly = repacks the file without touching pictures
+E: draft.pdf that names its author | Clear Author, set a title | A copy with the new details
 L: Removing these details does not remove names written on the pages, comments or attachments
+T: The old name still shows = the program may read it from the pages or from comments, which this tool leaves alone.
+R: metadata | pdf-redact
 Q: Why does my PDF show the wrong title in the browser tab? Browsers read the stored title. Change it here.
 Q: Is the page content touched? No.
 
@@ -86,7 +113,10 @@ Require a password to open a PDF, using AES-256 encryption.
 U: Send payslips or medical letters more safely | Lock a draft before it leaves your computer | Restrict printing or copying in readers that honour it
 S: Choose a PDF | Enter the password twice and set permissions | Save the protected copy
 O: Password = needed to open the copy | Owner password = a second password that keeps control of these rights | Allow printing = on by default | Allow copying text and pictures = on by default | Allow editing = off by default
+E: payslip.pdf | Password to open | payslip-protected.pdf that asks for the password
 L: A forgotten password cannot be recovered | Printing and copying restrictions are requests that some software ignores; the open password is the real protection
+T: “Use a password of 1 to 127 bytes” = the password is too long; accented letters count more than once.
+R: pdf-unlock | pdf-redact | archive-create
 Q: Is the password stored? No. It is used for the job and not saved.
 Q: Does the original stay unprotected? Yes, so delete or secure it yourself if that matters.
 
@@ -95,7 +125,10 @@ Save a copy of a protected PDF without its password, when you know the password.
 U: Stop typing the password on your own bank statements | Prepare a protected file for merging | Archive documents in open form
 S: Choose the protected PDF | Enter its password | Save the unlocked copy
 O: Password = the one that opens the PDF; Filewirl does not guess or break passwords | Compress losslessly = repacks the file without touching pictures | Document details = keep or remove title, author and keywords
+E: statement.pdf and its password | Enter the password | statement-unlocked.pdf that opens without it
 L: It does not guess, crack or bypass unknown passwords
+T: “That password doesn't open this PDF” = check capitals and the keyboard language. Banks often use a date of birth or account number. | “This PDF uses a kind of protection Filewirl can't open” = it is tied to an account or certificate.
+R: pdf-protect | pdf-repair
 Q: I forgot the password. Can this help? No.
 Q: Is the unlocked copy the same document? The pages are the same; only the encryption is removed.
 
@@ -105,7 +138,10 @@ V: 0.8.0 | Add page numbers such as 3 or Page 3 of 12 in any corner.
 U: Number an assignment before submission | Paginate a merged bundle | Start numbering after a cover page
 S: Choose a PDF | Set the format, position, size and starting number | Skip the first page if needed | Save
 O: Style = 3, Page 3, 3 / 12, Page 3 of 12, Bates numbers, or your own format | Digits = pad the number for case or invoice stamps such as ABC-000041 | Start at = continue numbering from another document | Position, size and colour = nine places on the page | Don’t number the first page = for a cover
+E: manual.pdf with a cover | Bottom centre, start on page 2 | manual-numbered.pdf
 L: Numbers are added on top; numbers already printed on the pages stay
+T: “The page number format needs {n}” = {n} stands for the number. Try Page {n} of {total}. | Numbers cover the text = move them to another corner or reduce the margin.
+R: pdf-header-footer | pdf-merge
 Q: Can numbering begin at a different value? Yes.
 Q: Where can the number go? Choose the position, and set the size to suit the page.
 
@@ -115,7 +151,10 @@ V: 0.8.0 | Stamp text such as DRAFT or CONFIDENTIAL across the pages of a PDF.
 U: Mark a draft contract | Label copies sent to a named reviewer | Stamp internal reports
 S: Choose a PDF | Type the text and set size, opacity, angle and position | Pick pages and save
 O: Text, size, opacity and colour = from a pale DRAFT to a clear label | Direction = straight, or at the angle you set | Repeat over the page = with the spacing you choose | Layer = over the page, or under its text | Pages to watermark = all, or only some
+E: offer.pdf | DRAFT, 45°, 15% | offer-watermarked.pdf with the word across every page
 L: A text stamp can be removed by someone with a PDF editor; it is a label, not protection
+T: “No font on this computer can draw some of the characters” = the text has characters no installed font has. Change it.
+R: pdf-image-watermark | pdf-header-footer | pdf-protect
 Q: Can I stamp only the first page? Yes, choose the pages.
 Q: Can the stamp be faint? Yes, lower the opacity so the page stays readable.
 
@@ -124,7 +163,10 @@ Place a faint logo or picture on every page, or on a range of pages.
 U: Brand a proposal with a company logo | Add a seal image to a certificate draft | Put a background mark on handouts
 S: Choose a PDF and a picture | Set scale, opacity and pages | Save
 O: Picture = a logo or stamp from your computer | Size = as a share of the page width | Opacity = 25% by default, so the page stays readable | Pages = all, or only some
+E: offer.pdf and logo.png | Top right, 20% of the width | offer-watermarked.pdf with the logo on every page
 L: A picture stamp can be removed with editing software | Large logo files make the PDF bigger
+T: “Choose a readable PNG or JPEG picture up to 8192 pixels a side” = convert or resize the logo first. | The logo has a white box = use a PNG with a transparent background.
+R: pdf-watermark | watermark
 Q: Does transparency in my PNG work? Yes.
 Q: Is this a digital signature? No.
 
@@ -133,7 +175,10 @@ Draw, type or upload a signature and place it on the page along with text, pictu
 U: Sign a form without printing it | Add a date and initials to each agreement page | Annotate a draft with highlights and notes
 S: Choose a PDF | Create the signature and position it | Add any text or highlights | Save a new copy
 O: Signature and initials = draw, type or use a picture of yours | Date, text and picture = place them anywhere on a page | Mark up = highlight, underline, strike out, pen, lines, arrows, shapes and notes | Pages = put an item on this page, every page or a range
+E: lease.pdf and a drawn signature | Place it on the last page | lease-marked.pdf with the signature in that place
 L: This is a visual signature, not a certificate-based digital signature; it does not prove who signed
+T: “An item's text, size or opacity is out of range” = make the item smaller or its text shorter. | “that signature will no longer verify” = the PDF was signed with a certificate, and any change breaks that.
+R: pdf-fill | pdf-protect
 Q: Is it legally valid? That depends on your jurisdiction and the recipient. Ask them what they accept.
 Q: Is my signature image uploaded? No.
 
@@ -142,7 +187,10 @@ Fill the text boxes, ticks and lists of a PDF form and optionally flatten it so 
 U: Complete an application form offline | Fill a tax or claim form before printing | Flatten a finished form before emailing
 S: Choose a PDF with form fields | Enter values | Flatten if wanted | Save
 O: Fields = text boxes, tick boxes and lists are read from the PDF and filled in the app | Flatten the form = turns answers into plain page text so they cannot be edited | Protect the copy with a password = optional
+E: visa-form.pdf | Type into the fields | visa-form-filled.pdf
 L: A scanned picture of a form has no fields; use Sign and add to PDF to type on it | XFA-only forms are not supported
+T: “This PDF has no form fields to fill” = it only looks like a form. Use Sign and add to PDF to type on it. | “This PDF is an XFA form” = only some Adobe software can open those.
+R: pdf-sign | pdf-protect
 Q: What does flattening do? It turns the field values into page content.
 Q: Can I edit my answers later? Keep an unflattened copy if you might.
 
@@ -151,7 +199,10 @@ Permanently remove what is under marked areas. Pages with marks are rebuilt as p
 U: Black out personal identifiers before disclosure | Remove prices from a quote you must share | Hide a child's details on a school document
 S: Choose a PDF | Search for words, or draw areas over what must go | Save, then open the copy and check it
 O: Find = searches for emails, phone numbers, card numbers or words you type | Add an area = draw a box over anything a search cannot find | Repeat area on = every page or a range, for headers and footers | Redrawn page quality = the resolution of pages that are turned into pictures | Turn every page into a picture = removes all hidden text in the file
+E: letter.pdf | Boxes over a name and an address | letter-redacted.pdf, where the marked pages are pictures and the text is gone
 L: Marked pages lose selectable text | Only what you mark is removed; check names that repeat on other pages and in bookmarks
+T: “A page is too large to redact at this resolution” = choose a lower one. | Text on other pages can still be selected = only marked pages are rebuilt. Mark every place the name appears.
+R: redact | pdf-properties
 Q: Is this different from drawing a black box? Yes. A drawn box leaves the text underneath. Here it is gone from the page.
 Q: Should I verify the result? Always: search the copy for the hidden words.
 
@@ -160,7 +211,10 @@ Add running text, page numbers or the date to the top and bottom of pages.
 U: Put a case number on every page of a bundle | Add a document title and date to a report | Footer a handout with a course code
 S: Choose a PDF | Type the header and footer parts | Skip the first page if wanted | Save
 O: Header and footer = left, centre and right, each with its own text | Insert = page number, total pages, file name or date | Size, colour and distance from edge = to match the document | Leave the first page bare = for a cover | Pages with text = all, or only some
+E: minutes.pdf | Header “Board minutes”, footer with the page number | A copy with both lines on every page
 L: Text is drawn over existing content, so leave room in the margins
+T: “Each header or footer text is one line of up to 200 characters” = shorten the text.
+R: pdf-number | pdf-watermark
 Q: Can it include the page number? Yes.
 Q: Can I leave the cover clean? Yes, skip the first page.
 
@@ -169,7 +223,10 @@ Change pages to A4, US Letter or another size, scaling the content to suit.
 U: Make a Letter document print properly on A4 | Unify mixed page sizes after merging | Fit posters onto office paper
 S: Choose a PDF | Pick a size and how content fits | Choose pages and save
 O: Paper = A3, A4, A5, US Letter, US Legal, Tabloid or your own width and height | Orientation = automatic, portrait or landscape | Content = fit inside the page, or fill the paper and trim | Pages = all, or a range
+E: poster-a3.pdf | A4, fit | poster-a3-resized.pdf with A4 pages
 L: Different proportions leave margins or crop edges, depending on the fit you choose
+T: White edges appear = the shapes differ. Choose the fit that fills the page if cut edges are fine.
+R: pdf-crop | pdf-sheets
 Q: Is text re-rendered as an image? No, content is scaled as it is.
 Q: Can I resize only some pages? Yes.
 
@@ -178,7 +235,10 @@ Trim the margins from every page or from a range.
 U: Cut wide white borders for reading on a tablet | Remove scanner edges | Focus on the column you need
 S: Choose a PDF | Set the margins to trim and the pages | Save
 O: Top, bottom, left and right = in millimetres | Trim white edges = finds the empty margin on scans and exports for you | Pages = all, or a range
+E: article.pdf with wide margins | 15 mm on every side | article cropped.pdf that fills more of the screen
 L: Cropping hides content outside the box in readers but does not delete it from the file; it is not a way to remove private information
+T: “Those margins leave nothing of page” = trim less. | “Don't use it to remove private content” = cropped parts stay in the file. Use Redact PDF.
+R: pdf-resize | pdf-redact
 Q: Can cropped content be recovered? Yes, with a PDF editor. Do not crop to hide secrets.
 Q: Can I crop one page only? Yes, give its number as the range.
 
@@ -187,7 +247,10 @@ Put several PDF pages on each sheet, or arrange them as a booklet to print and f
 U: Print slides as a handout | Save paper on a long report | Fold a small booklet from ordinary pages
 S: Choose a PDF | Pick 2 to 16 pages per sheet, or Booklet, and the paper size | Save and print at actual size
 O: Layout = a grid of pages, or a booklet to fold | Pages on each sheet = 2, 4, 6, 8, 9 or 16 | Paper = A4, A3 or Letter | Space between pages = in millimetres | Line round each page = helps when you cut the sheet
+E: slides.pdf with 24 slides | 6 pages on a sheet | slides sheets.pdf with 4 pages
 L: Links, bookmarks and form fields are not carried over, though what is filled in stays visible | A booklet needs printing on both sides, flipped on the short edge
+T: “A booklet has 2 pages on each side of a sheet” = choose two pages per sheet, or turn the booklet off. | The back of a booklet is upside down = print on both sides and flip on the short edge.
+R: pdf-resize | pdf-organize
 Q: Does the text stay sharp? Yes, it stays text and is not turned into a picture.
 Q: What if my page count is not a multiple of four? A booklet gets blank places at the end.
 
@@ -196,7 +259,10 @@ Turn scans, photos and screenshots into a searchable PDF, plain text or a Word d
 U: Search an old contract by word | Copy a paragraph from a photo of a page | Get the text out of a screenshot
 S: Choose a scan or picture | Pick searchable PDF or a text format, and the language if needed | Save and check names and numbers
 O: Save as = a searchable PDF, plain text, Markdown, Word or JSON | Language of the text = automatic, or one of the languages your system can read | Combine into one file = joins several scans in order | Pages = all, or a range
-L: Languages and accuracy come from your system: Vision on macOS, Windows' own recogniser, or an installed Tesseract on Linux | Handwriting, stamps and faint copies are often read wrongly
+E: letter.png, a scanned page | Searchable PDF, English | A PDF that looks the same and lets you search, select and copy the words
+L: Languages and accuracy come from your system: Vision on macOS, Windows' own recogniser, and Tesseract on Linux, which you install from your distribution | Handwriting, stamps and faint copies are often read wrongly
+T: “No text was found in” = use a sharper, straighter scan, or choose the language. | “had text, which was kept” = those pages already have text you can select. | “This computer can't recognise text in” = add the language in Windows Settings, or install Tesseract's language pack on Linux. | “some of this text was hard to read” = check the words before relying on them.
+R: pdf-text | enhance | pdf-rotate
 Q: Does a searchable PDF look different? No, the words are added invisibly over the picture.
 Q: Does it need the internet? No, reading happens on your computer.
 
@@ -205,7 +271,10 @@ Rebuild a damaged PDF and save the pages that can still be read.
 U: Open a download that was cut off | Rescue pages from a file a reader rejects | Rewrite a PDF with broken cross-references
 S: Choose the damaged file | Enter the password if it has one | Save the rebuilt copy and check the page count
 O: PDF password = for a damaged file that is also protected | File name = name the repaired copy; the damaged file stays where it is
+E: download.pdf that won't open | No settings needed | download repaired.pdf, and a list of what couldn't be recovered
 L: Data that is missing cannot be brought back | Some badly damaged files cannot be repaired at all
+T: “No page could be recovered from this file” = the file isn't a PDF or is too badly damaged. Get another copy. | “Pages that had been deleted may reappear” = the page list was lost. Check the copy before you share it.
+R: pdf-compress | pdf-unlock
 Q: Does it change my damaged file? No, keep it until you have checked the copy.
 Q: Will all pages survive? Only those that can still be read.
 
@@ -214,7 +283,10 @@ Save the text in a PDF as plain text, Markdown or JSON, page by page.
 U: Quote from a long report | Feed document text to your own scripts | Search many pages in an editor
 S: Choose a PDF | Pick the format and pages | Save
 O: Save as = plain text, Markdown or JSON | Pages = all, or a range such as 2-5 | Password = asked for when the PDF is protected
+E: report.pdf | Markdown | report text.md with the words of every page
 L: Scanned pages are pictures and give no text; use Read text in scans for those | Multi-column layouts may come out in an unexpected order
+T: “has no text to extract” = it is a scan. Use Read text in scans.
+R: ocr | document-convert
 Q: Why is the output empty? The PDF is probably a scan.
 Q: What is the JSON for? It keeps page boundaries for programs to read.
 
@@ -223,7 +295,10 @@ Turn Word, OpenDocument, RTF, Markdown, HTML or plain text files into another do
 U: Make a PDF from a DOCX without an office suite | Turn Markdown notes into Word | Get clean text out of a web page you saved
 S: Choose a document | Pick the output format and page setup | Convert
 O: Save as = PDF, Word (DOCX), OpenDocument (ODT), HTML, Markdown, RTF or plain text | Page size = A4 or US Letter for PDF | Line endings = LF or CRLF for text formats | Combine into one file = joins several documents in order
+E: letter.docx | PDF | letter.pdf with the text, pictures and tables
 L: Layout is rebuilt, so complex formatting, floating objects and fonts may differ from Word | From PDF only the text is carried over | The old binary .doc format is not read
+T: “is a legacy binary Office file” = open the .doc in Word, Pages or LibreOffice and save it as .docx. | “shown as “?” in the PDF” = the PDF fonts lack some characters. Save as DOCX or HTML. | “only the text of a PDF is carried over” = a PDF has no paragraphs to copy. The layout can't be rebuilt.
+R: document-merge | pdf-text | pdf-merge
 Q: Do I need Microsoft Office or LibreOffice? No.
 Q: Will it look identical? Simple documents come close; check anything with precise layout.
 
@@ -232,7 +307,10 @@ Join documents, slides and spreadsheets of mixed types into one PDF, Word or tex
 U: Build one submission from a report, a sheet and a slide deck | Collect meeting notes from several formats | Make a single archive copy of a project folder
 S: Choose the files and order them | Pick the output format | Combine
 O: Save as = one PDF, Word file or text document | Order = drag the files into the order you want | Include speaker notes = for slides in the list | Page size = A4 or US Letter for PDF
+E: report.docx and notes.md | PDF | report combined.pdf with both, in order
 L: Each part is rebuilt from its content, so styling is not preserved exactly | PDF sources contribute their text only
+T: “isn't a document Filewirl can read” = convert that file on its own first. | To keep a PDF's exact look = turn the other files into PDFs, then use Merge PDFs.
+R: pdf-merge | document-convert
 Q: Can I mix DOCX and PPTX? Yes.
 Q: To merge PDFs without losing layout, what should I use? Merge PDFs, which copies the pages.
 
@@ -241,7 +319,10 @@ Save EPUB books as PDF, Word, Markdown, HTML or text.
 U: Print a chapter of a book you may copy | Read an EPUB on a device that only opens PDF | Search a manual in a text editor
 S: Choose an EPUB | Pick the format | Convert
 O: Save as = PDF, Word, OpenDocument, HTML, Markdown or plain text | Page size = A4 or US Letter for PDF | Line endings = LF or CRLF for text formats
+E: novel.epub | PDF | novel.pdf with chapters and pictures
 L: DRM-protected books cannot be opened | Page design is reflowed and will not match an e-reader
+T: “This e-book is protected by DRM” = shops lock some books to an account. Filewirl can't open those. | “This e-book's package file is missing” = the file is damaged or isn't an EPUB.
+R: document-convert
 Q: Can it remove DRM? No.
 Q: Does it make EPUB files? No, it reads them.
 
@@ -250,7 +331,10 @@ Save the pictures, audio and video embedded inside PDF, Office, OpenDocument and
 U: Recover photos from a presentation | Collect the figures of a report | Get the audio clip out of a slide deck
 S: Choose a file | Run the extraction | Open the new folder
 O: File name = pictures, sound and video go into one new folder | Save to = beside the original, or a folder you choose
+E: slides.pptx with 14 pictures | No settings needed | A folder named slides media with the original pictures
 L: Vector drawings and charts that are not stored as media files are not exported | Linked, rather than embedded, media is not inside the file
+T: Fewer pictures than expected = charts and drawings aren't stored as pictures, and linked ones aren't in the file.
+R: pdf-images | document-convert
 Q: Is image quality reduced? Embedded media is saved as stored where the format allows it.
 Q: Are the documents changed? No.
 
@@ -259,6 +343,9 @@ Turn PowerPoint or OpenDocument slides into a PDF, Word, Markdown or text docume
 U: Produce a handout with notes | Get the outline of a deck as Markdown | Share slides with someone who has no presentation software
 S: Choose a presentation | Pick the format and whether to include notes | Convert
 O: Save as = PDF, HTML, Markdown, Word or plain text | Include speaker notes = on by default | Page size = A4 or US Letter for PDF
+E: pitch.pptx | PDF | pitch.pdf with the text and pictures of every slide
 L: Slides are rebuilt from their text and pictures; animations, transitions and exact design are not reproduced | The old .ppt format is not read
+T: “This presentation has no readable slides” = open it in PowerPoint, Keynote or LibreOffice and save it again as .pptx. | The design is gone = slides are rebuilt from their contents. For an exact copy, export a PDF from the program that made them.
+R: document-convert | pdf-merge | pdf-images
 Q: Will it look like the slideshow? No. For an exact copy, export from your presentation software.
 Q: Can I get only the notes and text? Yes, choose Markdown or text with notes.

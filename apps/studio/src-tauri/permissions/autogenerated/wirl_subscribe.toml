@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-wirl-subscribe"
+description = "Enables the wirl_subscribe command without any pre-configured scope."
+commands.allow = ["wirl_subscribe"]
+
+[[permission]]
+identifier = "deny-wirl-subscribe"
+description = "Denies the wirl_subscribe command without any pre-configured scope."
+commands.deny = ["wirl_subscribe"]

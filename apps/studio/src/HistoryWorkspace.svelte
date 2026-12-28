@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { percentSmaller } from "./files";
   export type HistoryOutput = { name: string; bytes: number; width: number; height: number; available: boolean };
   export type HistoryEntry = {
     id: string;
@@ -16,7 +17,7 @@
     outputs: HistoryOutput[];
     settings: Record<string, unknown> | null;
   };
-  export type HistoryView = { enabled: boolean; retention_days: number; available: boolean; entries: HistoryEntry[] };
+  export type HistoryView = { enabled: boolean; retention_days: number; available: boolean; set_aside?: number; entries: HistoryEntry[] };
 </script>
 
 <script lang="ts">
@@ -34,7 +35,8 @@
   } = $props<{ version?: number; onrepeat: (entry: HistoryEntry) => void; disabled?: boolean }>();
 
   let view = $state<HistoryView | null>(null);
-  let error = $state("");
+  /** Why a change was refused stays until the next one; reading the list again does not clear it. */
+  let error = $state(""), loadError = $state("");
   let query = $state("");
   let operation = $state("all");
   let confirmClear = $state(false);
@@ -47,9 +49,9 @@
   async function load() {
     try {
       view = await invoke<HistoryView>("history_list");
-      error = "";
+      loadError = "";
     } catch (e) {
-      error = "History is not available in this window.";
+      loadError = "History is not available in this window.";
     }
   }
   $effect(() => {
@@ -123,6 +125,14 @@
     // Keep the detail on a neighbour so removing several in a row is quick.
     if (selectedId === entry.id) selectedId = visible[Math.min(index, visible.length - 1)]?.id ?? null;
   }
+  /** Rows of results shown for the open entry. */
+  let outputLimit = $state(100);
+  $effect(() => { void selectedId; outputLimit = 100; });
+  function closeDetail() {
+    const id = selectedId;
+    selectedId = null;
+    void tick().then(() => document.getElementById(`${uid}-row-${id}`)?.focus());
+  }
   const selected = $derived(visible.find((e) => e.id === selectedId) ?? null);
   // Wide windows show the newest entry's details beside the list.
   let autoSelected = false;
@@ -189,7 +199,7 @@
     if (noSaving.has(entry.operation)) return "";
     if (!entry.input_bytes || !entry.output_bytes || entry.outputs.length !== entry.files) return "";
     const change = 1 - entry.output_bytes / entry.input_bytes;
-    return change > 0.005 ? `${Math.round(change * 100)}% smaller` : "";
+    return change > 0.005 ? `${percentSmaller(change)}% smaller` : "";
   }
 </script>
 
@@ -220,7 +230,7 @@
         <summary>History settings</summary>
         <div class="history-prefs-panel">
           <label class="history-toggle">
-            <input type="checkbox" checked={view.enabled} onchange={(e) => configure(e.currentTarget.checked, view!.retention_days)} />
+            <input type="checkbox" checked={view.enabled} onchange={async (e) => { const box = e.currentTarget; await configure(box.checked, view!.retention_days); box.checked = !!view?.enabled; }} />
             Keep history
           </label>
           <ChoiceSelect
@@ -239,18 +249,19 @@
           {#if view.entries.length}<button class="history-clear" class:confirm={confirmClear} onclick={clearAll} onblur={() => (confirmClear = false)}>
               {confirmClear ? "Click again to clear all" : "Clear history"}
             </button>{/if}
+          {#if view.set_aside}<p class="history-note">An older history file could not be read and was kept. <button class="text-link" onclick={clearAll}>{confirmClear ? "Click again to clear everything" : "Clear history"}</button> removes it too.</p>{/if}
           <p class="history-note">Stays on this computer. Lists tools, dates, sizes and file names. Removing an entry never deletes a file.</p>
         </div>
       </details>
     </div>
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error || loadError}<p class="error" role="alert">{error || loadError}</p>{/if}
   {#if view && !view.entries.length}
     <div class="history-empty">
       <svg viewBox="0 0 20 20" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.4 10a6.6 6.6 0 1 0 1.9-4.7" /><path d="M3.2 3.6v3.2h3.2M10 6.6V10l2.4 1.6" /></svg>
-      <h2>{view.enabled ? "Nothing here yet" : "History is off"}</h2>
-      <p>{view.enabled ? "Files you create will be listed here, so you can open them again or repeat the same settings." : "Keep history lists your recent work here so you can open it again or repeat the same settings. It stays on this computer."}</p>
-      {#if !view.enabled}<button class="primary history-enable" onclick={() => configure(true, view!.retention_days)}>Turn on history</button>{/if}
+      <h2>{!view.available ? "History isn’t available" : view.enabled ? "Nothing here yet" : "History is off"}</h2>
+      <p>{!view.available ? "Filewirl can’t reach the folder where it keeps history on this computer. Your files and tools are not affected." : view.enabled ? "Files you create will be listed here, so you can open them again or repeat the same settings." : "Keep history lists your recent work here so you can open it again or repeat the same settings. It stays on this computer."}</p>
+      {#if view.available && !view.enabled}<button class="primary history-enable" onclick={() => configure(true, view!.retention_days)}>Turn on history</button>{/if}
       <ul class="history-keeps" aria-label="What history keeps"><li>Tool, date and file names</li><li>Sizes and results</li><li>Never the files themselves</li></ul>
     </div>
   {:else if view && !visible.length}
@@ -265,7 +276,7 @@
             {#each group.entries as entry (entry.id)}
               {@const first = entry.outputs[0]}
               <li class="history-entry" class:selected={selectedId === entry.id}>
-                <button class="history-row" aria-expanded={selectedId === entry.id} aria-controls={`${uid}-detail`} onclick={() => toggle(entry.id)}>
+                <button class="history-row" id={`${uid}-row-${entry.id}`} aria-expanded={selectedId === entry.id} aria-controls={`${uid}-detail`} onclick={() => toggle(entry.id)}>
                   <OperationIcon kind={iconFor(entry.operation)} size={32} />
                   <span class="history-main">
                     <strong>{entry.title}{#if entry.failed || entry.cancelled}<span class="history-flag">{entry.cancelled ? "Stopped" : `${entry.failed} failed`}</span>{/if}</strong>
@@ -281,7 +292,7 @@
                 </button>
                 <div class="history-quick">
                   {#if first?.available}<button onclick={() => act("history_open", { id: entry.id, index: 0 })} aria-label={`Open ${first.name}`}>Open</button>{/if}
-                  <button {disabled} onclick={() => onrepeat(entry)} aria-label={`Use ${entry.title} again with the same settings`}>Use again</button>
+                  <button {disabled} onclick={() => onrepeat(entry)} aria-label={`Use again: ${entry.title}, with the same settings`}>Use again</button>
                 </div>
               </li>
             {/each}
@@ -297,7 +308,7 @@
               <h2>{selected.title}</h2>
               <p>{full.format(selected.at_ms)}</p>
             </div>
-            <button class="history-close" aria-label="Close details" onclick={() => (selectedId = null)}>
+            <button class="history-close" aria-label="Close details" onclick={closeDetail}>
               <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8" /></svg>
             </button>
           </div>
@@ -310,7 +321,7 @@
           {#if selected.outputs.length}
             <h3>Results</h3>
             <ul class="history-outputs">
-              {#each selected.outputs.slice(0, 100) as output, index}
+              {#each selected.outputs.slice(0, outputLimit) as output, index}
                 <li class:missing={!output.available}>
                   <span class="history-output-name">{output.name}<small>{size(output.bytes)}{#if output.width && output.height}{" · "}{output.width} × {output.height}{/if}{#if !output.available} · moved or deleted{/if}</small></span>
                   {#if output.available}<button onclick={() => act("history_open", { id: selected.id, index })} aria-label={`Open ${output.name}`}>Open</button>{/if}
@@ -318,7 +329,7 @@
                 </li>
               {/each}
             </ul>
-            {#if selected.outputs.length > 100}<p class="history-note">And {selected.outputs.length - 100} more.</p>{/if}
+            {#if selected.outputs.length > outputLimit}<button class="secondary" onclick={() => (outputLimit += 100)}>Show {Math.min(100, selected.outputs.length - outputLimit)} more of {selected.outputs.length}</button>{/if}
           {/if}
           {#if rows.length}
             <h3>Settings used</h3>

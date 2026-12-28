@@ -12,6 +12,8 @@ website/.vercel/
 /apps/studio/src-tauri/binaries/
 /media-engine/
 /media-sources/
+/ocr-engine/
+/ocr-sources/
 
 # Local settings and secrets
 .env*

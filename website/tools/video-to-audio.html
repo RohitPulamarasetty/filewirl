@@ -105,6 +105,16 @@
           </ol>
         </div>
       </section>
+      <section class="section" aria-labelledby="example-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="example-title">Example</h2></div>
+          <dl class="spec-list tool-example">
+            <div><dt>You have</dt><dd>concert.mkv</dd></div>
+            <div><dt>You choose</dt><dd>FLAC</dd></div>
+            <div><dt>You get</dt><dd>concert.flac with the soundtrack at full quality</dd></div>
+          </dl>
+        </div>
+      </section>
       <section class="section" aria-labelledby="options-title">
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="options-title">Settings you can change</h2></div>
@@ -125,6 +135,26 @@
           </ul>
         </div>
       </section>
+      <section class="section" aria-labelledby="problems-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="problems-title">If something goes wrong</h2></div>
+          <dl class="tool-problems">
+            <div><dt>“can't be decoded here”</dt><dd>The soundtrack uses a codec this computer lacks. Installing FFmpeg usually adds it.</dd></div>
+            <div><dt>The result is silent</dt><dd>The video has more than one track, or its sound is empty. Play the video to check.</dd></div>
+          </dl>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="systems-title">
+        <div class="wrap-wide split">
+          <div class="section-head"><h2 id="systems-title">On your system</h2></div>
+          <dl class="tool-options">
+            <div><dt>MP4 and MOV on macOS</dt><dd>Opened with Apple's own codecs.</dd></div>
+            <div><dt>MP4 and MOV on Windows</dt><dd>Uses Windows' own codecs. HEVC video needs HEVC Video Extensions from the Microsoft Store.</dd></div>
+            <div><dt>MP4 and MOV on Linux</dt><dd>H.264 and HEVC video needs FFmpeg from your distribution. WebM and MKV with open codecs work without it.</dd></div>
+            <div><dt>Saving M4A and AAC</dt><dd>Built into macOS and Windows. Linux needs FFmpeg; MP3, Opus and FLAC work everywhere.</dd></div>
+          </dl>
+        </div>
+      </section>
       <section class="section" aria-labelledby="questions-title">
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="questions-title">Questions</h2></div>
@@ -140,6 +170,7 @@
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="related-title">Related tools</h2></div>
           <ul class="tool-list tool-related">
+            <li><a href="/tools/convert-audio">Convert audio</a></li>
             <li><a href="/tools/remove-sound-from-video">Remove sound from video</a></li>
             <li><a href="/tools/add-audio-to-video">Add audio to video</a></li>
             <li><a href="/tools/remove-media-metadata">Remove media metadata</a></li>

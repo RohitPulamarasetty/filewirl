@@ -4,13 +4,14 @@
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import SliderField from "./SliderField.svelte";
   import { imageInputs } from "./files";
-  import { isMac } from "./interfaceScale";
+  import { heic } from "./heic.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
+  import ShowResult from "./workspace/ShowResult.svelte";
   import PanelHead from "./PanelHead.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import DropStart from "./DropStart.svelte";
-  import { explain } from "./errors";
+  import { ended, explain } from "./errors";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
@@ -122,15 +123,22 @@
   });
   const zoom = $derived(plan ? Math.min(1, (viewWidth - 48) / plan.width, (viewHeight - 48) / plan.height) : 1);
   let picture = $state(""), pictureId = "", pictureEdge = 0;
+  let unseen = $state(false), previewTry = $state(0);
   $effect(() => {
+    void previewTry;
     const id = chosen, edge = plan ? [256, 512, 768, 1024, 1536, 2048].find((b) => b >= Math.max(plan!.width, plan!.height) * zoom * (globalThis.devicePixelRatio || 1)) ?? 2048 : 0;
     if (!id || !edge || !active) return;
     if (id === pictureId && edge <= pictureEdge) return;
     const controller = new AbortController();
-    if (id !== pictureId) picture = "";
+    if (id !== pictureId) { picture = ""; pictureId = ""; pictureEdge = 0; }
+    unseen = false;
     requestPreview(id, edge, controller.signal)
-      .then((src) => { if (src && !controller.signal.aborted) { picture = src; pictureId = id; pictureEdge = edge; } })
-      .catch(() => { /* The tile outlines still show. */ });
+      .catch(() => null)
+      .then((src) => {
+        if (controller.signal.aborted) return;
+        if (src) { picture = src; pictureId = id; pictureEdge = edge; }
+        else unseen = !pictureId;
+      });
     return () => controller.abort();
   });
   const showNames = $derived(!!plan && plan.tiles.length <= 144);
@@ -158,8 +166,7 @@
       onsaved?.(saved, source);
       status = `${saved.tiles} tiles saved in ${saved.name}. Your original is unchanged.`;
     } catch (e) {
-      error = explain(e);
-      status = "No tiles were saved. Your original is unchanged.";
+      [error, status] = ended(e, "No tiles were saved. Your original is unchanged.");
     } finally {
       busy = false;
     }
@@ -180,7 +187,7 @@
   </div>
   {#if files.length}<div class="selection-bar">{#if onclear}<button class="text-link" onclick={onclear} disabled={busy}>Clear</button>{/if}<button class="secondary" onclick={() => onchoose(false)} disabled={busy}>Choose another image</button></div>{/if}
 </section>
-  <DropStart icon="split" title="Drop an image to split" label="Choose an image" {hovering} note={imageInputs(isMac).join(" · ")}>
+  <DropStart icon="split" title="Drop an image to split" label="Choose an image" {hovering} note={imageInputs(heic.open).join(" · ")}>
     {#snippet actions()}<button class="choose" onclick={() => onchoose(false)}>Choose image</button>{/snippet}
   </DropStart>
 {:else}
@@ -218,11 +225,21 @@
           </div>
         {/if}
       </div>
+      {#if unseen}<p class="combine-note" role="status">The picture could not be shown here. The tile lines are still right. <button type="button" class="text-link" onclick={() => previewTry++}>Try again</button></p>{/if}
       <p class="combine-note">{#if plan}{plan.tiles.length} tiles · {plan.columns} × {plan.rows} · each {spanText}{/if}</p>
     </section>
 
     <section class="combine-settings pdf-settings" tabindex="0" aria-label="Split settings">
       <PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
+      {#if saved}
+        {#key saved}<ShowResult />{/key}
+        <div class="combine-saved" role="group" aria-label="Saved tiles">
+          <strong>{saved.name}</strong>
+          <p>{saved.tiles} tiles · {saved.columns} × {saved.rows} · {bytes(saved.bytes)}</p>
+          {#if savedSignature !== signature}<p>Saved with earlier settings. Split again to apply your changes.</p>{/if}
+          <div><button onclick={() => access("open_result")}>Open folder</button><button onclick={() => access("reveal_result")}>Show in folder</button></div>
+        </div>
+      {/if}
       <fieldset disabled={busy}>
         <legend class="sr-only">Split settings</legend>
         <Segmented label="Split by" bind:value={mode} options={[{ value: "grid", label: "Grid" }, { value: "size", label: "Tile size" }]} />
@@ -258,19 +275,11 @@
         </details>
       </fieldset>
 
-      {#if saved}
-        <div class="combine-saved" role="group" aria-label="Saved tiles">
-          <strong>{saved.name}</strong>
-          <p>{saved.tiles} tiles · {saved.columns} × {saved.rows} · {bytes(saved.bytes)}</p>
-          {#if savedSignature !== signature}<p>Saved with earlier settings. Split again to apply your changes.</p>{/if}
-          <div><button onclick={() => access("open_result")}>Open folder</button><button onclick={() => access("reveal_result")}>Show in folder</button></div>
-        </div>
-      {/if}
       <p class="help">The original is never changed and existing files are never replaced. Metadata such as GPS location is not copied.</p>
     </section>
     {/snippet}
     {#snippet wsFooter()}
-  <ToolActionBar failure={error} primaryLabel={plan ? `Split into ${plan.tiles.length} tiles` : "Split image"} primaryDisabled={!ready} {busy} count={1} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the column, row, tile size and folder name values." : error} progress={completed} progressMax={total} progressLabel="Tiles saved" onprimary={split} oncancel={cancel} />
+  <ToolActionBar failure={error} primaryLabel={plan ? `Split into ${plan.tiles.length} tiles` : "Split image"} primaryDisabled={!ready} {busy} count={1} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the column, row, tile size and folder name values." : planError || error} progress={completed} progressMax={total} progressLabel="Tiles saved" onprimary={split} oncancel={cancel} />
     {/snippet}
   </ToolWorkspace>
 {/if}

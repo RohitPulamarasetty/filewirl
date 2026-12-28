@@ -497,11 +497,21 @@ struct WorkerPreview {
     png: String,
 }
 /// A PNG preview decoded by the worker, as base64.
-pub fn preview(input: &Path, width: u16, height: u16, job: &ActiveJob) -> Result<String, String> {
+pub fn preview(
+    input: &Path,
+    width: u16,
+    height: u16,
+    from: Option<filewirl_core::DetailPoint>,
+    job: &ActiveJob,
+) -> Result<String, String> {
     execute::<WorkerPreview>(
         &filewirl_core::FileRequest {
             protocol: 1,
-            operation: filewirl_core::FileOperation::Preview { width, height },
+            operation: filewirl_core::FileOperation::Preview {
+                width,
+                height,
+                from,
+            },
             input: input.to_owned(),
         },
         job,
@@ -668,6 +678,9 @@ fn run_worker<T: serde::de::DeserializeOwned>(
                     message: "The file could not be processed.".into(),
                 },
                 None if job.cancelled() => plain("Cancelled.".into()),
+                None if filewirl_core::ran_out_of_memory(status) => {
+                    plain(filewirl_core::Error::OutOfMemory.to_string())
+                }
                 None => plain("The file could not be processed.".into()),
             })
         }

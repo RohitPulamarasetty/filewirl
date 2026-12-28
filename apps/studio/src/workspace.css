@@ -56,6 +56,8 @@
 .studio .merge-pages li { display: grid; justify-items: center; gap: 4px; }
 .studio .merge-sheet { display: block; border-radius: 3px; box-shadow: var(--elev-1); background: #fff; }
 .studio .merge-pages small { color: var(--fw-muted); font-size: var(--t-2xs); font-variant-numeric: tabular-nums; }
+.studio .merge-more button { display: grid; justify-items: center; gap: 4px; padding: 10px 8px; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; cursor: pointer; }
+.studio .merge-more button:hover { background: var(--hover); color: var(--fw-accent); }
 .studio .merge-more { align-content: center; min-width: 64px; color: var(--fw-muted); font-weight: 650; }
 
 /* ── Image workspace: the same card composition as the other families ── */

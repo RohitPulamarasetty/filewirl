@@ -67,7 +67,11 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
 .tw-body { position: relative; display: grid; min-height: 0; transition: grid-template-columns var(--dur-tray) var(--ease); }
 .tw.solo .tw-body { grid-template-columns: minmax(0, 1fr); }
 .tw.settings-hidden .tw-body { grid-template-columns: minmax(0, 1fr) 0px; gap: 0; }
-.tw.settings-hidden .tw-settings { opacity: 0; pointer-events: none; }
+/* The panel itself stays opaque: it holds the button that brings the settings back. */
+@media (min-width: 981px) {
+  .tw.settings-hidden .tw-settings { background: none; box-shadow: none; pointer-events: none; }
+  .tw.settings-hidden .tw-settings > :not(.tw-edge) { opacity: 0; visibility: hidden; transition: opacity var(--dur-toggle) var(--ease), visibility 0s linear var(--dur-toggle); }
+}
 .tw-stage { position: relative; min-width: 0; display: grid; }
 .tw-settings { position: relative; min-width: 0; min-height: 0; display: grid; transition: opacity var(--dur-toggle) var(--ease); }
 .tw-edge { position: absolute; z-index: 3; top: 50%; height: 40px; transform: translateY(-50%); display: grid; place-items: center; padding: 0; border: 0; border-radius: 9px; color: var(--fw-muted); opacity: 0; transition: opacity var(--dur-hover), color var(--dur-hover); }
@@ -110,6 +114,13 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
 .tw-outputs { list-style: none; display: grid; overflow: auto; }
 .tw-out-name { flex: 1; min-width: 0; font-size: var(--t-xs); font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; }
 .tw-note { margin: 0; font-size: var(--t-xs); color: var(--fw-muted); }
+/* Files of a batch that were left out, beside the ones that worked. */
+.tw-failures { padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--fw-danger) 30%, var(--fw-line)); border-radius: 12px; background: color-mix(in srgb, var(--fw-danger) 6%, transparent); font-size: var(--t-xs); }
+.tw-failures > strong { display: block; color: var(--fw-danger); }
+.tw-failures ul { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.tw-failures li { display: grid; gap: 2px; min-width: 0; }
+.tw-failures b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.tw-failures p { margin: 8px 0 0; }
 .tw-again { justify-content: center; }
 .tw-result-preview { border-radius: var(--r-md); overflow: hidden; }
 @keyframes tw-tick { to { stroke-dashoffset: 0; } }
@@ -135,7 +146,7 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
   .tw-settings-open { position: absolute; z-index: 4; right: 12px; top: 6px; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--on-fill); font-size: var(--t-xs); font-weight: 620; box-shadow: var(--elev-2); }
   .tw:not(.solo) .tw-settings { position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; width: min(400px, 92vw); transform: translateX(105%); transition: transform var(--dur-tray) var(--ease); opacity: 1; pointer-events: auto; }
   .tw:not(.solo) .tw-settings.open { transform: none; }
-  .tw-drawer-close { display: grid; place-items: center; position: absolute; z-index: 5; right: 20px; top: 18px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--fw-muted); font-size: 20px; }
+  .tw-drawer-close { display: grid; place-items: center; position: absolute; z-index: 5; right: 20px; top: 12px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--fw-muted); font-size: 20px; }
   .tw-scrim { display: block; position: fixed; z-index: 55; inset: 0; border: 0; background: rgb(8 10 24 / 0.45); animation: scrim-in var(--dur-dialog) var(--ease); }
   .tw.solo .tw-body { justify-items: stretch; }
 }
@@ -148,13 +159,12 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
 .tw-pane-body .media-preview > .stage { min-height: 0; display: grid; place-items: center; border-radius: var(--r-md); background: #05070d; overflow: hidden; position: relative; }
 .tw-pane-body .media-preview > .stage video { max-width: 100%; max-height: 100%; width: auto; height: auto; min-height: 0; }
 .tw-pane-body .media-preview > .stage.audio { background: transparent; }
-.tw-pane-body .media-preview > .transport { padding: 8px 10px; border-radius: var(--r-md); background: var(--fw-panel); box-shadow: var(--elev-1); }
-.tw-pane-body .media-preview > .wave-card { border-radius: var(--r-md); }
 .tw-pane-body .media-preview > img { max-width: 100%; max-height: 100%; margin: auto; border-radius: var(--r-md); }
 
 /* Editor-like text and data previews fill the stage */
 .tw-pane-body:has(.table-preview > .editor) { padding: 0; display: grid; }
-.tw-pane-body .table-preview:has(> .editor) { display: grid; min-height: 0; height: 100%; }
+/* In a small window the text keeps a few lines and the page scrolls. */
+.tw-pane-body .table-preview:has(> .editor) { display: grid; min-height: 260px; height: 100%; }
 .tw-pane-body .table-preview > .editor.editor { display: flex; flex-direction: column; height: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
 .tw-pane-body .table-preview > .editor.editor .body.body { max-height: none; flex: 1 1 0; min-height: 0; font-family: var(--font-mono); }
 
@@ -185,6 +195,8 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
   .tw-body.custom > .pdf-settings { position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; width: min(400px, 92vw); border-radius: 0; box-shadow: var(--elev-pop); transform: translateX(105%); transition: transform var(--dur-tray) var(--ease); background: var(--fw-panel); display: grid; }
   .tw-body.custom > .pdf-settings[hidden] { display: grid; }
   .tw.drawer-open .tw-body.custom > .pdf-settings { transform: none; }
+  .tw.drawer-open .tw-body.custom > .pdf-settings { padding-top: 56px; }
+  .tw-drawer-close.beside { position: fixed; z-index: 61; top: 14px; right: 18px; }
 }
 
 /* Explicit rows: optional regions (notices, footer) must never shift the body out of its 1fr row. */
@@ -207,15 +219,14 @@ main .pdf-tool-view:has(> .tw) { display: contents; }
 .pdf-turn .pdf-restore { padding: 4px 10px; color: var(--fw-accent); }
 .tw-body.custom > .pdf-preview { grid-column: 1; grid-row: 1; }
 .tw-body.custom > .pdf-preview { min-height: 0; overflow: auto; border-radius: var(--r-lg); background: color-mix(in srgb, var(--fw-sunken) 38%, var(--fw-panel)); box-shadow: var(--elev-1); padding: var(--s-4); display: grid; align-content: start; gap: var(--s-3); }
-.tw-body.custom > .pdf-preview { grid-template-rows: auto minmax(0, 1fr) auto auto; justify-items: stretch; }
+.tw-body.custom > .pdf-preview { grid-template-rows: minmax(0, 1fr) auto auto; justify-items: stretch; }
 .tw-body.custom > .pdf-preview .pdf-page { height: 100%; width: auto !important; max-width: 100% !important; max-height: 100%; justify-self: center; box-shadow: var(--elev-2); }
-.tw-body.custom > .pdf-preview .preview-toolbar { display: flex; justify-content: space-between; font-size: var(--t-xs); font-weight: 600; letter-spacing: .04em; color: var(--fw-muted); }
 .tw-body.custom > .pdf-preview > .help { text-align: center; margin: 0; }
 
 /* Utilities with a single working surface (frames, checksums) use one full-width pane. */
-.tw-body.custom > :is(.animation-workspace, .checksum-workspace) { grid-column: 1 / -1; grid-row: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; border-radius: var(--r-lg); background: var(--fw-panel); box-shadow: var(--elev-1); padding: var(--s-5); margin: 0; }
-.tw-body.custom:has(> :is(.animation-workspace, .checksum-workspace)) { grid-template-columns: minmax(0, 1fr); }
-.tw-body.custom > :is(.animation-workspace, .checksum-workspace) { max-width: none !important; width: auto !important; justify-self: stretch; }
+.tw-body.custom > .animation-workspace { grid-column: 1 / -1; grid-row: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; border-radius: var(--r-lg); background: var(--fw-panel); box-shadow: var(--elev-1); padding: var(--s-5); margin: 0; }
+.tw-body.custom:has(> .animation-workspace) { grid-template-columns: minmax(0, 1fr); }
+.tw-body.custom > .animation-workspace { max-width: none !important; width: auto !important; justify-self: stretch; }
 .tw-header-actions { margin-left: auto; align-self: center; }
 
 /* Accessibility fixes found by the sweep */
@@ -223,7 +234,6 @@ main .pdf-tool-view:has(> .tw) { display: contents; }
 .tw-pick::-webkit-scrollbar { display: none; }
 .tw-tile { background: color-mix(in srgb, var(--c) 12%, var(--fw-panel)); color: color-mix(in srgb, var(--c) 50%, var(--fw-ink)); }
 /* A hidden or closed settings pane must not keep its controls in the tab order. */
-.tw.settings-hidden .tw-settings { visibility: hidden; transition: opacity var(--dur-toggle) var(--ease), visibility 0s linear var(--dur-toggle); }
 @media (max-width: 980px) {
   .tw:not(.solo) .tw-settings:not(.open) { visibility: hidden; transition: transform var(--dur-tray) var(--ease), visibility 0s linear var(--dur-tray); }
   .tw:not(.solo) .tw-settings.open { visibility: visible; transition: transform var(--dur-tray) var(--ease); }

@@ -284,9 +284,7 @@ impl Budget {
         self.total += bytes as u64;
         self.room()?;
         if self.total > MAX_TOTAL {
-            return Err(Error::InvalidInput(
-                "This archive expands to more than 64 GB.".into(),
-            ));
+            return Err(Error::InvalidInput(TOO_MUCH.into()));
         }
         Ok(())
     }
@@ -313,7 +311,7 @@ fn copy_bounded(
     let mut written = 0u64;
     loop {
         cancel.check()?;
-        let n = reader.read(&mut buffer).map_err(|_| damaged())?;
+        let n = reader.read(&mut buffer).map_err(|e| unreadable(&e))?;
         if n == 0 {
             return Ok(written);
         }
@@ -540,11 +538,7 @@ fn extract_tar(
     cancel: &Cancellation,
     notices: &mut Vec<String>,
 ) -> Result<usize, Error> {
-    // Passing over an entry reads it, so cancel has to be seen by the reader.
-    let mut archive = tar::Archive::new(Counted {
-        inner: reader,
-        cancel,
-    });
+    let mut archive = tar::Archive::new(Counted::new(reader, cancel));
     let mut budget = Budget::writing_to(root);
     let (mut files, mut skipped) = (0, 0);
     let mut used = HashSet::new();
@@ -554,7 +548,7 @@ fn extract_tar(
     {
         cancel.check()?;
         budget.entry()?;
-        let mut entry = entry.map_err(|_| cancel.check().err().unwrap_or_else(damaged))?;
+        let mut entry = entry.map_err(|e| unreadable(&e))?;
         let kind = entry.header().entry_type();
         let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
         let Some(relative) = safe_path(&name) else {
@@ -646,12 +640,12 @@ fn extract_7z(
             }
             let Some(relative) = safe_path(entry.name()) else {
                 skipped += 1;
-                io::copy(data, &mut io::sink())?;
+                copy_bounded(data, &mut io::sink(), &mut budget, cancel)?;
                 return Ok(());
             };
             if !select.takes(&relative) {
                 // Solid blocks are read in order, so pass over its bytes.
-                io::copy(data, &mut io::sink())?;
+                copy_bounded(data, &mut io::sink(), &mut budget, cancel)?;
                 return Ok(());
             }
             if entry.is_directory() {
@@ -660,7 +654,7 @@ fn extract_7z(
             }
             if sevenz_special(entry) {
                 skipped += 1;
-                io::copy(data, &mut io::sink())?;
+                copy_bounded(data, &mut io::sink(), &mut budget, cancel)?;
                 return Ok(());
             }
             let executable = entry.has_windows_attributes
@@ -823,100 +817,93 @@ fn entry_name(input: &Path, root: Option<&PathBuf>) -> String {
     }
 }
 
-/// Replace folder inputs with the visible regular files inside them, in name
-/// order. Hidden files and links are left out.
-pub(crate) fn expand_folders(
-    request: &super::FileToolRequest,
-    cancel: &Cancellation,
-) -> Result<super::FileToolRequest, Error> {
-    fn walk(
-        folder: &Path,
-        found: &mut Vec<PathBuf>,
-        depth: usize,
-        cancel: &Cancellation,
-    ) -> Result<(), Error> {
+/// Folders nested deeper than this are refused rather than half read.
+const MAX_DEPTH: usize = 256;
+
+/// What a chosen folder holds, and what an archive of it leaves out.
+#[derive(Default)]
+struct Survey {
+    /// Visible regular files, in name order.
+    files: Vec<PathBuf>,
+    /// Visible folders that hold no visible items.
+    empty: Vec<PathBuf>,
+    /// Hidden files and folders, apart from the notes a Mac leaves by itself.
+    hidden: usize,
+    /// Links, sockets and other things that are not files.
+    special: usize,
+}
+
+impl Survey {
+    fn of(root: &Path, cancel: &Cancellation) -> Result<Self, Error> {
+        let mut survey = Self::default();
+        survey.walk(root, 0, cancel)?;
+        Ok(survey)
+    }
+    fn walk(&mut self, folder: &Path, depth: usize, cancel: &Cancellation) -> Result<(), Error> {
         cancel.check()?;
-        let mut entries = std::fs::read_dir(folder)?.collect::<Result<Vec<_>, _>>()?;
-        entries.sort_by_key(std::fs::DirEntry::file_name);
+        if depth > MAX_DEPTH {
+            return Err(Error::InvalidInput(format!(
+                "This folder has others nested more than {MAX_DEPTH} deep, so nothing was saved. Choose a folder further in."
+            )));
+        }
+        let mut entries = fs::read_dir(folder)?.collect::<Result<Vec<_>, _>>()?;
+        entries.sort_by_key(fs::DirEntry::file_name);
+        let mut visible = false;
         for entry in entries {
-            if entry.file_name().to_string_lossy().starts_with('.') {
+            let (name, path) = (entry.file_name(), entry.path());
+            if name.to_string_lossy().starts_with('.') {
+                let note = name == ".DS_Store" || crate::output::is_companion(&path);
+                self.hidden += usize::from(!note);
                 continue;
             }
+            visible = true;
             let kind = entry.file_type()?;
-            if kind.is_dir() && depth < 32 {
-                walk(&entry.path(), found, depth + 1, cancel)?;
+            if kind.is_dir() {
+                self.walk(&path, depth + 1, cancel)?;
             } else if kind.is_file() {
-                found.push(entry.path());
+                self.files.push(path);
+            } else {
+                self.special += 1;
             }
-            if found.len() > 10_000 {
+            if self.files.len() > 10_000 {
                 return Err(Error::InvalidInput(
                     "Choose at most 10,000 files at a time.".into(),
                 ));
             }
         }
+        if !visible && depth > 0 {
+            self.empty.push(folder.to_path_buf());
+        }
         Ok(())
     }
+}
+
+/// Replace folder inputs with the visible regular files inside them, in name
+/// order. `create` reports what that leaves out.
+pub(crate) fn expand_folders(
+    request: &super::FileToolRequest,
+    cancel: &Cancellation,
+) -> Result<super::FileToolRequest, Error> {
     let mut expanded = request.clone();
     expanded.inputs.clear();
     for input in &request.inputs {
         if input.is_dir() {
-            let folder = std::fs::canonicalize(input)?;
-            walk(&folder, &mut expanded.inputs, 0, cancel)?;
+            let folder = fs::canonicalize(input)?;
+            expanded.inputs.extend(Survey::of(&folder, cancel)?.files);
             expanded.roots.push(folder);
         } else {
             expanded.inputs.push(input.clone());
+        }
+        if expanded.inputs.len() > 10_000 {
+            return Err(Error::InvalidInput(
+                "Choose at most 10,000 files at a time.".into(),
+            ));
         }
     }
     if expanded.inputs.is_empty() {
         return Err(Error::InvalidInput("That folder has no files.".into()));
     }
     Ok(expanded)
-}
-
-/// Hidden files and folders below `root`, not counting the notes the system
-/// leaves behind by itself.
-fn hidden_entries(root: &Path, cancel: &Cancellation) -> Result<usize, Error> {
-    let mut found = 0;
-    let mut pending = vec![(root.to_path_buf(), 0)];
-    while let Some((folder, depth)) = pending.pop() {
-        cancel.check()?;
-        for entry in std::fs::read_dir(&folder)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if name.starts_with('.') {
-                found += usize::from(name != ".DS_Store" && !name.starts_with("._"));
-            } else if entry.file_type()?.is_dir() && depth < 32 {
-                pending.push((entry.path(), depth + 1));
-            }
-        }
-    }
-    Ok(found)
-}
-
-/// Visible folders below `root` that hold no visible files or folders.
-fn empty_folders(root: &Path, cancel: &Cancellation) -> Result<Vec<PathBuf>, Error> {
-    let mut empty = Vec::new();
-    let mut pending = vec![(root.to_path_buf(), 0)];
-    while let Some((folder, depth)) = pending.pop() {
-        cancel.check()?;
-        let mut holds_something = false;
-        for entry in std::fs::read_dir(&folder)? {
-            let entry = entry?;
-            if entry.file_name().to_string_lossy().starts_with('.') {
-                continue;
-            }
-            holds_something = true;
-            if entry.file_type()?.is_dir() && depth < 32 {
-                pending.push((entry.path(), depth + 1));
-            }
-        }
-        if !holds_something && depth > 0 && empty.len() < 10_000 {
-            empty.push(folder);
-        }
-    }
-    empty.sort();
-    Ok(empty)
 }
 
 /// A compressed stream that must be finished to be complete.
@@ -1051,10 +1038,7 @@ impl<'a> Sink<'a> {
                     entry.has_last_modified_date = true;
                     entry.last_modified_date = nt_time(mtime);
                 }
-                let counted = Counted {
-                    inner: reader.take(size),
-                    cancel,
-                };
+                let counted = Counted::new(reader.take(size), cancel);
                 writer
                     .push_archive_entry(entry, Some(counted))
                     .map_err(|e| {
@@ -1066,10 +1050,7 @@ impl<'a> Sink<'a> {
                     })?;
             }
             Sink::Tar(b) => {
-                let mut counted = Counted {
-                    inner: reader,
-                    cancel,
-                };
+                let mut counted = Counted::new(reader, cancel);
                 append_tar(b, name, size, mtime, executable, &mut counted).map_err(|e| {
                     if cancel.check().is_err() {
                         Error::Cancelled
@@ -1114,18 +1095,54 @@ impl<'a> Sink<'a> {
     }
 }
 
-/// A reader that stops when the run is cancelled.
+/// A reader that stops when the run is cancelled, or when it has unpacked as
+/// much as any archive may. Passing over a TAR entry reads it, so what is left
+/// out of a result has to be counted here.
 struct Counted<'c, R> {
     inner: R,
     cancel: &'c Cancellation,
+    left: u64,
+}
+impl<'c, R> Counted<'c, R> {
+    fn new(inner: R, cancel: &'c Cancellation) -> Self {
+        Self {
+            inner,
+            cancel,
+            left: MAX_READ,
+        }
+    }
 }
 impl<R: Read> Read for Counted<'_, R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if self.cancel.check().is_err() {
-            return Err(io::Error::other("cancelled"));
+            return Err(io::Error::other(CANCELLED));
         }
-        self.inner.read(buf)
+        let n = self.inner.read(buf)?;
+        self.left = self
+            .left
+            .checked_sub(n as u64)
+            .ok_or_else(|| io::Error::other(TOO_MUCH))?;
+        Ok(n)
     }
+}
+
+const CANCELLED: &str = "cancelled";
+const TOO_MUCH: &str = "This archive expands to more than 64 GB.";
+/// The files in an archive plus the headers and padding around them.
+const MAX_READ: u64 = MAX_TOTAL + MAX_ENTRIES as u64 * 2048;
+
+/// Why an archive stopped being readable. The TAR reader wraps the errors of
+/// the reader below it, so the reason is looked for along the chain.
+fn unreadable(error: &io::Error) -> Error {
+    let mut cause: Option<&dyn std::error::Error> = Some(error);
+    while let Some(e) = cause {
+        match e.to_string().as_str() {
+            CANCELLED => return Error::Cancelled,
+            TOO_MUCH => return Error::InvalidInput(TOO_MUCH.into()),
+            _ => cause = e.source(),
+        }
+    }
+    damaged()
 }
 
 fn tar_builder<W: Write>(w: W) -> tar::Builder<W> {
@@ -1216,16 +1233,21 @@ pub(crate) fn create(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         sink.add(&name, meta.len(), mtime, executable, &mut file, ctx.cancel)?;
     }
     // Folders with nothing in them are part of a chosen folder's layout too.
+    let (mut hidden, mut special) = (0, 0);
     for root in roots {
-        for folder in empty_folders(root, ctx.cancel)? {
-            let name = entry_name(&folder, Some(root));
+        let survey = Survey::of(root, ctx.cancel)?;
+        for folder in &survey.empty {
+            let name = entry_name(folder, Some(root));
             sink.add_dir(&format!("{name}/"))?;
         }
+        hidden += survey.hidden;
+        special += survey.special;
     }
     sink.finish()?;
-    let mut hidden = 0;
-    for root in roots {
-        hidden += hidden_entries(root, ctx.cancel)?;
+    if special > 0 {
+        done.notices.push(format!(
+            "Links and other items that aren't files were left out: {special}."
+        ));
     }
     if hidden > 0 {
         done.notices.push(format!(
@@ -1400,15 +1422,12 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 result.map_err(|e| sevenz_error(e, secret.is_some()))?;
             }
             "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
-                let mut archive = tar::Archive::new(Counted {
-                    inner: decoder(&format, crate::open_regular(input)?),
-                    cancel: ctx.cancel,
-                });
+                let source = decoder(&format, crate::open_regular(input)?);
+                let mut archive = tar::Archive::new(Counted::new(source, ctx.cancel));
                 for entry in archive.entries()? {
                     ctx.cancel.check()?;
                     budget.entry()?;
-                    let mut entry =
-                        entry.map_err(|_| ctx.cancel.check().err().unwrap_or_else(damaged))?;
+                    let mut entry = entry.map_err(|e| unreadable(&e))?;
                     let kind = entry.header().entry_type();
                     let raw = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
                     let Some(path) = safe_path(&raw) else {
@@ -1531,13 +1550,11 @@ fn contents(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
             }
         }
         "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
-            let mut archive = tar::Archive::new(Counted {
-                inner: decoder(&format, crate::open_regular(input)?).take(MAX_TOTAL),
-                cancel: ctx.cancel,
-            });
+            let source = decoder(&format, crate::open_regular(input)?);
+            let mut archive = tar::Archive::new(Counted::new(source, ctx.cancel));
             for entry in archive.entries()? {
                 ctx.cancel.check()?;
-                let entry = entry.map_err(|_| ctx.cancel.check().err().unwrap_or_else(damaged))?;
+                let entry = entry.map_err(|e| unreadable(&e))?;
                 let kind = entry.header().entry_type();
                 if holds_data(kind) || kind.is_dir() {
                     let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
@@ -1644,11 +1661,12 @@ fn read_everything(
             result.map_err(|e| sevenz_error(e, secret.is_some()))?;
         }
         "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
-            let mut archive = tar::Archive::new(decoder(format, crate::open_regular(input)?));
+            let source = decoder(format, crate::open_regular(input)?);
+            let mut archive = tar::Archive::new(Counted::new(source, cancel));
             for entry in archive.entries().map_err(|_| damaged())? {
                 cancel.check()?;
                 budget.entry()?;
-                let mut entry = entry.map_err(|_| damaged())?;
+                let mut entry = entry.map_err(|e| unreadable(&e))?;
                 let size = entry.size();
                 let kind = entry.header().entry_type();
                 let n = copy_bounded(&mut entry, &mut io::sink(), &mut budget, cancel)?;
@@ -1775,14 +1793,11 @@ fn list(
             }
         }
         "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
-            let mut archive = tar::Archive::new(Counted {
-                inner: decoder(format, File::open(path)?),
-                cancel,
-            });
+            let source = decoder(format, File::open(path)?);
+            let mut archive = tar::Archive::new(Counted::new(source, cancel));
             for entry in archive.entries()? {
                 cancel.check()?;
-                // Skipping over a large entry reads it, so cancel can land here.
-                let entry = entry.map_err(|_| cancel.check().err().unwrap_or_else(damaged))?;
+                let entry = entry.map_err(|e| unreadable(&e))?;
                 let kind = entry.header().entry_type();
                 if holds_data(kind) {
                     count += 1;
@@ -1797,10 +1812,7 @@ fn list(
             }
         }
         "gz" | "bz2" | "xz" => {
-            let d = Counted {
-                inner: decoder(format, File::open(path)?),
-                cancel,
-            };
+            let d = Counted::new(decoder(format, File::open(path)?), cancel);
             let n = io::copy(&mut d.take(MAX_TOTAL), &mut io::sink())
                 .map_err(|e| cancel.check().err().unwrap_or_else(|| e.into()))?;
             items.push(format!("1 file · {}", human(n)));
@@ -1815,16 +1827,17 @@ fn list(
     Ok(count)
 }
 
+/// A size in decimal units, as Finder and the rest of Filewirl count.
 pub(crate) fn human(bytes: u64) -> String {
     let b = bytes as f64;
-    if b < 1024.0 {
+    if b < 1e3 {
         format!("{bytes} B")
-    } else if b < 1024.0 * 1024.0 {
-        format!("{:.1} KB", b / 1024.0)
-    } else if b < 1024.0 * 1024.0 * 1024.0 {
-        format!("{:.1} MB", b / 1024.0 / 1024.0)
+    } else if b < 1e6 {
+        format!("{:.1} KB", b / 1e3)
+    } else if b < 1e9 {
+        format!("{:.1} MB", b / 1e6)
     } else {
-        format!("{:.2} GB", b / 1024.0 / 1024.0 / 1024.0)
+        format!("{:.2} GB", b / 1e9)
     }
 }
 
@@ -1864,6 +1877,19 @@ mod tests {
     use super::*;
     use crate::files::FileToolOptions;
     use crate::files::tests_support::*;
+    #[test]
+    fn sizes_use_one_unit() {
+        for (bytes, text) in [
+            (999, "999 B"),
+            (1_500, "1.5 KB"),
+            (9_837_566, "9.8 MB"),
+            (2_000_000_000, "2.00 GB"),
+        ] {
+            assert_eq!(human(bytes), text);
+        }
+        assert_eq!(super::super::utilities::human_bytes(9_837_566), "9.8 MB");
+    }
+
     #[test]
     fn extraction_stops_when_the_drive_is_nearly_full() {
         assert!(enough_space(None).is_ok());
@@ -2416,6 +2442,92 @@ mod tests {
                 .any(|n| n.starts_with("Only the first"))
         );
     }
+    #[test]
+    fn a_new_archive_holds_everything_or_says_what_it_left_out() {
+        use super::super::{FileToolOptions, tests_support::*};
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("project");
+        let deep = (0..40).fold(project.clone(), |path, _| path.join("d"));
+        std::fs::create_dir_all(&deep).unwrap();
+        write(&deep, "deep.txt", b"deep");
+        write(&project, "seen.txt", b"seen");
+        // Its own file, a real companion, and the Finder's notes.
+        write(&project, "._data.txt", b"mine");
+        write(&project, "._seen.txt", b"\0\x05\x16\x07attributes");
+        write(&project, ".DS_Store", b"notes");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(project.join("seen.txt"), project.join("link.txt")).unwrap();
+        for to in WRITES {
+            let options = FileToolOptions {
+                to: Some((*to).into()),
+                ..Default::default()
+            };
+            let made = run(&request("archive-create", vec![project.clone()], options)).unwrap();
+            let mut names = Vec::new();
+            let count = list(
+                &made.outputs[0].path,
+                to,
+                None,
+                &mut names,
+                &Cancellation::default(),
+            );
+            assert_eq!(count.unwrap(), 2, "{to}: {names:?}");
+            assert!(names.iter().any(|n| n.contains("d/d/deep.txt")), "{to}");
+            let notices = made.notices.join(" ");
+            assert!(
+                notices.contains("start with a dot, were left out: 1."),
+                "{notices}"
+            );
+            #[cfg(unix)]
+            assert!(
+                notices.contains("aren't files were left out: 1."),
+                "{notices}"
+            );
+        }
+        let deeper = (0..=MAX_DEPTH).fold(deep, |path, _| path.join("e"));
+        if std::fs::create_dir_all(&deeper).is_ok() {
+            let refused = run(&request(
+                "archive-create",
+                vec![project],
+                Default::default(),
+            ));
+            assert!(
+                refused
+                    .unwrap_err()
+                    .to_string()
+                    .contains("nested more than")
+            );
+        }
+    }
+
+    #[test]
+    fn what_is_passed_over_counts_towards_the_limit() {
+        let cancel = Cancellation::default();
+        let mut tar = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar);
+            for name in ["skipped.bin", "wanted.txt"] {
+                append_tar(&mut builder, name, 8192, 0, false, &mut &[1u8; 8192][..]).unwrap();
+            }
+            builder.finish().unwrap();
+        }
+        let walk = |left: u64| -> Result<usize, Error> {
+            let mut archive = tar::Archive::new(Counted {
+                left,
+                ..Counted::new(&tar[..], &cancel)
+            });
+            let mut files = 0;
+            for entry in archive.entries()? {
+                entry.map_err(|e| unreadable(&e))?;
+                files += 1;
+            }
+            Ok(files)
+        };
+        assert_eq!(walk(MAX_READ).unwrap(), 2);
+        let refused = walk(4096).unwrap_err().to_string();
+        assert!(refused.contains("more than 64 GB"), "{refused}");
+    }
+
     #[test]
     fn folders_dates_and_executables_survive_a_round_trip() {
         use super::super::{FileToolOptions, tests_support::*};

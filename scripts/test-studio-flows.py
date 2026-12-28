@@ -30,6 +30,7 @@ sys.path.insert(0, str(HERE))
 _spec = importlib.util.spec_from_file_location("real", HERE / "test-studio-real.py")
 real = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(real)
+from studio_driver import beside  # noqa: E402
 from studio_fixtures import Fixtures  # noqa: E402
 from words_picture import words_picture  # noqa: E402
 
@@ -46,8 +47,9 @@ class Desk:
     def __init__(self, studio, fixtures):
         self.s, self.fx = studio, fixtures
 
-    def tool(self, tool_id, files=None):
+    def tool(self, tool_id, files=None, ready=True):
         t = real.Tool(self.s, self.fx, next(t for t in real.TOOLS if t["id"] == tool_id))
+        t.ready = ready
         if files is not None:
             self.fx.for_tool = lambda _: files
         try:
@@ -164,6 +166,20 @@ def kinds(desk):
     return [x["kind"] for x in desk.toasts()]
 
 
+def paused_at(s, kind, at):
+    """Where the player stands once it is paused, after making sure it stays there.
+
+    The time shown while playing runs ahead of what is heard, by the delay of
+    wireless headphones for one. Pausing corrects it once, backwards.
+    """
+    s.until(lambda: s.js(f"document.querySelector('main {kind}').paused"), "Pause did nothing", 2)
+    s.until(lambda: at() == (time.sleep(0.05), at())[1], "it keeps moving after Pause", 2)
+    held = at()
+    time.sleep(0.5)
+    assert at() == held, f"Pause did not hold: {held} became {at()}"
+    return held
+
+
 def leave_and_return(tool_id, files, check, setup=None):
     def test(desk):
         t = desk.tool(tool_id, files(desk))
@@ -182,7 +198,7 @@ def leave_and_return(tool_id, files, check, setup=None):
         s.press("Show", "toast", exact=True)
         s.until(lambda: not desk.toasts() and desk.look().get("busy"), lambda: f"Show did not go back: {s.d('text', 'main h1')} {desk.toasts()}", 3)
         s.press("History", "sidebar", exact=True)
-        s.until(lambda: kinds(desk) == ["processing"], "no working notice in History", 3)
+        s.until(lambda: kinds(desk) == ["processing"], lambda: f"no working notice in History: {desk.toasts()} {desk.look()}", 3)
         s.press(re.compile("^Dismiss"), "toast")
         # It fades for a moment, and quick work may already say it is finished.
         returned = lambda: "processing" in kinds(desk)
@@ -216,7 +232,8 @@ def pictures(count):
 
 
 FLOWS.append(("away from a file tool while it works", leave_and_return("ocr", lambda d: [long_letter(d)], pages(25))))
-FLOWS.append(("away from an image tool while it works", leave_and_return("convert", lambda d: [noise(d, f"small wall {i}.png", (1600, 1200)) for i in range(6)], pictures(6), lambda s: s.press("AVIF", "settings"))))
+# Enough pictures that a fast computer is still busy when History opens.
+FLOWS.append(("away from an image tool while it works", leave_and_return("convert", lambda d: [noise(d, f"small wall {i}.png", (1600, 1200)) for i in range(18)], pictures(18), lambda s: s.press("AVIF", "settings"))))
 
 
 @flow("a photo of a page is shown before it is read")
@@ -278,6 +295,20 @@ def _(desk):
     return f"twice the same reason, and it stays: {said[0]}"
 
 
+@flow("a damaged file in a batch is named and the others are saved")
+def _(desk):
+    files = [desk.fx.file(f"batch {name}.json", lambda p, text=text: p.write_text(text)) for name, text in (("first", '{"a": 1}'), ("broken", '{"a": '), ("last", '{"b": 2}'))]
+    t = desk.tool("data-convert", files)
+    desk.go()
+    desk.finish()
+    made = sorted(p.stem for p in t.files())
+    assert made == ["batch first", "batch last"], f"saved {made}"
+    said = " ".join(desk.s.d("text", "main .tw-result"))
+    assert "2 saved, 1 failed" in said and "batch broken.json" in said, said
+    assert "can't be read" in said, f"no reason given: {said}"
+    return "2 saved, the damaged one named with its reason"
+
+
 @flow("saving twice never replaces a file")
 def _(desk):
     t = desk.tool("pdf-rotate")
@@ -293,6 +324,42 @@ def _(desk):
     names = sorted(p.name for p in t.files())
     assert len(names) == 3, names
     return ", ".join(names)
+
+
+@flow("renaming originals asks first, then changes only the names")
+def _(desk):
+    # Files of its own: every other original is checked to be untouched at the end.
+    folder = desk.fx.folder.parent / "to rename"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    files = [folder / f"place {n}.txt" for n in ("one", "two")]
+    for path in files:
+        path.write_text(f"contents of {path.name}\n")
+
+    def there():
+        return {p.name: p.read_text() for p in folder.glob("*place*.txt")}
+
+    before = there()
+    desk.tool("batch-rename", files)
+    desk.s.press("Rename originals")
+    time.sleep(0.3)
+    desk.s.fill("Find", "place", exact=True)
+    desk.s.fill("Replace with", "kept place", exact=True)
+    time.sleep(0.6)
+    desk.go()
+    desk.s.until(lambda: desk.s.find("Rename files", "dialog"), "no question before renaming", 5)
+    desk.s.press("Cancel", "dialog")
+    time.sleep(0.4)
+    assert there() == before, f"Cancel renamed something: {there()}"
+    desk.go()
+    desk.s.until(lambda: desk.s.find("Rename files", "dialog"), "no question the second time", 5)
+    desk.s.press("Rename files", "dialog")
+    desk.s.until(lambda: there() != before, "nothing was renamed", 10)
+    desk.finish()
+    after = there()
+    assert sorted(after) == [n.replace("place", "kept place") for n in sorted(before)], after
+    assert sorted(after.values()) == sorted(before.values()), after
+    return ", ".join(sorted(after))
 
 
 def manage(desk):
@@ -424,6 +491,16 @@ def _(desk):
     return f"fit {fit:g}%, in {closer:g}%, 1:1, 250%, highest {top:g}%"
 
 
+def drag_timeline(s, handle, to):
+    """Presses the timeline, or takes one of its handles, and lets go at a part of its width."""
+    s.js("""(() => {
+        const line = document.querySelector('.timeline'), handle = %s, box = line.getBoundingClientRect();
+        const from = handle ? line.querySelector(`[data-handle=${handle}]`) : line, r = from.getBoundingClientRect();
+        const x = box.x + box.width * %f, y = box.y + box.height / 2, first = handle ? r.x + r.width / 2 : x;
+        const at = (type, px, buttons, on) => on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, button: 0, buttons, pointerId: 1, isPrimary: true, pointerType: 'mouse', clientX: px, clientY: y }));
+        at('pointerdown', first, 1, from); at('pointermove', (first + x) / 2, 1, line); at('pointermove', x, 1, line); at('pointerup', x, 0, line); return true })()""" % (json.dumps(handle), to))
+
+
 @flow("video preview: play, pause, seek, step, mute and trim points")
 def _(desk):
     t = desk.tool("video-convert")
@@ -433,24 +510,47 @@ def _(desk):
     s.press("Play", "preview", exact=True)
     s.until(lambda: at() > 0.3, lambda: f"it does not play: {at()}", 6)
     s.press("Pause", "preview")
-    held = at()
-    time.sleep(0.4)
-    assert abs(at() - held) < 0.1, "Pause did not hold"
+    held = paused_at(s, "video", at)
     s.press("Next frame", "preview", exact=True)
     s.until(lambda: at() > held, "no next frame", 2)
-    s.fill("Seek", "1", "preview")
-    s.until(lambda: abs(at() - 1) < 0.35, lambda: f"seek went to {at()}", 3)
+    length = s.js("document.querySelector('main video').duration")
+    drag_timeline(s, None, 1 / length)
+    s.until(lambda: abs(at() - 1) < 0.35, lambda: f"a click on the timeline went to {at()}", 3)
+    held = at()
+    s.js("document.querySelector('.timeline [data-handle=head] input').focus()")
+    s.d("key", "ArrowRight")
+    s.until(lambda: at() > held + 0.5, lambda: f"the arrow key left it at {at()}", 3)
+    s.d("key", "ArrowLeft")
+    s.until(lambda: abs(at() - 1) < 0.35, lambda: f"the arrow key back went to {at()}", 3)
     s.press("Mute", "preview", exact=True)
     assert s.js("document.querySelector('main video').muted") is True
     s.press("Start at playhead", "preview", exact=True)
     time.sleep(0.2)
+    kept = lambda end: s.js(f"document.querySelector('.timeline [data-handle={end}] input').valueAsNumber")
+    assert abs(kept("start") - at()) < 0.1, f"the start is at {kept('start')}, the playhead at {at()}"
+    drag_timeline(s, "end", 0.8)
+    s.until(lambda: abs(kept("end") - 0.8 * length) < 0.15, lambda: f"the end handle went to {kept('end')} of {length}", 3)
+    wanted = kept("end") - kept("start")
     desk.go()
     desk.finish(90)
     import av
     with av.open(str(t.files()[0])) as made, av.open(str(desk.fx.clip())) as was:
         a, b = made.duration / 1e6, was.duration / 1e6
-    assert a < b - 0.5, f"{b:.2f} s became {a:.2f} s"
-    return f"played, paused, stepped and sought; trimmed from {b:.1f} s to {a:.1f} s"
+    assert abs(a - wanted) < 0.15, f"{wanted:.2f} s was kept on the timeline, the file has {a:.2f} s"
+    return f"played, paused, stepped, sought by click and key, dragged the end; trimmed from {b:.1f} s to {a:.1f} s"
+
+
+@flow("sound preview: play and pause")
+def _(desk):
+    desk.tool("audio-convert")
+    s = desk.s
+    at = lambda: s.js("document.querySelector('main audio')?.currentTime ?? -1")
+    s.until(lambda: s.js("(document.querySelector('main audio')?.readyState ?? 0) >= 1"), "the recording did not load", 15)
+    s.press("Play", "preview", exact=True)
+    s.until(lambda: at() > 0.3, lambda: f"it does not play: {at()}", 6)
+    s.press("Pause", "preview")
+    held = paused_at(s, "audio", at)
+    return f"played {held:.1f} s"
 
 
 @flow("table preview: search, sort by a heading, totals")
@@ -474,7 +574,7 @@ def _(desk):
     s.fresh()
     theme = lambda: s.js("document.documentElement.dataset.theme || document.documentElement.className")
     before = theme()
-    s.press(re.compile("^Switch to (light|dark) appearance"), "sidebar")
+    s.press(re.compile("^Switch to (light|dark) theme"), "sidebar")
     s.until(lambda: theme() != before, "the theme did not change", 3)
     after = theme()
     s.press("Settings", "sidebar", exact=True)
@@ -483,7 +583,7 @@ def _(desk):
     s.__exit__()
     s.__enter__()
     assert theme() == after, f"{after} became {theme()}"
-    s.press(re.compile("^Switch to (light|dark) appearance"), "sidebar")
+    s.press(re.compile("^Switch to (light|dark) theme"), "sidebar")
     s.until(lambda: theme() == before, "the theme did not go back", 3)
     return f"{before} to {after}, kept after a restart; Settings offers {len(names)} controls"
 
@@ -499,7 +599,7 @@ def _(desk):
     time.sleep(0.4)
     words = " ".join(s.d("text", "main"))
     assert "annual report" in words, words[:300]
-    again = s.find(re.compile("^Use Rotate PDF again"), "main")
+    again = s.find(re.compile("^Use again: Rotate PDF"), "main")
     assert again and s.find(re.compile("^Open annual report"), "main"), words[:300]
     s.js("document.querySelector('.history-prefs > summary').click(); true")
     time.sleep(0.2)
@@ -522,16 +622,6 @@ def handed(desk, tool_id, files):
     desk.s.until(lambda: desk.look().get("off") is not None, "the files did not load", 10)
     t.clean()
     return t
-
-
-def picture_field(desk, label, path):
-    """Gives a file field a real picture, as its chooser would."""
-    import base64
-
-    data = base64.b64encode(path.read_bytes()).decode()
-    assert desk.s.js(f"""(() => {{ const e = [...document.querySelectorAll('input[type=file]')].find((i) => i.labels?.[0]?.textContent.includes({json.dumps(label)}) && i.getClientRects().length);
-        if (!e) return false; const bytes = Uint8Array.from(atob({json.dumps(data)}), (c) => c.charCodeAt(0));
-        const box = new DataTransfer(); box.items.add(new File([bytes], {json.dumps(path.name)}, {{ type: 'image/png' }})); e.files = box.files; e.dispatchEvent(new Event('change', {{ bubbles: true }})); return true }})()"""), f"no file field named {label}"
 
 
 @flow("Verify a file: sums match an independent reader, Compare says yes and no")
@@ -574,11 +664,10 @@ def _(desk):
     frames = [f.convert("RGB") for f in ImageSequence.Iterator(Image.open(source))]
     t = handed(desk, "animation", [source])
     s = desk.s
-    s.d("set", s.find("Frame number", "settings")["i"], "4")
+    s.d("set", s.find("Frame number", "main")["i"], "4")
     time.sleep(0.2)
     assert s.find("Choose a frame", "main")["state"] == "4", "the slider did not follow the number"
-    s.press("Preview selected frame", "action")
-    s.until(lambda: s.js("document.querySelector('.anim-stage img')?.alt")or "", "no preview", 5)
+    s.until(lambda: "frame 4" in (s.js("document.querySelector('.anim-stage img')?.alt") or ""), "frame 4 did not draw itself", 5)
     desk.go()
     desk.finish()
     one = desk.saved(t, 5)
@@ -612,7 +701,7 @@ def _(desk):
     return f"the four colours came back: {sorted(found)}"
 
 
-def page_picture(path, page):
+def page_picture(path, page, mode="L"):
     """One page drawn by the system's own PDF renderer (Poppler elsewhere)."""
     with tempfile.TemporaryDirectory() as room:
         one, out = Path(room) / "one.pdf", Path(room) / "one.png"
@@ -622,7 +711,7 @@ def page_picture(path, page):
         command = ["sips", "-s", "format", "png", one, "--out", out] if sys.platform == "darwin" else ["pdftoppm", "-png", "-singlefile", "-r", "72", one, out.with_suffix("")]
         subprocess.run([str(c) for c in command], check=True, capture_output=True, timeout=30)
         image = Image.open(out).convert("RGBA")
-        return Image.alpha_composite(Image.new("RGBA", image.size, "white"), image).convert("L")
+        return Image.alpha_composite(Image.new("RGBA", image.size, "white"), image).convert(mode)
 
 
 def ink(before, after, page=0):
@@ -634,10 +723,10 @@ def ink(before, after, page=0):
 @flow("Watermark from a picture: on every page, or only those chosen")
 def _(desk):
     source = desk.fx.report()
-    t = desk.tool("pdf-image-watermark", [source])
+    t = desk.tool("pdf-image-watermark", [source], ready=False)
     s = desk.s
     assert desk.look()["off"], "it can run without a picture"
-    picture_field(desk, "PNG, JPEG or WebP", desk.fx.logo())
+    desk.s.give_picture("PNG, JPEG or WebP", desk.fx.logo())
     s.until(lambda: desk.look()["off"] is False, lambda: desk.look(), 5)
     s.d("set", s.find("Opacity, exact value", "settings")["i"], "80")
     desk.go()
@@ -659,13 +748,53 @@ def _(desk):
     return f"{pages} pages marked, then page 2 only"
 
 
+@flow("Sign and add to PDF: the chosen colour and thickness are in the copy")
+def _(desk):
+    source = desk.fx.report()
+    s, done = desk.s, {}
+
+    def green(made):
+        """Pixels of the colour chosen, which nothing on the page has."""
+        return sum(n for n, (r, g, b) in page_picture(made, 0, "RGB").getcolors(1 << 24) if g > r + 40 and g > b + 40)
+
+    def mark(kind, thickness=None):
+        t = desk.tool("pdf-sign", [source], ready=False)
+        s.press(kind, "settings", exact=True, kinds=["toggle"])
+        name = "Ink colour, HEX" if kind == "Signature" else "Colour, HEX"
+        field = s.until(lambda: s.find(name, "settings", exact=True), f"{kind}: no colour", 3)
+        if kind == "Signature":
+            s.press("Type", "settings", exact=True)
+            words = s.until(lambda: next((c for c in s.controls("settings") if c["kind"] == "text" and "HEX" not in c["name"]), None), "no field for the name", 3)
+            s.d("set", words["i"], "Asha Rao")
+            field = s.find(name, "settings", exact=True)
+        s.d("set", field["i"], "#11aa33")
+        if thickness:
+            s.d("set", s.find("Thickness", "settings", exact=True)["i"], str(thickness))
+        add = "Add to page" if kind == "Signature" else "Add in the middle of the page"
+        s.until(lambda: (b := s.find(add, "settings")) and not b["off"], f"{kind}: {add} stays off", 3)
+        s.press(add, "settings")
+        s.until(lambda: desk.look()["off"] is False, f"{kind} was not added", 5)
+        desk.go()
+        desk.finish()
+        return green(s.until(t.files, f"{kind}: nothing saved", 5)[0])
+
+    for kind in ("Signature", "Highlight", "Underline", "Strike out", "Line", "Arrow", "Rectangle", "Ellipse"):
+        done[kind] = mark(kind)
+        assert done[kind] > 20, f"{kind} is not in the chosen colour ({done[kind]})"
+    for kind in ("Line", "Arrow", "Rectangle", "Ellipse"):
+        thick = mark(kind, 6)
+        assert thick > done[kind] * 1.5, f"{kind}: thickness 6 changed {done[kind]} to {thick}"
+        done[kind] = (done[kind], thick)
+    return f"pixels in the chosen colour, and at thickness 6: {done}"
+
+
 @flow("Sign and add to PDF: every kind of mark is placed, drawn in the copy, undone and redone")
 def _(desk):
     source = desk.fx.report()
     done = {}
     s = desk.s
     for kind in ("Signature", "Initials", "Date", "Text", "Picture", "Highlight", "Underline", "Strike out", "Pen", "Line", "Arrow", "Rectangle", "Ellipse", "Note"):
-        t = desk.tool("pdf-sign", [source])
+        t = desk.tool("pdf-sign", [source], ready=False)
         s.press(kind, "settings", exact=True, kinds=["toggle"])
         time.sleep(0.15)
         if kind in ("Signature", "Initials"):
@@ -676,7 +805,7 @@ def _(desk):
             s.until(lambda: not s.find("Add to page", "settings")["off"], "Add to page stays off", 3)
             s.press("Add to page", "settings", exact=True)
         elif kind == "Picture":
-            picture_field(desk, "PNG, JPEG or WebP", desk.fx.logo())
+            desk.s.give_picture("PNG, JPEG or WebP", desk.fx.logo())
         elif kind == "Pen":
             assert s.js("""(() => { const e = document.elementFromPoint(...(() => { const r = document.querySelector('[role=group][aria-label^="Page 1"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + Math.min(r.height, 400) / 2] })());
                 const r = e.getBoundingClientRect(), at = (x, y, type, buttons) => e.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, button: 0, buttons, pointerId: 1, isPrimary: true, pointerType: 'mouse', clientX: r.x + r.width / 2 + x, clientY: r.y + 200 + y }));
@@ -804,8 +933,7 @@ def main():
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
     work = args.work or Path(tempfile.mkdtemp(prefix="filewirl-flows-"))
-    engine = args.app / "Contents/MacOS/filewirl-engine" if args.app.suffix == ".app" else args.app.parent / "filewirl-engine"
-    fixtures = Fixtures(work / "files", engine)
+    fixtures = Fixtures(work / "files", beside(args.app, "filewirl-engine"))
     home = work / "home"
     shutil.rmtree(home, ignore_errors=True)
     home.mkdir(parents=True)

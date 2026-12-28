@@ -105,6 +105,7 @@ try {
     // Sign and add ---------------------------------------------------------------
     await open("pdf-sign", "Sign and add to PDF");
     await tool("Highlight");
+    await page.waitForFunction(() => window.__native.calls.includes("pdf_edit_text")); // the words to follow
     await page.waitForTimeout(100);
     // From "for" on the first line to "or" on the second: two lines of words.
     await drag([[0.21, 0.157], [0.6, 0.184]]);
@@ -125,7 +126,7 @@ try {
     await tool("Add to page");
     const signature = page.getByRole("button", { name: /^Signature on page 1/ });
     await signature.waitFor();
-    assert.ok(await page.evaluate(() => window.__native.calls.includes("signature_save")));
+    await page.waitForFunction(() => window.__native.calls.includes("signature_save"));
     // Corner handles keep a picture's shape; the opposite corner stays put.
     const rect = () => page.locator('.stage-box[data-tone="signature"]').evaluate((e) => { const s = e.style, p = e.parentElement; return { x: parseFloat(s.left), y: parseFloat(s.top), w: (parseFloat(s.width) * p.clientWidth) / 100, h: (parseFloat(s.height) * p.clientHeight) / 100, right: parseFloat(s.left) + parseFloat(s.width) }; });
     const before = await rect();
@@ -199,6 +200,7 @@ try {
     near(await wide(), (595 * 96) / 72, 1);
     await page.getByRole("button", { name: "Fit page" }).click();
     near(await wide(), fitted, 1);
+    assert.deepEqual(await page.locator(".page-rail").evaluate((el) => { el.scrollLeft = 50; return [el.scrollLeft, el.scrollWidth - el.clientWidth]; }), [0, 0], "the page strip does not scroll sideways");
     await page.locator('.page-rail [data-page="3"]').click();
     assert.equal(await page.locator('.page-rail [aria-current="page"]').getAttribute("data-page"), "3");
     // The page list shows small sheets that fit it, whatever size they were drawn at.

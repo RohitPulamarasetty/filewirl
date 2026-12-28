@@ -6,8 +6,12 @@ files it saves, read back with other libraries.
 A setting passes when the control shows the change, Studio saves a file that
 differs from the default one in a way the independent reader can see, and Reset
 puts every control back. Whatever does not is listed for a person to judge.
+Exits 1 when a tool could not save its file, the page reported an error, or an
+original was changed.
 """
 import argparse
+import base64
+import hashlib
 import json
 import re
 import shutil
@@ -16,13 +20,13 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from studio_driver import Studio
+from studio_driver import Studio, beside
 from studio_fixtures import Fixtures
 from studio_measure import differences, measure
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = json.loads((ROOT / "apps/studio/src/toolRegistry.json").read_text())
-SKIP = re.compile(r"^(Reset|Save these settings as a look|Delete the look|Hide settings|Close settings|What else|Which videos|Details|Advanced|Export options)")
+SKIP = re.compile(r"^(Reset|Save these settings as a look|Delete the look|Hide settings|Close (settings|result)|What else|Which videos|Details|Advanced|Export options)")
 # What a person might type, by the field's label.
 TYPED = [("File name", "chosen name"), ("Start", "0:01"), ("End", "0:02"), ("Pages", "2-3"), ("Length of each part", "2"), ("HEX", "#3366cc"), ("Bitrate", "900"), ("Password", "s3cret-test"), ("Confirm", "s3cret-test"), ("password", "s3cret-test"),
          ("Year", "2024"), ("Track", "3"), ("Words to find", "page"), ("Date", "23 December 2026"), ("Year", "2024"), ("Find", "a"), ("page numbers", "2"), ("Range", "1-2"), ("Search", "Item")]
@@ -42,6 +46,21 @@ NEEDS = {
     "barcode-create": lambda s: s.fill("Text or number", "ABC-123"),
     "pdf-unlock": lambda s: (s.fill("Password", "open-me", "main"), s.press(re.compile("^(Unlock|Open)$"), "main")) if not s.js("!!document.querySelector('.tool-action-bar')") else None,
     "file-split": lambda s: (s.press("KB", "settings", exact=True) if s.find("KB", "settings", exact=True) else None, s.fill("Part size", "0.1", exact=True)),
+    "pdf-image-watermark": lambda s: s.give_picture("PNG, JPEG or WebP", s.fixtures.logo()),
+    "pdf-sign": lambda s: s.press("Date", "settings", exact=True, kinds=["toggle"]),
+}
+# Tools whose answer is on the page, not in a file.
+def checksums(s):
+    """The checksums on the page, each compared with one made here."""
+    shown = s.js("[...document.querySelectorAll('.hash-value')].map((e) => e.value)")
+    right = [hashlib.sha256(p.read_bytes()).hexdigest() for p in s.fixtures.for_tool("checksum")]
+    assert not shown or shown == right, f"the page shows {shown}, the files have {right}"
+    return shown
+
+
+SHOWN = {
+    "palette": lambda s: sorted({str(c["state"]) for c in s.controls("settings") if re.fullmatch("#[0-9A-Fa-f]{6}", str(c["state"]))}),
+    "checksum": checksums,
 }
 # Tools that start without help but whose default does not suit a small test file.
 EVERY_TIME = {"file-split"}
@@ -54,14 +73,25 @@ class Person(Studio):
         assert done is True, f"{name}: {done}"
         return c
 
+    def give_picture(self, label, path):
+        """Gives a file field a real picture, as its chooser would."""
+        data = base64.b64encode(path.read_bytes()).decode()
+        assert self.js(f"""(() => {{ const e = [...document.querySelectorAll('input[type=file]')].find((i) => i.labels?.[0]?.textContent.includes({json.dumps(label)}) && i.getClientRects().length);
+            if (!e) return false; const bytes = Uint8Array.from(atob({json.dumps(data)}), (c) => c.charCodeAt(0));
+            const box = new DataTransfer(); box.items.add(new File([bytes], {json.dumps(path.name)}, {{ type: 'image/png' }})); e.files = box.files; e.dispatchEvent(new Event('change', {{ bubbles: true }})); return true }})()"""), f"no file field named {label}"
+
 
 def key(c):
     return (c["kind"], c["group"], c["name"], c["nth"])
 
 
 class Tool:
+    # False leaves the tool as it opens, without what it needs to start.
+    ready = True
+
     def __init__(self, studio, fixtures, tool):
         self.s, self.fx, self.id, self.title = studio, fixtures, tool["id"], tool["title"]
+        self.s.fixtures = fixtures
         self.out = fixtures.folder / "chosen folder"
         self.out.mkdir(exist_ok=True)
         self.record = {"tool": self.id, "title": self.title, "tested": [], "problems": []}
@@ -86,7 +116,7 @@ class Tool:
             time.sleep(0.03)
 
     def prepare(self):
-        if self.id in NEEDS and (self.id in EVERY_TIME or self.s.d("run")["off"] is not False):
+        if self.ready and self.id in NEEDS and (self.id in EVERY_TIME or self.s.d("run")["off"] is not False):
             NEEDS[self.id](self.s)
             time.sleep(0.05)
 
@@ -97,7 +127,7 @@ class Tool:
         if files:
             self.s.pick(files)
             self.s.press(re.compile(r"^(Choose|Add|Open)\b", re.I), "main", "files", "preview", kinds=["button"])
-            self.s.until(lambda: self.s.js("!!document.querySelector('.tw-tray, .pdf-locked')"), "the files did not load", 15)
+            self.s.until(lambda: self.s.js("!!document.querySelector('.tw-tray, .pdf-locked, .ck-list')"), lambda: f"the files did not load; the page says {self.s.js('document.querySelector(`main`).innerText.slice(0, 600)')!r}", 15)
         time.sleep(0.6)
         self.expand()
         self.prepare()
@@ -149,6 +179,8 @@ class Tool:
             self.s.until(lambda: not self.s.find("Change settings and run again"), "the settings did not come back", 3)
             self.expand()
             self.prepare()
+        if not made and self.id in SHOWN and (shown := SHOWN[self.id](self.s)):
+            return {"in": "the page", "files": {"shown": shown}}
         if not made:
             toasts = self.s.d("toasts")
             for close in [c for c in self.s.controls("toast") if c["name"].startswith("Dismiss")][::-1]:
@@ -315,7 +347,7 @@ class Tool:
             entry["effect"] = [f"saved {result.get('in', result)}"]
             if result.get("in") != "chosen":
                 entry["flag"] = "not saved in the chosen folder"
-            self.s.press(re.compile("^(Beside the original|Beside originals)$"), "settings", kinds=["radio"])
+            self.s.press(re.compile("^Beside (the original|originals|the first image|the image)$"), "settings", kinds=["radio"])
             time.sleep(0.05)
             back = self.run()
             if back.get("in") != "beside":
@@ -333,7 +365,7 @@ class Tool:
             noise = self.same(first, again)
             if noise:
                 self.record["varies"] = noise[:3]
-            self.vary([c for c in self.settings() if c["group"] not in ("Save to", "Save new files")], again)
+            self.vary([c for c in self.settings() if c["group"] not in ("Save to", "Save new files", "Save PDF")], again)
             self.save_elsewhere()
         except AssertionError as e:
             self.record["problems"].append(str(e)[:300])
@@ -347,13 +379,18 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", required=True)
     parser.add_argument("--tools")
+    parser.add_argument("--part", default="1/1", help="2/4 runs every fourth tool, from the second")
     parser.add_argument("--port", type=int, default=4590)
     parser.add_argument("--work", required=True)
     parser.add_argument("--report", required=True)
     args = parser.parse_args()
     app = Path(args.app)
-    fixtures = Fixtures(Path(args.work) / "files", app / "Contents/MacOS/filewirl-engine")
+    fixtures = Fixtures(Path(args.work) / "files", beside(app, "filewirl-engine"))
     chosen = args.tools.split(",") if args.tools else [t["id"] for t in TOOLS]
+    if unknown := set(chosen) - {t["id"] for t in TOOLS}:
+        parser.error(f"no such tool: {', '.join(sorted(unknown))}")
+    part, parts = map(int, args.part.split("/"))
+    chosen = chosen[part - 1 :: parts]
     records = []
     with Person(app, args.port, Path(args.work) / "home") as studio:
         for tool in sorted((t for t in TOOLS if t["id"] in chosen), key=lambda t: chosen.index(t["id"])):
@@ -361,7 +398,10 @@ def main():
             Path(args.report).write_text(json.dumps(records, indent=1, default=str))
             flagged = [e for e in records[-1]["tested"] if e.get("flag") or e.get("reset")]
             print(tool["id"], len(records[-1]["tested"]), "changes,", len(flagged), "to look at,", records[-1]["seconds"], "s", records[-1]["problems"] or "", flush=True)
+    broken = [r["tool"] for r in records if r["problems"]]
+    print(f"{len(records) - len(broken)} of {len(records)} tools without problems.", *broken)
+    return 1 if broken else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

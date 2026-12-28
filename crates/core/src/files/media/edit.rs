@@ -2,7 +2,7 @@
 //! playback speed, cutting a recording into equal parts and editing tags.
 use super::*;
 use crate::files::FileToolRequest;
-use std::io::BufReader;
+use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use symphonia::core::meta::{StandardTag, Tag};
 
 /// The most parts one split writes.
@@ -158,7 +158,7 @@ pub(super) fn change_speed(
     bits: u16,
 ) -> Result<(), Error> {
     let temp = tempfile::Builder::new()
-        .prefix("filewirl-speed-")
+        .prefix(&crate::scratch::temporary_prefix("speed"))
         .suffix(".wav")
         .tempfile()?
         .into_temp_path();
@@ -405,6 +405,22 @@ const TAGS: [&str; 9] = [
 const TAG_READS: &[&str] = &["mp3", "m4a", "flac", "ogg", "opus"];
 
 fn named(tag: &Tag) -> Option<(&'static str, String)> {
+    // Three places the reader files under another name, or none: a comment in FLAC,
+    // Ogg and Opus, a composer in M4A, and a comment in an MP3's own-named field.
+    let key = tag.raw.key.as_str();
+    if key.eq_ignore_ascii_case("description") {
+        return Some(("comment", tag.raw.value.to_string()));
+    }
+    if key == "\u{a9}wrt" {
+        return Some(("composer", tag.raw.value.to_string()));
+    }
+    if key == "TXXX" {
+        let fields = tag.raw.sub_fields.iter().flatten();
+        let comment = fields
+            .map(|f| f.value.to_string())
+            .any(|v| v.eq_ignore_ascii_case("comment"));
+        return comment.then(|| ("comment", tag.raw.value.to_string()));
+    }
     Some(match tag.std.as_ref()? {
         StandardTag::TrackTitle(v) => ("title", v.to_string()),
         StandardTag::Artist(v) => ("artist", v.to_string()),
@@ -444,7 +460,7 @@ fn read_tags(path: &Path) -> Result<Vec<(String, String)>, Error> {
             let tracks = revision.per_track.iter().flat_map(|t| &t.metadata.tags);
             for (name, value) in revision.media.tags.iter().chain(tracks).filter_map(named) {
                 if let Some(slot) = found.iter_mut().find(|(n, _)| n == name) {
-                    slot.1 = value.chars().take(1000).collect();
+                    slot.1 = value;
                 }
             }
         }
@@ -453,6 +469,54 @@ fn read_tags(path: &Path) -> Result<Vec<(String, String)>, Error> {
         }
     }
     Ok(found)
+}
+
+/// The media engine writes an MP3's comment into a field of its own naming, which
+/// Apple Music and Windows do not show. This turns it into the standard comment
+/// frame, in place: that is shorter, and zeros after the last frame are padding.
+fn standard_comment(path: &Path) -> Result<(), Error> {
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)?;
+    let mut head = [0; 10];
+    file.read_exact(&mut head)?;
+    // What the engine writes: version 2.4, without flags.
+    if head[..3] != *b"ID3" || head[3] != 4 || head[5] != 0 {
+        return Ok(());
+    }
+    let size = |b: &[u8]| b.iter().fold(0, |n, &x| (n << 7) | usize::from(x & 0x7f));
+    let mut old = vec![0; size(&head[6..])];
+    file.read_exact(&mut old)?;
+    let mut new = Vec::with_capacity(old.len());
+    let mut at = 0;
+    while at + 10 <= old.len() && old[at] != 0 {
+        let Some(frame) = old.get(at..at + 10 + size(&old[at + 4..at + 8])) else {
+            return Ok(());
+        };
+        at += frame.len();
+        // One byte for the encoding (Latin-1 or UTF-8), then the name, a zero and the text.
+        let text = (frame[..4] == *b"TXXX" && matches!(frame.get(10), Some(0 | 3)))
+            .then(|| &frame[11..])
+            .filter(|rest| rest.len() > 8 && rest[..7].eq_ignore_ascii_case(b"comment"))
+            .and_then(|rest| rest[7..].strip_prefix(b"\0"));
+        let Some(text) = text else {
+            new.extend_from_slice(frame);
+            continue;
+        };
+        let length = 5 + text.len();
+        new.extend_from_slice(b"COMM");
+        new.extend([21, 14, 7, 0].map(|shift| (length >> shift) as u8 & 0x7f));
+        new.extend_from_slice(&frame[8..11]);
+        new.extend_from_slice(b"eng\0");
+        new.extend_from_slice(text);
+    }
+    new.resize(old.len(), 0);
+    if new != old {
+        file.seek(SeekFrom::Start(10))?;
+        file.write_all(&new)?;
+    }
+    Ok(())
 }
 
 /// Show a file's tags, or save copies with edited tags. The audio is copied
@@ -468,7 +532,10 @@ pub(crate) fn tags(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
         }
     }
     if ctx.options().preview.unwrap_or(false) {
-        done.preview = read_tags(&ctx.inputs()[0])?;
+        done.preview = read_tags(&ctx.inputs()[0])?
+            .into_iter()
+            .map(|(name, value)| (name, value.chars().take(4000).collect()))
+            .collect();
         return Ok(());
     }
     let wanted = ctx.options().tags.clone().unwrap_or_default();
@@ -515,6 +582,9 @@ pub(crate) fn tags(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
         options.extend(["-f".into(), container.into()]);
         let staged = ctx.stage(input)?;
         run_engine(input, &options, Some(staged.path()), ctx.cancel)?;
+        if format == "mp3" {
+            standard_comment(staged.path())?;
+        }
         // The copy must open and report what was asked for.
         let written = read_tags(staged.path()).map_err(|_| Error::InvalidOutput)?;
         let lost: Vec<&str> = wanted
@@ -798,6 +868,55 @@ mod tests {
                 "{to}: {found:?}"
             );
             assert!(found.contains(&("title".into(), "Rain; =x".into())), "{to}");
+
+            // Every tag the form offers is kept, long and accented text too, and can be cleared.
+            let long = "Zażółć 日本語 ".repeat(120);
+            let all: Vec<(&str, &str)> = TAGS
+                .iter()
+                .map(|name| match *name {
+                    "date" => ("date", "2024"),
+                    "track" => ("track", "7"),
+                    "comment" => ("comment", long.trim()),
+                    other => (other, "Søren & Ana"),
+                })
+                .collect();
+            let full = run(&request("audio-tags", vec![made.clone()], set(&all)))
+                .unwrap_or_else(|e| panic!("{to}: {e}"))
+                .outputs[0]
+                .path
+                .clone();
+            for (name, value) in &all {
+                let value = value.to_string();
+                assert!(
+                    read(&full).contains(&(name.to_string(), value)),
+                    "{to} {name}: {:?}",
+                    read(&full)
+                );
+            }
+            if to == "mp3" {
+                // Where Apple Music and Windows look for it.
+                let bytes = std::fs::read(&full).unwrap();
+                assert!(bytes.windows(4).any(|w| w == b"COMM"));
+                assert!(!bytes.windows(4).any(|w| w == b"TXXX"));
+            }
+            for name in TAGS {
+                let bare = run(&request(
+                    "audio-tags",
+                    vec![full.clone()],
+                    set(&[(name, "")]),
+                ))
+                .unwrap_or_else(|e| panic!("{to} without {name}: {e}"))
+                .outputs[0]
+                    .path
+                    .clone();
+                let left = read(&bare);
+                let empty: Vec<&str> = left
+                    .iter()
+                    .filter(|(_, v)| v.is_empty())
+                    .map(|(n, _)| n.as_str())
+                    .collect();
+                assert_eq!(empty, [name], "{to}: {left:?}");
+            }
         }
     }
 }

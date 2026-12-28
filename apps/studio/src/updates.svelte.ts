@@ -50,16 +50,24 @@ function read(key: string) {
     return null;
   }
 }
+/** False when this window cannot remember anything. */
 function write(key: string, value: string) {
   try {
     localStorage.setItem(key, value);
+    return true;
   } catch {
-    /* Remembering this is optional. */
+    return false;
   }
 }
 
 export function savedMode(): UpdateMode {
-  const mode = read(MODE);
+  let mode: string | null;
+  try {
+    mode = localStorage.getItem(MODE);
+  } catch {
+    // The choice can't be read, and it may have been Off.
+    return "off";
+  }
   if (mode === "off" || mode === "notify" || mode === "auto") return mode;
   // A new install says when a newer version exists. Turning checks off before is kept.
   return read(LEGACY_AUTO) === "off" ? "off" : "notify";
@@ -106,6 +114,8 @@ export async function checkForUpdates() {
   } catch (e) {
     updates.error = describe(e, "The update check didn’t finish. Try again later.");
     updates.failed = "check";
+    // An earlier answer is no reason to notify or download now.
+    return;
   } finally {
     updates.checking = false;
   }
@@ -196,7 +206,9 @@ export async function loadUpdates() {
 
 export function setUpdateMode(mode: UpdateMode) {
   updates.mode = mode;
-  write(MODE, mode);
+  updates.error = "";
+  updates.failed = null;
+  if (!write(MODE, mode)) updates.error = "This choice could not be saved, so it lasts only until Filewirl closes.";
   if (mode !== "off" && Date.now() - updates.checkedAt > DAY) void checkForUpdates();
   else if (mode === "auto" && updates.result?.newer && updates.result.installable && !updates.staged) {
     void downloadUpdate(true);

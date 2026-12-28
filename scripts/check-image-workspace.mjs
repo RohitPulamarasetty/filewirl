@@ -22,8 +22,10 @@ async function chooseFormat(page, name) {
     .filter({ has: page.locator(".choice-text > span", { hasText: new RegExp(`^${name}$`) }) })
     .click();
 }
+import { misnamed } from "./ui-names.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 import { chooseOption, chosenOption, offeredOptions } from "./choose-option.mjs";
+import { soon, still } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
 const web = resolve(
@@ -381,7 +383,8 @@ try {
                 return null;
               }
               if (command === "subscribe_pdf_drop" || command === "enable_pdf_drop" || command === "subscribe_interface_zoom") return null;
-              if (command === "pdf_pages") {
+              if (command === "document_layout") return Array.from({ length: 4 }, (_, i) => (i === 1 ? [842, 595] : [595, 842]));
+              if (command === "pdf_pages" || command === "document_pages") {
                 window.__pdfDrawn ??= [];
                 window.__pdfDrawn.push(structuredClone(args));
                 const sheet = (n) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="60" height="85"><rect width="60" height="85" fill="#fff"/><text x="30" y="50" font-size="30" text-anchor="middle">${n}</text></svg>`)}`;
@@ -477,7 +480,7 @@ try {
       }
       await page.getByRole("button", { name: /^Wirl/ }).first().click();
       await page.getByRole("button",{name:"Open Wirl settings",exact:true}).click();
-      assert.equal(await page.evaluate(()=>window.__wirlSettingsOpened),true);
+      await soon(() => page.evaluate(()=>window.__wirlSettingsOpened),true);
       assert.deepEqual((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map(v => v.id), []);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await selectWorkspace("Home");
@@ -532,6 +535,13 @@ try {
       assert.deepEqual((await new AxeBuilder({ page }).include(".command-palette").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map((v) => v.id), []);
       await page.keyboard.press("Escape");
       await palette.waitFor({ state: "hidden" });
+      // A click beside it closes it too, and presses nothing underneath.
+      await page.keyboard.press("Control+k");
+      await toolSearch.waitFor();
+      const beside = await palette.boundingBox();
+      await page.mouse.click(beside.x / 2, beside.y + beside.height / 2);
+      await palette.waitFor({ state: "hidden" });
+      await page.getByRole("heading", { name: "History", exact: true, level: 1 }).waitFor();
       await page.keyboard.press("Control+3");
       await page
         .getByRole("heading", { name: "PDF tools", exact: true })
@@ -614,15 +624,16 @@ try {
       await chooseOption(webpMode, "lossless");
       assert.equal(await webpQuality.count(), 0);
       const zoom = page.getByRole("spinbutton", { name: "Zoom percentage" });
+      // The percentage counts the file's 512 pixels, whatever size its preview has.
       const panZoom = 8; // far enough that the image overflows even the widest preview
       await zoom.fill(String(panZoom * 100));await zoom.press("Tab");
-      const panButton = page.getByRole("button", { name: /^Center Original/ });
+      const panButton = page.getByRole("button", { name: /^Centre Original/ });
       await panButton.focus();
       await page.waitForFunction((factor) => {
         const image = document.querySelector(".zoom-image");
         return (
           Math.abs(
-            image.getBoundingClientRect().width - image.naturalWidth * factor,
+            image.getBoundingClientRect().width - 512 * factor,
           ) < 1
         );
       }, panZoom);
@@ -991,6 +1002,12 @@ try {
       const field = (name) =>
         page.getByRole("spinbutton", { name, exact: true });
       await field("X").fill("280");
+      /** Presses it and waits for the job it asks for: a preview being made is stopped first. */
+      const start = async (button) => {
+        const asked = await page.evaluate(() => window.__cropRequests.length);
+        await button.click();
+        await page.waitForFunction((n) => window.__cropRequests.length > n, asked);
+      };
       const run = page.getByRole("button", {
         name: "Create 2 new copies",
         exact: true,
@@ -999,7 +1016,7 @@ try {
       await field("Crop width").fill("30");
       await field("Y").fill("20");
       await field("Crop height").fill("40");
-      await run.click();
+      await start(run);
       assert.equal(
         await page.evaluate(
           () => window.__cropRequests[0].options.png_compression,
@@ -1013,8 +1030,12 @@ try {
       await page
         .getByRole("button", { name: "Reset crop", exact: true })
         .click();
-      await field("X").fill("0");
-      await field("Y").fill("0");
+      // A press on the box moves or resizes it, so drawing starts with the box out of the way.
+      const boxAside = async () => {
+        for (const [name, value] of [["Crop width", "4"], ["Crop height", "4"], ["X", "0"], ["Y", "0"]]) await field(name).fill(value);
+        await page.keyboard.press("Tab");
+      };
+      await boxAside();
       const svg = page.locator(".crop-overlay");
       const cropPoints = async () => {
         await svg.scrollIntoViewIfNeeded();
@@ -1032,6 +1053,7 @@ try {
           });
         },webkitRun);
       };
+      assert.equal(await page.locator(".view-bar").isVisible(), await page.locator(".view-bar button:visible").count() > 0, "No empty bar above a picture being cropped");
       let points = await cropPoints();
       const canvas=await svg.boundingBox();
       assert(canvas.width>=200&&canvas.height>=200,"Short windows retain a usable crop canvas");
@@ -1055,11 +1077,12 @@ try {
       await field("Crop width").focus();
       await page.keyboard.press("ArrowUp");
       assert.equal(await chosenOption(field("Crop width")), String(pointerCrop.width+1));
-      await run.click();
+      await start(run);
       assert.deepEqual(
         await page.evaluate(() => window.__cropRequests.at(-1).options.crop),
         {...pointerCrop,width:pointerCrop.width+1},
       );
+      await boxAside();
       points = await cropPoints();
       // CDP touch injection is Chromium-only; WebKit covers mouse/keyboard.
       if(!webkitRun) {
@@ -1126,7 +1149,7 @@ try {
         await chosenOption(field("Crop width")),
         await chosenOption(field("Crop height")),
       );
-      await run.click();
+      await start(run);
       const locked = await page.evaluate(
         () => window.__cropRequests.at(-1).options.crop,
       );
@@ -1148,7 +1171,7 @@ try {
       });
       await chooseOption(method, "percent");
       await field("Scale (%)").fill("50");
-      await run.click();
+      await start(run);
       let options = await page.evaluate(
         () => window.__cropRequests.at(-1).options,
       );
@@ -1165,7 +1188,7 @@ try {
       await page
         .getByRole("switch", { name: "Allow enlargement", exact: true })
         .check();
-      await run.click();
+      await start(run);
       assert.equal(
         await page.evaluate(
           () => window.__cropRequests.at(-1).options.allow_upscale,
@@ -1184,14 +1207,14 @@ try {
       );
       await field("Width (px)").fill("120");
       await field("Height (px)").fill("80");
-      await run.click();
+      await start(run);
       options = await page.evaluate(() => window.__cropRequests.at(-1).options);
       assert.equal(options.width, 120);
       assert.equal(options.height, 80);
       assert.equal(options.keep_aspect, false);
       assert.equal(options.resize_percent, null);
       await chooseOption(method, "fit");
-      await run.click();
+      await start(run);
       assert.equal(
         await page.evaluate(
           () => window.__cropRequests.at(-1).options.keep_aspect,
@@ -1211,7 +1234,7 @@ try {
         .getByRole("switch", { name: "Grayscale", exact: true })
         .check();
       assert(await field("Saturation, exact value").isDisabled());
-      await run.click();
+      await start(run);
       assert.deepEqual(
         await page.evaluate(
           () => window.__cropRequests.at(-1).options.adjustments,
@@ -1253,7 +1276,7 @@ try {
         input.value = "#804020";
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      await run.click();
+      await start(run);
       assert.deepEqual(
         await page.evaluate(
           () => window.__cropRequests.at(-1).options.background,
@@ -1272,7 +1295,7 @@ try {
         .getByRole("switch", { name: "Add border", exact: true })
         .check();
       await field("Border width").fill("8");
-      await run.click();
+      await start(run);
       const framed = await page.evaluate(
         () => window.__cropRequests.at(-1).options,
       );
@@ -1315,7 +1338,7 @@ try {
       await field("Text margin (px)").fill("4");
       await chooseOption(page
         .getByRole("radiogroup", { name: "Text position", exact: true }), "center");
-      await run.click();
+      await start(run);
       assert.deepEqual(
         await page.evaluate(
           () => window.__cropRequests.at(-1).options.text_watermark,
@@ -1370,7 +1393,7 @@ try {
           exact: true,
         })
         .check();
-      await run.click();
+      await start(run);
       const watermarkRequest = await page.evaluate(() =>
         window.__cropRequests.at(-1),
       );
@@ -1430,7 +1453,7 @@ try {
         .getByRole("textbox", { name: "Filename template", exact: true })
         .fill("{name}-{width}x{height}-{n}");
       await field("Start number").fill("3");
-      await run.click();
+      await start(run);
       const namedRequest = await page.evaluate(() =>
         window.__cropRequests.at(-1),
       );
@@ -1478,6 +1501,7 @@ try {
       await page
         .getByRole("button", { name: "Extract palette", exact: true })
         .click();
+      await page.waitForFunction(() => window.__paletteRequests?.at(-1)?.colours === 8);
       const paletteRequest = await page.evaluate(() =>
         window.__paletteRequests.at(-1),
       );
@@ -1519,25 +1543,12 @@ try {
       await page
         .getByRole("button", { name: "Inspect metadata", exact: true })
         .click();
-      assert.equal(
-        await page.evaluate(() => window.__metadataRequests.at(-1).id),
+      await soon(() => page.evaluate(() => window.__metadataRequests.at(-1).id),
         "first",
       );
-      assert(
-        (
-          await page
-            .getByRole("textbox", {
-              name: "Image metadata fields",
-              exact: true,
-            })
-            .inputValue()
-        ).includes("Fixture Artist"),
-      );
-      assert(
-        await page
-          .getByText("GPS metadata is present.", { exact: false })
-          .isVisible(),
-      );
+      await soon(async () => (await page.getByRole("textbox", { name: "Image metadata fields", exact: true }).inputValue()).includes("Fixture Artist"), true);
+      await page
+          .getByText("GPS metadata is present.", { exact: false }).waitFor();
       await page
         .getByRole("switch", {
           name: "Keep artist, copyright and description",
@@ -1551,7 +1562,7 @@ try {
         })
         .check();
       await page.evaluate(() => (window.__comparisonResult = true));
-      await run.click();
+      await start(run);
       const metadataRequest = await page.evaluate(() =>
         window.__cropRequests.at(-1),
       );
@@ -1561,25 +1572,18 @@ try {
         capture_time: true,
         location: false,
       });
-      assert(
-        await page
-          .getByText("1 EXIF field retained", { exact: false })
-          .isVisible(),
-      );
+      await page
+          .getByText("1 EXIF field retained", { exact: false }).waitFor();
       await chooseOption(page
         .getByRole("radiogroup", { name: "Inspect version", exact: true }), "saved");
       await page
         .getByRole("button", { name: "Inspect metadata", exact: true })
         .click();
-      assert.equal(
-        await page.evaluate(() => window.__metadataRequests.at(-1).id),
+      await soon(() => page.evaluate(() => window.__metadataRequests.at(-1).id),
         "saved-token",
       );
-      assert(
-        await page
-          .getByText("No GPS metadata found.", { exact: false })
-          .isVisible(),
-      );
+      await page
+          .getByText("No GPS metadata found.", { exact: false }).waitFor();
       await chooseFormat(page, "BMP");
       assert(await run.isDisabled());
       await chooseFormat(page, "WebP");
@@ -1615,7 +1619,7 @@ try {
         })
         .uncheck();
       await page.evaluate(() => (window.__comparisonResult = false));
-      await run.click();
+      await start(run);
       await page.locator("summary").filter({hasText:/^Image metadata$/}).click();
 
       if (process.env.FILEWIRL_CAPTURE_DIR) {
@@ -1749,7 +1753,7 @@ try {
       // BMP can't hold the profile: the colours are converted, and it says so.
       await page.getByText(/BMP can’t hold a photo’s colour profile/).waitFor();
       assert(await singleRun.isEnabled());
-      await singleRun.click();
+      await start(singleRun);
       assert.equal(
         await page.evaluate(
           () => window.__cropRequests.at(-1).options.colour_policy,
@@ -1757,7 +1761,7 @@ try {
         "srgb",
       );
       await chooseFormat(page, "TIFF");
-      await singleRun.click();
+      await start(singleRun);
       assert.deepEqual(
         await page.evaluate(() => [window.__cropRequests.at(-1).format, window.__cropRequests.at(-1).options.colour_policy]),
         ["tiff", "preserve"],
@@ -1765,7 +1769,7 @@ try {
       await openAdvanced(page);
       await chooseOption(page
         .getByRole("radiogroup", { name: "Colour profile", exact: true }), "srgb");
-      await singleRun.click();
+      await start(singleRun);
       assert.equal(await page.evaluate(() => window.__cropRequests.at(-1).options.colour_policy), "srgb");
       await chooseOption(page
         .getByRole("radiogroup", { name: "Colour profile", exact: true }), "preserve");
@@ -1849,14 +1853,14 @@ try {
       assert.equal(await page.locator(".comparison figure").count(), 2);
       await page.getByRole("spinbutton",{name:"Zoom percentage"}).fill("200");
       await page.getByRole("spinbutton",{name:"Zoom percentage"}).press("Tab");
-      await page.waitForFunction(() =>
-        [...document.querySelectorAll(".comparison .zoom-image")].every(
-          (image) =>
-            Math.abs(
-              image.getBoundingClientRect().width - image.naturalWidth * 2,
-            ) < 1,
-        ),
-      );
+      // Twice the size each caption gives. A copy with the original's proportions
+      // is drawn as large as the original, so the same places line up.
+      await page.waitForFunction(() => {
+        const sizes = [...document.querySelectorAll(".comparison figcaption span")].map((el) => el.textContent.match(/(\d+) × (\d+)/).slice(1).map(Number));
+        const [first, second] = sizes, same = Math.abs((first[0] * second[1]) / (first[1] * second[0]) - 1) < 0.01;
+        const expected = [first[0], same ? first[0] : second[0]];
+        return [...document.querySelectorAll(".comparison .zoom-image")].every((image, i) => Math.abs(image.getBoundingClientRect().width - expected[i] * 2) < 1);
+      });
       const zoomCompareAudit = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
         .analyze();
@@ -1868,10 +1872,10 @@ try {
 
       assert.match(await page.locator(".comparison").innerText(), /512 × 512/);
       assert.match(await page.locator(".comparison").innerText(), /320 × 200/);
-      assert.match(
-        await page.locator(".result-note").innerText(),
-        /77% smaller/,
-      );
+      // The comparison and the saved note give the same figure, properly rounded.
+      const said = (text) => text.match(/(\d+)% smaller/)?.[1];
+      assert.equal(said(await page.locator(".result-note").innerText()), "78");
+      assert.equal(said(await page.locator(".comparison").innerText()), "78");
       await page.getByRole("button", { name: "Before", exact: true }).focus();
       await page.keyboard.press("Enter");
       assert.equal(await page.locator(".comparison").count(), 0);
@@ -1920,10 +1924,7 @@ try {
         "Trial view never claims a saved result",
       );
       await page.getByRole("button", { name: "After", exact: true }).click();
-      assert.match(
-        await page.locator(".result-note").innerText(),
-        /New copy saved/,
-      );
+      await page.locator(".result-note").filter({ hasText: /New copy saved/ }).waitFor();
       await page
         .getByRole("button", { name: "Edit preview", exact: true })
         .click();
@@ -1941,41 +1942,34 @@ try {
       await page
         .getByRole("button", { name: "Create new copy", exact: true })
         .click();
-      assert.match(await page.locator(".result-note").innerText(), /same size/);
+      await page.locator(".result-note").filter({ hasText: /same size/ }).waitFor();
       await page.evaluate(() => {
         window.__comparisonBytes = 453241;
       });
       await page
         .getByRole("button", { name: "Create new copy", exact: true })
         .click();
-      assert.match(
-        await page.locator(".result-note").innerText(),
-        /larger than the original/,
-      );
+      await page.locator(".result-note").filter({ hasText: /larger than the original/ }).waitFor();
       await page.evaluate(() => {
         window.__comparisonBytes = 453239;
       });
       await page
         .getByRole("button", { name: "Create new copy", exact: true })
         .click();
-      assert.match(
-        await page.locator(".result-note").innerText(),
-        /less than 1% smaller/,
-      );
+      await page.locator(".result-note").filter({ hasText: /less than 1% smaller/ }).waitFor();
       if (!(await page.locator(".theme-toggle").isVisible()))
         await openNavigation();
       await page.locator(".theme-toggle").click();
+      await soon(() => page.evaluate(() => StudioAppearance.theme()), theme === "light" ? "dark" : "light");
       await page.reload();
       await page.waitForLoadState("networkidle");
-      assert.equal(
-        await page.evaluate(() => StudioAppearance.theme()),
+      await soon(() => page.evaluate(() => StudioAppearance.theme()),
         theme === "light" ? "dark" : "light",
       );
       await selectWorkspace("Settings");
       await page.getByRole("button", { name: "Appearance", exact: true }).click();
       await page.getByRole("radiogroup", { name: "Theme", exact: true }).locator("label", { hasText: "System" }).click();
-      assert.equal(
-        await page.evaluate(() => StudioAppearance.preference()),
+      await soon(() => page.evaluate(() => StudioAppearance.preference()),
         "system",
       );
       await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -2026,8 +2020,7 @@ try {
       await selectWorkspace("Settings");
       await page.getByRole("button", { name: "Appearance", exact: true }).click();
       await page.getByRole("radiogroup", { name: "Theme", exact: true }).locator("label", { hasText: "System" }).click();
-      assert.equal(
-        await page.evaluate(() => StudioAppearance.preference()),
+      await soon(() => page.evaluate(() => StudioAppearance.preference()),
         "system",
       );
       await selectWorkspace("Animation frames");
@@ -2049,9 +2042,6 @@ try {
       assert(await saveFrame.isDisabled());
       await frameNumber.fill("2");
       await page
-        .getByRole("button", { name: "Preview selected frame", exact: true })
-        .click();
-      await page
         .getByAltText("Composited frame 2 of motion.gif", { exact: true })
         .waitFor();
       assert.deepEqual(
@@ -2060,18 +2050,16 @@ try {
       );
       await frameNumber.fill("3");
       await page
-        .getByText("Showing frame 2. Preview the selected frame to update.", {
-          exact: true,
-        })
+        .getByAltText("Composited frame 3 of motion.gif", { exact: true })
         .waitFor();
       await saveFrame.click();
       const revealFrame = page.getByRole("button", {
-        name: "Reveal motion-frame-003.png",
+        name: "Show motion-frame-003.png in its folder",
         exact: true,
       });
       await revealFrame.waitFor();
       await revealFrame.click();
-      assert.equal(await page.evaluate(() => window.__revealed), "frame-token");
+      await soon(() => page.evaluate(() => window.__revealed), "frame-token");
       const frameRequest = await page.evaluate(() =>
         window.__animationSaves.at(-1),
       );
@@ -2084,13 +2072,12 @@ try {
       });
       await saveAllFrames.click();
       const revealGroup = page.getByRole("button", {
-        name: "Reveal motion-frames",
+        name: "Show motion-frames in its folder",
         exact: true,
       });
       await revealGroup.waitFor();
       await revealGroup.click();
-      assert.equal(
-        await page.evaluate(() => window.__revealed),
+      await soon(() => page.evaluate(() => window.__revealed),
         "frames-token",
       );
       const groupRequest = await page.evaluate(() =>
@@ -2134,7 +2121,8 @@ try {
       await page
         .getByRole("button", { name: "Cancel operation", exact: true })
         .click();
-      await page.getByRole("alert").filter({ hasText: "Cancelled." }).waitFor();
+      await page.getByText("Stopped. Nothing was saved.", { exact: true }).first().waitFor();
+      assert.equal(await page.getByRole("alert").filter({ hasText: /cancel/i }).count(), 0, "Cancelling is not a failure");
       assert.equal(
         await revealFrame.count(),
         1,
@@ -2162,7 +2150,8 @@ try {
         .getByRole("button", { name: "Cancel operation", exact: true })
         .click();
       await page
-        .getByText("Frame folder extraction stopped.", { exact: true })
+        .getByText("Stopped. Nothing was saved.", { exact: true })
+        .first()
         .waitFor();
       assert.equal(
         await revealGroup.count(),
@@ -2198,7 +2187,7 @@ try {
         .getByRole("button", { name: "Preview selected image", exact: true })
         .click();
       await page.waitForFunction(
-        () => window.__editRequests.at(-1).options.target_bytes === 9001,
+        () => window.__editRequests.at(-1)?.options.target_bytes === 9001,
       );
       assert.equal(
         await page.evaluate(
@@ -2230,7 +2219,7 @@ try {
         .getByRole("button", { name: "Update edit preview", exact: true })
         .click();
       await page.waitForFunction(
-        () => window.__editRequests.at(-1).format === "png",
+        () => window.__editRequests.at(-1)?.format === "png",
       );
       assert.equal(
         await page.evaluate(
@@ -2308,29 +2297,29 @@ try {
       await page.getByRole("button", { name: "List", exact: true }).click();
       const pdfItems=page.locator(".fm-row:visible");
       await pdfItems.nth(1).dragTo(pdfItems.nth(0));
-      await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].id==="second");
+      await page.waitForFunction(()=>window.__pdfLayouts.at(-1)?.items[0].id==="second");
       await page.getByRole("button",{name:"Move smaller.png later",exact:true}).click();
-      await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].id!=="second");
+      await page.waitForFunction(()=>window.__pdfLayouts.at(-1)?.items[0].id!=="second");
       await page.getByRole("button",{name:"Move smaller.png earlier",exact:true}).click();
-      await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].id==="second");
+      await page.waitForFunction(()=>window.__pdfLayouts.at(-1)?.items[0].id==="second");
       await page.getByRole("button",{name:"Rotate smaller.png",exact:true}).click();
-      await page.waitForFunction(()=>window.__pdfLayouts.at(-1).items[0].rotate===90);
+      await page.waitForFunction(()=>window.__pdfLayouts.at(-1)?.items[0].rotate===90);
       const margin=pdfSettings.getByRole("spinbutton",{name:"Margins (mm)",exact:true});
       await margin.fill("");
       assert(await page.getByRole("button",{name:"Create PDF",exact:true}).isDisabled());
       await margin.fill("12");
       await page.waitForFunction(()=>!!window.__pdfLayouts?.length && !document.querySelector('.tool-action-bar .primary')?.disabled);
       await page.getByRole("button",{name:"Create PDF",exact:true}).click();
-      await page.getByRole("button",{name:"Open PDF",exact:true}).click();
-      assert.equal(await page.evaluate(()=>window.__opened),"pdf-token");
-      assert.equal(await page.evaluate(()=>window.__pdfSaves.at(-1).items[0].id),"second");
-      assert.equal(await page.evaluate(()=>window.__pdfSaves.at(-1).options.margin_mm),12);
+      await page.getByRole("button",{name:/^Open PDF: /}).click();
+      await soon(() => page.evaluate(()=>window.__opened),"pdf-token");
+      await soon(() => page.evaluate(()=>window.__pdfSaves.at(-1).items[0].id),"second");
+      await soon(() => page.evaluate(()=>window.__pdfSaves.at(-1).options.margin_mm),12);
       // The result stands in for the settings until the person goes back to them.
       assert.equal(await margin.count(),0);
       await page.getByRole("button",{name:"Change settings and run again",exact:true}).click();
       assert.equal(await margin.inputValue(),"12");
       await margin.fill("15");
-      assert.equal(await page.getByRole("button",{name:"Open PDF",exact:true}).count(),0);
+      assert.equal(await page.getByRole("button",{name:/^Open PDF: /}).count(),0);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       assert.deepEqual((await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze()).violations.map(v=>v.id),[]);
       // New workspace contracts: history restores settings, intent search, resizing,
@@ -2354,7 +2343,7 @@ try {
       await selectWorkspace('Settings');
       await page.getByRole('button',{name:'Go back',exact:true}).click();
       assert.equal(await page.getByRole('textbox',{name:'Watermark text',exact:true}).inputValue(),'Keep my settings');
-      assert(await page.getByRole('button',{name:'Export 2 images',exact:true}).isVisible());
+      await page.getByRole('button',{name:'Export 2 images',exact:true}).waitFor();
       // Focus preview was folded into the settings edge toggle: hiding the settings gives the preview the full width.
       const settingsPane = page.getByRole('complementary', { name: 'Settings', exact: true });
       const settingsToggle = page.getByRole('button', { name: 'Hide settings', exact: true });
@@ -2374,7 +2363,7 @@ try {
       }
       await page.getByRole('radiogroup',{name:'Text position',exact:true}).getByRole('radio',{name:'Top left',exact:true}).click();
       await page.keyboard.press('ArrowRight');
-      assert.equal(await page.getByRole('radiogroup',{name:'Text position',exact:true}).getByRole('radio',{name:'Top center',exact:true}).getAttribute('aria-checked'),'true');
+      assert.equal(await page.getByRole('radiogroup',{name:'Text position',exact:true}).getByRole('radio',{name:'Top centre',exact:true}).getAttribute('aria-checked'),'true');
       const picker=page.getByRole('combobox',{name:'Image tool',exact:true});
       await picker.click();
       await page.getByRole('combobox',{name:'Search image tool',exact:true}).fill('watermark');
@@ -2393,11 +2382,12 @@ try {
       await changeText('71');
       await page.getByText('Preview only. Nothing saved.').waitFor();
       await page.getByRole('button',{name:'Compare',exact:true}).click();
-      await page.getByRole('button',{name:'Before / after slider',exact:true}).click();
-      await page.getByRole('slider',{name:'Reveal edited image',exact:true}).fill('25');
+      await page.getByRole('button',{name:'Divider',exact:true}).click();
+      await page.getByRole('slider',{name:'Divider',exact:true}).press('End');
+      for(const key of ['PageDown','PageDown','ArrowLeft','ArrowLeft','ArrowLeft','ArrowLeft','ArrowLeft']) await page.keyboard.press(key);
       assert.equal(await page.locator('.wipe-line').count(),1);
       await page.waitForFunction(()=>document.querySelector('.preview-canvas img')?.getBoundingClientRect().width>1);
-      assert.equal(await page.locator('.preview-canvas img').nth(1).evaluate(el=>el.style.clipPath),'inset(0px 75% 0px 0px)');
+      assert.equal(await page.locator('.preview-canvas img').nth(1).evaluate(el=>el.style.clipPath),'inset(0px 0px 0px 75%)');
       await page.getByRole('button',{name:'Side by side',exact:true}).click();
       {
         // Deterministic: the fit value moving (a layout change) while the user is typing must not
@@ -2492,7 +2482,7 @@ try {
         }, [x, y]);
         // Let the picture and the panels settle (the tray just closed) before measuring where to drag.
         await page.waitForFunction(() => [...document.querySelectorAll('.image-stage img')].every((i) => i.complete && i.naturalWidth > 0));
-        await page.waitForTimeout(500);
+        await still(() => screen(40, 40), 500);
         const from = await screen(40, 40), to = await screen(200, 160);
         await globalThis.__drawer.hide();
         await page.mouse.move(from.x, from.y);
@@ -2539,7 +2529,7 @@ try {
         assert.equal(previewed.x, startX + 1);
         assert.equal(previewed.y, startY + 10);
         assert(previewed.width >= 150 && previewed.height >= 110, JSON.stringify(previewed));
-        await run.click();
+        await start(run);
         await page.waitForFunction(() => window.__cropRequests.at(-1)?.attachments?.redactions);
         const job = await page.evaluate(() => window.__cropRequests.at(-1));
         assert.deepEqual(job.options.redactions, []);
@@ -2677,7 +2667,11 @@ try {
         assert.equal(await page.getByRole("list", { name: "Files that will be created" }).getByRole("listitem").count(), 2);
         await axe();
         await page.getByRole("button", { name: "Split PDF", exact: true }).click();
-        await page.getByRole("button", { name: "Open folder", exact: true }).waitFor();
+        await page.getByRole("button", { name: /^Open folder: / }).waitFor().catch(async (error) => {
+          // Seen once in CI and not explained: say what the app was doing.
+          const state = await page.evaluate(() => ({ calls: window.__pdfCalls.slice(-6), settings: document.querySelector(".pdf-settings")?.innerText, bar: document.querySelector(".tool-action-bar")?.innerText, alerts: [...document.querySelectorAll("[role=alert], [role=status]")].map((e) => e.innerText) }));
+          throw new Error(`${error.message}\nThe Split PDF result did not appear: ${JSON.stringify(state)}`);
+        });
         assert.deepEqual((await lastSave()).split, { kind: "ranges", ranges: [[1, 2], [3, 4]] });
         // PDF to images: format, resolution and pages become one export request.
         await switchTool("PDF to images");
@@ -2721,7 +2715,9 @@ try {
         assert.equal((await lastSave()).options.name, "report-compressed");
         await axe();
         // The stamp preview places its mark with the engine's maths (pdf_stamp.rs).
-        const stamped = page.locator(".pdf-stamp-page svg text");
+        let onPage = 1;
+        const stamped = { waitFor: () => page.locator(`[data-page="${onPage}"] .pdf-marks text`).waitFor(), evaluate: (f) => page.locator(`[data-page="${onPage}"] .pdf-marks text`).evaluate(f), count: () => page.locator(`[data-page="${onPage}"] .pdf-marks text`).count() };
+        const pageField = (n) => page.waitForFunction((n) => document.querySelector(".pager input")?.value === n, String(n));
         const mark = () => stamped.evaluate((t) => {
           const [x, y, angle] = t.getAttribute("transform").match(/-?[\d.]+/g).map(Number);
           const [, , w, h] = t.ownerSVGElement.getAttribute("viewBox").split(" ").map(Number);
@@ -2743,9 +2739,11 @@ try {
         assert.deepEqual([at.x, at.y, at.angle], [28, 28 + at.size * 0.75, 0]);
         await page.getByRole("radio", { name: "Choose pages" }).check();
         await page.getByRole("textbox", { name: "Pages", exact: true }).fill("3");
-        await page.getByText("Page 3 of 4", { exact: true }).waitFor();
-        await page.getByRole("button", { name: "Preview previous page" }).click();
-        await page.getByText("This page isn't watermarked.", { exact: true }).waitFor();
+        await pageField(3);
+        await page.getByRole("button", { name: "Previous page" }).click();
+        await pageField(2);
+        onPage = 2;
+        await page.locator('[data-page="2"]').getByText("This page isn't watermarked.", { exact: true }).waitFor();
         assert.equal(await stamped.count(), 0);
         await axe();
         await noOverflow();
@@ -2755,7 +2753,7 @@ try {
         await page.getByRole("spinbutton", { name: "Start at" }).fill("5");
         await page.getByRole("switch", { name: "Don’t number the first page" }).check();
         // The watermark preview was left on page 2, the first one numbered here.
-        await page.getByText("Page 2 of 4", { exact: true }).waitFor();
+        await pageField(2);
         at = await mark();
         assert.equal(at.text, "Page 5 of 7");
         near(at.x, at.w - 28 - at.width);
@@ -2796,7 +2794,7 @@ try {
         await axe();
         await noOverflow();
         await page.getByRole("button", { name: "Remove appendix.pdf", exact: true }).click();
-        assert.equal(await page.evaluate(() => window.__pdfDocs.length), 2);
+        await soon(() => page.evaluate(() => window.__pdfDocs.length), 2);
         await switchTool("Organise PDF pages");
         const positions = page.getByRole("textbox", { name: "Select pages by number" });
         await positions.fill("1–3");
@@ -2821,7 +2819,7 @@ try {
         await page.getByRole("heading", { name: "History", exact: true, level: 1 }).waitFor();
         const historyRegion = page.getByRole("region", { name: "History" });
         await historyRegion.getByText("beach.webp", { exact: false }).waitFor();
-        assert(await historyRegion.getByText("75% smaller").first().isVisible());
+        await historyRegion.getByText("75% smaller").first().waitFor();
         // Making one image from several reports the inputs, never a size saving.
         await historyRegion.getByRole("searchbox", { name: "Search history" }).fill("sheet");
         await historyRegion.getByText("sheet.png", { exact: false }).waitFor();
@@ -2836,9 +2834,10 @@ try {
         await details.getByText("Settings used").waitFor();
         await details.getByText("dune.webp", { exact: false }).waitFor();
         await details.getByRole("button", { name: "Show beach.webp in folder", exact: true }).click();
-        assert.deepEqual(await page.evaluate(() => window.__historyCalls.at(-1)), ["history_reveal", { id: "seed", index: 0 }]);
+        await soon(() => page.evaluate(() => window.__historyCalls.at(-1)), ["history_reveal", { id: "seed", index: 0 }]);
         assert.deepEqual((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations.map(v=>v.id),[]);
-        await historyRegion.getByRole("button", { name: "Use Compress images again with the same settings", exact: true }).click();
+        assert.deepEqual(await misnamed(page), []);
+        await historyRegion.getByRole("button", { name: "Use again: Compress images, with the same settings", exact: true }).click();
         await page.getByRole("heading", { name: "Compress images", exact: true, level: 1 }).waitFor();
         await selectWorkspace("History");
         await historyRegion.getByRole("searchbox", { name: "Search history" }).fill("beach");

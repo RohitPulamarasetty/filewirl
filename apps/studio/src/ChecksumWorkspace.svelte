@@ -1,5 +1,6 @@
 <script lang="ts">
   import { intoView } from "./intoView";
+  import { ended } from "./errors";
   import ToolActionBar from "./ToolActionBar.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
@@ -109,8 +110,7 @@
         ? `Stopped. ${results.length} checksum${results.length === 1 ? "" : "s"} completed.`
         : `${results.length} checksum${results.length === 1 ? "" : "s"} calculated. Files unchanged.`;
     } catch (e) {
-      error =
-        typeof e === "string" ? e : "The checksum could not be calculated.";
+      [error, status] = ended(e, "No checksum was calculated. Files unchanged.", "Stopped.");
     } finally {
       busy = false;
       percent = undefined;

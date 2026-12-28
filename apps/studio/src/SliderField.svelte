@@ -1,5 +1,6 @@
 <script lang="ts">
   import MarkIcon from "./MarkIcon.svelte";
+  import { track } from "./controls/track";
   // One slider for every numeric setting: the track for quick changes, a number
   // box for an exact value, the unit, and (when a default is given) a reset.
   // The range and the box share one value, and both keep it between min and max.
@@ -69,6 +70,7 @@
       {step}
       disabled={off}
       bind:value
+      style={track(value, min, max)}
       aria-valuetext={spoken}
       aria-describedby={disabledReason || help ? `${id}-note` : undefined}
     />
