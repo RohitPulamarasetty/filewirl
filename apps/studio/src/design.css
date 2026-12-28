@@ -2281,7 +2281,7 @@ h1[tabindex="-1"]:focus,
 .combine-field input:not([type]),
 .combine-field input:not([type]) { max-width: 160px; }
 .combine-field .segmented.compact { margin: 0; flex: 0 1 170px; }
-.combine-swatches { display: flex; align-items: center; gap: 6px; }
+.combine-swatches { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .swatch {
   position: relative;
   width: 24px;

@@ -86,6 +86,9 @@ def key(c):
 
 
 class Tool:
+    # False leaves the tool as it opens, without what it needs to start.
+    ready = True
+
     def __init__(self, studio, fixtures, tool):
         self.s, self.fx, self.id, self.title = studio, fixtures, tool["id"], tool["title"]
         self.s.fixtures = fixtures
@@ -113,7 +116,7 @@ class Tool:
             time.sleep(0.03)
 
     def prepare(self):
-        if self.id in NEEDS and (self.id in EVERY_TIME or self.s.d("run")["off"] is not False):
+        if self.ready and self.id in NEEDS and (self.id in EVERY_TIME or self.s.d("run")["off"] is not False):
             NEEDS[self.id](self.s)
             time.sleep(0.05)
 
@@ -344,7 +347,7 @@ class Tool:
             entry["effect"] = [f"saved {result.get('in', result)}"]
             if result.get("in") != "chosen":
                 entry["flag"] = "not saved in the chosen folder"
-            self.s.press(re.compile("^(Beside the original|Beside originals)$"), "settings", kinds=["radio"])
+            self.s.press(re.compile("^Beside (the original|originals|the first image|the image)$"), "settings", kinds=["radio"])
             time.sleep(0.05)
             back = self.run()
             if back.get("in") != "beside":
@@ -362,7 +365,7 @@ class Tool:
             noise = self.same(first, again)
             if noise:
                 self.record["varies"] = noise[:3]
-            self.vary([c for c in self.settings() if c["group"] not in ("Save to", "Save new files")], again)
+            self.vary([c for c in self.settings() if c["group"] not in ("Save to", "Save new files", "Save PDF")], again)
             self.save_elsewhere()
         except AssertionError as e:
             self.record["problems"].append(str(e)[:300])

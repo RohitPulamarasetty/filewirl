@@ -115,6 +115,19 @@ def npm_components():
     return [found[key] for key in sorted(found)]
 
 
+def stale_notices():
+    """Crates whose shipped licence text is for another version than the lockfile has."""
+    stale = []
+    for lock, notices in [("Cargo.lock", "RUST-NOTICES.txt"), ("apps/studio/src-tauri/Cargo.lock", "STUDIO-RUST-NOTICES.txt")]:
+        locked = {}
+        for name, version in re.findall(r'^name = "(.+)"\nversion = "(.+)"$', (ROOT / lock).read_text(), re.M):
+            locked.setdefault(name, set()).add(version)
+        shipped = re.findall(r"^=+\n(\S+) (\S+)\nDeclared license:", (ROOT / "assets/licenses" / notices).read_text(), re.M)
+        assert shipped, f"{notices} lists nothing"
+        stale += [f"{notices}: {name} {version}" for name, version in shipped if version not in locked.get(name, ())]
+    return stale
+
+
 def build():
     components = cargo_components() + npm_components()
     problems = [f"{c['name']} {c['version']}: {c['licenses'][0]['expression']}"
@@ -148,6 +161,8 @@ def main():
     if args.check:
         if not OUTPUT.exists() or OUTPUT.read_text() != text:
             sys.exit("The SBOM is stale. Run scripts/make-sbom.py and regenerate the notices.")
+        if stale := stale_notices():
+            sys.exit("These notices are stale. Run scripts/collect-notices.py for both workspaces:\n  " + "\n  ".join(stale))
     else:
         OUTPUT.write_text(text)
     print(f"{len(json.loads(text)['components'])} components; every licence is on the allowed list.")

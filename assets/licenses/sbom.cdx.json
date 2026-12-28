@@ -9508,8 +9508,8 @@
   {
    "type": "library",
    "name": "zbus",
-   "version": "5.19.0",
-   "purl": "pkg:cargo/zbus@5.19.0",
+   "version": "5.19.1",
+   "purl": "pkg:cargo/zbus@5.19.1",
    "licenses": [
     {
      "expression": "MIT"
@@ -9534,8 +9534,8 @@
   {
    "type": "library",
    "name": "zbus_macros",
-   "version": "5.19.0",
-   "purl": "pkg:cargo/zbus_macros@5.19.0",
+   "version": "5.19.1",
+   "purl": "pkg:cargo/zbus_macros@5.19.1",
    "licenses": [
     {
      "expression": "MIT"

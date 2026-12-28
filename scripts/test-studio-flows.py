@@ -47,8 +47,9 @@ class Desk:
     def __init__(self, studio, fixtures):
         self.s, self.fx = studio, fixtures
 
-    def tool(self, tool_id, files=None):
+    def tool(self, tool_id, files=None, ready=True):
         t = real.Tool(self.s, self.fx, next(t for t in real.TOOLS if t["id"] == tool_id))
+        t.ready = ready
         if files is not None:
             self.fx.for_tool = lambda _: files
         try:
@@ -531,7 +532,7 @@ def _(desk):
     desk.tool("audio-convert")
     s = desk.s
     at = lambda: s.js("document.querySelector('main audio')?.currentTime ?? -1")
-    s.until(lambda: s.js("(document.querySelector('main audio')?.readyState ?? 0) >= 2"), "the recording did not load", 15)
+    s.until(lambda: s.js("(document.querySelector('main audio')?.readyState ?? 0) >= 1"), "the recording did not load", 15)
     s.press("Play", "preview", exact=True)
     s.until(lambda: at() > 0.3, lambda: f"it does not play: {at()}", 6)
     s.press("Pause", "preview")
@@ -711,7 +712,7 @@ def ink(before, after, page=0):
 @flow("Watermark from a picture: on every page, or only those chosen")
 def _(desk):
     source = desk.fx.report()
-    t = desk.tool("pdf-image-watermark", [source])
+    t = desk.tool("pdf-image-watermark", [source], ready=False)
     s = desk.s
     assert desk.look()["off"], "it can run without a picture"
     desk.s.give_picture("PNG, JPEG or WebP", desk.fx.logo())
@@ -742,7 +743,7 @@ def _(desk):
     done = {}
     s = desk.s
     for kind in ("Signature", "Initials", "Date", "Text", "Picture", "Highlight", "Underline", "Strike out", "Pen", "Line", "Arrow", "Rectangle", "Ellipse", "Note"):
-        t = desk.tool("pdf-sign", [source])
+        t = desk.tool("pdf-sign", [source], ready=False)
         s.press(kind, "settings", exact=True, kinds=["toggle"])
         time.sleep(0.15)
         if kind in ("Signature", "Initials"):

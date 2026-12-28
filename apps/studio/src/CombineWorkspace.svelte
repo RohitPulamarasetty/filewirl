@@ -407,7 +407,7 @@
         <SliderField label="Spacing" min={0} max={200} bind:value={gap} defaultValue={16} unit="px" valuetext={(v) => `${v} pixels`} />
 
         <div class="combine-field">
-          <span>Background</span>
+          <span class="form-label">Background</span>
           <div class="combine-swatches" role="group" aria-label="Background colour">
             {#each swatches as colour}<button class="swatch" style:background={colour} aria-label={`Background ${colour}`} aria-pressed={!clear && background === colour} onclick={() => { background = colour; transparent = false; }}></button>{/each}
             <button class="swatch checker" aria-label="Transparent background" aria-pressed={clear} disabled={format === "jpeg"} title={format === "jpeg" ? "JPEG has no transparency" : "Transparent"} onclick={() => (transparent = true)}></button>
