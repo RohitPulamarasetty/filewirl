@@ -74,6 +74,8 @@ Reads MP3, M4A, AAC, WAV, FLAC, OGG, AIFF, CAF, MP4, MOV, M4V, 3GP, MKV, WebM an
 - Subtitles can be converted, extracted and added as tracks in SRT, VTT and ASS. They can't be burned into the picture, and picture subtitles can't be turned into text.
 - Splitting and joining re-encode. Removing sound, adding sound and editing tags don't.
 - An audio or video file can be split into at most 500 parts.
+- Windows' AAC encoder starts at 96 kbps, and on older versions ends at 192. Only the bitrates it has are offered. A job that asks for another gets the nearest, and the result says so.
+- HE-AAC is read by macOS, Windows or an installed FFmpeg. Where none can read all of it, the file is refused with the reason: on Linux without FFmpeg, and on a Mac for sound inside MKV or WebM.
 
 ## Files
 

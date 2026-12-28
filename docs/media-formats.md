@@ -39,7 +39,7 @@ We looked again in December 2026 at shipping a decoder for Windows and Linux. Th
 - Converting WebM, MKV or AVI to MP4 on a Mac goes through a large temporary file. Filewirl checks for free space first.
 - HDR video is saved as standard 8-bit without tone mapping.
 - A bitrate is a target. Noisy footage can land above it. Windows' own H.264 encoder rarely goes below about 1,000 kbps at 720p. The result says so when it is well above the bitrate you chose.
-- HE-AAC needs the system or FFmpeg.
+- HE-AAC, in `.aac`, M4A and video files, needs macOS, Windows or an installed FFmpeg. Without one the file is refused, because only the lower half of its sound could be read.
 - MPEG-4 in AVI (DivX and similar) needs FFmpeg on a Mac.
 - VP9 encoding runs on the CPU.
 

@@ -376,6 +376,10 @@
   let knowsOutputs = $state(false);
   const askedAudio = invoke<string[]>("audio_outputs").then((list) => { if (Array.isArray(list) && list.length) audioOutputs = list; }).catch(() => {});
 
+  /** The only bitrates M4A and AAC can have here; empty when any will do. */
+  let aacBitrates = $state<number[]>([]);
+  void invoke<number[]>("aac_bitrates").then((list) => { if (Array.isArray(list)) aacBitrates = list; }).catch(() => {});
+
   /** Video formats the engine says it can write; null until it answers. */
   let videoOutputs = $state<string[] | null>(null);
   const askedVideo = invoke<string[]>("video_outputs").then((list) => { if (Array.isArray(list) && list.length) videoOutputs = list; }).catch(() => {});
@@ -694,12 +698,15 @@
     { value: "balanced", label: "Balanced" },
     { value: "high", label: "High quality" },
   ];
-  const audioCards = [
-    { value: "smaller", label: "Smaller file", note: "128 kbps" },
-    { value: "balanced", label: "Balanced", note: "192 kbps" },
-    { value: "high", label: "High quality", note: "256 kbps" },
+  /** The bitrate that will be used: the one asked for, or the nearest this computer has for the format. */
+  const bitrateFor = (asked: number) => (["m4a", "aac"].includes(to) ? aacBitrates : [])
+    .reduce((best, b) => (Math.abs(b - asked) <= Math.abs(best - asked) ? b : best), aacBitrates.length && ["m4a", "aac"].includes(to) ? aacBitrates[0] : asked);
+  const audioCards = $derived([
+    { value: "smaller", label: "Smaller file", note: `${bitrateFor(audioBitrates.smaller)} kbps` },
+    { value: "balanced", label: "Balanced", note: `${bitrateFor(audioBitrates.balanced)} kbps` },
+    { value: "high", label: "High quality", note: `${bitrateFor(audioBitrates.high)} kbps` },
     { value: "custom", label: "Custom", note: "Choose the bitrate" },
-  ];
+  ]);
   const saveTo = [
     { value: "originals", label: "Beside the original" },
     { value: "folder", label: "A folder you choose" },
@@ -707,7 +714,7 @@
   const delimiters = [{ value: ",", label: "Comma ," }, { value: ";", label: "Semicolon ;" }, { value: "|", label: "Pipe |" }];
   const encodings = [{ value: "utf-8", label: "UTF-8" }, { value: "windows-1252", label: "Windows (Western)" }, { value: "iso-8859-1", label: "Latin-1" }, { value: "utf-16le", label: "UTF-16" }, { value: "shift_jis", label: "Shift JIS" }, { value: "gbk", label: "GBK" }, { value: "big5", label: "Big5" }, { value: "euc-kr", label: "EUC-KR" }, { value: "windows-1251", label: "Windows (Cyrillic)" }];
   const shapes: [string, number, number][] = [["16:9", 16, 9], ["9:16", 9, 16], ["1:1", 1, 1], ["4:3", 4, 3], ["4:5", 4, 5], ["21:9", 21, 9]];
-  const bitrates = [64, 96, 128, 160, 192, 256, 320].map((b) => ({ value: b, label: `${b} kbps` }));
+  const bitrates = $derived([64, 96, 128, 160, 192, 256, 320].filter((b) => bitrateFor(b) === b).map((b) => ({ value: b, label: `${b} kbps` })));
   const endSeconds = $derived(parseTime(end));
   const multi = $derived(files.length > 1);
   const hasPdf = $derived(files.some((f) => f.report.format === "pdf"));
@@ -898,7 +905,7 @@
         break;
       case "audio-split":
         splitOptions(o);
-        if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = audioQuality === "custom" ? bitrate : audioBitrates[audioQuality];
+        if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = bitrateFor(audioQuality === "custom" ? bitrate : audioBitrates[audioQuality]);
         break;
       case "audio-tags":
         o.tags = tagChanges();
@@ -957,7 +964,7 @@
         if (sampleRate !== "keep") o.sample_rate = Number(sampleRate);
         if (fadeIn) o.fade_in = fadeIn;
         if (fadeOut) o.fade_out = fadeOut;
-        if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = audioQuality === "custom" ? bitrate : audioBitrates[audioQuality];
+        if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = bitrateFor(audioQuality === "custom" ? bitrate : audioBitrates[audioQuality]);
         if (tool === "audio-convert" && multi && combine) o.combine = true;
         if (!manyIntoOne) {
           if (engineReady && speed !== "1") o.speed = Number(speed);
@@ -2309,7 +2316,7 @@
                 {#each moreTags as key}<TextField label={tagNames[key]} bind:value={() => tags[key] ?? "", (v) => (tags[key] = v)} placeholder={multi ? "Keep" : ""} />{/each}
               {/if}
               {#if tool === "audio-split" && audioQuality === "custom" && ["m4a", "aac", "mp3", "opus"].includes(to)}
-                <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={bitrate} options={bitrates} /></div>
+                <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={() => bitrateFor(bitrate), (v) => (bitrate = v)} options={bitrates} /></div>
               {/if}
               {#if (tool === "audio-convert" || tool === "video-audio") && !manyIntoOne}
                 {#if engineReady}
@@ -2323,7 +2330,7 @@
               {/if}
               {#if tool === "audio-convert" || tool === "audio-merge" || tool === "video-audio"}
                 {#if ["m4a", "aac", "mp3", "opus"].includes(to) && audioQuality === "custom"}
-                  <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={bitrate} options={bitrates} /></div>
+                  <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={() => bitrateFor(bitrate), (v) => (bitrate = v)} options={bitrates} /></div>
                 {/if}
                 {#if !manyIntoOne}
                   <Toggle label="Normalise loudest peak to -1 dB" bind:checked={normalize} disabledReason={loudness !== "off" ? "The loudness target sets the level." : ""} />

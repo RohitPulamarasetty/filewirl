@@ -38,6 +38,8 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - *Split image* and *Combine images*: the name boxes under Advanced use the full width. In a narrow window every page keeps one left edge.
 - After *Reset settings*, image tools save beside the originals again instead of in the last folder chosen.
 - On Windows, an MP4 could come out at up to ten times the bitrate you chose, without a word, and Smaller could be nearly as large as High. An installed FFmpeg with x264 now does those jobs and keeps to it. Without one, Windows' own encoder still can't go very low, and the result says what rate it reached.
+- On newer versions of Windows, M4A at 64 kbps failed with "The completed output failed validation". On older ones, AAC and M4A could be saved at another bitrate than the one chosen, without a word. Only the bitrates Windows has are offered now.
+- HE-AAC sound, common in radio recordings and small downloads, lost everything above about 11 kHz, and sometimes became mono, without a word. It is read whole now by macOS, Windows or an installed FFmpeg. Where nothing can, the file is refused and the reason given.
 - A tool opened right after Filewirl starts stays open, with the files chosen in it. The app could go back to Home and forget them once it had finished starting.
 - A preview of edits that is interrupted, for example while the app is still starting, is made again. It could stay missing until a setting was changed.
 - Pressing ⌘+ or ⌘− (Ctrl on Windows and Linux) quickly changes the interface size by every press. A late answer could undo a step.

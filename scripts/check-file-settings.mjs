@@ -55,6 +55,7 @@ try {
         if (command === "video_outputs") return ["webm", "mkv", "mp4", "gif"];
         // As on macOS, where the system rather than the engine writes MP4.
         if (command === "system_video_outputs") return ["mp4"];
+        if (command === "aac_bitrates") return window.__aac ?? [];
         if (command === "video_codecs") return ["hevc", "prores"];
         if (command === "media_preview") return { seconds: window.__seconds ?? 90, details: [["Duration", "01:30"], ["Frame rate", "30 fps"]], frame: null, peaks: [10, 200, 90] };
         if (command === "clear_documents") return null;
@@ -456,6 +457,18 @@ try {
     await page.waitForTimeout(200);
     assert.equal((await run()).to, format, `“${query}” with a slow engine`);
   }
+
+  // Windows' AAC encoder has a few bitrates only: just those are offered, and the cards name what will be used.
+  await context.addInitScript(() => { window.__slowEngine = 0; window.__aac = [96, 128, 160, 192]; });
+  await page.reload();
+  await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+  await open("Convert audio", "wav");
+  await page.getByText("High quality").locator("xpath=ancestor::label").getByText("192 kbps").waitFor();
+  await page.getByRole("radiogroup", { name: "Quality" }).getByText("Custom", { exact: true }).click();
+  assert.equal((await run()).bitrate, 192, "256 was asked for, 192 is the nearest there is");
+  await page.getByRole("combobox", { name: "Bitrate" }).click();
+  assert.deepEqual((await page.getByRole("option").allTextContents()).map((t) => parseInt(t)), [96, 128, 160, 192]);
+  await page.keyboard.press("Escape");
 
   assert.deepEqual(errors, []);
   console.log("File tool settings contracts passed.");

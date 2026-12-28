@@ -110,8 +110,15 @@ def measure(path):
         return {"sheets": {s.title: [list(r) for r in s.iter_rows(values_only=True)] for s in openpyxl.load_workbook(io.BytesIO(data))}}
     if kind in (".zip", ".docx", ".odt", ".epub", ".ods", ".pptx"):
         with zipfile.ZipFile(io.BytesIO(data)) as z:
+            items = z.infolist()
+            locked = any(i.flag_bits & 1 for i in items)
+            found = {"methods": sorted({i.compress_type for i in items}), "packed": sum(i.compress_size for i in items) if kind == ".zip" else None, "locked": locked}
+            if any(i.compress_type == 99 for i in items):  # AES, which zipfile cannot open
+                return {**found, "names": sorted(i.filename for i in items)}
+            if locked:
+                z.setpassword(b"s3cret-test")
             assert z.testzip() is None
-            return {"entries": entries((i.filename, z.read(i)) for i in z.infolist()), "methods": sorted({i.compress_type for i in z.infolist()}), "locked": any(i.flag_bits & 1 for i in z.infolist()) } if not any(i.flag_bits & 1 for i in z.infolist()) else {"locked": True, "names": z.namelist()}
+            return {**found, "entries": entries((i.filename, z.read(i)) for i in items)}
     if kind == ".7z":
         with py7zr.SevenZipFile(io.BytesIO(data)) as z:
             return {"names": sorted(z.getnames()), "locked": z.needs_password(), "bytes": len(data)}

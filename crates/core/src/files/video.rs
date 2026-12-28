@@ -25,7 +25,7 @@ pub(crate) const ENGINE_READS: &[&str] = &["mp4", "mov", "m4v", "3gp", "mkv", "w
 pub(crate) const ENGINE_WRITES: &[&str] = &["mp4", "mov", "m4v", "webm", "mkv", "gif"];
 pub(crate) const JOIN_WRITES: &[&str] = &["mp4", "mov", "m4v", "webm", "mkv"];
 pub(crate) const FRAME_WRITES: &[&str] = &["jpg", "png"];
-const INSTALL_FFMPEG: &str = if cfg!(windows) {
+pub(crate) const INSTALL_FFMPEG: &str = if cfg!(windows) {
     "Install FFmpeg (for example `winget install ffmpeg`)"
 } else if cfg!(target_os = "macos") {
     "Install FFmpeg (for example `brew install ffmpeg`)"

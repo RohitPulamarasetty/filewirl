@@ -29,6 +29,7 @@ use symphonia::core::{
 mod add_audio;
 mod edit;
 mod gapless;
+mod high_band;
 mod loudness;
 pub(crate) use add_audio::run as add_audio;
 pub(crate) use edit::{Parts, split as audio_split, tags as audio_tags};
@@ -188,25 +189,38 @@ pub fn audio_outputs_with(engine: Option<&Path>) -> Vec<&'static str> {
 /// engine, or for AAC an FFmpeg the person installed when the engine has no
 /// AAC encoder. The second value names the AAC encoder to use.
 fn audio_encoder(to: &str) -> Result<(PathBuf, Option<&'static str>), Error> {
-    use super::system_video::{pick_aac, system_ffmpeg};
     if !matches!(to, "m4a" | "aac") {
         let engine = media_engine().ok_or_else(|| {
             Error::CodecUnavailable("Filewirl's media engine isn't installed.".into())
         })?;
         return Ok((engine, None));
     }
-    if let Some(engine) = media_engine()
-        && let Some(name) = pick_aac(&engine_encoders(&engine))
-    {
-        return Ok((engine, Some(name)));
-    }
-    system_ffmpeg()
-        .and_then(|f| pick_aac(&f.encoders()).map(|name| (f.path.clone(), Some(name))))
+    aac_encoder(media_engine().as_deref())
+        .map(|(program, name)| (program, Some(name)))
         .ok_or_else(|| {
             Error::CodecUnavailable(
                 "Saving AAC needs an AAC encoder, and this computer has none Filewirl can use. Installing FFmpeg with AAC encoding can add it.".into(),
             )
         })
+}
+
+fn aac_encoder(engine: Option<&Path>) -> Option<(PathBuf, &'static str)> {
+    use super::system_video::{pick_aac, system_ffmpeg};
+    engine
+        .and_then(|e| Some((e.to_owned(), pick_aac(&engine_encoders(e))?)))
+        .or_else(|| system_ffmpeg().and_then(|f| Some((f.path.clone(), pick_aac(&f.encoders())?))))
+}
+
+/// The only bitrates, in kbps, at which this computer saves M4A and AAC.
+/// Empty when it takes any: only Windows' own encoder has a fixed list.
+pub fn aac_bitrates_with(engine: Option<&Path>) -> Vec<u32> {
+    if system_audio_encoder_available("aac") {
+        return Vec::new();
+    }
+    match aac_encoder(engine) {
+        Some((_, "aac_mf")) => super::system_video::windows_aac_offered().to_vec(),
+        _ => Vec::new(),
+    }
 }
 
 fn engine_args(to: &str, bits: u16, bitrate: Option<u32>, aac: &str) -> Vec<String> {
@@ -304,7 +318,21 @@ struct Decoder {
     left: Option<u64>,
 }
 
+/// Opens a file's sound, unless the decoder would read only part of it.
 fn open_audio(path: &Path) -> Result<Decoder, Error> {
+    let decoder = open_partly(path)?;
+    if decoder.codec == "aac" && high_band::present(path) {
+        return Err(Error::CodecUnavailable(format!(
+            "The sound of {} is HE-AAC. Without a decoder for all of it, its highest tones would be lost. {} and try again.",
+            display_name(path),
+            super::video::INSTALL_FFMPEG
+        )));
+    }
+    Ok(decoder)
+}
+
+/// Opens a file's sound even when the decoder reads only the lower half of it.
+fn open_partly(path: &Path) -> Result<Decoder, Error> {
     let file = crate::open_regular(path)?;
     let mss = MediaSourceStream::new(Box::new(file), MediaSourceStreamOptions::default());
     let mut hint = Hint::new();
@@ -1282,8 +1310,23 @@ fn encode_audio(
         // The staged name has no extension, so name the container explicitly.
         let container = container_for(to);
         let (program, aac) = audio_encoder(to)?;
-        let mut codec = engine_args(to, bits, ctx.options().bitrate, aac.unwrap_or("aac"));
-        if aac == Some("aac_mf") {
+        let asked = ctx.options().bitrate;
+        let windows = aac == Some("aac_mf");
+        let bitrate = if windows {
+            Some(super::system_video::windows_aac_kbps(asked.unwrap_or(256)))
+        } else {
+            asked
+        };
+        if let (Some(asked), Some(used)) = (asked, bitrate)
+            && asked != used
+        {
+            done.notices.push(format!(
+                "{}: Windows' AAC encoder has no {asked} kbps here, so it was saved at {used}, the nearest it has.",
+                display_name(input)
+            ));
+        }
+        let mut codec = engine_args(to, bits, bitrate, aac.unwrap_or("aac"));
+        if windows {
             // Windows' AAC encoder takes 44.1 or 48 kHz in one or two channels.
             codec.extend(["-ar", "48000", "-ac", "2"].map(String::from));
         }
@@ -2190,7 +2233,7 @@ pub(crate) fn inspect(path: &Path, format: &str, report: &mut FileReport) -> Res
         }
         return Ok(());
     }
-    let mut d = open_audio(path)?;
+    let mut d = open_partly(path)?;
     let seconds = match d.frames {
         Some(f) => f as f64 / f64::from(d.rate),
         None => {
@@ -2202,6 +2245,11 @@ pub(crate) fn inspect(path: &Path, format: &str, report: &mut FileReport) -> Res
         }
     };
     report.details.push(("Duration".into(), clock(seconds)));
+    if d.codec == "aac" && high_band::present(path) {
+        let whole = format!("HE-AAC · {} Hz", d.rate * 2);
+        report.details.push(("Audio".into(), whole));
+        return Ok(());
+    }
     report.details.push((
         "Audio".into(),
         format!(
@@ -2352,6 +2400,40 @@ mod tests {
         let done = run(&request("audio-convert", vec![src], options)).unwrap();
         assert!(done.outputs[0].path.extension().is_some_and(|e| e == "m4a"));
     }
+    #[test]
+    fn he_aac_is_read_whole_or_refused() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/he-aac");
+        for plain in ["plain.aac", "plain-22050.aac"] {
+            assert!(!high_band::present(&folder.join(plain)), "{plain}");
+            assert!(open_audio(&folder.join(plain)).is_ok(), "{plain}");
+        }
+        for name in ["v1.aac", "v2.aac", "v1.m4a"] {
+            let path = folder.join(name);
+            assert!(high_band::present(&path), "{name}");
+            match decodable(&path, &Cancellation::default()) {
+                Ok((read, _guard)) => {
+                    let mut d = open_audio(&read).unwrap();
+                    let (mut last, mut steep, mut all) = (0.0, 0.0f64, 0.0f64);
+                    while let Some(block) = d.next().unwrap() {
+                        for frame in block.chunks(2) {
+                            steep += f64::from(frame[0] - last).powi(2);
+                            all += f64::from(frame[0]).powi(2);
+                            last = frame[0];
+                        }
+                    }
+                    assert_eq!((d.rate, d.channels), (44_100, 2), "{name}");
+                    // Without the tones above 11 kHz the wave changes far more slowly.
+                    println!("{name}: steepness {:.3}", steep / all);
+                    assert!(steep / all > 0.2, "{name}: {}", steep / all);
+                }
+                Err(e) => {
+                    assert!(!system_media_available(), "{name}: {e}");
+                    assert!(e.to_string().contains("HE-AAC"), "{name}: {e}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn m4a_keeps_the_sample_rate_at_low_bitrates() {
         // Apple's encoder, left alone, wrote 64 kbps stereo at 32 kHz and

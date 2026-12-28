@@ -61,7 +61,8 @@ pub use video::{system_video_outputs_with, video_codecs_with, video_outputs_with
 mod video_mute;
 
 pub use media::{
-    MediaInfo, audio_outputs_with, available_audio_outputs, media_engine, system_media_available,
+    MediaInfo, aac_bitrates_with, audio_outputs_with, available_audio_outputs, media_engine,
+    system_media_available,
 };
 
 /// Inputs read into memory are bounded; archives and media stream instead.

@@ -5,34 +5,36 @@ files it saves, read back with other libraries.
 
 A setting passes when the control shows the change, Studio saves a file that
 differs from the default one in a way the independent reader can see, and Reset
-puts every control back. Whatever does not is listed for a person to judge.
-Exits 1 when a tool could not save its file, the page reported an error, or an
-original was changed.
+puts every control back. A refusal, a failure, the same file or a control that
+is never on is a problem too, unless studio_expected.py gives the reason; a
+reason there that no longer applies is a problem as well.
+Exits 1 when any tool has a problem, could not save its file, reported a page
+error, changed an original, or was not tried at all.
 """
 import argparse
 import base64
 import hashlib
 import json
 import re
+import platform
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from studio_driver import Studio, beside
+import studio_expected
 from studio_fixtures import Fixtures
 from studio_measure import differences, measure
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = json.loads((ROOT / "apps/studio/src/toolRegistry.json").read_text())
 SKIP = re.compile(r"^(Reset|Save these settings as a look|Delete the look|Hide settings|Close (settings|result)|What else|Which videos|Details|Advanced|Export options)")
-# What a person might type, by the field's label.
-TYPED = [("File name", "chosen name"), ("Start", "0:01"), ("End", "0:02"), ("Pages", "2-3"), ("Length of each part", "2"), ("HEX", "#3366cc"), ("Bitrate", "900"), ("Password", "s3cret-test"), ("Confirm", "s3cret-test"), ("password", "s3cret-test"),
-         ("Year", "2024"), ("Track", "3"), ("Words to find", "page"), ("Date", "23 December 2026"), ("Year", "2024"), ("Find", "a"), ("page numbers", "2"), ("Range", "1-2"), ("Search", "Item")]
 # Steps that give a tool what it cannot start without.
 NEEDS = {
-    "pdf-extract": lambda s: s.press("Page 2: source", "main"),
+    "pdf-extract": lambda s: s.press("Page 3: source", "main"),
     "pdf-rotate": lambda s: s.press("Rotate page 1 right", "main"),
     "pdf-redact": lambda s: s.press("Add an area to this page"),
     "pdf-protect": lambda s: (s.fill("Password", "test-pass", exact=True), s.fill("Confirm", "test-pass")),
@@ -81,8 +83,19 @@ class Person(Studio):
             const box = new DataTransfer(); box.items.add(new File([bytes], {json.dumps(path.name)}, {{ type: 'image/png' }})); e.files = box.files; e.dispatchEvent(new Event('change', {{ bubbles: true }})); return true }})()"""), f"no file field named {label}"
 
 
+def label(c):
+    return " / ".join(x for x in (c["group"], c["name"]) if x)
+
+
 def key(c):
     return (c["kind"], c["group"], c["name"], c["nth"])
+
+
+def read(path):
+    try:
+        return measure(path)
+    except Exception as e:  # noqa: BLE001 - a file no other program can read is this tool's failure, not the run's
+        raise AssertionError(f"{path.name} was saved but cannot be read: {type(e).__name__}: {str(e)[:120]}") from None
 
 
 class Tool:
@@ -95,6 +108,8 @@ class Tool:
         self.out = fixtures.folder / "chosen folder"
         self.out.mkdir(exist_ok=True)
         self.record = {"tool": self.id, "title": self.title, "tested": [], "problems": []}
+        self.tried = set()
+        self.idle = {}  # controls that were off, with the reason they give
 
     def settings(self):
         seen, found = {}, []
@@ -187,7 +202,7 @@ class Tool:
             for close in [c for c in self.s.controls("toast") if c["name"].startswith("Dismiss")][::-1]:
                 self.s.d("click", close["i"])
             return {"problem": " / ".join(dict.fromkeys([*look["notes"], look["problem"], *(x["text"] for x in toasts)]))[:300] or look["bar"] or "nothing saved"}
-        return {"in": "chosen" if made[0].parent == self.out else "beside", "files": {p.name: measure(p) for p in sorted(made)}}
+        return {"in": "chosen" if made[0].parent == self.out else "beside", "files": {p.name: read(p) for p in sorted(made)}}
 
     def same(self, a, b):
         """Differences that the setting made: names are compared by order, not text."""
@@ -246,8 +261,12 @@ class Tool:
     def options(self, c):
         """The changes a person can make with this control."""
         kind, state = c["kind"], c["state"]
-        if c["off"] or SKIP.match(c["name"]):
+        if SKIP.match(c["name"]):
             return []
+        if c["off"]:
+            self.idle.setdefault(key(c), (label(c), kind, c["why"]))
+            return []
+        self.tried.add(key(c))
         if kind in ("switch", "checkbox"):
             return [("click", None)]
         if kind in ("radio", "toggle", "tab"):
@@ -257,6 +276,8 @@ class Tool:
             step = float(c["step"]) if c["step"] and c["step"] != "any" else 1
             now = float(state or 0)
             middle = low + round((high - low) * 0.3 / step) * step
+            if kind == "number" and (typed := studio_expected.value_for(self.id, c["name"])):
+                return [("set", typed)] if typed != str(state) else []
             if abs(middle - now) < step:
                 middle = low + round((high - low) * 0.6 / step) * step
             values = [middle] if high - low > 1e4 else [low, middle, high] if kind == "range" else [middle]
@@ -270,13 +291,16 @@ class Tool:
             time.sleep(0.05)
             found = [o for o in self.s.controls() if o["kind"] == "option"]
             self.shut()
+            for o in found:
+                if o["off"]:
+                    self.record["tested"].append({"control": label(c), "kind": kind, "to": o["name"], "flag": f"this choice is off: {o['why']}"})
             return [("choose", o["name"]) for o in found if not o["off"] and o["state"] != "true"]
         if kind == "select":
             return [("set", o["value"]) for o in self.s.d("options", c["i"]) if o["value"] != state and not o["off"]]
         if kind == "color":
             return [("set", "#3366cc")]
         if kind in ("text", "textarea", "password", "search"):
-            value = next((v for n, v in TYPED if n in c["name"]), "Sample words")
+            value = studio_expected.value_for(self.id, c["name"], "Sample words")
             return [("set", value)] if value != state else []
         if kind == "button":
             return [("press", None)]
@@ -300,7 +324,7 @@ class Tool:
             c = self.get(k)
         if how == "choose":
             assert self.s.d("click", c["i"]) is True
-            option = self.s.until(lambda: next((o for o in self.s.controls() if o["kind"] == "option" and o["name"] == value), None), f"no choice {value}", 2)
+            option = self.s.until(lambda: next((o for o in self.s.controls() if o["kind"] == "option" and (o["name"] == value or value.startswith("Choose a folder") and o["name"].startswith(self.out.name))), None), f"no choice {value}", 2)
             done = self.s.d("click", option["i"])
         elif how == "set":
             done = self.s.d("set", c["i"], value)
@@ -313,11 +337,19 @@ class Tool:
         if re.search("folder", k[2], re.I) and self.s.find(re.compile("^Choose (a )?folder"), "settings"):
             self.s.press(re.compile("^Choose (a )?folder"), "settings")
             time.sleep(0.15)
+        for act in studio_expected.follow(self.id, f"{label(c)} = {value or how}"):
+            self.expand()
+            act(self.s)
+            time.sleep(0.05)
         after = self.get(k)
         time.sleep(0.12)
         later = self.get(k)
         assert not after or not later or later["state"] == after["state"], f"the change was undone by itself: {after['state']!r} became {later['state']!r}"
-        return c["state"], after["state"] if after else "(gone)"
+        shown = after["state"] if after else "(gone)"
+        # A format chosen from the list is shown as the pressed button above it.
+        if how == "choose" and shown == c["state"] and (chip := next((x for x in self.settings() if x["kind"] == "toggle" and str(x["state"]) == "true" and value.startswith(x["name"])), None)):
+            shown = chip["name"]
+        return c["state"], shown
 
     def vary(self, controls, before, lead=None, depth=1):
         known = {key(c) for c in controls} | set(self.base_states)
@@ -333,11 +365,11 @@ class Tool:
                 if lead and (wrong := self.reset()):
                     self.record["problems"].append(f"Reset after {lead[3]}: {'; '.join(wrong[:4])}")
             except AssertionError as e:
-                self.record["tested"].append({"control": c["name"], "kind": c["kind"], "to": "", "flag": str(e)[:200]})
+                self.record["tested"].append({"control": label(c), "kind": c["kind"], "to": "", "flag": str(e)[:200]})
                 self.open()
                 continue
             for how, value in choices:
-                entry = {"control": " / ".join(x for x in (c["group"], c["name"]) if x), "kind": c["kind"], "to": value or how, **({"after": lead[3]} if lead else {})}
+                entry = {"control": label(c), "kind": c["kind"], "to": value or how, **({"after": lead[3]} if lead else {})}
                 self.record["tested"].append(entry)
                 try:
                     if lead:
@@ -393,6 +425,23 @@ class Tool:
         except AssertionError as e:
             entry["flag"] = str(e)[:200]
 
+    def judge(self):
+        """Every flag needs a reason written down beforehand; the rest are problems."""
+        self.record["tested"] += [{"control": name, "kind": kind, "to": "", "flag": f"never on: {why}"} for k, (name, kind, why) in self.idle.items() if k not in self.tried]
+        used = set()
+        for e in self.record["tested"]:
+            if not e.get("flag"):
+                continue
+            found = studio_expected.reason(self.id, e, platform.system())
+            if found is None:
+                self.record["problems"].append(f"{e['control']} = {e['to']}{' after ' + e['after'] if e.get('after') else ''}: {e['flag']}")
+            else:
+                used.add(found)
+                e["reason"] = studio_expected.EXPECTED[found][3]
+        for i, (tools, what, flag, _, *where) in enumerate(studio_expected.EXPECTED):
+            if self.id in tools.split("|") and i not in used and (not where or where[0] == platform.system()):
+                self.record["problems"].append(f"expected but it no longer happens: {what}: {flag}")
+
     def test(self):
         began = time.monotonic()
         try:
@@ -411,6 +460,7 @@ class Tool:
         except AssertionError as e:
             self.record["problems"].append(str(e)[:300])
         self.clean()
+        self.judge()
         self.record["problems"] += [f"page error: {e}" for e in self.s.errors()] + [f"{n} was changed" for n in self.fx.unchanged()]
         self.record["seconds"] = round(time.monotonic() - began)
         return self.record
@@ -433,13 +483,14 @@ def main():
     part, parts = map(int, args.part.split("/"))
     chosen = chosen[part - 1 :: parts]
     records = []
+    commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     with Person(app, args.port, Path(args.work) / "home") as studio:
         for tool in sorted((t for t in TOOLS if t["id"] in chosen), key=lambda t: chosen.index(t["id"])):
             records.append(Tool(studio, fixtures, tool).test())
-            Path(args.report).write_text(json.dumps(records, indent=1, default=str))
-            flagged = [e for e in records[-1]["tested"] if e.get("flag")]
-            print(tool["id"], len(records[-1]["tested"]), "changes,", len(flagged), "to look at,", records[-1]["seconds"], "s", records[-1]["problems"] or "", flush=True)
-    broken = [r["tool"] for r in records if r["problems"]]
+            Path(args.report).write_text(json.dumps({"commit": commit, "system": platform.platform(), "asked": chosen, "tools": records}, indent=1, default=str))
+            flagged = [e for e in records[-1]["tested"] if e.get("reason")]
+            print(tool["id"], len(records[-1]["tested"]), "changes,", len(flagged), "with a known reason,", records[-1]["seconds"], "s", records[-1]["problems"] or "", flush=True)
+    broken = [r["tool"] for r in records if r["problems"] or not r["tested"] and r["tool"] not in studio_expected.NO_SETTINGS]
     print(f"{len(records) - len(broken)} of {len(records)} tools without problems.", *broken)
     return 1 if broken else 0
 
