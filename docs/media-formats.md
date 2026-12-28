@@ -13,7 +13,7 @@ Filewirl's own sound decoder also reads AAC-LC, which covers most M4A files and 
 
 ## H.264, HEVC, AAC and ProRes
 
-These are not in the media engine. Filewirl uses what is on the computer, in this order: its own engine if it can do the job, then the system, then an FFmpeg you installed.
+These are not in the media engine. Filewirl uses what is on the computer, in this order: its own engine if it can do the job, then the system, then an FFmpeg you installed. One exception: on Windows, an H.264 video with a bitrate or size you chose goes to an installed FFmpeg first if it has libx264, because Windows' encoder can't hold a low rate.
 
 | | macOS | Windows | Linux |
 | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ We looked again in December 2026 at shipping a decoder for Windows and Linux. Th
 - A clip that is already smaller than the chosen preset may come out of Apple's converter unchanged.
 - Converting WebM, MKV or AVI to MP4 on a Mac goes through a large temporary file. Filewirl checks for free space first.
 - HDR video is saved as standard 8-bit without tone mapping.
-- A bitrate is a target. Noisy footage can land above it.
+- A bitrate is a target. Noisy footage can land above it. Windows' own H.264 encoder rarely goes below about 1,000 kbps at 720p. The result says so when it is well above the bitrate you chose.
 - HE-AAC needs the system or FFmpeg.
 - MPEG-4 in AVI (DivX and similar) needs FFmpeg on a Mac.
 - VP9 encoding runs on the CPU.

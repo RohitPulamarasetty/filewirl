@@ -136,9 +136,11 @@ pub(crate) struct SystemFfmpeg {
     encoders: HashSet<String>,
 }
 
-/// Encoders to prefer, best first. Hardware encoders that need a device (VAAPI,
+/// Encoders to prefer, best first. x264 comes before Windows' encoder, which
+/// can't hold a low bitrate: 300 kbps asked at 720p came out at 900 to 4,900
+/// in the rate modes measured. Hardware encoders that need a device (VAAPI,
 /// NVENC) are left out: they fail on computers without that hardware.
-const H264_ENCODERS: [&str; 4] = ["h264_videotoolbox", "h264_mf", "libx264", "libopenh264"];
+const H264_ENCODERS: [&str; 4] = ["h264_videotoolbox", "libx264", "h264_mf", "libopenh264"];
 const AAC_ENCODERS: [&str; 3] = ["aac", "aac_at", "aac_mf"];
 
 pub(crate) fn pick_h264(encoders: &[String]) -> Option<&'static str> {
@@ -173,6 +175,13 @@ pub(crate) fn pick_aac(encoders: &[String]) -> Option<&'static str> {
 impl SystemFfmpeg {
     pub(crate) fn can_decode(&self, codec: &str) -> bool {
         self.decoders.contains(codec)
+    }
+
+    /// Whether it can read `input`'s picture and, when it is kept, its sound.
+    pub(crate) fn opens(&self, input: &Path, sound: bool) -> bool {
+        let found = streams(&super::video::header(input).unwrap_or_default());
+        found.video.is_some_and(|c| self.can_decode(&c))
+            && (!sound || found.audio.is_none_or(|c| self.can_decode(&c)))
     }
 
     pub(crate) fn encoders(&self) -> Vec<String> {
@@ -1238,7 +1247,7 @@ mod tests {
     #[test]
     fn picks_the_preferred_encoders() {
         let list = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
-        assert_eq!(pick_h264(&list(&["libx264", "h264_mf"])), Some("h264_mf"));
+        assert_eq!(pick_h264(&list(&["h264_mf", "libx264"])), Some("libx264"));
         assert_eq!(
             pick_h264(&list(&["libopenh264", "libx264"])),
             Some("libx264")

@@ -2379,7 +2379,7 @@ def _():
     return f"both channels carry their own tone in both containers; frames {got}", "wave module: zero-crossing frequency per channel and sample width"
 
 
-# ---- installed FFmpeg route (macOS with Homebrew FFmpeg, Linux with the distribution's FFmpeg)
+# ---- installed FFmpeg route (macOS with Homebrew FFmpeg, Linux with the distribution's, Windows with a downloaded one)
 def ffmpeg_rows_env():
     if not args.ffmpeg:
         raise Unverified("run with --ffmpeg PATH to an FFmpeg with an H.264 encoder")
@@ -2392,6 +2392,9 @@ def ffmpeg_rows_env():
 
 class OnPath:
     def __init__(self, ffmpeg):
+        if os.name == "nt":  # found by its own name, beside its own files
+            self.dir = Path(ffmpeg).parent
+            return
         self.dir = fresh() / "ffbin"
         self.dir.mkdir()
         (self.dir / "ffmpeg").symlink_to(ffmpeg)
@@ -2437,6 +2440,23 @@ def _():
         assert abs(t["seconds"] - 1.0) < 0.2, t["seconds"]
         got.update(fps_frames=f["frames"], crop=c, rotate=r, trim=round(t["seconds"], 2), mute="no audio")
     return str(got), "PyAV: file size, rate over decoded duration, frame count, size, audio streams"
+
+
+@row("video-convert", "MP4 video-bitrate with Windows' own encoder", "-", "300 and 3000 kbps, noisy 640x360", needs_media=True)
+def _():
+    if os.name != "nt":
+        raise Unverified("Windows only: Media Foundation writes the H.264")
+    noisy = make_noisy_mp4("mfnoise.mp4", seconds=3)
+    got = {}
+    for asked in (300, 3000):
+        done = engine("tool", "video-convert", noisy, "--to", "mp4", "--options", json.dumps({"video_bitrate": asked}), "--output-dir", (folder := fresh()))
+        assert done.returncode == 0, done.stdout[-300:]
+        rate = kbps_of(next(Path(folder).iterdir()))
+        # The encoder may miss a low rate, but never without saying so.
+        assert ("more than the" in done.stdout) == (rate > asked * 1.5), (asked, rate, done.stdout[-300:])
+        got[asked] = round(rate)
+    assert got[300] < got[3000], got
+    return f"kbps by rate asked {got}; a rate above one and a half times the one asked is reported", "PyAV: rate over decoded duration; engine notices"
 
 
 @row("video-split / video-merge", "MP4 split and merge with installed FFmpeg", "-", "3 s H.264 MP4 in 1 s parts; two MP4 files joined", needs_media=True)
