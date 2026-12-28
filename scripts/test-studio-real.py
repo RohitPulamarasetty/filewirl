@@ -141,8 +141,9 @@ class Tool:
         for p in self.files():
             shutil.rmtree(p) if p.is_dir() else p.unlink()
 
-    def run(self, seconds=90):
-        """Presses the main button; returns what was saved, or the reason it would not."""
+    def run(self, seconds=90, back=True):
+        """Presses the main button; returns what was saved, or the reason it would not.
+        With back=False a result stays on screen in the settings' place."""
         self.clean()
         look = self.s.until(lambda: (r := self.s.d("run")) and (r["off"] is False or r["problem"] or r["bar"]) and r, "no action bar", 5)
         if look["off"]:
@@ -173,7 +174,7 @@ class Tool:
         else:
             raise AssertionError("the run did not finish")
         # The result takes the settings' place until the person asks for them back.
-        again = self.s.find("Change settings and run again")
+        again = back and self.s.find("Change settings and run again")
         if again:
             self.s.d("click", again["i"])
             self.s.until(lambda: not self.s.find("Change settings and run again"), "the settings did not come back", 3)
@@ -197,19 +198,40 @@ class Tool:
         return place + names + differences(list(a["files"].values()), list(b["files"].values()))
 
     def reset(self):
+        """Presses Reset; returns every setting that is not what the tool opened with.
+        Which formats were used last and which sections are open are not settings."""
         button = self.s.find("Reset", "settings", exact=True)
-        if button and not button["off"]:
-            self.s.d("click", button["i"])
+        if not button or button["off"]:
+            # Renaming originals lets go of them, and the settings with them.
+            if self.id == "batch-rename" and not self.settings():
+                self.open()
+                return []
+            return ["Reset is off" if button else "there is no Reset"]
+        self.s.d("click", button["i"])
         steady = 0
         for _ in range(25):
             time.sleep(0.04)
             self.expand()
             now = {key(c): c["state"] for c in self.settings()}
-            steady = steady + 1 if all(now.get(k) == v for k, v in self.base_states.items()) else 0
+            steady = steady + 1 if not self.unlike(now) else 0
             if steady == 2:
                 return []
             self.prepare()
-        return [f"{k[1] or ''}/{k[2]}: {v!r} not {self.base_states[k]!r}" for k, v in now.items() if k in self.base_states and v != self.base_states[k]] + [f"{k[2]} missing" for k in self.base_states if k not in now]
+        return self.unlike(now)
+
+    def unlike(self, now):
+        base = {k: v for k, v in self.base_states.items() if k[0] != "summary" and not k[1].startswith("Suggested ")}
+        return [f"{k[1] or ''}/{k[2]}: {now[k]!r} not {v!r}" if k in now else f"{k[2]} missing" for k, v in base.items() if now.get(k) != v]
+
+    def reset_result(self, first, steady):
+        """Reset with a finished result on screen: the settings are back, and make the first file again."""
+        self.run(back=False)
+        wrong = self.reset()
+        if not wrong and steady:
+            self.prepare()
+            wrong = [f"after Reset the file is not the first one: {d}" for d in self.same(first, self.run())]
+        if wrong:
+            self.record["problems"].append(f"Reset after a run: {'; '.join(wrong[:4])}")
 
     def options(self, c):
         """The changes a person can make with this control."""
@@ -320,6 +342,7 @@ class Tool:
                     wrong = self.reset()
                     if wrong:
                         entry["reset"] = wrong[:4]
+                        self.record["problems"].append(f"Reset after {entry['control']} = {entry['to']}: {'; '.join(wrong[:4])}")
                         self.open()
                     if fresh and "files" in result:
                         self.vary(fresh, result, (k, how, value, f"{entry['control']} = {entry['to']}"), 0)
@@ -367,6 +390,9 @@ class Tool:
                 self.record["varies"] = noise[:3]
             self.vary([c for c in self.settings() if c["group"] not in ("Save to", "Save new files", "Save PDF")], again)
             self.save_elsewhere()
+            if self.id != "animation":  # it has a frame to choose, and no settings
+                self.open()
+                self.reset_result(again, not noise)
         except AssertionError as e:
             self.record["problems"].append(str(e)[:300])
         self.clean()
@@ -396,7 +422,7 @@ def main():
         for tool in sorted((t for t in TOOLS if t["id"] in chosen), key=lambda t: chosen.index(t["id"])):
             records.append(Tool(studio, fixtures, tool).test())
             Path(args.report).write_text(json.dumps(records, indent=1, default=str))
-            flagged = [e for e in records[-1]["tested"] if e.get("flag") or e.get("reset")]
+            flagged = [e for e in records[-1]["tested"] if e.get("flag")]
             print(tool["id"], len(records[-1]["tested"]), "changes,", len(flagged), "to look at,", records[-1]["seconds"], "s", records[-1]["problems"] or "", flush=True)
     broken = [r["tool"] for r in records if r["problems"]]
     print(f"{len(records) - len(broken)} of {len(records)} tools without problems.", *broken)

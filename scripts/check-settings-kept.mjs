@@ -1,4 +1,5 @@
-// Every choice on the Settings page is still there after Filewirl is opened again.
+// Every choice on the Settings page is still there after Filewirl is opened again, and
+// Reset settings puts each one back, leaving alone what is not a setting.
 // The native side is a double that remembers what it was told; its own files are tested in Rust.
 //   node scripts/check-settings-kept.mjs
 import assert from "node:assert/strict";
@@ -69,6 +70,7 @@ try {
       await page.waitForTimeout(300);
     };
     await open();
+    const first = await state(page);
     let changed = 0;
     for (let i = 0; i < (await page.locator(controls).count()); i++) {
       const before = await state(page), [name, value] = before[i], control = page.locator(controls).nth(i);
@@ -88,10 +90,23 @@ try {
       assert.deepEqual(await state(page), after, `${section}: "${name}" is kept`);
       changed++;
     }
+    // History, what Wirl does and a support note someone turned off are not among what the question names.
+    const goes = section === "Privacy and history" ? /^$/ : section === "Wirl and startup" ? /completed|failed|update/i : /^(?!Show$)/;
+    const mine = '["convert"]';
+    await page.evaluate((v) => { for (const k of ["catalog-view", "favourite-tools"]) localStorage.setItem(`filewirl-${k}`, v); }, mine);
+    const last = await state(page);
+    await page.locator("main button").filter({ hasText: /^\s*Advanced\s*$/ }).first().click();
+    await page.getByRole("button", { name: "Reset…" }).click();
+    const loaded = page.waitForEvent("load");
+    await page.getByRole("dialog").getByRole("button", { name: "Reset", exact: true }).click();
+    await loaded;
+    assert.deepEqual(await page.evaluate(() => ["catalog-view", "favourite-tools"].map((k) => localStorage.getItem(`filewirl-${k}`))), [null, mine]);
+    await open();
+    assert.deepEqual(await state(page), last.map((now, i) => (goes.test(now[0]) ? first[i] : now)), `${section}: Reset settings puts everything back`);
     assert.ok(changed >= least, `${section}: ${changed} settings tried, expected at least ${least}`);
     kept += changed;
   }));
-  console.log(`✓ Settings: ${kept} choices are still there after opening Filewirl again`);
+  console.log(`✓ Settings: ${kept} choices are still there after opening Filewirl again, and Reset settings puts them back`);
 } finally {
   await browser.close();
   server.close();
