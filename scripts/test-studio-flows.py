@@ -30,6 +30,7 @@ sys.path.insert(0, str(HERE))
 _spec = importlib.util.spec_from_file_location("real", HERE / "test-studio-real.py")
 real = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(real)
+from studio_driver import beside  # noqa: E402
 from studio_fixtures import Fixtures  # noqa: E402
 from words_picture import words_picture  # noqa: E402
 
@@ -875,8 +876,7 @@ def main():
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
     work = args.work or Path(tempfile.mkdtemp(prefix="filewirl-flows-"))
-    engine = args.app / "Contents/MacOS/filewirl-engine" if args.app.suffix == ".app" else args.app.parent / "filewirl-engine"
-    fixtures = Fixtures(work / "files", engine)
+    fixtures = Fixtures(work / "files", beside(args.app, "filewirl-engine"))
     home = work / "home"
     shutil.rmtree(home, ignore_errors=True)
     home.mkdir(parents=True)

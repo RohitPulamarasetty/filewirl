@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from studio_driver import Studio
+from studio_driver import Studio, beside
 from studio_fixtures import Fixtures
 from studio_measure import differences, measure
 
@@ -347,13 +347,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", required=True)
     parser.add_argument("--tools")
+    parser.add_argument("--part", default="1/1", help="2/4 runs every fourth tool, from the second")
     parser.add_argument("--port", type=int, default=4590)
     parser.add_argument("--work", required=True)
     parser.add_argument("--report", required=True)
     args = parser.parse_args()
     app = Path(args.app)
-    fixtures = Fixtures(Path(args.work) / "files", app / "Contents/MacOS/filewirl-engine")
+    fixtures = Fixtures(Path(args.work) / "files", beside(app, "filewirl-engine"))
     chosen = args.tools.split(",") if args.tools else [t["id"] for t in TOOLS]
+    part, parts = map(int, args.part.split("/"))
+    chosen = chosen[part - 1 :: parts]
     records = []
     with Person(app, args.port, Path(args.work) / "home") as studio:
         for tool in sorted((t for t in TOOLS if t["id"] in chosen), key=lambda t: chosen.index(t["id"])):

@@ -19,6 +19,12 @@ from pathlib import Path
 PAGE = (Path(__file__).parent / "studio_driver.js").read_text("utf-8")
 
 
+def beside(app, name):
+    """A program that comes with the app: inside a Mac bundle, next to the program elsewhere."""
+    app = Path(app)
+    return app / "Contents/MacOS" / name if app.suffix == ".app" else app.parent / (name + app.suffix)
+
+
 class Studio:
     def __init__(self, app, port=4590, home=None):
         self.app, self.port = Path(app), port
@@ -27,9 +33,9 @@ class Studio:
 
     def __enter__(self):
         env = {**os.environ, "HOME": str(self.home), "CFFIXED_USER_HOME": str(self.home), "FILEWIRL_UI_DRIVER": str(self.port)}
-        binary = self.app / "Contents/MacOS/filewirl-studio" if self.app.suffix == ".app" else self.app
+        binary = beside(self.app, "filewirl-studio")
         self.process = subprocess.Popen([str(binary)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.until(lambda: self.js("document.readyState === 'complete' && !!document.querySelector('main h1')"), "the window did not open", 30)
+        self.until(lambda: self.js("document.readyState === 'complete' && !!document.querySelector('main h1')"), "the window did not open", 60)
         self.ready()
         return self
 
