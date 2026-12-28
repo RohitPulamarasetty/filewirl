@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ResetButton from "./workspace/ResetButton.svelte";
   import { intoView } from "./intoView";
   import { ended } from "./errors";
   import ToolActionBar from "./ToolActionBar.svelte";
@@ -194,7 +195,7 @@
   {#each failures as failure}<p class="error" role="alert">{failure.name}: {failure.message}</p>{/each}
 </section>
 <section class="pdf-settings" tabindex="0" aria-label="Compare">
-  <header class="panel-head"><h2 class="panel-title">Compare</h2></header>
+  <header class="panel-head"><h2 class="panel-title">Compare</h2><div class="panel-actions"><ResetButton onreset={() => { expected = ""; comparison = ""; }} {busy} /></div></header>
   <form class="ck-compare" onsubmit={(event) => { event.preventDefault(); compare(); }}>
     <label for="expected-hash">Expected checksum</label>
     <input id="expected-hash" bind:value={expected} oninput={() => (comparison = "")} placeholder="Paste the 64-character SHA-256" maxlength="128" spellcheck="false" autocapitalize="off" autocomplete="off" disabled={!results.length} />

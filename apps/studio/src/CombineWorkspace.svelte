@@ -9,6 +9,7 @@
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ShowResult from "./workspace/ShowResult.svelte";
   import PanelHead from "./PanelHead.svelte";
+  import ResetButton from "./workspace/ResetButton.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import type { ManagerItem } from "./FileManager.svelte";
@@ -69,9 +70,12 @@
     const value = { layout, labels, columns, rows, sizeMode, size, sizing: sizeMode === "original" ? "original" : "match", fit, align, gap, padding, background, transparent, format, quality, labelSize, labelColour };
     try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* Remembering settings is optional. */ }
   });
-  /** Reset keeps the chosen files, their order and the output folder. */
+  /** Reset keeps the chosen files and their order. */
   function resetSettings() {
     ({ layout, labels, columns, rows, sizeMode, size, fit, align, gap, padding, background, transparent, format, quality, labelSize, labelColour, name } = { ...defaults });
+    saveTo = startDestination();
+    directory = outputDefault.folder ?? directory;
+    error = "";
     status = "Settings reset.";
   }
   const preset = $derived(layout === "grid" && labels ? "sheet" : layout);
@@ -367,7 +371,7 @@
     </section>
 
     <section class="combine-settings pdf-settings" tabindex="0" aria-label="Combine settings">
-      <PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
+      <PanelHead title="Settings" kind="settings"><ResetButton onreset={resetSettings} {busy} /></PanelHead>
       {#if saved}
         {#key saved}<ShowResult />{/key}
         <div class="combine-saved" role="group" aria-label="Saved image">

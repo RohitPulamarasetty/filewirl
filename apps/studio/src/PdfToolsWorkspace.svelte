@@ -4,6 +4,7 @@
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import PanelHead from "./PanelHead.svelte";
+  import ResetButton from "./workspace/ResetButton.svelte";
   import type { ManagerItem } from "./FileManager.svelte";
   import { intoView } from "./intoView";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
@@ -367,6 +368,8 @@
     currentId;
     untrack(() => resetDocument(current));
   });
+  /** The pages a range box opens with. */
+  const usualRange = (doc: PdfDocument | undefined) => (doc ? `1-${Math.min(doc.info.pages, 3)}` : "");
   /** Every setting back to how a tool opens; files, page edits and the output folder stay. */
   /** Counts resets, so a control with a state of its own, such as an open Custom, starts over too. */
   let resets = $state(0);
@@ -421,6 +424,14 @@
     name = "";
     saved = null;
   }
+  /** The Reset button: page edits and the files stay. */
+  function resetTool() {
+    resetSettings();
+    rangeText = usualRange(current);
+    destination = startDestination();
+    directory = outputDefault.folder ?? directory;
+    error = "";
+  }
   // Settings do not follow the user into another PDF tool.
   $effect(() => {
     void mode;
@@ -444,7 +455,7 @@
   function resetDocument(doc: PdfDocument | undefined) {
     docPages = doc ? pagesOf(doc) : [];
     if (mode !== "pdf-organize") updateSelection([], "");
-    rangeText = doc ? `1-${Math.min(doc.info.pages, 3)}` : "";
+    rangeText = usualRange(doc);
     if (doc && pages) {
       pickText = pages;
       if (mode === "pdf-split" || mode === "pdf-images") rangeText = pages;
@@ -1662,7 +1673,7 @@
 
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the settings pane scrolls, so it needs a keyboard stop -->
     <section id="pdf-settings-panel" class="pdf-settings" tabindex="0" aria-label="PDF settings" hidden={boardMode && !settingsOpen}>
-      <PanelHead title={saved ? "Result" : "Settings"} kind={saved ? "output" : "settings"}>{#if !saved}<button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button>{/if}</PanelHead>
+      <PanelHead title={saved ? "Result" : "Settings"} kind={saved ? "output" : "settings"}><ResetButton onreset={resetTool} {busy} /></PanelHead>
       <fieldset disabled={busy} hidden={!!saved}>
         {#if mode === "pdf-split"}
           <Segmented label="Split into" bind:value={splitMode} options={[{ value: "every", label: "Every page" }, { value: "chunks", label: "Groups" }, { value: "ranges", label: "Ranges" }, { value: "bookmarks", label: "Bookmarks" }, { value: "size", label: "File size" }]} />

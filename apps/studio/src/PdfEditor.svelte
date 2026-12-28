@@ -3,6 +3,7 @@
   page shown at a time; the original is never changed.
 -->
 <script lang="ts">
+  import ResetButton from "./workspace/ResetButton.svelte";
   import { watchSize } from "./watchSize";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -812,7 +813,7 @@
 <section class="pdf-settings" tabindex="0" aria-label="PDF settings">
   <div class="settings-head">
     <h2 class="inspector-title">{saved ? "Result" : "Settings"}</h2>
-    {#if !saved}<button class="text-link" onclick={onreset} disabled={busy}>Reset</button>{/if}
+    <ResetButton {onreset} {busy} />
   </div>
   {#if info?.digitally_signed}<div class="edit-warning" role="alert">This PDF has a digital signature. Saving a changed copy means that signature will no longer verify.</div>{/if}
   {#if info?.xfa === "only"}<div class="edit-warning" role="alert">This is an XFA form, which only some Adobe software can show or fill. Filewirl can't edit it.</div>{/if}

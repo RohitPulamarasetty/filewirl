@@ -1403,6 +1403,13 @@
     toTouched = false;
     to = usualFormat(tool, targets);
   }
+  /** The Reset button: a finished result makes way for the settings. */
+  function resetTool() {
+    resetSettings();
+    directory = outputDefault.folder ?? directory;
+    saved = null;
+    error = "";
+  }
   /** Save a QR code from typed text: there are no originals to save beside. */
   async function saveTypedQr() {
     if (!qrText.trim() || busy) return;
@@ -1721,7 +1728,7 @@
         </PreviewStage>
       {/snippet}
       {#snippet wsSettings()}
-        <SettingsPanel onreset={resetSettings} {busy}>
+        <SettingsPanel onreset={resetTool} {busy}>
         <div class="qr-options">
           <Segmented label="Save as" bind:value={to} disabled={busy} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} />
           <Segmented label={tool === "barcode-create" ? "Width" : "Size"} bind:value={qrSize} disabled={busy} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />
@@ -1908,7 +1915,7 @@
         </PreviewStage>
       {/snippet}
       {#snippet wsSettings()}
-        <SettingsPanel title={saved ? "Result" : "Settings"} onreset={saved ? undefined : resetSettings} {busy}>
+        <SettingsPanel title={saved ? "Result" : "Settings"} onreset={resetTool} {busy}>
           <div hidden={!!saved} class="tw-form">
         <fieldset disabled={busy}>
           {#if targets.length && !["base64", "csv-split", "video-gif-edit", "archive-test", "qr-create", "barcode-create"].includes(tool)}

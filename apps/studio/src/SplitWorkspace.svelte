@@ -8,6 +8,7 @@
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ShowResult from "./workspace/ShowResult.svelte";
   import PanelHead from "./PanelHead.svelte";
+  import ResetButton from "./workspace/ResetButton.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import DropStart from "./DropStart.svelte";
@@ -67,10 +68,13 @@
     try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* Remembering settings is optional. */ }
   });
 
-  /** Reset keeps the chosen files and the output folder. */
+  /** Reset keeps the chosen files. */
   function resetSettings() {
     ({ mode, columns, rows, tileWidth, tileHeight, format, quality, background } = { ...defaults });
     name = "";
+    saveTo = startDestination();
+    directory = outputDefault.folder ?? directory;
+    error = "";
     status = "Settings reset.";
   }
 
@@ -230,7 +234,7 @@
     </section>
 
     <section class="combine-settings pdf-settings" tabindex="0" aria-label="Split settings">
-      <PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
+      <PanelHead title="Settings" kind="settings"><ResetButton onreset={resetSettings} {busy} /></PanelHead>
       {#if saved}
         {#key saved}<ShowResult />{/key}
         <div class="combine-saved" role="group" aria-label="Saved tiles">

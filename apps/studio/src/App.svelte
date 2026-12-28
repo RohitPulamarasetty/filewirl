@@ -72,7 +72,7 @@
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import Toaster from "./Toaster.svelte";
   import { notify, dismissKey, showWork } from "./toast.svelte";
-  import { loadOutputDefault, outputDefault } from "./outputDefault.svelte";
+  import { loadOutputDefault, outputDefault, startDestination } from "./outputDefault.svelte";
   import Onboarding from "./Onboarding.svelte";
   import { loadPerformance } from "./performance.svelte";
   import { invoke as native, Channel } from "@tauri-apps/api/core";
@@ -717,7 +717,7 @@
     if(id==="palette")paletteOpen=true;
     if(id==="icons"){format="ico";colourPolicy="srgb";}
   }
-  /** Reset keeps the chosen files and output folder. */
+  /** Reset keeps the chosen files. */
   let initialSettings: ReturnType<typeof captureSettings> | undefined;
   onMount(() => { initialSettings = captureSettings(); });
   // Keep the current page's sidebar entry in view on short windows.
@@ -729,12 +729,13 @@
   let imageResets = $state(0);
   function resetImageSettings() {
     if (busy || !initialSettings) return;
-    const folder = outputFolder, mode = outputMode;
+    const folder = outputFolder;
     restoreSettings(initialSettings);
     imageResets++;
-    outputFolder = folder;
-    outputMode = mode;
-    if (outputDefault.folder) { outputFolder = outputDefault.folder; outputMode = "folder"; }
+    outputFolder = outputDefault.folder ?? folder;
+    outputMode = startDestination();
+    error = "";
+    redactAreas = {};
     redactStyle = "pixelate";
     redactStrength = 50;
     applyToolDefaults(imageToolId);
