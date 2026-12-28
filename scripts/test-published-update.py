@@ -76,7 +76,10 @@ def github():
         run("ipconfig", "/flushdns")
     else:
         subprocess.run(["sudo", "tee", "-a", "/etc/hosts"], input=line, text=True, check=True, stdout=subprocess.DEVNULL)
-        os.environ["CURL_CA_BUNDLE"] = str(ca)
+        if MAC:
+            print(run("sudo", "security", "add-trusted-cert", "-d", "-r", "trustRoot", "-k", "/Library/Keychains/System.keychain", ca, check=False).stderr)
+            subprocess.run(["sudo", "tee", "-a", "/etc/ssl/cert.pem"], input=ca.read_text(), text=True, stdout=subprocess.DEVNULL)
+        else: run("sudo", "cp", ca, "/usr/local/share/ca-certificates/update-test.crt"); run("sudo", "update-ca-certificates")
         # Port 443 belongs to root; pass it on to this process.
         relay = "import socket,threading,sys\ns=socket.create_server(('127.0.0.1',443))\ndef p(a,b):\n  try:\n    while (d:=a.recv(65536)): b.sendall(d)\n  except OSError: pass\n  finally:\n    try: b.shutdown(1)\n    except OSError: pass\nwhile 1:\n  c,_=s.accept(); d=socket.create_connection(('127.0.0.1',int(sys.argv[1])))\n  for x in((c,d),(d,c)): threading.Thread(target=p,args=x,daemon=True).start()\n"
         subprocess.Popen(["sudo", sys.executable, "-c", relay, str(port)])
