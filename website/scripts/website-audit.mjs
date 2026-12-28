@@ -224,6 +224,11 @@ async function tabThrough(page, browserName) {
     stats.tabStops++;
     if (!info.indicator) problems.push(`no focus indicator on ${info.label}`);
     if (info.zero || info.hidden) problems.push(`focus lands on invisible element ${info.label}`);
+    // WebKit may scroll a moment after it moves the focus. One that never comes into view is the fault.
+    if (info.offscreen && !info.zero) info.offscreen = await page.waitForFunction(() => {
+      const r = document.activeElement.getBoundingClientRect();
+      return r.right >= 0 && r.left <= innerWidth && r.bottom >= 0 && r.top <= innerHeight;
+    }, null, { timeout: 1500 }).then(() => false, () => true);
     if (info.offscreen && !info.zero) problems.push(`focused element not scrolled into view: ${info.label}`);
     if (info.backwards) problems.push(`focus order goes backwards in the document at ${info.label}`);
     if (info.tabindex && +info.tabindex > 0) problems.push(`positive tabindex on ${info.label}`);
