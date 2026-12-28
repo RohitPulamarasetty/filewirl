@@ -26,7 +26,7 @@ Use the [feedback form](https://github.com/RohitPulamarasetty/filewirl/issues/ne
 | Damaged and very large files | Fuzzing and limit tests in CI |
 | Installing, updating and removing | Windows, DEB, RPM and AppImage packages on CI machines |
 | Studio's interface | Chromium, Firefox and WebKit at several window sizes, with accessibility checks |
-| Studio's real window | Every tool on macOS with Apple silicon, by a script that presses the buttons |
+| Studio's real window | Every tool and setting on macOS with Apple silicon, Windows and Linux (X11), by a script that presses the buttons |
 
 ## What needs people
 

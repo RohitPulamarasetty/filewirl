@@ -690,7 +690,7 @@ def _(desk):
     return f"the four colours came back: {sorted(found)}"
 
 
-def page_picture(path, page):
+def page_picture(path, page, mode="L"):
     """One page drawn by the system's own PDF renderer (Poppler elsewhere)."""
     with tempfile.TemporaryDirectory() as room:
         one, out = Path(room) / "one.pdf", Path(room) / "one.png"
@@ -700,7 +700,7 @@ def page_picture(path, page):
         command = ["sips", "-s", "format", "png", one, "--out", out] if sys.platform == "darwin" else ["pdftoppm", "-png", "-singlefile", "-r", "72", one, out.with_suffix("")]
         subprocess.run([str(c) for c in command], check=True, capture_output=True, timeout=30)
         image = Image.open(out).convert("RGBA")
-        return Image.alpha_composite(Image.new("RGBA", image.size, "white"), image).convert("L")
+        return Image.alpha_composite(Image.new("RGBA", image.size, "white"), image).convert(mode)
 
 
 def ink(before, after, page=0):
@@ -735,6 +735,46 @@ def _(desk):
     some = [ink(source, made, i) > 0 for i in range(pages)]
     assert some == [i == 1 for i in range(pages)], some
     return f"{pages} pages marked, then page 2 only"
+
+
+@flow("Sign and add to PDF: the chosen colour and thickness are in the copy")
+def _(desk):
+    source = desk.fx.report()
+    s, done = desk.s, {}
+
+    def green(made):
+        """Pixels of the colour chosen, which nothing on the page has."""
+        return sum(n for n, (r, g, b) in page_picture(made, 0, "RGB").getcolors(1 << 24) if g > r + 40 and g > b + 40)
+
+    def mark(kind, thickness=None):
+        t = desk.tool("pdf-sign", [source], ready=False)
+        s.press(kind, "settings", exact=True, kinds=["toggle"])
+        name = "Ink colour, HEX" if kind == "Signature" else "Colour, HEX"
+        field = s.until(lambda: s.find(name, "settings", exact=True), f"{kind}: no colour", 3)
+        if kind == "Signature":
+            s.press("Type", "settings", exact=True)
+            words = s.until(lambda: next((c for c in s.controls("settings") if c["kind"] == "text" and "HEX" not in c["name"]), None), "no field for the name", 3)
+            s.d("set", words["i"], "Asha Rao")
+            field = s.find(name, "settings", exact=True)
+        s.d("set", field["i"], "#11aa33")
+        if thickness:
+            s.d("set", s.find("Thickness", "settings", exact=True)["i"], str(thickness))
+        add = "Add to page" if kind == "Signature" else "Add in the middle of the page"
+        s.until(lambda: (b := s.find(add, "settings")) and not b["off"], f"{kind}: {add} stays off", 3)
+        s.press(add, "settings")
+        s.until(lambda: desk.look()["off"] is False, f"{kind} was not added", 5)
+        desk.go()
+        desk.finish()
+        return green(s.until(t.files, f"{kind}: nothing saved", 5)[0])
+
+    for kind in ("Signature", "Highlight", "Underline", "Strike out", "Line", "Arrow", "Rectangle", "Ellipse"):
+        done[kind] = mark(kind)
+        assert done[kind] > 20, f"{kind} is not in the chosen colour ({done[kind]})"
+    for kind in ("Line", "Arrow", "Rectangle", "Ellipse"):
+        thick = mark(kind, 6)
+        assert thick > done[kind] * 1.5, f"{kind}: thickness 6 changed {done[kind]} to {thick}"
+        done[kind] = (done[kind], thick)
+    return f"pixels in the chosen colour, and at thickness 6: {done}"
 
 
 @flow("Sign and add to PDF: every kind of mark is placed, drawn in the copy, undone and redone")
