@@ -165,7 +165,7 @@ def in_page(script):
     host = page["webSocketDebuggerUrl"].split("/", 3); s = socket.create_connection(("127.0.0.1", 9333))
     s.sendall(f"GET /{host[3]} HTTP/1.1\r\nHost: 127.0.0.1:9333\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode()); s.recv(4096)
     body = json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": script, "returnByValue": True}}).encode(); mask = os.urandom(4)
-    s.sendall(b"\x81" + (bytes([0x80 | len(body)]) if len(body) < 126 else b"\xfe" + struct.pack(">H", len(body))) + mask + bytes(c ^ mask[i % 4] for i, c in enumerate(body))); say("page:", s.recv(65536)[2:300]); s.close()
+    s.sendall(b"\x81" + (bytes([0x80 | len(body)]) if len(body) < 126 else b"\xfe" + struct.pack(">H", len(body))) + mask + bytes(c ^ mask[i % 4] for i, c in enumerate(body))); say("page:", s.recv(65536)[2:700]); s.close()
 
 if WIN:
     import winreg
@@ -177,6 +177,14 @@ start(); say("started once")
 if WIN: in_page("; ".join(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)})" for k, v in WANT.items()))
 close(); choose(); (DATA).mkdir(parents=True, exist_ok=True); (DATA / "kept.txt").write_text("mine")
 github(); start()
+if WIN:
+    in_page("JSON.stringify(localStorage)")
+    in_page("document.body.innerText.slice(0,150)")
+if WIN and not asked:
+    time.sleep(20); say("asked", asked)
+    for name in ("Settings", "Updates"):
+        in_page(f"(b=>b?(b.click(),'pressed'):'not there')([...document.querySelectorAll('button,a,[role=tab]')].find(b=>b.offsetParent&&(b.innerText||'').trim().startsWith({json.dumps(name)})))"); time.sleep(2)
+    in_page("(document.querySelector('.update-mode')?.closest('section,main')||document.body).innerText.slice(0,600)")
 until("the check", lambda: any("/repos/" in x for x in asked), 60); say("it asked for releases")
 until("the download", lambda: sum("/download/" in x for x in asked) >= 2, 90); say("it fetched", [x for x in asked if "/download/" in x])
 until("the checked update", lambda: any(p.name == "staged.json" or "ready" in p.name for p in (DATA / "updates").glob("**/*")) or None, 120); time.sleep(5); say("ready:", listing())
