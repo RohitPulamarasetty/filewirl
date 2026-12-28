@@ -143,7 +143,8 @@ try {
           await page.getByRole("heading", { level: 1, name: tool.title }).waitFor();
           const main = page.locator("main"), set = async (label, value) => {
             const box = main.getByLabel(label).and(page.locator("input:visible, textarea:visible")).first();
-            if ((await box.count()) && !(await box.inputValue())) await box.fill(value);
+            await box.waitFor({ timeout: PATIENCE }); // it may come with the file, whenever that is read
+            if (!(await box.inputValue())) await box.fill(value);
           };
           if (tool.id === "qr-create") await set("Text or link", "https://example.com");
           if (tool.id === "barcode-create") await set("Text or number", "4006381333931");
