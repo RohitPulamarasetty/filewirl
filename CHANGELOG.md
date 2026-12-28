@@ -62,6 +62,7 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - History: a change that could not be saved looked saved, expired entries could stay on the disk, and repeating a task could drop its image watermark or change its output folder.
 - Hiding Wirl while it worked lost the files dropped in the meantime, and warnings about files left out were not shown.
 - The spreadsheet editor kept your new column names and hidden columns only until the first save. A second save lost them.
+- Cancel now stops a large picture at once while it is read, saved or checked, instead of after that step. HEIC still finishes the step it is on.
 - Cancel now stops a job within about 15 seconds even when the program reading the file no longer answers.
 - The strip of pages beside a PDF scrolled sideways, in all the tools that edit pages.
 - Two buttons did nothing: clearing the file in Extract GIF frames, and choosing a subtitle file to look at in Add subtitles to video.
