@@ -25,6 +25,7 @@ Version 1.1.0 adds a page viewer to the PDF tools, a better search and a guide f
 
 - Settings could not be opened again after closing its panel.
 - **More tools** in Wirl opened the tool you used last. It now shows the tools that fit the files you chose.
+- Wirl no longer offers to save the sound of a video that has none, and offers the GIF tools for an animated GIF.
 - The crop box can be made small, stays where you put it and keeps its settings.
 - Contact sheets show file names in every script. Arabic, Hindi, Japanese and others came out as rows of one symbol.
 - Archives no longer leave files out without saying so.

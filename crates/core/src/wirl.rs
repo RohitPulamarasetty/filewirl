@@ -36,6 +36,10 @@ pub struct WirlFile {
     pub locked: bool,
     /// A PDF that could not be read, which Repair may recover.
     pub damaged: bool,
+    /// A video that certainly has no sound, such as most screen recordings.
+    pub silent: bool,
+    /// A moving picture, which the picture tools can't edit.
+    pub animated: bool,
 }
 
 impl WirlFile {
@@ -47,6 +51,8 @@ impl WirlFile {
             alpha: false,
             locked: false,
             damaged: false,
+            silent: false,
+            animated: false,
         }
     }
     /// A numbered part, such as `video.mp4.001`, whatever its bytes look like.
@@ -184,6 +190,9 @@ pub fn wirl_slots(files: &[WirlFile], capabilities: &WirlCapabilities) -> [WirlS
             zip(&mut ranked, files);
         } else {
             match family {
+                FileFamily::Image if files.iter().any(|f| f.animated) => {
+                    moving(&mut ranked, files, capabilities)
+                }
                 FileFamily::Image => images(&mut ranked, files),
                 FileFamily::Pdf => pdfs(&mut ranked, files),
                 _ => others(&mut ranked, files, family, capabilities),
@@ -326,6 +335,31 @@ fn zip(ranked: &mut Ranked, files: &[WirlFile]) {
             },
         );
     }
+}
+
+/// A moving picture has tools of its own; the others would refuse it.
+fn moving(ranked: &mut Ranked, files: &[WirlFile], can: &WirlCapabilities) {
+    if files.len() == 1 && files[0].format == "gif" {
+        if can.media_engine {
+            ranked.add(
+                90,
+                "gif.edit",
+                "Edit GIF…",
+                "Size, speed and colours in Studio",
+                WirlOperation::Studio {
+                    tool: "video-gif-edit",
+                },
+            );
+        }
+        ranked.add(
+            80,
+            "gif.frames",
+            "Get frames…",
+            "Save its pictures in Studio",
+            WirlOperation::Studio { tool: "animation" },
+        );
+    }
+    zip(ranked, files);
 }
 
 fn images(ranked: &mut Ranked, files: &[WirlFile]) {
@@ -789,9 +823,10 @@ fn others(ranked: &mut Ranked, files: &[WirlFile], family: FileFamily, can: &Wir
             }
         }
         FileFamily::Video => {
-            if let Some(format) = ["m4a", "mp3", "wav"]
-                .into_iter()
-                .find(|f| can.audio_outputs.contains(f))
+            if !files.iter().any(|f| f.silent)
+                && let Some(format) = ["m4a", "mp3", "wav"]
+                    .into_iter()
+                    .find(|f| can.audio_outputs.contains(f))
             {
                 tool!(
                     90,
@@ -1078,6 +1113,105 @@ mod tests {
         assert_eq!(
             ids(&["unknown"], &can),
             ["files.zip", "", "", "", "", "more"]
+        );
+    }
+
+    #[test]
+    fn the_whole_wheel_of_every_other_family() {
+        for (formats, wanted) in [
+            ("docx", "doc.pdf doc.txt files.zip"),
+            ("md", "doc.pdf doc.docx doc.txt files.zip"),
+            ("docx docx", "doc.pdf doc.merge doc.txt files.zip"),
+            ("epub", "book.pdf book.txt files.zip"),
+            ("pptx", "slides.pdf slides.docx files.zip"),
+            ("xlsx", "sheet.csv sheet.pdf files.zip"),
+            ("xlsx xlsx", "sheet.csv sheet.merge sheet.pdf files.zip"),
+            ("csv", "sheet.xlsx data.json sheet.pdf files.zip"),
+            (
+                "csv csv",
+                "sheet.xlsx csv.merge data.json sheet.pdf files.zip",
+            ),
+            ("json", "data.format data.yaml files.zip"),
+            ("yaml", "data.format data.json files.zip"),
+            ("zip", "archive.extract"),
+            ("7z", "archive.extract archive.zip"),
+            (
+                "wav",
+                "audio.m4a audio.mp3 audio.trim audio.flac media.strip",
+            ),
+            (
+                "mp3",
+                "audio.m4a audio.trim audio.wav audio.flac media.strip",
+            ),
+            (
+                "mp3 mp3",
+                "audio.m4a audio.join audio.wav audio.flac media.strip",
+            ),
+            (
+                "mp4",
+                "video.audio video.trim video.frame video.gif media.strip",
+            ),
+            (
+                "mov",
+                "video.audio video.mp4 video.trim video.frame video.gif",
+            ),
+            (
+                "mov mkv",
+                "video.audio video.mp4 video.frame video.gif media.strip",
+            ),
+            (
+                "gif",
+                "image.png image.webp image.jpeg image.compress image.pdf",
+            ),
+            (
+                "heif heif",
+                "image.jpeg image.pdf image.compress image.combine image.webp",
+            ),
+        ] {
+            let formats: Vec<_> = formats.split(' ').collect();
+            let ids = ids(&formats, &everything());
+            let real: Vec<_> = ids[..5]
+                .iter()
+                .filter(|id| !id.is_empty())
+                .copied()
+                .collect();
+            assert_eq!(real.join(" "), wanted, "{formats:?}");
+        }
+    }
+
+    #[test]
+    fn a_moving_picture_is_offered_only_what_can_open_it() {
+        let mut gif = files(&["gif"]);
+        gif[0].animated = true;
+        let shown = |files: &[WirlFile], can: &WirlCapabilities| {
+            let ids = wirl_slots(files, can).map(|s| s.id);
+            ids[..5].join(" ").trim_end().to_owned()
+        };
+        assert_eq!(shown(&gif, &everything()), "gif.edit gif.frames files.zip");
+        let none = WirlCapabilities::default();
+        assert_eq!(shown(&gif, &none), "gif.frames files.zip");
+        // Beside other pictures it would stop every picture action.
+        gif.push(WirlFile::new("jpeg"));
+        assert_eq!(shown(&gif, &everything()), "files.zip");
+        let mut webp = files(&["webp"]);
+        webp[0].animated = true;
+        assert_eq!(shown(&webp, &everything()), "files.zip");
+    }
+
+    #[test]
+    fn a_video_without_sound_is_not_offered_its_sound() {
+        let mut film = files(&["mov"]);
+        assert_eq!(wirl_slots(&film, &everything())[0].id, "video.audio");
+        film[0].silent = true;
+        let slots = wirl_slots(&film, &everything());
+        assert_eq!(slots[0].id, "video.mp4");
+        assert!(slots.iter().all(|s| s.id != "video.audio"));
+        // One silent video among several would stop the whole action.
+        film.push(WirlFile::new("mp4"));
+        assert!(
+            wirl_slots(&film, &everything())
+                .iter()
+                .all(|s| s.id != "video.audio")
         );
     }
 

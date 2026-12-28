@@ -1992,7 +1992,7 @@ pub(crate) fn plain_reason(line: &str) -> &str {
 }
 
 /// Whether a video certainly has no sound; false when that cannot be told.
-fn silent(input: &Path) -> bool {
+pub fn silent(input: &Path) -> bool {
     match mp4_info(input) {
         Ok(info) => info.width > 0 && info.codec.is_empty() && info.sample_rate == 0,
         Err(_) => super::video::describe(input).is_some_and(|tracks| {

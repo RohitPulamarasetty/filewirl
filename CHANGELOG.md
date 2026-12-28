@@ -69,6 +69,8 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - Voice control can press the theme switch, *Use again* and the files bar by the words they show. Their spoken names left those words out.
 - Settings could not be opened again after its panel was closed.
 - **More tools** in Wirl opened the tool used last instead of the tools that fit the chosen files.
+- For a video without sound, such as most screen recordings, Wirl's first suggestion was *Audio only*, which could only fail. It is no longer offered.
+- For an animated GIF, Wirl offers *Edit GIF* and *Get frames*. On Windows and Linux it only offered a ZIP, and on the Mac a selection with a moving picture in it opened no wheel at all.
 - On the Mac, Wirl offered to turn a CSV file into a CSV. It now offers Excel, JSON and, for several files, Combine.
 - A tip reading "Reading files…" could cover the middle of the Wirl wheel on Windows and Linux.
 - The crop box could not be made small, jumped when it was grabbed near an edge, and lost its settings panel.

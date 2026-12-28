@@ -147,7 +147,7 @@ impl FromStr for Format {
             "jxl" => Ok(Self::Jxl),
             "jp2" | "j2k" | "j2c" | "jpf" | "jpx" => Ok(Self::Jp2),
             "heic" | "heif" | "hif" => Ok(Self::Heif),
-            _ => Err("Choose jpeg, png, webp, tiff, bmp, ico or gif.".into()),
+            _ => Err("Choose jpeg, png, webp, tiff, bmp, ico, gif, avif, jxl or heic.".into()),
         }
     }
 }

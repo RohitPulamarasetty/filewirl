@@ -325,7 +325,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
       default: return .other(info)
       }
     }
-    return .image(try await Engine.inspect(file, active: active))
+    do {
+      return .image(try await Engine.inspect(file, active: active))
+    } catch EngineFailure.message(let message) {
+      // The picture tools refuse a moving picture, which has tools of its own.
+      guard !active.wasCancelled, let info = try? await Engine.inspectFile(file, active: active), info.animated == true
+      else { throw EngineFailure.message(message) }
+      return .other(info)
+    }
   }
   /// A protected PDF still gets a wheel when Studio can ask for its password.
   private static func pdfInfo(_ file: URL, active: ActiveProcess, studio: Bool) async throws -> PdfInfo {
