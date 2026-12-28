@@ -109,8 +109,8 @@ def version():
         try: return run("plutil", "-extract", "CFBundleShortVersionString", "raw", APP / "Contents/Info.plist").stdout.strip()
         except subprocess.CalledProcessError: return "missing"
     if not APP.exists(): return "missing"
-    new = next(a.assets.glob("*.AppImage")); same = lambda x: x.stat().st_size == APP.stat().st_size and x.read_bytes() == APP.read_bytes()
-    return a.old_version if same(a.old) else a.to if same(new) else "unknown"
+    new = next(a.assets.glob("*.AppImage"), None); same = lambda x: x.stat().st_size == APP.stat().st_size and x.read_bytes() == APP.read_bytes()
+    return a.old_version if same(a.old) else a.to if new and same(new) else "unknown"
 def running():
     if WIN: return "filewirl-studio.exe" in run("tasklist", "/FI", "IMAGENAME eq filewirl-studio.exe").stdout
     return run("pgrep", "-f", "MacOS/filewirl-studio" if MAC else "filewirl-studio", check=False).returncode == 0
