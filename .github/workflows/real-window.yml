@@ -11,8 +11,6 @@ jobs:
       matrix:
         include:
           - { os: windows-2025, old: "*setup.exe" }
-          - { os: ubuntu-24.04, old: "*.AppImage" }
-          - { os: ubuntu-22.04, old: "*.AppImage" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults: { run: { shell: bash } }

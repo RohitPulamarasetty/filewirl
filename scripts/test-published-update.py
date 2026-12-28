@@ -66,7 +66,17 @@ def github():
     (W / "ca.cnf").write_text("[req]\ndistinguished_name=dn\nx509_extensions=ca\nprompt=no\n[dn]\nCN=Update test\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n")
     run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", W / "cak.pem", "-out", ca, "-config", W / "ca.cnf")
     run("openssl", "req", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", csr, "-subj", "/CN=github.com")
-    (W / "ext").write_text("subjectAltName=DNS:github.com,DNS:api.github.com\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\nkeyUsage=digitalSignature,keyEncipherment\n")
+    (W / "ext").write_text("subjectAltName=DNS:github.com,DNS:api.github.com\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\nkeyUsage=digitalSignature,keyEncipherment\n" + ("crlDistributionPoints=URI:http://127.0.0.1:8088/ca.crl\n" if WIN else ""))
+    if WIN:
+        # Windows asks whether a certificate was withdrawn; this authority answers with an empty list.
+        (W / "index.txt").write_text("")
+        (W / "crl.cnf").write_text(f"[ca]\ndefault_ca=c\n[c]\ndatabase={(W / 'index.txt').as_posix()}\ndefault_md=sha256\ndefault_crl_days=2\n")
+        run("openssl", "ca", "-gencrl", "-config", W / "crl.cnf", "-cert", ca, "-keyfile", W / "cak.pem", "-out", W / "crl.pem")
+        run("openssl", "crl", "-in", W / "crl.pem", "-outform", "DER", "-out", W / "ca.crl"); crl = (W / "ca.crl").read_bytes()
+        class List(BaseHTTPRequestHandler):
+            def log_message(self, *x): pass
+            def do_GET(self): self.send_response(200); self.send_header("Content-Type", "application/pkix-crl"); self.send_header("Content-Length", str(len(crl))); self.end_headers(); self.wfile.write(crl)
+        threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8088), List).serve_forever, daemon=True).start()
     run("openssl", "x509", "-req", "-in", csr, "-CA", ca, "-CAkey", W / "cak.pem", "-CAcreateserial", "-days", "2", "-extfile", W / "ext", "-out", crt)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.load_cert_chain(crt, key)
     server = ThreadingHTTPServer(("127.0.0.1", 0 if not WIN else 443), Github); server.socket = context.wrap_socket(server.socket, server_side=True)
@@ -90,7 +100,8 @@ def github():
     curl = r"C:\Windows\System32\curl.exe" if WIN else "/usr/bin/curl"
     got = run(curl, "--silent", "--show-error", "--fail", f"https://api.github.com/repos{REPO}/releases", check=False)
     if f"v{a.to}" not in got.stdout:
-        for c in (["dscacheutil", "-q", "host", "-a", "name", "api.github.com"], ["tail", "-3", "/etc/hosts"], [curl, "-v", "https://api.github.com/"], [curl, "-v", "--cacert", str(ca), "https://api.github.com/"], [curl, "-V"], ["openssl", "x509", "-in", str(ca), "-noout", "-text"], ["ls", "-l", "/etc/ssl/"]):
+        say("curl:", got.returncode, got.stderr)
+        for c in () if WIN else (["dscacheutil", "-q", "host", "-a", "name", "api.github.com"], ["tail", "-3", "/etc/hosts"], [curl, "-v", "https://api.github.com/"], [curl, "-v", "--cacert", str(ca), "https://api.github.com/"], [curl, "-V"], ["openssl", "x509", "-in", str(ca), "-noout", "-text"], ["ls", "-l", "/etc/ssl/"]):
             r = run(*c, check=False); print("$", c[:3], r.stdout[-1500:], r.stderr[-1800:], flush=True)
         raise SystemExit(f"FAILED to stand in for github.com: {got.stderr}")
     say("this machine answers for github.com"); asked.clear()
