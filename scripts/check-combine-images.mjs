@@ -185,7 +185,7 @@ try {
       // Export, History and cancellation.
       await closeSettings();
       await page.getByRole("button", { name: "Combine 3 images", exact: true }).click();
-      await openSettings();
+      // The result comes into view by itself, also where the settings are a drawer.
       await page.locator(".combine-saved").waitFor();
       const saved = await page.evaluate(() => window.__saves.at(-1));
       assert.deepEqual(saved.ids, width >= 900 ? ["c", "b", "a"] : ["b", "a", "c"]);
