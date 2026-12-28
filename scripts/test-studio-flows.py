@@ -526,6 +526,21 @@ def _(desk):
     return f"played, paused, stepped, sought by click and key, dragged the end; trimmed from {b:.1f} s to {a:.1f} s"
 
 
+@flow("sound preview: play and pause")
+def _(desk):
+    desk.tool("audio-convert")
+    s = desk.s
+    at = lambda: s.js("document.querySelector('main audio')?.currentTime ?? -1")
+    s.until(lambda: s.js("(document.querySelector('main audio')?.readyState ?? 0) >= 2"), "the recording did not load", 15)
+    s.press("Play", "preview", exact=True)
+    s.until(lambda: at() > 0.3, lambda: f"it does not play: {at()}", 6)
+    s.press("Pause", "preview")
+    held = at()
+    time.sleep(0.4)
+    assert abs(at() - held) < 0.1, "Pause did not hold"
+    return f"played {held:.1f} s"
+
+
 @flow("table preview: search, sort by a heading, totals")
 def _(desk):
     desk.tool("sheet-edit")
@@ -595,16 +610,6 @@ def handed(desk, tool_id, files):
     desk.s.until(lambda: desk.look().get("off") is not None, "the files did not load", 10)
     t.clean()
     return t
-
-
-def picture_field(desk, label, path):
-    """Gives a file field a real picture, as its chooser would."""
-    import base64
-
-    data = base64.b64encode(path.read_bytes()).decode()
-    assert desk.s.js(f"""(() => {{ const e = [...document.querySelectorAll('input[type=file]')].find((i) => i.labels?.[0]?.textContent.includes({json.dumps(label)}) && i.getClientRects().length);
-        if (!e) return false; const bytes = Uint8Array.from(atob({json.dumps(data)}), (c) => c.charCodeAt(0));
-        const box = new DataTransfer(); box.items.add(new File([bytes], {json.dumps(path.name)}, {{ type: 'image/png' }})); e.files = box.files; e.dispatchEvent(new Event('change', {{ bubbles: true }})); return true }})()"""), f"no file field named {label}"
 
 
 @flow("Verify a file: sums match an independent reader, Compare says yes and no")
@@ -709,7 +714,7 @@ def _(desk):
     t = desk.tool("pdf-image-watermark", [source])
     s = desk.s
     assert desk.look()["off"], "it can run without a picture"
-    picture_field(desk, "PNG, JPEG or WebP", desk.fx.logo())
+    desk.s.give_picture("PNG, JPEG or WebP", desk.fx.logo())
     s.until(lambda: desk.look()["off"] is False, lambda: desk.look(), 5)
     s.d("set", s.find("Opacity, exact value", "settings")["i"], "80")
     desk.go()
@@ -748,7 +753,7 @@ def _(desk):
             s.until(lambda: not s.find("Add to page", "settings")["off"], "Add to page stays off", 3)
             s.press("Add to page", "settings", exact=True)
         elif kind == "Picture":
-            picture_field(desk, "PNG, JPEG or WebP", desk.fx.logo())
+            desk.s.give_picture("PNG, JPEG or WebP", desk.fx.logo())
         elif kind == "Pen":
             assert s.js("""(() => { const e = document.elementFromPoint(...(() => { const r = document.querySelector('[role=group][aria-label^="Page 1"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + Math.min(r.height, 400) / 2] })());
                 const r = e.getBoundingClientRect(), at = (x, y, type, buttons) => e.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, button: 0, buttons, pointerId: 1, isPrimary: true, pointerType: 'mouse', clientX: r.x + r.width / 2 + x, clientY: r.y + 200 + y }));

@@ -768,6 +768,43 @@ pub(super) fn serve_media(
     response.body(body).unwrap_or_else(|_| status(500))
 }
 
+/// The largest recording a window may hold in memory to play it.
+const HELD_BYTES: u64 = 256 * 1024 * 1024;
+
+/// The next piece of a recording from byte `from`; empty at its end.
+fn media_piece(path: &std::path::Path, from: u64) -> Result<Vec<u8>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let unreadable = |_| "This file can't be read any more.".to_owned();
+    let mut file = std::fs::File::open(path).map_err(unreadable)?;
+    let meta = file.metadata().map_err(unreadable)?;
+    if !meta.is_file() || meta.len() > HELD_BYTES {
+        return Err(
+            "This recording is too large to play here. It is still processed in full.".into(),
+        );
+    }
+    let mut piece = Vec::new();
+    file.seek(SeekFrom::Start(from)).map_err(unreadable)?;
+    file.take(RANGE_BYTES)
+        .read_to_end(&mut piece)
+        .map_err(unreadable)?;
+    Ok(piece)
+}
+
+/// One piece of a previewed recording, for WebKitGTK: it passes a player's
+/// address on to GStreamer, which knows nothing of an app's own scheme.
+#[tauri::command]
+pub(super) async fn media_bytes(
+    state: State<'_, Workspace>,
+    id: String,
+    from: u64,
+) -> Result<tauri::ipc::Response, String> {
+    let path = previewable(&state, &id).ok_or("This preview expired.")?;
+    tauri::async_runtime::spawn_blocking(move || media_piece(&path, from))
+        .await
+        .map_err(|_| "The preview ended unexpectedly.".to_owned())?
+        .map(tauri::ipc::Response::new)
+}
+
 /// Runs one file tool on the chosen files, in the order given.
 #[tauri::command]
 pub(super) async fn run_file_tool<R: tauri::Runtime>(
@@ -1024,6 +1061,31 @@ mod tests {
         }
         assert_eq!(byte_range("bytes=0-", 0), None);
         assert_eq!(byte_range("bytes=0-", 1 << 30), Some((0, RANGE_BYTES - 1)));
+    }
+    #[test]
+    fn a_recording_is_read_in_pieces_up_to_a_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let clip = dir.path().join("a.webm");
+        let whole: Vec<u8> = (0..RANGE_BYTES + 5).map(|n| (n % 251) as u8).collect();
+        std::fs::write(&clip, &whole).unwrap();
+        let mut read = Vec::new();
+        loop {
+            let piece = media_piece(&clip, read.len() as u64).unwrap();
+            assert!(piece.len() as u64 <= RANGE_BYTES);
+            if piece.is_empty() {
+                break;
+            }
+            read.extend(piece);
+        }
+        assert_eq!(read, whole);
+        std::fs::File::options()
+            .write(true)
+            .open(&clip)
+            .unwrap()
+            .set_len(HELD_BYTES + 1)
+            .unwrap();
+        assert!(media_piece(&clip, 0).unwrap_err().contains("too large"));
+        assert!(media_piece(dir.path(), 0).is_err());
     }
     #[test]
     fn preview_serves_only_media() {

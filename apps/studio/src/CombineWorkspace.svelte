@@ -444,7 +444,7 @@
     </section>
     {/snippet}
     {#snippet wsFooter()}
-  <ToolActionBar failure={error} primaryLabel={`Combine ${ordered.length} images`} primaryDisabled={!ready} {busy} count={ordered.length} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the size, spacing and file name values." : error} progress={completed} progressMax={total} progressLabel="Images placed" onprimary={combine} oncancel={cancel} />
+  <ToolActionBar failure={error} primaryLabel={`Combine ${ordered.length} images`} primaryDisabled={!ready} {busy} count={ordered.length} outputSummary={`${format.toUpperCase()} · ${saveTo === "folder" ? "Chosen folder" : "Original folder"}`} {status} problem={!formValid ? "Check the size, spacing and file name values." : layoutError || error} progress={completed} progressMax={total} progressLabel="Images placed" onprimary={combine} oncancel={cancel} />
     {/snippet}
   </ToolWorkspace>
 {/if}

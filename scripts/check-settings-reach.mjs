@@ -20,7 +20,10 @@ const PATIENCE = 10_000;
 const only = process.env.FILEWIRL_ONLY?.split(",");
 const [part, parts] = (process.env.FILEWIRL_PART ?? "1/1").split("/").map(Number);
 const tools = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"))
-  .filter((t) => !only || only.includes(t.id)).filter((_, i) => i % parts === part - 1);
+  .filter((t) => !only || only.includes(t.id))
+  // Audio and video tools once more on a computer that writes neither AAC nor H.264.
+  .flatMap((t) => (/^(audio|video)-(convert|merge|split|audio)$/.test(t.id) ? [t, { ...t, open: true }] : [t]))
+  .filter((_, i) => i % parts === part - 1);
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 const server = createServer(async (req, res) => {
   const path = resolve(web, "." + new URL(req.url, "http://localhost").pathname.replace(/^\/$/, "/index.html"));
@@ -131,10 +134,10 @@ try {
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     for (let tool; (tool = waiting.shift()); ) {
-      const bad = (what) => problems.push(`${tool.id}: ${what}`);
+      const bad = (what) => problems.push(`${tool.id}${tool.open ? " (open formats)" : ""}: ${what}`);
       try {
         const load = async () => {
-          await page.goto(base);
+          await page.goto(tool.open ? `${base}/?open-formats` : base);
           await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
           await page.evaluate((id) => (window.__tool = id), tool.id);
           await page.keyboard.press("Control+k");
@@ -173,6 +176,11 @@ try {
             await page.mouse.up();
           }
           for (const closed of await page.locator("main details:not([open]) > summary:visible").all()) await closed.click({ timeout: 800 }).catch(() => {});
+        };
+        /** A button that is off says why, so nobody has to guess what is missing. */
+        const explained = async (after) => {
+          const says = () => page.locator(runs).first().evaluate((b) => !b.disabled || !b.closest(".tool-action-bar") || !!b.closest(".tool-action-bar").querySelector(".action-problem")?.textContent.replace("Stopped by the test.", "").trim()).catch(() => true);
+          if (!(await within(2000, says))) bad(`${after}: the button is off and nothing says why`);
         };
         /** Runs the tool and returns the request, or why there was none. */
         const ask = async () => {
@@ -214,6 +222,7 @@ try {
           let result;
           try { result = await change(page, el, d); } catch (e) { bad(`${name} could not be changed: ${e.message.split("\n")[0]}`); continue; }
           if (result === "one choice") continue;
+          await explained(name);
           if (/folder/i.test(d.name) && d.kind === "radio") {
             const pick = page.locator("main").getByRole("button", { name: /^(Choose|Change|Select).*folder/i }).first();
             if (await pick.waitFor({ timeout: 1500 }).then(() => true, () => false)) await pick.click();

@@ -53,6 +53,8 @@ The tray needs a desktop with a status notifier host. Without one, closing the w
 
 Holding Shift while you drag files opens Wirl on X11, tested with Thunar, Nautilus, PCManFM-Qt and Dolphin. A Wayland desktop shows other programs only the drags of X11 windows, so most drags there cannot open Wirl. Use the file manager's menu instead; Settings says so.
 
+Previews play through the system's GStreamer, which the DEB and RPM bring with WebKitGTK. The AppImage contains no GStreamer plugins and uses the installed ones, so where they are missing or don't match, it shows still frames of a video and no sound. Processing never depends on GStreamer. Files over 256 MB also show still frames.
+
 Under Wayland the compositor also decides where the Wirl window appears.
 
 ## Launching with files

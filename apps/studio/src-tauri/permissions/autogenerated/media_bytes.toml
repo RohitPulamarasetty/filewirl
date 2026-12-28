@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-media-bytes"
+description = "Enables the media_bytes command without any pre-configured scope."
+commands.allow = ["media_bytes"]
+
+[[permission]]
+identifier = "deny-media-bytes"
+description = "Denies the media_bytes command without any pre-configured scope."
+commands.deny = ["media_bytes"]

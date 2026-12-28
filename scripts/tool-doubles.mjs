@@ -182,9 +182,11 @@ export function toolDoubles() {
       if (["file_selection", "pdf_selection", "utility_selection"].includes(command)) return [];
       if (command === "animation_selection") return null;
       if (command === "history_list") return { enabled: true, retention_days: 30, available: true, entries: [] };
-      if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a", "alac", "aac", "aiff", "caf"];
-      if (command === "video_outputs") return ["mp4", "mov", "m4v", "webm", "mkv", "gif"];
-      if (command === "system_video_outputs") return ["mp4", "mov", "m4v"];
+      // `?open-formats` is a computer with no AAC or H.264, as Linux is.
+      const open = location.search === "?open-formats";
+      if (command === "audio_outputs") return open ? ["wav", "flac", "mp3", "opus", "alac", "aiff", "caf"] : ["wav", "flac", "mp3", "opus", "m4a", "alac", "aac", "aiff", "caf"];
+      if (command === "video_outputs") return open ? ["webm", "mkv", "gif"] : ["mp4", "mov", "m4v", "webm", "mkv", "gif"];
+      if (command === "system_video_outputs") return open ? [] : ["mp4", "mov", "m4v"];
       if (command === "ocr_languages") return ["en-US", "fr-FR", "ja-JP"];
       if (command === "video_codecs") return ["hevc", "prores"];
       if (command === "choose_images") return choose(window.__tool === "split" ? images.slice(0, 1) : images);

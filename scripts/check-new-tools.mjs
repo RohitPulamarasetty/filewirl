@@ -311,6 +311,10 @@ async function payloads() {
   await radio("Pages with text", "Choose pages");
   await box("Pages").fill("2-3");
   await run("header_footer: every setting", "save_pdf");
+  // Reset replaces a colour that is still being typed.
+  await box("Colour, HEX").fill("#12");
+  await button("Reset").click();
+  await page.waitForFunction((e) => /^#[0-9a-f]{6}$/i.test(e.value) && e.value !== "#336699", await box("Colour, HEX").elementHandle(), { timeout: 5000 });
 
   // Bookmarks, on and off, for each tool that offers them.
   for (const title of ["Merge PDFs", "Split PDF", "Organise PDF pages", "Extract PDF pages"]) {

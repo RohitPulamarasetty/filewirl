@@ -109,6 +109,7 @@
     "allow-enable-file-drop",
     "allow-subscribe-file-drop",
     "allow-run-file-tool",
+    "allow-media-bytes",
     "allow-media-preview",
     "allow-media-codecs",
     "allow-subscribe-handoff",

@@ -31,6 +31,7 @@ fn main() {
             "preview_text",
             "preview_bytes",
             "document_pages",
+            "media_bytes",
             "media_preview",
             "media_codecs",
             "animation_selection",

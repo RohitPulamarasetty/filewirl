@@ -39,6 +39,7 @@ Version 1.1.0 adds a page viewer to the PDF tools, a better search and a guide f
 - *Edit a table* can save again after Reset in a workbook with several sheets.
 - A PDF opens at once while another Filewirl window is busy converting. It used to wait for that job to end.
 - *Audio tags* saves comments in MP3, FLAC, Ogg and Opus files and composers in M4A files. It used to refuse them.
+- On Linux, videos and recordings play in the window. Before, there were only still frames and no sound.
 - In a narrow window, a finished result comes into view instead of staying in the closed settings panel.
 - One damaged file no longer stops the rest of a batch. The result names it and says why.
 - Cancel says what happened in the same plain words everywhere, and no longer looks like an error.

@@ -3427,6 +3427,7 @@ pub fn start() {
             files::preview_bytes,
             files::document_layout,
             files::document_pages,
+            files::media_bytes,
             files::media_preview,
             files::subscribe_file_drop,
             files::enable_file_drop,

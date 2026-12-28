@@ -1,5 +1,6 @@
 <!-- A colour: the system picker, the same value as HEX, and a reset. -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import MarkIcon from "../MarkIcon.svelte";
   import Field from "./Field.svelte";
   import { parseHexColour } from "./number";
@@ -36,6 +37,11 @@
     // Three digits may be the start of six, so they wait for the box to be left.
     if (colour && text.trim().replace(/^#/, "").length === 6) set(colour);
   }
+  // A colour set from elsewhere, such as by Reset, replaces what was being typed.
+  $effect(() => {
+    const now = value;
+    untrack(() => { if (draft !== null && parseHexColour(draft) !== now) draft = null; });
+  });
   function settle() {
     const colour = draft === null ? null : parseHexColour(draft);
     // A colour that can't be read stays, with its message, until it is corrected.

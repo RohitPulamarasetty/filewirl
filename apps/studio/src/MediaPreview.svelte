@@ -1,7 +1,8 @@
 <!--
   Playback of one chosen file or saved result, with an optional trim bar and
   frame picker. The page names files only by id; the native side streams them
-  over the local filewirl-media scheme. What the window can't play is shown as
+  over the local filewirl-media scheme. WebKitGTK plays nothing from an app's own
+  scheme, so on Linux the page holds the file itself instead. What the window can't play is shown as
   still frames made by the media engine.
 -->
 <script lang="ts">
@@ -65,7 +66,40 @@
   let muted = $state(false);
   let stage = $state<HTMLElement | null>(null);
 
+  /** WebKitGTK gives a player's address to GStreamer, which can't open an app's own scheme. */
+  const holds = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+  /** The address of the file held by this page, once the scheme has failed. */
+  let held = $state("");
+  let holding = $state(false);
+  let tooLarge = $state(false);
+  let asked = 0;
+
+  /** The player can't open the file. Where that may be the scheme's fault, the page fetches it once. */
+  async function failed() {
+    if (!holds || held || holding) { if (!holding) unplayable = true; return; }
+    const file = id, turn = ++asked, parts: ArrayBuffer[] = [];
+    holding = true;
+    try {
+      for (let from = 0; ;) {
+        const part = await invoke<ArrayBuffer>("media_bytes", { id: file, from });
+        if (turn !== asked) return;
+        if (!part.byteLength) break;
+        parts.push(part);
+        from += part.byteLength;
+      }
+      if (!parts.length) throw new Error("empty");
+      held = URL.createObjectURL(new Blob(parts));
+    } catch (reason) {
+      if (turn !== asked) return;
+      tooLarge = String(reason).includes("too large");
+      unplayable = true;
+    } finally {
+      if (turn === asked) holding = false;
+    }
+  }
+
   const source = $derived.by(() => {
+    if (held) return held;
     try {
       return convertFileSrc(id, "filewirl-media");
     } catch {
@@ -97,17 +131,21 @@
     let live = true;
     void attempt;
     unplayable = false;
+    tooLarge = false;
+    holding = false;
     facts = null;
     still = null;
     stillTried = false;
     playerSeconds = 0;
     playerSize = null;
     position = 0;
+    // Whatever was held belongs to the file before.
+    const release = () => { asked++; if (held) URL.revokeObjectURL(held); held = ""; };
     if (picture) return;
     void invoke<Facts>("media_preview", { id: file, at: null, waveform: untrack(() => mode) !== "result" })
       .then((r) => { if (live && r) facts = r; })
       .catch(() => {});
-    return () => (live = false);
+    return () => { live = false; untrack(release); };
   });
   // Stills stand in for playback, a moment after the position settles.
   $effect(() => {
@@ -234,17 +272,17 @@
       {#if video}
         <!-- A person's own file has no caption track to offer. -->
         <!-- svelte-ignore a11y_media_has_caption, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <video bind:this={player} src={source} preload="metadata" playsinline aria-label={name} onclick={toggle} onloadedmetadata={loaded} ontimeupdate={tick} onplay={() => (playing = true)} onpause={paused} onended={() => (playing = false)} onerror={() => (unplayable = true)}></video>
+        <video bind:this={player} src={source} preload="metadata" playsinline aria-label={name} onclick={toggle} onloadedmetadata={loaded} ontimeupdate={tick} onplay={() => (playing = true)} onpause={paused} onended={() => (playing = false)} onerror={() => void failed()}></video>
         {@render over()}
       {:else}
-        <audio bind:this={player} src={source} preload="metadata" aria-label={name} onloadedmetadata={loaded} ontimeupdate={tick} onplay={() => (playing = true)} onpause={paused} onended={() => (playing = false)} onerror={() => (unplayable = true)}></audio>
+        <audio bind:this={player} src={source} preload="metadata" aria-label={name} onloadedmetadata={loaded} ontimeupdate={tick} onplay={() => (playing = true)} onpause={paused} onended={() => (playing = false)} onerror={() => void failed()}></audio>
       {/if}
     </div>
   {:else}
     {#if still}<div class="stage video"><img draggable="false" src={`data:image/jpeg;base64,${still}`} alt={`Frame of ${name} at ${clockTime(round(position))}`} />{@render over()}</div>{/if}
     <p class="help" role="status">
-      {#if !video}This window can’t play this audio format. You can still process it.
-      {:else if still}This window can’t play this format, so you’re seeing still frames made by Filewirl’s media engine.
+      {#if !video}{tooLarge ? "This recording is too large to play here." : "This window can’t play this audio format."} You can still process it.
+      {:else if still}{tooLarge ? "This video is too large to play here" : "This window can’t play this format"}, so you’re seeing still frames made by Filewirl’s media engine.
       {:else if stillBusy || !stillTried}Making a still frame…
       {:else}No preview: this window can’t play this format, and no still frame could be made. You can still process it.{/if}
       {#if !stillBusy && !still && (!video || stillTried)}<button type="button" class="again" onclick={() => attempt++}>Try again</button>{/if}
@@ -253,7 +291,7 @@
 
   {#if seconds > 0 && !picture}
   <div class="dock">
-  <Timeline {id} src={unplayable ? "" : source} {seconds} {position} start={startAt} end={endAt} trim={mode === "trim"} pictures={video && mode !== "result"} peaks={facts?.peaks ?? []} tall={!video}
+  <Timeline {id} src={unplayable || holding ? "" : source} {seconds} {position} start={startAt} end={endAt} trim={mode === "trim"} pictures={video && mode !== "result"} peaks={facts?.peaks ?? []} tall={!video}
     fine={mode === "frame"} label={mode === "frame" ? "Frame time" : "Seek"} at={mode === "frame" ? startAt : position} {marks} {disabled} step={next} onseek={seek}
     onstart={(t) => { player?.pause(); setStart(t); }} onend={(t) => { player?.pause(); setEnd(t); }} />
 

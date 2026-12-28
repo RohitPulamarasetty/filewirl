@@ -469,6 +469,12 @@
     "file-hashes": "sha256",
   };
   const pureConverters = ["document-convert", "sheet-convert", "data-convert", "archive-convert", "subtitle-convert"];
+  /** What a tool opens with and Reset goes back to. Where the usual format can't be written
+   *  (the open-formats engine has no AAC or H.264), the most widely playable one that can. */
+  function usualFormat(id: string, list: string[]) {
+    const fallbacks = id.startsWith("audio") || id === "video-audio" ? ["mp3", "opus", "flac", "wav"] : id.startsWith("video") ? ["webm", "mkv"] : [];
+    return [defaults[id], ...fallbacks].find((f) => f && list.includes(f)) ?? list[0] ?? "";
+  }
   // Each tool opens with its own sensible format.
   $effect(() => {
     const id = tool;
@@ -478,10 +484,7 @@
       return;
     }
     if (!list.includes(to)) {
-      // Where the usual default cannot be written (the open-formats engine has no
-      // AAC or H.264), fall back to the most widely playable format that can.
-      const fallbacks = id.startsWith("audio") || id === "video-audio" ? ["mp3", "opus", "flac", "wav"] : id.startsWith("video") ? ["webm", "mkv"] : [];
-      to = [defaults[id], ...fallbacks].find((f) => f && list.includes(f)) ?? list[0];
+      to = usualFormat(id, list);
     }
   });
   // Pick an actual conversion when all selected sources share a format.
@@ -1398,7 +1401,7 @@
     destination = startDestination();
     previewSheet = "";
     toTouched = false;
-    to = targets.includes(defaults[tool]) ? defaults[tool] : (targets[0] ?? "");
+    to = usualFormat(tool, targets);
   }
   /** Save a QR code from typed text: there are no originals to save beside. */
   async function saveTypedQr() {
