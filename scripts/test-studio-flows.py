@@ -166,6 +166,20 @@ def kinds(desk):
     return [x["kind"] for x in desk.toasts()]
 
 
+def paused_at(s, kind, at):
+    """Where the player stands once it is paused, after making sure it stays there.
+
+    The time shown while playing runs ahead of what is heard, by the delay of
+    wireless headphones for one. Pausing corrects it once, backwards.
+    """
+    s.until(lambda: s.js(f"document.querySelector('main {kind}').paused"), "Pause did nothing", 2)
+    s.until(lambda: at() == (time.sleep(0.05), at())[1], "it keeps moving after Pause", 2)
+    held = at()
+    time.sleep(0.5)
+    assert at() == held, f"Pause did not hold: {held} became {at()}"
+    return held
+
+
 def leave_and_return(tool_id, files, check, setup=None):
     def test(desk):
         t = desk.tool(tool_id, files(desk))
@@ -184,7 +198,7 @@ def leave_and_return(tool_id, files, check, setup=None):
         s.press("Show", "toast", exact=True)
         s.until(lambda: not desk.toasts() and desk.look().get("busy"), lambda: f"Show did not go back: {s.d('text', 'main h1')} {desk.toasts()}", 3)
         s.press("History", "sidebar", exact=True)
-        s.until(lambda: kinds(desk) == ["processing"], "no working notice in History", 3)
+        s.until(lambda: kinds(desk) == ["processing"], lambda: f"no working notice in History: {desk.toasts()} {desk.look()}", 3)
         s.press(re.compile("^Dismiss"), "toast")
         # It fades for a moment, and quick work may already say it is finished.
         returned = lambda: "processing" in kinds(desk)
@@ -218,7 +232,8 @@ def pictures(count):
 
 
 FLOWS.append(("away from a file tool while it works", leave_and_return("ocr", lambda d: [long_letter(d)], pages(25))))
-FLOWS.append(("away from an image tool while it works", leave_and_return("convert", lambda d: [noise(d, f"small wall {i}.png", (1600, 1200)) for i in range(6)], pictures(6), lambda s: s.press("AVIF", "settings"))))
+# Enough pictures that a fast computer is still busy when History opens.
+FLOWS.append(("away from an image tool while it works", leave_and_return("convert", lambda d: [noise(d, f"small wall {i}.png", (1600, 1200)) for i in range(18)], pictures(18), lambda s: s.press("AVIF", "settings"))))
 
 
 @flow("a photo of a page is shown before it is read")
@@ -495,9 +510,7 @@ def _(desk):
     s.press("Play", "preview", exact=True)
     s.until(lambda: at() > 0.3, lambda: f"it does not play: {at()}", 6)
     s.press("Pause", "preview")
-    held = at()
-    time.sleep(0.4)
-    assert abs(at() - held) < 0.1, "Pause did not hold"
+    held = paused_at(s, "video", at)
     s.press("Next frame", "preview", exact=True)
     s.until(lambda: at() > held, "no next frame", 2)
     length = s.js("document.querySelector('main video').duration")
@@ -536,9 +549,7 @@ def _(desk):
     s.press("Play", "preview", exact=True)
     s.until(lambda: at() > 0.3, lambda: f"it does not play: {at()}", 6)
     s.press("Pause", "preview")
-    held = at()
-    time.sleep(0.4)
-    assert abs(at() - held) < 0.1, "Pause did not hold"
+    held = paused_at(s, "audio", at)
     return f"played {held:.1f} s"
 
 
