@@ -19,10 +19,11 @@ jobs:
               w=wave.open(name+".wav","wb"); w.setnchannels(ch); w.setsampwidth(2); w.setframerate(rate)
               w.writeframes(b"".join(struct.pack("<h",int(9000*math.sin(i*.05)+random.randint(-2000,2000)))*ch for i in range(rate*3))); w.close()
           P
-          for f in st44 mono st48 low; do for b in 32 48 64 80 96 256; do for c in 1 2; do
-            "$m" -hide_banner -v error -y -i $f.wav -c:a aac_mf -b:a ${b}k -ar 48000 -ac $c -f ipod o.m4a 2>&1 | head -3
-            echo "$f ${b}k ac$c $(stat -c %s o.m4a) | $("$m" -hide_banner -i o.m4a 2>&1 | grep Audio)"
-          done; done; done
-          for b in 32 64 80 96; do rm -rf out; mkdir out; FILEWIRL_MEDIA_PROFILE=open "$e" tool audio-convert st44.wav --to m4a --options "{\"bitrate\":$b}" --output-dir out 2>&1 | tail -2; ls -l out; done
-          "$m" -hide_banner -v error -y -i st44.wav -c:a aac_mf -b:a 64k -ar 48000 -ac 2 -f ipod he.m4a; mkdir -p o2; "$e" tool audio-convert he.m4a --to wav --output-dir o2 2>&1 | tail -3; ls -l o2
-          "$m" -hide_banner -v error -i he.m4a -f null - 2>&1 | head -4
+          export FILEWIRL_MEDIA_PROFILE=open; mkdir made
+          for b in 64 96; do for c in 1 2; do "$m" -v error -y -i st44.wav -c:a aac_mf -b:a ${b}k -ar 48000 -ac $c -f ipod made/m$b-$c.m4a; "$m" -v error -y -i st44.wav -c:a aac_mf -b:a ${b}k -ar 48000 -ac $c -f adts made/a$b-$c.aac; done; done
+          for f in made/*; do rm -rf o2; mkdir o2; echo "== $f"; "$e" tool audio-convert $f --to wav --output-dir o2 2>&1 | tail -1 | cut -c1-300 || true; "$e" tool audio-convert $f --to flac --output-dir o2 2>&1 | tail -1 | cut -c1-200 || true; done
+          "$e" tool --list | grep -i info || true
+          for b in 32 48 64 80 96 256 320; do for t in m4a aac; do rm -rf out; mkdir out; echo "== save $t $b"; "$e" tool audio-convert st44.wav --to $t --options "{\"bitrate\":$b}" --output-dir out 2>&1 | tail -1 | cut -c1-260 || true; done; done
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: "made-${{ matrix.os }}", path: made }
