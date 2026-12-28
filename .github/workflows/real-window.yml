@@ -10,7 +10,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { os: macos-15, old: "*macos-universal.dmg" }
+          - { os: macos-15-intel, old: "*macos-universal.dmg" }
           - { os: windows-2025, old: "*setup.exe" }
+          - { os: windows-2022, old: "*setup.exe" }
+          - { os: ubuntu-24.04, old: "*.AppImage" }
+          - { os: ubuntu-22.04, old: "*.AppImage" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults: { run: { shell: bash } }
