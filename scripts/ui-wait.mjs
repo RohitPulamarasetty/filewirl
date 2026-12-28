@@ -29,3 +29,6 @@ export async function soon(read, expected, ...message) {
     catch (error) { if (Date.now() > end) throw error; }
   }
 }
+
+/** The same as `settled` for a measurement, such as a bounding box: returns it once it holds still. */
+export const still = async (read, quiet = 250) => JSON.parse(await settled(async () => JSON.stringify((await read()) ?? null), quiet));

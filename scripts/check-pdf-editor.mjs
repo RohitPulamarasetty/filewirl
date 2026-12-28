@@ -105,6 +105,7 @@ try {
     // Sign and add ---------------------------------------------------------------
     await open("pdf-sign", "Sign and add to PDF");
     await tool("Highlight");
+    await page.waitForFunction(() => window.__native.calls.includes("pdf_edit_text")); // the words to follow
     await page.waitForTimeout(100);
     // From "for" on the first line to "or" on the second: two lines of words.
     await drag([[0.21, 0.157], [0.6, 0.184]]);

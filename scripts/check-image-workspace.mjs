@@ -24,7 +24,7 @@ async function chooseFormat(page, name) {
 }
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 import { chooseOption, chosenOption, offeredOptions } from "./choose-option.mjs";
-import { soon } from "./ui-wait.mjs";
+import { soon, still } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
 const web = resolve(
@@ -2474,7 +2474,7 @@ try {
         }, [x, y]);
         // Let the picture and the panels settle (the tray just closed) before measuring where to drag.
         await page.waitForFunction(() => [...document.querySelectorAll('.image-stage img')].every((i) => i.complete && i.naturalWidth > 0));
-        await page.waitForTimeout(500);
+        await still(() => screen(40, 40), 500);
         const from = await screen(40, 40), to = await screen(200, 160);
         await globalThis.__drawer.hide();
         await page.mouse.move(from.x, from.y);
@@ -2659,7 +2659,11 @@ try {
         assert.equal(await page.getByRole("list", { name: "Files that will be created" }).getByRole("listitem").count(), 2);
         await axe();
         await page.getByRole("button", { name: "Split PDF", exact: true }).click();
-        await page.getByRole("button", { name: /^Open folder: / }).waitFor();
+        await page.getByRole("button", { name: /^Open folder: / }).waitFor().catch(async (error) => {
+          // Seen once in CI and not explained: say what the app was doing.
+          const state = await page.evaluate(() => ({ calls: window.__pdfCalls.slice(-6), settings: document.querySelector(".pdf-settings")?.innerText, bar: document.querySelector(".tool-action-bar")?.innerText, alerts: [...document.querySelectorAll("[role=alert], [role=status]")].map((e) => e.innerText) }));
+          throw new Error(`${error.message}\nThe Split PDF result did not appear: ${JSON.stringify(state)}`);
+        });
         assert.deepEqual((await lastSave()).split, { kind: "ranges", ranges: [[1, 2], [3, 4]] });
         // PDF to images: format, resolution and pages become one export request.
         await switchTool("PDF to images");

@@ -9,7 +9,7 @@ import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 import { chooseOption, chosenOption } from "./choose-option.mjs";
-import { settled, soon, within } from "./ui-wait.mjs";
+import { settled, soon, still, within } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -390,7 +390,9 @@ check("a long scrolled list keeps a row in the tab order and does not jump", { w
   const seenAt = [];
   for (const y of [2000, 2030, 2066, 2140]) {
     await list.evaluate((e, y) => { e.scrollTop = y; }, y);
-    await page.waitForTimeout(80);
+    // The rows from before the scroll also have one that takes Tab: first the new rows, then the question.
+    assert.ok(await within(2000, async () => (await place("p33")) !== null), `row 33 is drawn at ${y}`);
+    await still(() => place("p33"), 150);
     assert.ok(await within(2000, async () => (await page.locator('.fm-row[tabindex="0"]').count()) === 1), `one row takes Tab at ${y}`);
     seenAt.push(await place("p33"));
   }

@@ -99,6 +99,8 @@ jobs:
           FILEWIRL_CHECK_PART: ${{ matrix.part }}/2
           # Each check opens several pages of its own; more at once starve one another.
           FILEWIRL_CHECK_JOBS: 2
+          # Two checks also work through every tool side by side; four pages each is too many for three cores.
+          FILEWIRL_WORKERS: 2
           FILEWIRL_ENGINE: ${{ github.workspace }}/target/debug/filewirl
         run: |
           set -o pipefail

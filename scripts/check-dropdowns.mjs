@@ -7,7 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
-import { within } from "./ui-wait.mjs";
+import { still, within } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const registry = JSON.parse(await readFile(resolve(root, "apps/studio/src/toolRegistry.json"), "utf8"));
@@ -91,8 +91,7 @@ try {
         const labels = await popup.locator("[role=option]").evaluateAll((o) => o.filter((x) => x.scrollWidth > x.clientWidth + 1).length);
         if (labels) problems.push(`${here}: ${labels} option label(s) overflow their row`);
         // It opens at the chosen option and stays there: WebKit used to scroll back to the search field.
-        await page.waitForTimeout(150);
-        const shown = await page.evaluate(() => { const o = document.querySelector(".choice-popup .highlighted")?.getBoundingClientRect(), p = document.querySelector(".choice-popup").getBoundingClientRect(); return !!o && o.top >= p.top - 1 && o.bottom <= p.bottom + 1; });
+        const shown = await still(() => page.evaluate(() => { const o = document.querySelector(".choice-popup .highlighted")?.getBoundingClientRect(), p = document.querySelector(".choice-popup").getBoundingClientRect(); return !!o && o.top >= p.top - 1 && o.bottom <= p.bottom + 1; }));
         if (!shown) problems.push(`${here}: opens with the chosen option out of view`);
         // Keyboard: down, up, End, Home stay inside the list and keep one option highlighted.
         await page.keyboard.press("End");

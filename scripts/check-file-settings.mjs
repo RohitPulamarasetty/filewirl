@@ -49,7 +49,7 @@ try {
         if (command === "preview_table") await new Promise((done) => setTimeout(done, window.__previewDelay ?? 0));
         if (command === "preview_table") return { sheets: ["one"], sheet: "one", rows: [["a"]], total_rows: 1, total_columns: 1, delimiter: ",", notices: [] };
         if (command === "history_list") return { enabled: false, retention_days: 30, available: true, entries: [] };
-        if (command === "audio_outputs") await new Promise((done) => setTimeout(done, window.__slowEngine ?? 0));
+        if (command === "audio_outputs") { await new Promise((done) => setTimeout(done, window.__slowEngine ?? 0)); window.__said = true; }
         if (command === "audio_outputs") return ["wav", "flac", "mp3", "opus", "m4a"];
         // Fewer than the registry lists, as an engine without some encoders would.
         if (command === "video_outputs") return ["webm", "mkv", "mp4", "gif"];
@@ -445,7 +445,8 @@ try {
     await page.reload();
     await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
     await open("Convert audio", "wav", query);
-    await page.waitForTimeout(700);
+    await page.waitForFunction(() => window.__said); // the engine has answered
+    await page.waitForTimeout(200);
     assert.equal((await run()).to, format, `“${query}” with a slow engine`);
   }
 

@@ -9,6 +9,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, firefox, webkit } from "../website/node_modules/playwright/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
+import { still } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -47,8 +48,7 @@ for (const engine of engines) {
       await page.getByRole("button", { name: "Copy", exact: true }).click();
       const toast = page.locator(".toast", { hasText: "Diagnostics copied" });
       await toast.waitFor({ timeout: 3000 });
-      await page.waitForTimeout(250);
-      const box = await toast.boundingBox();
+      const box = await still(() => toast.boundingBox());
       const bar = await page.locator("main .topbar").boundingBox();
       assert(box.y >= bar.y + bar.height, `${where}: the notification starts under the top bar (${box.y} vs ${bar.y + bar.height})`);
       assert(box.x >= 0 && box.x + box.width <= width + 0.5 && box.y + box.height <= height, `${where}: the notification leaves the window ${JSON.stringify(box)}`);

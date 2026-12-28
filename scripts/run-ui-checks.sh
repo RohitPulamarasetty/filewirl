@@ -11,7 +11,7 @@
 # (default 3, which suits a computer with 8 GB); FILEWIRL_CHECK_PART=1/2 runs every
 # second one. The app draws with WebKit on
 # macOS and Linux: run it again with FILEWIRL_TEST_BROWSER=webkit. Exits 1 when any check fails.
-# FILEWIRL_ANSWER_DELAY=80 makes the stand-in engine answer late, which shows a check that
+# FILEWIRL_ANSWER_DELAY=80 makes the stand-in engine and scrolling answer late, which shows a check that
 # reads the screen too early and a screen that relies on an instant answer.
 set -euo pipefail
 cd "$(dirname "$0")/.."

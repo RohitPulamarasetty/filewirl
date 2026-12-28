@@ -8,6 +8,7 @@ import { extname, join, resolve, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
+import { still } from "./ui-wait.mjs";
 
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(import.meta.dirname, "../apps/studio/dist"));
 const shots = process.env.FILEWIRL_SHOTS;
@@ -137,8 +138,7 @@ try {
     const asked = await page.evaluate(() => window.__details.length);
     await page.locator(".preview-viewport").evaluate((el) => el.scrollBy(500, 300));
     await page.waitForFunction((n) => window.__details.length >= n + 2, asked);
-    await page.waitForTimeout(200);
-    assert.deepEqual((await placed()).flat().filter((v) => v > 1), [], "and follows the view");
+    assert.deepEqual((await still(placed)).flat().filter((v) => v > 1), [], "and follows the view");
     assert.ok((await page.evaluate(() => window.__details.length)) <= asked + 4, "scrolling asks once it rests");
 
     // Side by side at the same zoom, both show their actual pixels.

@@ -16,6 +16,7 @@ import { resolve, extname, sep, join } from "node:path";
 import { chromium, firefox, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
+import { still, within } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -181,9 +182,7 @@ async function keyboard(page, where) {
   let repeats = 0;
   for (let i = 0; i < 90; i++) {
     await page.keyboard.press(engine === "webkit" ? "Alt+Tab" : "Tab");
-    // WebKit scrolls to the newly focused control a moment after the key.
-    if (engine === "webkit") await page.waitForTimeout(60);
-    const at = await page.evaluate(() => {
+    const look = () => page.evaluate(() => {
       const el = document.activeElement;
       if (!el || el === document.body) return null;
       el.dataset.tabStop ??= String(Math.random());
@@ -198,6 +197,10 @@ async function keyboard(page, where) {
       const r = el.getBoundingClientRect();
       return { key: el.dataset.tabStop, marked, name: `${el.tagName.toLowerCase()} ${(el.getAttribute("aria-label") || el.textContent || el.type || "").trim().replace(/\s+/g, " ").slice(0, 40)}`, offscreen: r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth, inMain: !!el.closest("main") };
     });
+    // WebKit scrolls to the newly focused control a moment after the key.
+    if (engine === "webkit") await page.waitForTimeout(60);
+    let at = await look();
+    if (at?.offscreen) await within(1000, async () => !(at = await look())?.offscreen);
     if (!at) continue;
     if (seen.has(at.key)) {
       if (++repeats > 3) break;
@@ -274,7 +277,7 @@ try {
           if (await toggle.count()) {
             const title = () => page.evaluate(() => document.querySelector(".tw-top .tw-header")?.getBoundingClientRect().height ?? 0);
             const closed = await title();
-            await toggle.click(); await page.waitForTimeout(260);
+            await toggle.click(); await still(() => page.evaluate(() => [".tw-top", ".tw-top .tw-tray-panel"].map((q) => document.querySelector(q)?.getBoundingClientRect())), 260);
             await shot("expanded");
             if (Math.abs((await title()) - closed) > 1) problems.push(`${where}: the title block stretches when the file list opens`);
             const gap = await page.evaluate(() => {
