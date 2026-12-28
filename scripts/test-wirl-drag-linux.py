@@ -143,7 +143,10 @@ try:
     while left > 0 and any(columns[max(0, left - 14):left]):
         left -= 1
     box = (box[0] + left, box[1], box[0] + right, box[3])
-    icon = (region[0] + (box[0] + box[2]) // 2, region[1] + box[1] + min(40, (box[3] - box[1]) // 2))
+    # Held by the name, a second press can start a rename in Dolphin, and the
+    # next drag then carries the marked letters instead of the file.
+    assert box[3] - box[1] > 40, "the file manager draws no icon to hold the file by: is its icon theme installed?"
+    icon = (region[0] + (box[0] + box[2]) // 2, region[1] + box[1] + min(30, (box[3] - box[1]) // 3))
     shot("0-manager")
 
     def segment(j, n):

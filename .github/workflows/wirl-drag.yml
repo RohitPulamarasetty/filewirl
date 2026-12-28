@@ -116,7 +116,7 @@ jobs:
           name: app-Linux
           path: app
       - run: |
-          bash scripts/ci-apt.sh --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 xvfb xfwm4 xdotool dbus-x11 imagemagick x11-xserver-utils python3-pil adwaita-icon-theme gvfs ${{ matrix.manager }}
+          bash scripts/ci-apt.sh --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 xvfb xfwm4 xdotool dbus-x11 imagemagick x11-xserver-utils python3-pil adwaita-icon-theme gvfs ${{ matrix.manager }} ${{ matrix.manager == 'dolphin' && 'breeze-icon-theme' || '' }}
           chmod +x app/*
       - name: Hold Shift and drag
         run: |
