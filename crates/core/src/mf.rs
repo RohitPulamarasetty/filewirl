@@ -18,20 +18,20 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::OnceLock;
 use windows::Win32::Media::MediaFoundation::{
-    IMFActivate, IMFAttributes, IMFByteStream, IMFMediaType, IMFSample, IMFSourceReader,
-    MF_ACCESSMODE_READ, MF_FILE_ACCESSMODE, MF_FILE_FLAGS, MF_FILE_OPENMODE, MF_FILEFLAGS_NONE,
-    MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND,
-    MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE,
-    MF_MT_MINIMUM_DISPLAY_APERTURE, MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE,
-    MF_MT_VIDEO_NOMINAL_RANGE, MF_MT_YUV_MATRIX, MF_OPENMODE_FAIL_IF_NOT_EXIST,
-    MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING,
-    MF_SOURCE_READER_FIRST_AUDIO_STREAM, MF_SOURCE_READER_FIRST_VIDEO_STREAM,
-    MF_SOURCE_READERF_ENDOFSTREAM, MF_VERSION, MFAudioFormat_AAC, MFAudioFormat_PCM,
-    MFMediaType_Audio, MFMediaType_Video, MFSTARTUP_FULL, MFT_CATEGORY_AUDIO_DECODER,
-    MFT_CATEGORY_VIDEO_DECODER, MFT_CATEGORY_VIDEO_ENCODER, MFT_ENUM_FLAG_ASYNCMFT,
-    MFT_ENUM_FLAG_FIELDOFUSE, MFT_ENUM_FLAG_HARDWARE, MFT_ENUM_FLAG_LOCALMFT,
-    MFT_ENUM_FLAG_SYNCMFT, MFT_REGISTER_TYPE_INFO, MFVideoFormat_H264, MFVideoFormat_HEVC,
-    MFVideoFormat_NV12, MFVideoFormat_P010, MFVideoFormat_YUY2,
+    IMFActivate, IMFAttributes, IMFByteStream, IMFCollection, IMFMediaType, IMFSample,
+    IMFSourceReader, MF_ACCESSMODE_READ, MF_FILE_ACCESSMODE, MF_FILE_FLAGS, MF_FILE_OPENMODE,
+    MF_FILEFLAGS_NONE, MF_MT_AUDIO_AVG_BYTES_PER_SECOND, MF_MT_AUDIO_BITS_PER_SAMPLE,
+    MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_DEFAULT_STRIDE,
+    MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE, MF_MT_MINIMUM_DISPLAY_APERTURE,
+    MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE, MF_MT_VIDEO_NOMINAL_RANGE, MF_MT_YUV_MATRIX,
+    MF_OPENMODE_FAIL_IF_NOT_EXIST, MF_SOURCE_READER_ALL_STREAMS,
+    MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, MF_SOURCE_READER_FIRST_AUDIO_STREAM,
+    MF_SOURCE_READER_FIRST_VIDEO_STREAM, MF_SOURCE_READERF_ENDOFSTREAM, MF_VERSION,
+    MFAudioFormat_AAC, MFAudioFormat_PCM, MFMediaType_Audio, MFMediaType_Video, MFSTARTUP_FULL,
+    MFT_CATEGORY_AUDIO_DECODER, MFT_CATEGORY_VIDEO_DECODER, MFT_CATEGORY_VIDEO_ENCODER,
+    MFT_ENUM_FLAG_ASYNCMFT, MFT_ENUM_FLAG_FIELDOFUSE, MFT_ENUM_FLAG_HARDWARE,
+    MFT_ENUM_FLAG_LOCALMFT, MFT_ENUM_FLAG_SYNCMFT, MFT_REGISTER_TYPE_INFO, MFVideoFormat_H264,
+    MFVideoFormat_HEVC, MFVideoFormat_NV12, MFVideoFormat_P010, MFVideoFormat_YUY2,
 };
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{
@@ -73,6 +73,9 @@ type Enumerate = unsafe extern "system" fn(
     *mut *mut *mut c_void,
     *mut u32,
 ) -> HRESULT;
+
+type AudioTypes =
+    unsafe extern "system" fn(*const GUID, u32, *mut c_void, *mut *mut c_void) -> HRESULT;
 
 struct Api {
     startup: Startup,
@@ -200,6 +203,55 @@ pub(crate) fn can_decode(kind: Kind) -> bool {
         guidSubtype: sub,
     };
     listed(category, flags, &info, std::ptr::null())
+}
+
+/// The bitrates, in kbps, at which Windows' encoder makes plain AAC (AAC-LC)
+/// in stereo at 48 kHz. Older versions stop at 192. Newer ones go on to 320,
+/// and below 96 kbps they switch to HE-AAC, which is left out here because
+/// many programs read only half of its sound. Empty when Windows doesn't say.
+pub(crate) fn aac_bitrates() -> Vec<u32> {
+    let Ok(runtime) = Runtime::start() else {
+        return Vec::new();
+    };
+    // SAFETY: the documented signature of an export of a system library; the
+    // collection and its types are owned by the wrappers that release them,
+    // before `runtime` ends.
+    unsafe {
+        let Ok(library) = LoadLibraryExW(w!("mf.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) else {
+            return Vec::new();
+        };
+        let Some(entry) = GetProcAddress(
+            library,
+            PCSTR(c"MFTranscodeGetAudioOutputAvailableTypes".as_ptr().cast()),
+        ) else {
+            return Vec::new();
+        };
+        let list_types =
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, AudioTypes>(entry);
+        let mut list: *mut c_void = std::ptr::null_mut();
+        let flags = (MFT_ENUM_FLAG_SYNCMFT.0 | MFT_ENUM_FLAG_LOCALMFT.0) as u32;
+        if list_types(&MFAudioFormat_AAC, flags, std::ptr::null_mut(), &mut list).is_err()
+            || list.is_null()
+        {
+            return Vec::new();
+        }
+        let types = IMFCollection::from_raw(list);
+        let mut found: Vec<u32> = (0..types.GetElementCount().unwrap_or(0))
+            .filter_map(|i| types.GetElement(i).ok()?.cast::<IMFMediaType>().ok())
+            .filter(|t| {
+                t.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS) == Ok(2)
+                    && t.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND) == Ok(48_000)
+            })
+            .filter_map(|t| t.GetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND).ok())
+            .map(|bytes| bytes * 8 / 1000)
+            .filter(|kbps| *kbps >= 96)
+            .collect();
+        drop(types);
+        drop(runtime);
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
 }
 
 /// Whether Windows lists an HEVC encoder: its own, or the graphics chip's. A
@@ -751,6 +803,7 @@ mod tests {
                 lists_hevc_encoder(hardware)
             );
         }
+        println!("plain AAC bitrates: {:?}", aac_bitrates());
         let Ok(runtime) = Runtime::start() else {
             println!("Media Foundation isn't here");
             return;

@@ -172,6 +172,34 @@ pub(crate) fn pick_aac(encoders: &[String]) -> Option<&'static str> {
         .find(|name| encoders.iter().any(|e| e == name))
 }
 
+/// The bitrate Windows' AAC encoder is given for the one asked: the nearest at
+/// which it makes plain AAC, which everything can read.
+pub(crate) fn windows_aac_kbps(asked: u32) -> u32 {
+    #[cfg(windows)]
+    let offered = {
+        static OFFERED: OnceLock<Vec<u32>> = OnceLock::new();
+        OFFERED.get_or_init(crate::mf::aac_bitrates).as_slice()
+    };
+    #[cfg(not(windows))]
+    let offered: &[u32] = &[];
+    nearest_aac(asked, offered)
+}
+
+/// The nearest offered bitrate, the higher of two equally near. Every Windows
+/// encoder has the four used when it doesn't say.
+fn nearest_aac(asked: u32, offered: &[u32]) -> u32 {
+    let known: &[u32] = if offered.is_empty() {
+        &[96, 128, 160, 192]
+    } else {
+        offered
+    };
+    known
+        .iter()
+        .copied()
+        .min_by_key(|kbps| (kbps.abs_diff(asked), std::cmp::Reverse(*kbps)))
+        .unwrap_or(asked)
+}
+
 impl SystemFfmpeg {
     pub(crate) fn can_decode(&self, codec: &str) -> bool {
         self.decoders.contains(codec)
@@ -1255,6 +1283,21 @@ mod tests {
         assert_eq!(pick_h264(&list(&["mpeg4", "aac"])), None);
         assert_eq!(pick_aac(&list(&["aac_mf", "aac"])), Some("aac"));
         assert_eq!(pick_aac(&list(&["libmp3lame"])), None);
+        // Windows Server 2022, then 2025, as measured.
+        let older = [96, 128, 160, 192];
+        let newer = [96, 128, 160, 192, 256, 320];
+        for (asked, on_older, on_newer) in [
+            (32, 96, 96),
+            (64, 96, 96),
+            (96, 96, 96),
+            (112, 128, 128),
+            (256, 192, 256),
+            (320, 192, 320),
+        ] {
+            assert_eq!(nearest_aac(asked, &older), on_older, "{asked}");
+            assert_eq!(nearest_aac(asked, &[]), on_older, "{asked}");
+            assert_eq!(nearest_aac(asked, &newer), on_newer, "{asked}");
+        }
         assert_eq!(pick_hevc(&list(&["hevc_mf", "libx265"])), Some("libx265"));
         assert_eq!(pick_hevc(&list(&["libx264"])), None);
         #[cfg(not(windows))]

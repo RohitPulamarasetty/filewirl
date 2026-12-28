@@ -351,6 +351,8 @@ class Tool:
                     entry["effect"] = self.same(before, result)[:4]
                     if "files" not in result:
                         entry["flag"] = result.get("refused") and f"refused: {result['refused']}" or f"failed: {result['problem']}"
+                        if "failed validation" in entry["flag"]:  # no setting may lead here
+                            self.record["problems"].append(f"{entry['control']} = {entry['to']}: {entry['flag']}")
                     elif not entry["effect"]:
                         entry["flag"] = "same file"
                     fresh = [x for x in self.settings() if key(x) not in known] if depth else []

@@ -5,13 +5,15 @@ jobs:
   aac:
     strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-2025] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 45
     defaults: { run: { shell: bash } }
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: cargo build --release -p filewirl-cli && cargo test --release -p filewirl-core --lib -- --nocapture windows_describes system_video
       - run: |
           gh run download 52324852675 -R ${{ github.repository }} -n app-windows-latest -D dl; tar xzf dl/app.tar.gz; find app -name '*.exe'
-          m=$(find app -name 'filewirl-media.exe' | head -1); e=$(find app -name 'filewirl-engine.exe' -o -name 'filewirl.exe' | head -1); echo "$m $e"
+          m=$(find app -name 'filewirl-media.exe' | head -1); e=app/filewirl-engine.exe; cp target/release/filewirl.exe $e; echo "$m $e"
           "$m" -hide_banner -h encoder=aac_mf || true
           python - <<'P'
           import wave,struct,math,random

@@ -1282,8 +1282,23 @@ fn encode_audio(
         // The staged name has no extension, so name the container explicitly.
         let container = container_for(to);
         let (program, aac) = audio_encoder(to)?;
-        let mut codec = engine_args(to, bits, ctx.options().bitrate, aac.unwrap_or("aac"));
-        if aac == Some("aac_mf") {
+        let asked = ctx.options().bitrate;
+        let windows = aac == Some("aac_mf");
+        let bitrate = if windows {
+            Some(super::system_video::windows_aac_kbps(asked.unwrap_or(256)))
+        } else {
+            asked
+        };
+        if let (Some(asked), Some(used)) = (asked, bitrate)
+            && asked != used
+        {
+            done.notices.push(format!(
+                "{}: Windows' AAC encoder has no {asked} kbps here, so it was saved at {used}, the nearest it has.",
+                display_name(input)
+            ));
+        }
+        let mut codec = engine_args(to, bits, bitrate, aac.unwrap_or("aac"));
+        if windows {
             // Windows' AAC encoder takes 44.1 or 48 kHz in one or two channels.
             codec.extend(["-ar", "48000", "-ac", "2"].map(String::from));
         }
