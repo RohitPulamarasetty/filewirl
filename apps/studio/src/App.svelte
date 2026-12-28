@@ -2417,7 +2417,8 @@
         if (initial.watermark) watermarkImage = initial.watermark;
         await loadOutputDefault();
         outputFolder = initial.destination ?? outputDefault.folder;
-        if (outputFolder) outputMode = "folder";
+        // After a reload, such as the one Reset settings makes, the folder chosen before is still at hand but not in use.
+        if (outputDefault.folder || (outputFolder && (initial.smoke || initial.drop_smoke))) outputMode = "folder";
         if (initial.files.length) selectedId = files[0].id;
         if (initial.resize) {
           const value = initial.resize;

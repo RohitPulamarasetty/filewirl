@@ -201,6 +201,8 @@ class Tool:
         """Presses Reset; returns every setting that is not what the tool opened with.
         Which formats were used last and which sections are open are not settings."""
         button = self.s.find("Reset", "settings", exact=True)
+        if not button and self.id == "animation":
+            return []  # a frame to choose, and no settings
         if not button or button["off"]:
             # Renaming originals lets go of them, and the settings with them.
             if self.id == "batch-rename" and not self.settings():

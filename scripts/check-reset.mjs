@@ -90,7 +90,7 @@ try {
         const reset = () => page.locator("main").getByRole("button", { name: "Reset", exact: true }).filter({ visible: true }).first();
         const unfold = async () => { for (const closed of await page.locator("main details:not([open]) > summary:visible").all()) await closed.click({ timeout: 800 }).catch(() => {}); };
         const steady = async () => { let last = ""; await within(3000, async () => { await unfold(); const now = JSON.stringify(await look(page)); const same = now === last; last = now; await page.waitForTimeout(80); return same; }); };
-        const files = () => page.evaluate(() => { const said = document.querySelector("main .tw-tray, main .file-tray")?.innerText ?? ""; return (said.match(/\d+ (files?|images?)/) ?? said.match(/[\w-]+\.\w{2,4}/))?.[0] ?? ""; });
+        const files = () => page.evaluate(() => { const said = document.querySelector("main .tw-tray, main .file-tray")?.innerText ?? ""; return (said.match(/\d+ (files?|images?)/) ?? said.match(/[\w-]+\.[a-z]{2,4}/i))?.[0] ?? ""; });
         const done = () => page.evaluate(() => !document.querySelector(".tool-action-bar.is-busy"));
         /** Runs the tool to the end asked for, and leaves the page as the run left it. */
         const run = async (end) => {

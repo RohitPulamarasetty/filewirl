@@ -1935,7 +1935,7 @@
               <fieldset class="edit-group"><legend>Columns</legend>
                 {#each editColumns as c, i}
                   <div class="edit-col">
-                    <label class="check"><input type="checkbox" checked={!hiddenCols.includes(i)} onchange={(e) => (hiddenCols = e.currentTarget.checked ? hiddenCols.filter((x) => x !== i) : [...hiddenCols, i])} /><span class="sr-only">Keep </span>{c}</label>
+                    <label class="check"><input type="checkbox" checked={!hiddenCols.includes(i)} onchange={(e) => (hiddenCols = e.currentTarget.checked ? hiddenCols.filter((x) => x !== i) : [...hiddenCols, i])} /><span class="sr-only">Keep{" "}</span>{c}</label>
                     {#if header && !hiddenCols.includes(i)}<input aria-label={`New name for ${c}`} placeholder="Rename" bind:value={renames[i]} />{/if}
                   </div>
                 {/each}

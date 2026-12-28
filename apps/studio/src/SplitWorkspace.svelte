@@ -20,6 +20,8 @@
   import Segmented from "./controls/Segmented.svelte";
   import Stepper from "./controls/Stepper.svelte";
   import ColorField from "./controls/ColorField.svelte";
+  import TextField from "./controls/TextField.svelte";
+  import Advanced from "./controls/Advanced.svelte";
   import { requestPreview } from "./previewClient";
   import ToolActionBar from "./ToolActionBar.svelte";
   import { tileSpan } from "./split";
@@ -270,13 +272,11 @@
           <ColorField label="Colour behind transparent areas" bind:value={background} defaultValue="#ffffff" />
         {/if}
 
-        <details class="combine-advanced" bind:open={advanced}>
-          <summary>Advanced settings</summary>
-          <label class="combine-field">Folder name<input placeholder={`${stem}-tiles`} maxlength="200" bind:value={name} /></label>
-          <p class="help">Tiles are named like {stem}-r01-c01, so they sort in reading order.</p>
+        <Advanced bind:open={advanced}>
+          <TextField label="Folder name" placeholder={`${stem}-tiles`} maxlength={200} help={`Tiles are named like ${stem}-r01-c01, so they sort in reading order.`} bind:value={name} />
           <div class="input-row"><span aria-hidden="true">Save to</span><ChoiceSelect label="Save to" value={saveTo} options={[{ value: "originals", label: "Beside the image" }, { value: "folder", label: directory ? directory.name : "Choose a folder…" }]} onchange={(v) => { if (v === "folder" && !directory) void folder(); else saveTo = v; }} /></div>
           {#if saveTo === "folder" && directory}<button class="text-button" onclick={folder}>Change folder</button>{/if}
-        </details>
+        </Advanced>
       </fieldset>
 
       <p class="help">The original is never changed and existing files are never replaced. Metadata such as GPS location is not copied.</p>

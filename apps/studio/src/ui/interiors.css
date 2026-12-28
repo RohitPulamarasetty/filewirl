@@ -46,7 +46,7 @@
 .studio .tw-panel-body .set-title { margin: var(--s-6) 0 var(--s-2); font-size: var(--t-xs); }
 .studio .tw-panel-body .set-title:first-child { margin-top: var(--s-1); }
 .studio .tw-panel-body .field { margin-block: var(--s-2); }
-.studio .tw-panel-body .field-grid { gap: var(--s-1) var(--s-3); }
+.studio .tw-panel-body .field-grid { gap: var(--s-3); }
 .studio .tw-panel-body .field-grid > .field { margin-block: 0; }
 
 /* Stage content fills the pane; an unplayable audio file shows a centred note */
@@ -137,3 +137,8 @@
 }
 @media (max-width: 980px) { .tw-pane-bar { padding-right: 128px; } .tw-pane-bar > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 @media (max-width: 980px) { .tw-pane-bar > :first-child { flex: none; overflow: visible; } }
+
+/* In a narrow window a page's heading, tools and lists share one edge. */
+@media (max-width: 760px) {
+  .studio main :is(.heading, .category-intro, .history, .tool-catalog) { padding-inline: var(--s-4) !important; }
+}

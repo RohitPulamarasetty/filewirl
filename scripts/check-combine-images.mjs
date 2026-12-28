@@ -170,9 +170,9 @@ try {
       await page.keyboard.press("Digit0");
       assert.equal(await page.getByRole("button", { name: "Fit", exact: true }).getAttribute("aria-pressed"), "true");
       await openSettings();
-      // Advanced settings stay collapsed until asked for.
-      assert.equal(await page.locator(".combine-advanced").evaluate((d) => d.open), false);
-      await page.locator(".combine-advanced summary").click();
+      // Advanced stays collapsed until asked for.
+      assert.equal(await page.locator("details.edit-disclosure").evaluate((d) => d.open), false);
+      await page.locator("details.edit-disclosure summary").click();
       await page.getByRole("radiogroup", { name: "Alignment" }).waitFor();
       // Accessibility of the full workspace.
       const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();

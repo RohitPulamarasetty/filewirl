@@ -23,6 +23,8 @@
   import Segmented from "./controls/Segmented.svelte";
   import Stepper from "./controls/Stepper.svelte";
   import ColorField from "./controls/ColorField.svelte";
+  import TextField from "./controls/TextField.svelte";
+  import Advanced from "./controls/Advanced.svelte";
   import { requestPreview } from "./previewClient";
   import ToolActionBar from "./ToolActionBar.svelte";
   import { arrangeLabel, labelInk, parseHex, zoomAround, type Layout } from "./combine";
@@ -423,8 +425,7 @@
         {#if lossy}<SliderField label="Quality" min={1} max={100} bind:value={quality} defaultValue={90} unit="%" />{#if format === "webp"}<p class="help">100% keeps every pixel.</p>{/if}{/if}
         {#if format === "jpeg" && transparent}<p class="help">JPEG has no transparency, so clear areas use the background colour.</p>{/if}
 
-        <details class="combine-advanced" bind:open={advanced}>
-          <summary>Advanced settings</summary>
+        <Advanced bind:open={advanced}>
           {#if layout === "grid" && sizeMode !== "original"}
             <Segmented label="Image fit" bind:value={fit} options={[{ value: "contain", label: "Show whole image" }, { value: "cover", label: "Fill cell and trim" }]} />
           {/if}
@@ -438,10 +439,10 @@
             <ColorField label="Label colour" bind:value={() => labelColour || ink, (v) => (labelColour = v)} />
             <button class="text-button" type="button" aria-pressed={!labelColour} onclick={() => (labelColour = "")}>Automatic label colour</button>
           {/if}
-          <label class="combine-field">File name<input placeholder={`${ordered[0]?.name.replace(/\.[^.]+$/, "") ?? "image"}-combined`} maxlength="200" bind:value={name} /></label>
+          <TextField label="File name" placeholder={`${ordered[0]?.name.replace(/\.[^.]+$/, "") ?? "image"}-combined`} maxlength={200} bind:value={name} />
           <div class="input-row"><span aria-hidden="true">Save to</span><ChoiceSelect label="Save to" value={saveTo} options={[{ value: "originals", label: "Beside the first image" }, { value: "folder", label: directory ? directory.name : "Choose a folder…" }]} onchange={(v) => { if (v === "folder" && !directory) void folder(); else saveTo = v; }} /></div>
           {#if saveTo === "folder" && directory}<button class="text-button" onclick={folder}>Change folder</button>{/if}
-        </details>
+        </Advanced>
       </fieldset>
 
       <p class="help">Originals are never changed and existing files are never replaced. Metadata such as GPS location is not copied.</p>
