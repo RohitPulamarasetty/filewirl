@@ -44,7 +44,15 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - Dragging a page to the edge of a long PDF scrolls at the same speed on every computer and screen.
 - *Audio tags*: a comment can be saved in MP3, FLAC, Ogg and Opus files, and a composer in M4A files. Filewirl wrote these tags but did not recognise them when it checked the copy, so it refused to save. An MP3 comment now goes where other players look for it.
 - On Linux, videos and recordings play in the window. Studio showed still frames, and said it couldn't play any sound, because WebKitGTK plays nothing from an app's own address. Files over 256 MB still show still frames.
-- On Linux, Reset in the audio tools goes back to MP3, the format they open with. It chose WAV.
+- Reset works the same way in every tool: all settings go back to how the tool opens, the files stay, and the button says it is done.
+  - It is there after a run too, and brings the settings back. PDF, audio, video, document and file tools took it away once a result was shown.
+  - It stays in view while the settings scroll. In the PDF tools, *Combine images* and *Split image* it scrolled away.
+  - It resets where files are saved. The image and PDF tools stayed on "Selected folder", and could not run if no folder was chosen.
+  - *Blur and redact* lets go of the drawn areas, and a page range typed in a PDF tool no longer comes back.
+  - The audio tools go back to MP3 where AAC can't be written. They chose WAV.
+  - *Verify a file* has one.
+- The output format in use is always among the one-click formats of the image tools.
+- Reset settings, on the Settings page, also resets the grid or list view of All tools.
 - *Images to PDF*, *Combine images* and *Split image* say what is missing when their button is off, such as a folder to save in.
 - Reset also replaces a colour code that is still being typed.
 - In a narrow window, or with the settings hidden, a finished result now comes into view. It was left inside the closed settings panel, so only “Done” was visible. The image tools also scroll to the saved copy under the picture.

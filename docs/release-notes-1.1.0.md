@@ -37,6 +37,7 @@ Version 1.1.0 adds a page viewer to the PDF tools, a better search and a guide f
 - A tool opened right after Filewirl starts stays open, with the files chosen in it.
 - A preview of edits that was interrupted is made again by itself.
 - Quick presses of ⌘+ and ⌘− (Ctrl on Windows and Linux) all count.
+- Reset works in every tool, before and after a run. It puts back every setting, including where files are saved, keeps your files and says when it is done. In many tools it disappeared, scrolled out of sight or left settings behind.
 - *Edit a table* can save again after Reset in a workbook with several sheets.
 - A PDF opens at once while another Filewirl window is busy converting. It used to wait for that job to end.
 - *Audio tags* saves comments in MP3, FLAC, Ogg and Opus files and composers in M4A files. It used to refuse them.
