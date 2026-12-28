@@ -1,139 +1,28 @@
-name: Real window
-# Works every tool and every setting in the real Studio window, with the real engine and
-# real files, in the web view each system ships: WebView2 on Windows, WebKitGTK on Linux.
-# What Studio saves is read back with other libraries. The build carries a test driver
-# (src/driver.rs) that no release can carry. On a Mac the same scripts run by hand.
-on:
-  workflow_dispatch:
-  pull_request:
-    paths: ["scripts/test-studio-*.py", "scripts/studio_*", "scripts/words_picture.py", "apps/studio/src-tauri/src/driver.rs", "VERSION", ".github/workflows/real-window.yml"]
-permissions:
-  contents: read
-concurrency:
-  group: real-window-${{ github.ref }}
-  cancel-in-progress: true
-env:
-  FILEWIRL_MEDIA_PROFILE: open
-  PYTHONUTF8: "1"
-defaults:
-  run:
-    shell: bash
+name: AAC probe
+on: { push: { branches: [probe/aac-64] } }
+permissions: { contents: read, actions: read }
 jobs:
-  build:
-    name: Build (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
+  aac:
+    strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-2025] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 10
+    defaults: { run: { shell: bash } }
+    env: { GH_TOKEN: "${{ github.token }}" }
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 22
-      - name: Install build tools (Linux)
-        if: runner.os == 'Linux'
-        run: bash scripts/ci-apt.sh --no-install-recommends nasm pkg-config zlib1g-dev libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
-      - name: Install NASM (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          choco install nasm -y --no-progress
-          echo "C:\\Program Files\\NASM" >> "$GITHUB_PATH"
-      - name: Restore the media engine
-        id: media
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: |
-            media-engine
-            media-sources
-          key: media-${{ runner.os }}-open-${{ hashFiles('scripts/build-media-engine.sh') }}
-      - name: Set up MSYS2
-        if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
-        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
-        with:
-          msystem: MINGW64
-          install: >-
-            make diffutils tar xz curl perl
-            mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-pkgconf mingw-w64-x86_64-zlib mingw-w64-x86_64-python
-      - name: Build the media engine (Windows)
-        if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
-        shell: msys2 {0}
-        run: scripts/build-media-engine.sh media-engine media-sources
-      - name: Build the media engine (Linux)
-        if: runner.os == 'Linux' && steps.media.outputs.cache-hit != 'true'
-        run: scripts/build-media-engine.sh media-engine media-sources
-      - name: Build Studio with the test driver, and the engine
-        env:
-          FILEWIRL_RELEASE: 1.1.0-uitest.1
-          TAURI_CONFIG: '{"identifier":"io.github.rohitpulamarasetty.filewirl.studio.uitest"}'
-        run: |
-          npm ci --prefix apps/studio --ignore-scripts --no-audit --no-fund
-          npm run build --prefix apps/studio
-          cargo build --locked --release -p filewirl-cli
-          cargo build --locked --release --features ui-driver --manifest-path apps/studio/src-tauri/Cargo.toml
-          ext=""; [ "$RUNNER_OS" = Windows ] && ext=".exe"
-          mkdir app
-          cp "apps/studio/src-tauri/target/release/filewirl-studio$ext" app/
-          cp "target/release/filewirl$ext" "app/filewirl-engine$ext"
-          cp "media-engine/filewirl-media$ext" app/
-          tar czf app.tar.gz app
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: app-${{ matrix.os }}
-          path: app.tar.gz
-          retention-days: 3
-
-  window:
-    name: ${{ matrix.part == 'flows' && 'Workflows' || format('Every tool, {0}', matrix.part) }} (${{ matrix.os }})
-    needs: build
-    if: ${{ !cancelled() }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
-        part: [1/4, 2/4, 3/4, 4/4, flows]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: app-${{ matrix.os }}
-      - name: Install what the app needs and what reads its results (Linux)
-        if: runner.os == 'Linux'
-        run: bash scripts/ci-apt.sh libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 xvfb dbus-x11 poppler-utils tesseract-ocr fonts-noto-core gstreamer1.0-plugins-base gstreamer1.0-plugins-good
-      - name: Install what reads its results (Windows)
-        if: runner.os == 'Windows'
-        run: choco install poppler -y --no-progress || echo "Pages are compared without drawing them."
-      - name: Install the verification libraries
-        run: |
-          python3 -m venv "$RUNNER_TEMP/verify"
-          py="$RUNNER_TEMP/verify/bin/python"; [ "$RUNNER_OS" = Windows ] && py="$RUNNER_TEMP/verify/Scripts/python"
-          "$py" -m pip install -q pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography pillow-heif==1.8.1 numpy
-          echo "PY=$py" >> "$GITHUB_ENV"
-      - name: Work the window
-        run: |
-          tar xzf app.tar.gz
-          mkdir -p "$RUNNER_TEMP/report" "$RUNNER_TEMP/work"
-          app="$PWD/app/filewirl-studio"; show=()
-          if [ "$RUNNER_OS" = Windows ]; then app="$app.exe"; else show=(xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session --); fi
-          if [ "${{ matrix.part }}" = flows ]; then
-            "${show[@]}" "$PY" scripts/test-studio-flows.py --app "$app" --work "$RUNNER_TEMP/work" --json "$RUNNER_TEMP/report/flows.json"
-          else
-            "${show[@]}" "$PY" scripts/test-studio-real.py --app "$app" --part "${{ matrix.part }}" --work "$RUNNER_TEMP/work" --report "$RUNNER_TEMP/report/real.json"
-          fi
-      - name: Name the report
-        id: report
-        if: always()
-        run: echo "part=$(echo '${{ matrix.part }}' | tr / -)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: real-window-${{ runner.os }}-${{ steps.report.outputs.part }}
-          path: ${{ runner.temp }}/report
-          retention-days: 30
+      - run: |
+          gh run download 52324852675 -R ${{ github.repository }} -n app-windows-latest -D app; find app -name '*.exe'
+          m=$(find app -name 'filewirl-media.exe' | head -1); e=$(find app -name 'filewirl-engine.exe' -o -name 'filewirl.exe' | head -1); echo "$m $e"
+          "$m" -hide_banner -h encoder=aac_mf || true
+          python - <<'P'
+          import wave,struct,math,random
+          for name,ch,rate in (("st44",2,44100),("mono",1,44100),("st48",2,48000),("low",1,16000)):
+              w=wave.open(name+".wav","wb"); w.setnchannels(ch); w.setsampwidth(2); w.setframerate(rate)
+              w.writeframes(b"".join(struct.pack("<h",int(9000*math.sin(i*.05)+random.randint(-2000,2000)))*ch for i in range(rate*3))); w.close()
+          P
+          for f in st44 mono st48 low; do for b in 32 48 64 80 96 256; do for c in 1 2; do
+            "$m" -hide_banner -v error -y -i $f.wav -c:a aac_mf -b:a ${b}k -ar 48000 -ac $c -f ipod o.m4a 2>&1 | head -3
+            echo "$f ${b}k ac$c $(stat -c %s o.m4a) | $("$m" -hide_banner -i o.m4a 2>&1 | grep Audio)"
+          done; done; done
+          for b in 32 64 80 96; do rm -rf out; mkdir out; FILEWIRL_MEDIA_PROFILE=open "$e" tool audio-convert st44.wav --to m4a --options "{\"bitrate\":$b}" --output-dir out 2>&1 | tail -2; ls -l out; done
+          "$m" -hide_banner -v error -y -i st44.wav -c:a aac_mf -b:a 64k -ar 48000 -ac 2 -f ipod he.m4a; mkdir -p o2; "$e" tool audio-convert he.m4a --to wav --output-dir o2 2>&1 | tail -3; ls -l o2
+          "$m" -hide_banner -v error -i he.m4a -f null - 2>&1 | head -4
