@@ -227,6 +227,9 @@ async function payloads() {
   await button("Note").click();
   await box("Note").fill("Please check");
   await run("place: annotations", "save_pdf_edit");
+  // Marks of one size go beside each other, not on top.
+  const placed = recorded.at(-1).args.request.action.items.map((m) => m.rects?.[0] ?? m.rect ?? m).map(({ x, y }) => `${x},${y}`);
+  assert.equal(new Set(placed).size, placed.length, `marks lie on top of each other: ${placed.join(" ")}`);
   await radio("Save to", "A folder you choose");
   await button("Choose output folder").click();
   await button("Change Out").waitFor(); // the answer moves what is under it
