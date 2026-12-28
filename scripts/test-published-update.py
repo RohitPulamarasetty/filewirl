@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 WIN, MAC = os.name == "nt", sys.platform == "darwin"
-ID = "io.github.rohitpulamarasetty.filewirl.studio" + (".dev" if sys.platform == "darwin" else "")
+ID = "io.github.rohitpulamarasetty.filewirl.studio.dev"
 REPO = "/RohitPulamarasetty/filewirl"
 HOME = Path.home()
 WANT = {"filewirl-update-mode": "auto", "filewirl-welcomed-v1": "yes"}
@@ -131,7 +131,7 @@ def start():
 def mac(what): return run("swift", "-e", f'import AppKit; for a in NSRunningApplication.runningApplications(withBundleIdentifier: "{ID}") {{ print({what}) }}').stdout.split()
 def close():
     """Closed as a person does it: the window's close button, or Quit on the Mac."""
-    if WIN: run("taskkill", "/IM", "filewirl-studio.exe", check=False)
+    if WIN: time.sleep(8); run("taskkill", "/F", "/T", "/IM", "filewirl-studio.exe", check=False)  # closing only hides it beside the clock
     elif MAC: say("quit:", mac("a.terminate()"))
     else: run("wmctrl", "-c", "Filewirl Studio")
     try: until("closing", lambda: not running(), 60)
@@ -170,9 +170,15 @@ until("the check", lambda: any("/repos/" in x for x in asked), 60); say("it aske
 until("the download", lambda: sum("/download/" in x for x in asked) >= 2, 90); say("it fetched", [x for x in asked if "/download/" in x])
 until("the checked update", lambda: any(p.name == "staged.json" or "ready" in p.name for p in (DATA / "updates").glob("**/*")) or None, 120); time.sleep(5); say("ready:", listing())
 assert version() == a.old_version, "it replaced itself while running"
-close(); say("closed"); until("the new version", lambda: version() == a.to, 180); say("now installed:", version())
+if WIN:
+    # The button a person presses; the app then installs and starts again by itself.
+    press = lambda name: in_page(f"(b=>b?(b.click(),'pressed'):'not there')([...document.querySelectorAll('button,a,[role=tab]')].find(b=>b.offsetParent&&(b.innerText||'').trim().startsWith({json.dumps(name)})))")
+    for name in ("Settings", "Updates", "Restart to update"): press(name); time.sleep(3)
+else: close()
+say("closed"); until("the new version", lambda: version() == a.to, 180); say("now installed:", version())
 if MAC: run("codesign", "--verify", "--deep", "--strict", OUTER)
-if running(): close()
+if WIN: until("the restart", running, 90); time.sleep(10); close()
+elif running(): close()
 asked.clear(); start(); assert running(); say("the new version runs"); time.sleep(5)
 assert version() == a.to and (DATA / "kept.txt").read_text() == "mine"; close()
 print(f"PASSED: the published {a.old_version} found, checked and installed {a.to} by itself on {platform.platform()}")
