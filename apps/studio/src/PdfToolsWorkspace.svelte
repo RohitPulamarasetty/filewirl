@@ -1266,7 +1266,7 @@
               : splitMode === "bookmarks"
                 ? { kind: "bookmarks" }
               : splitMode === "size"
-                ? { kind: "max_size", bytes: Math.floor(splitMb * 1048576) }
+                ? { kind: "max_size", bytes: Math.floor(splitMb * 1_000_000) }
               : { kind: "ranges", ranges }
           : null,
       options: {

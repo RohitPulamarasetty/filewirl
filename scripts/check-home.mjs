@@ -205,7 +205,7 @@ try {
       await title.waitFor();
       await page.getByRole("button", { name: "Choose a folder", exact: true }).click();
       await page.getByRole("heading", { name: "Opened files", exact: true, level: 1 }).waitFor();
-      await page.getByText("From Album (41 files, 50 MB).").waitFor();
+      await page.getByText("From Album (41 files, 52 MB).").waitFor();
       await page.locator("p:visible").filter({ hasText: "The folder “Private” inside Album couldn’t be opened." }).first().waitFor();
       await page.getByText("and 28 more", { exact: true }).waitFor();
       await noOverflow(page, `Opened folder ${width} ${theme}`);

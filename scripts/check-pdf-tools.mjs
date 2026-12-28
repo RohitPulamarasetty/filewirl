@@ -126,7 +126,7 @@ try {
     await settings.getByRole("radio", { name: "File size" }).check();
     await settings.getByRole("spinbutton", { name: "Largest file" }).fill("2.5");
     await shot("split-size");
-    assert.deepEqual((await save()).split, { kind: "max_size", bytes: 2621440 });
+    assert.deepEqual((await save()).split, { kind: "max_size", bytes: 2_500_000 });
 
     await open("pdf-watermark", "Watermark PDF");
     const marks = page.locator('[data-page="1"] .pdf-marks text');

@@ -534,6 +534,13 @@ try {
       assert.deepEqual((await new AxeBuilder({ page }).include(".command-palette").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.map((v) => v.id), []);
       await page.keyboard.press("Escape");
       await palette.waitFor({ state: "hidden" });
+      // A click beside it closes it too, and presses nothing underneath.
+      await page.keyboard.press("Control+k");
+      await toolSearch.waitFor();
+      const beside = await palette.boundingBox();
+      await page.mouse.click(beside.x / 2, beside.y + beside.height / 2);
+      await palette.waitFor({ state: "hidden" });
+      await page.getByRole("heading", { name: "History", exact: true, level: 1 }).waitFor();
       await page.keyboard.press("Control+3");
       await page
         .getByRole("heading", { name: "PDF tools", exact: true })
@@ -619,7 +626,7 @@ try {
       // The percentage counts the file's 512 pixels, whatever size its preview has.
       const panZoom = 8; // far enough that the image overflows even the widest preview
       await zoom.fill(String(panZoom * 100));await zoom.press("Tab");
-      const panButton = page.getByRole("button", { name: /^Center Original/ });
+      const panButton = page.getByRole("button", { name: /^Centre Original/ });
       await panButton.focus();
       await page.waitForFunction((factor) => {
         const image = document.querySelector(".zoom-image");

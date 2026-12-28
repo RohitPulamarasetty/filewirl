@@ -20,6 +20,7 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - Compress PDF leaves charts, screenshots and line art lossless, because JPEG would blur them.
 - Trimming video and sound happens in one place: drag the two ends of the timeline, or move them with the arrow keys one picture at a time. The second trim slider and the separate seek bar beneath it are gone.
 - The start and end boxes, the timeline and the player always show the same times.
+- File sizes are counted one way everywhere: 1 MB is 1,000,000 bytes, as in Finder. The same file could read 9.4 MB in its result and 9.8 MB in History. *Split a file*, *Split PDF* and `pdf split --max-size` use the same megabyte.
 - Sliders look the same everywhere and show how far they are set. Those that go both ways colour from zero.
 - The buttons for zoom and comparing sit above the picture. They used to cover part of it.
 - Each choice is made in one place. Videos have one Play button, Extract GIF frames one frame picker, and Edit a table picks its sheet above the table. Resize, Crop and Canvas no longer have a switch for the only thing they do, and Create icons only makes icons.

@@ -230,7 +230,7 @@
   let partMb = $state(100);
   /** The largest common part size that still splits the file; about half of a smaller file. */
   const usualPart = () => {
-    const mb = (files[0]?.report.bytes ?? Infinity) / 1048576;
+    const mb = (files[0]?.report.bytes ?? Infinity) / 1_000_000;
     return [100, 25, 10].find((size) => size < mb) ?? Math.max(0.001, Math.ceil(mb * 500) / 1000);
   };
   let partFor = "";
@@ -727,7 +727,7 @@
     if (tool === "file-compare" && files.length !== 2) return "Choose exactly two files to compare.";
     if (tool === "file-split" && files.length !== 1) return "Choose one file to split.";
     if (tool === "file-split" && !(typeof partMb === "number" && partMb >= 0.001 && partMb <= 1_000_000)) return "Choose a part size.";
-    if (tool === "file-split" && partMb * 1048576 >= files[0].report.bytes) return `${files[0].name} is smaller than one part. Choose a smaller part size.`;
+    if (tool === "file-split" && partMb * 1_000_000 >= files[0].report.bytes) return `${files[0].name} is smaller than one part. Choose a smaller part size.`;
     if (tool === "batch-rename" && renameProblem) return renameProblem;
     if (sheetComing) return "Reading the sheet…";
     if (tool === "sheet-edit" && editColumns.length && hiddenCols.length >= (tablePreview?.total_columns ?? editColumns.length)) return "Keep at least one column.";
@@ -1024,7 +1024,7 @@
         delete o.to;
         break;
       case "file-split":
-        o.part_bytes = Math.round(partMb * 1024 * 1024);
+        o.part_bytes = Math.round(partMb * 1_000_000);
         break;
       case "video-frames":
         o.preset = videoSize;
@@ -1662,7 +1662,7 @@
   const duplicateItems = $derived(files.map((f, i) => ({ id: f.id, name: f.name, bytes: f.report.bytes, kind: f.report.format.toUpperCase(), thumb: managerItems[i]?.thumb })));
   /** How a file will be cut, before anything is written. */
   const splitPlan = $derived.by(() => {
-    const bytes = files[0]?.report.bytes ?? 0, part = partMb * 1048576;
+    const bytes = files[0]?.report.bytes ?? 0, part = partMb * 1_000_000;
     if (tool !== "file-split" || !(part > 0) || !bytes) return null;
     const count = Math.ceil(bytes / part);
     return { count, part, last: bytes - (count - 1) * part };
@@ -2181,8 +2181,8 @@
             <p class="help">Every byte is checked. Text files, and the words in documents and PDFs, are also compared line by line.</p>
           {/if}
           {#if tool === "file-split"}
-            {#key resets}<SizeField label="Part size" bind:value={partMb} units={[{ id: "MB", factor: 1 }, { id: "GB", factor: 1000 }]} min={0.001} max={1000000} help="1 MB is 1,048,576 bytes, and 1 GB is 1,000 of those." />{/key}
-            <Segmented label="Common part sizes" hideLabel bind:value={partMb} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB", title: "Fits most email" }, { value: 100, label: "100 MB" }, { value: 650, label: "650 MB", title: "Fits a CD" }, { value: 2000, label: "2 GB" }, { value: 4000, label: "4 GB", title: "Fits FAT32 drives" }].map((o) => (files[0] && o.value * 1048576 >= files[0].report.bytes ? { ...o, disabled: true, title: "Larger than this file" } : o))} />
+            {#key resets}<SizeField label="Part size" bind:value={partMb} units={[{ id: "MB", factor: 1 }, { id: "GB", factor: 1000 }]} min={0.001} max={1000000} help="1 MB is 1,000,000 bytes." />{/key}
+            <Segmented label="Common part sizes" hideLabel bind:value={partMb} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB", title: "Fits most email" }, { value: 100, label: "100 MB" }, { value: 650, label: "650 MB", title: "Fits a CD" }, { value: 2000, label: "2 GB" }, { value: 4000, label: "4 GB", title: "Fits FAT32 drives" }].map((o) => (files[0] && o.value * 1_000_000 >= files[0].report.bytes ? { ...o, disabled: true, title: "Larger than this file" } : o))} />
           {/if}
           {#if tool === "qr-create"}
             <Segmented label="Size" bind:value={qrSize} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />

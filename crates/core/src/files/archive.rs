@@ -1827,16 +1827,17 @@ fn list(
     Ok(count)
 }
 
+/// A size in decimal units, as Finder and the rest of Filewirl count.
 pub(crate) fn human(bytes: u64) -> String {
     let b = bytes as f64;
-    if b < 1024.0 {
+    if b < 1e3 {
         format!("{bytes} B")
-    } else if b < 1024.0 * 1024.0 {
-        format!("{:.1} KB", b / 1024.0)
-    } else if b < 1024.0 * 1024.0 * 1024.0 {
-        format!("{:.1} MB", b / 1024.0 / 1024.0)
+    } else if b < 1e6 {
+        format!("{:.1} KB", b / 1e3)
+    } else if b < 1e9 {
+        format!("{:.1} MB", b / 1e6)
     } else {
-        format!("{:.2} GB", b / 1024.0 / 1024.0 / 1024.0)
+        format!("{:.2} GB", b / 1e9)
     }
 }
 
@@ -1876,6 +1877,19 @@ mod tests {
     use super::*;
     use crate::files::FileToolOptions;
     use crate::files::tests_support::*;
+    #[test]
+    fn sizes_use_one_unit() {
+        for (bytes, text) in [
+            (999, "999 B"),
+            (1_500, "1.5 KB"),
+            (9_837_566, "9.8 MB"),
+            (2_000_000_000, "2.00 GB"),
+        ] {
+            assert_eq!(human(bytes), text);
+        }
+        assert_eq!(super::super::utilities::human_bytes(9_837_566), "9.8 MB");
+    }
+
     #[test]
     fn extraction_stops_when_the_drive_is_nearly_full() {
         assert!(enough_space(None).is_ok());

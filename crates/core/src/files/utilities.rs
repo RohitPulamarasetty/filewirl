@@ -1316,8 +1316,8 @@ pub(super) fn split(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     let [input] = ctx.inputs() else {
         return Err(Error::InvalidInput("Choose one file to split.".into()));
     };
-    let part = ctx.options().part_bytes.unwrap_or(100 * 1024 * 1024);
-    if part < 1024 {
+    let part = ctx.options().part_bytes.unwrap_or(100_000_000);
+    if part < 1000 {
         return Err(Error::InvalidOptions("Parts must be at least 1 KB.".into()));
     }
     let len = fs::metadata(input)?.len();

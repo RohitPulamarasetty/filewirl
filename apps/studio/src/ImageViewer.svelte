@@ -292,10 +292,10 @@
         class="pan-control"
         onclick={center}
         onkeydown={keys}
-        aria-label={`Center ${name} preview; arrow keys pan`}
-        title="Center preview. Arrow keys pan; +/− zoom; 0 fits; 1 shows the actual size."
+        aria-label={`Centre ${name} preview; arrow keys pan`}
+        title="Centre preview. Arrow keys pan; +/− zoom; 0 fits; 1 shows the actual size."
       >
-        Center
+        Centre
       </button>{/if}
   </div>
 </div>

@@ -72,7 +72,7 @@
   const size = (n: number) =>
     n >= 1_000_000
       ? `${(n / 1_000_000).toFixed(1)} MB`
-      : `${(n / 1000).toFixed(1)} kB`;
+      : `${(n / 1000).toFixed(1)} KB`;
   function open(value: Selection | null) {
     selected = value;
     frame = 1;

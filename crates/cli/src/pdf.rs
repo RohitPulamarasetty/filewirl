@@ -183,7 +183,7 @@ pub enum PdfCommand {
         /// One file per top-level bookmark, named after it.
         #[arg(long, conflicts_with_all = ["every", "ranges", "max_size"])]
         bookmarks: bool,
-        /// Fill files up to this many megabytes.
+        /// Fill files up to this many megabytes (1 MB is 1,000,000 bytes).
         #[arg(long, value_name = "MB", conflicts_with_all = ["every", "ranges"])]
         max_size: Option<f64>,
         #[command(flatten)]
@@ -641,7 +641,7 @@ pub fn run(command: PdfCommand, cancel: &Cancellation) -> ExitCode {
                 }
                 _ if bookmarks => PdfSplit::Bookmarks,
                 _ if max_size.is_some() => PdfSplit::MaxSize {
-                    bytes: (max_size.unwrap_or(0.0) * 1_048_576.0) as u64,
+                    bytes: (max_size.unwrap_or(0.0) * 1_000_000.0) as u64,
                 },
                 (Some(pages), None) => PdfSplit::Every { pages },
                 (None, None) => PdfSplit::EveryPage,

@@ -67,7 +67,7 @@ try {
         }
         if (command === "run_file_tool") {
           window.__run = { tool: args.tool, options: args.options };
-          return { outputs: [{ id: "o", name: "out", bytes: 1, directory: false }], source_bytes: 1, notices: [] };
+          return { outputs: [{ id: "o", name: "out", bytes: window.__saved ?? 1, directory: false }], source_bytes: 1, notices: [] };
         }
         return null;
       },
@@ -376,16 +376,16 @@ try {
   // Shared controls. A part size has a unit, common sizes and a limit.
   await page.evaluate(() => (window.__count = 2));
   await page.evaluate(() => (window.__count = 1));
-  await page.evaluate(() => (window.__bytes = 3000 * 1048576));
+  await page.evaluate(() => (window.__bytes = 3000 * 1_000_000));
   await open("Split a file", "csv", "split a file into parts");
-  assert.equal((await run()).part_bytes, 100 * 1048576);
+  assert.equal((await run()).part_bytes, 100 * 1_000_000);
   await chooseOption(settings.getByRole("radiogroup", { name: "Common part sizes" }), "25");
-  assert.equal((await run()).part_bytes, 25 * 1048576);
+  assert.equal((await run()).part_bytes, 25 * 1_000_000);
   const size = settings.getByRole("spinbutton", { name: "Part size" });
   await settings.getByRole("radiogroup", { name: "Part size unit" }).getByRole("radio", { name: "GB" }).check();
   assert.equal(await size.inputValue(), "0.025", "changing the unit keeps the size");
   await size.fill("2");
-  assert.equal((await run()).part_bytes, 2000 * 1048576);
+  assert.equal((await run()).part_bytes, 2000 * 1_000_000);
   await size.fill("0");
   assert.equal(await size.getAttribute("aria-invalid"), "true");
   assert(await page.locator(".tool-action-bar button.primary").isDisabled());
@@ -393,10 +393,17 @@ try {
   await page.getByText(/is smaller than one part/).first().waitFor();
   assert(await page.locator(".tool-action-bar button.primary").isDisabled(), "one part is no split");
   // A small file starts with a part size that splits it.
-  await page.evaluate(() => (window.__bytes = 6 * 1048576));
+  await page.evaluate(() => (window.__bytes = 6 * 1_000_000));
   await open("Split a file", "csv", "split a file into parts");
-  assert.equal((await run()).part_bytes, 3 * 1048576);
+  assert.equal((await run()).part_bytes, 3 * 1_000_000);
   await page.evaluate(() => delete window.__bytes);
+  // A result counts 1 MB as 1,000,000 bytes, as History and Finder do.
+  await page.evaluate(() => (window.__saved = 9_837_566));
+  await open("Check an archive", "zip", "check zip for damage");
+  await page.locator(".tool-action-bar button.primary").click();
+  await page.getByText(/\b9\.8 MB/).first().waitFor();
+  await page.getByRole("button", { name: "Change settings and run again" }).click();
+  await page.evaluate(() => delete window.__saved);
 
   // A stepper moves by buttons and keys, explains a bad value and resets.
   await open("Split CSV", "csv");

@@ -33,7 +33,7 @@
   /** Rows shown; a long list is opened in steps. */
   let limit = $state(50);
   const one = $derived(outputs.length === 1);
-  const sizeOf = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
+  const sizeOf = (n: number) => (n >= 999_500 ? `${(n / 1_000_000).toFixed(1)} MB` : n >= 1000 ? `${Math.round(n / 1000)} KB` : `${n} B`);
   const ext = (name: string) => (name.includes(".") ? name.split(".").pop()!.slice(0, 4).toUpperCase() : "");
 </script>
 
