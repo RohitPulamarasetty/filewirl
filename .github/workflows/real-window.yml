@@ -28,3 +28,6 @@ jobs:
           show=(); [ "$RUNNER_OS" != Linux ] || show=(xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- bash -c 'xfwm4 & sleep 2; exec "$@"' x)
           py=python3; [ "$RUNNER_OS" != Windows ] || py=python
           "${show[@]}" "$py" -u scripts/test-published-update.py --old old/* --assets new --from 1.0.0 --to 1.1.0 --work work
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "seen-${{ matrix.os }}", path: "work/*.png", if-no-files-found: ignore }

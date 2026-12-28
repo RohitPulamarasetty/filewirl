@@ -108,13 +108,19 @@ def running():
 def start():
     if MAC: run("open", "-n", *(["--env", f"CURL_CA_BUNDLE={os.environ['CURL_CA_BUNDLE']}"] if "CURL_CA_BUNDLE" in os.environ else []), APP)
     else: subprocess.Popen([str(APP)], stdout=open(W / "app.log", "ab"), stderr=subprocess.STDOUT)
-    until("the start", running, 60); time.sleep(12)
+    until("the start", running, 60)
+    if MAC: until("the end of the launch", lambda: mac("a.isFinishedLaunching") == ["true"], 120)
+    time.sleep(12)
+def mac(what): return run("swift", "-e", f'import AppKit; for a in NSRunningApplication.runningApplications(withBundleIdentifier: "{ID}") {{ print({what}) }}').stdout.split()
 def close():
     """Closed as a person does it: the window's close button, or Quit on the Mac."""
     if WIN: run("taskkill", "/IM", "filewirl-studio.exe", check=False)
-    elif MAC: run("swift", "-e", f'import AppKit; for a in NSRunningApplication.runningApplications(withBundleIdentifier: "{ID}") {{ print(a.terminate()) }}')
+    elif MAC: say("quit:", mac("a.terminate()"))
     else: run("wmctrl", "-c", "Filewirl Studio")
-    until("closing", lambda: not running(), 60)
+    try: until("closing", lambda: not running(), 60)
+    except SystemExit:
+        if MAC: run("screencapture", "-x", W / "stuck.png", check=False); print(run("ps", "aux", check=False).stdout[-6000:]); say(mac("a.isFinishedLaunching, a.isTerminated, a.activationPolicy.rawValue"))
+        raise
 def choose():
     """What choosing "Download automatically" writes. Windows: in the page itself."""
     if WIN: return
