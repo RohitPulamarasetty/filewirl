@@ -563,7 +563,7 @@ def _(desk):
     s.fresh()
     theme = lambda: s.js("document.documentElement.dataset.theme || document.documentElement.className")
     before = theme()
-    s.press(re.compile("^Switch to (light|dark) appearance"), "sidebar")
+    s.press(re.compile("^Switch to (light|dark) theme"), "sidebar")
     s.until(lambda: theme() != before, "the theme did not change", 3)
     after = theme()
     s.press("Settings", "sidebar", exact=True)
@@ -572,7 +572,7 @@ def _(desk):
     s.__exit__()
     s.__enter__()
     assert theme() == after, f"{after} became {theme()}"
-    s.press(re.compile("^Switch to (light|dark) appearance"), "sidebar")
+    s.press(re.compile("^Switch to (light|dark) theme"), "sidebar")
     s.until(lambda: theme() == before, "the theme did not go back", 3)
     return f"{before} to {after}, kept after a restart; Settings offers {len(names)} controls"
 
@@ -588,7 +588,7 @@ def _(desk):
     time.sleep(0.4)
     words = " ".join(s.d("text", "main"))
     assert "annual report" in words, words[:300]
-    again = s.find(re.compile("^Use Rotate PDF again"), "main")
+    again = s.find(re.compile("^Use again: Rotate PDF"), "main")
     assert again and s.find(re.compile("^Open annual report"), "main"), words[:300]
     s.js("document.querySelector('.history-prefs > summary').click(); true")
     time.sleep(0.2)

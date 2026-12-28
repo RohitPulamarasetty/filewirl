@@ -16,6 +16,7 @@ import { resolve, extname, sep, join } from "node:path";
 import { chromium, firefox, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
+import { misnamed } from "./ui-names.mjs";
 import { still, within } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -234,6 +235,7 @@ try {
         const shot = (state) => shots && page.screenshot({ path: join(shots, `${tool.id}--${sizeName}-${theme}-${engine}--${state}.png`) });
         const check = async (state, axe = true) => {
           for (const found of await page.evaluate(measure)) problems.push(`${where} ${state}: ${found}`);
+          for (const m of await misnamed(page)) problems.push(`${where} ${state}: a control ${m}`);
           if (axe) for (const v of (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations) problems.push(`${where} ${state}: ${v.id} ${v.nodes.slice(0, 3).map((n) => n.target).join(" ")}`);
         };
         const open = async () => {

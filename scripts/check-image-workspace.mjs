@@ -22,6 +22,7 @@ async function chooseFormat(page, name) {
     .filter({ has: page.locator(".choice-text > span", { hasText: new RegExp(`^${name}$`) }) })
     .click();
 }
+import { misnamed } from "./ui-names.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 import { chooseOption, chosenOption, offeredOptions } from "./choose-option.mjs";
 import { soon, still } from "./ui-wait.mjs";
@@ -2835,7 +2836,8 @@ try {
         await details.getByRole("button", { name: "Show beach.webp in folder", exact: true }).click();
         await soon(() => page.evaluate(() => window.__historyCalls.at(-1)), ["history_reveal", { id: "seed", index: 0 }]);
         assert.deepEqual((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations.map(v=>v.id),[]);
-        await historyRegion.getByRole("button", { name: "Use Compress images again with the same settings", exact: true }).click();
+        assert.deepEqual(await misnamed(page), []);
+        await historyRegion.getByRole("button", { name: "Use again: Compress images, with the same settings", exact: true }).click();
         await page.getByRole("heading", { name: "Compress images", exact: true, level: 1 }).waitFor();
         await selectWorkspace("History");
         await historyRegion.getByRole("searchbox", { name: "Search history" }).fill("beach");

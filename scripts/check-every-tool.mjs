@@ -7,6 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
+import { misnamed } from "./ui-names.mjs";
 import { within } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -67,6 +68,7 @@ try {
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) problems.push(`${where}: scrolls sideways`);
       const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
       for (const v of found) problems.push(`${where}: ${v.id} ${v.nodes.slice(0, 3).map((n) => n.target).join(" ")}`);
+      for (const m of await misnamed(page)) problems.push(`${where}: a control ${m}`);
       for (const e of errors) problems.push(`${where}: ${e}`);
       if (width === 1280 && process.env.FILEWIRL_PRINT_HEADINGS) console.log(tool.id, "->", heading);
     }

@@ -52,6 +52,7 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - *Verify a file*: finished files keep the full width of the list.
 - A preview that is still loading when its result is closed no longer raises an error in the background.
 - Screen readers can tell the page buttons of the original from those of the result.
+- Voice control can press the theme switch, *Use again* and the files bar by the words they show. Their spoken names left those words out.
 - Settings could not be opened again after its panel was closed.
 - **More tools** in Wirl opened the tool used last instead of the tools that fit the chosen files.
 - On the Mac, Wirl offered to turn a CSV file into a CSV. It now offers Excel, JSON and, for several files, Combine.

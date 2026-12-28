@@ -64,7 +64,7 @@
 
 <section class="tw-tray" class:open={expanded} aria-label="Chosen files">
   <div class="tw-tray-bar">
-    <button type="button" class="tw-tray-toggle" onclick={() => (expanded = !expanded)} aria-expanded={expanded} aria-controls="files-management" aria-label={expanded ? "Hide files" : `Manage files (${items.length})`}>
+    <button type="button" class="tw-tray-toggle" onclick={() => (expanded = !expanded)} aria-expanded={expanded} aria-controls="files-management" aria-label={`${expanded ? "Hide files" : `Manage files (${items.length})`}: ${label}`}>
       <span class="tw-stack" aria-hidden="true">
         {#each items.slice(0, 3) as item, i (item.id)}
           <b class="tw-tile" style={`--i:${i}`} data-kind={item.kind}>{#if item.thumb}<img src={item.thumb} alt="" />{:else}{item.kind.slice(0, 4)}{/if}</b>

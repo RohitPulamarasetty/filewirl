@@ -292,7 +292,7 @@
                 </button>
                 <div class="history-quick">
                   {#if first?.available}<button onclick={() => act("history_open", { id: entry.id, index: 0 })} aria-label={`Open ${first.name}`}>Open</button>{/if}
-                  <button {disabled} onclick={() => onrepeat(entry)} aria-label={`Use ${entry.title} again with the same settings`}>Use again</button>
+                  <button {disabled} onclick={() => onrepeat(entry)} aria-label={`Use again: ${entry.title}, with the same settings`}>Use again</button>
                 </div>
               </li>
             {/each}

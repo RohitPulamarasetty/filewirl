@@ -200,7 +200,7 @@
           </div>
           {#if trouble(last)}<span class="hm-tag warn">{trouble(last)}</span>{:else if saved(last)}<span class="hm-tag good">{saved(last)}</span>{/if}
           <div class="hm-last-actions">
-            <button class="choose" onclick={() => onrepeat(last)} disabled={locked} aria-label={`Use ${last.title} again, ${plural(last.files, "file", "files")} processed ${relativeTime(last.at_ms)}`}>Use again</button>
+            <button class="choose" onclick={() => onrepeat(last)} disabled={locked} aria-label={`Use again: ${last.title}, ${plural(last.files, "file", "files")} processed ${relativeTime(last.at_ms)}`}>Use again</button>
             {#if openable(last) >= 0}
               <button class="secondary" onclick={() => open(last, "history_open")} disabled={locked}>Open result</button>
               <button class="secondary" onclick={() => open(last, "history_reveal")} disabled={locked}>Show in folder</button>

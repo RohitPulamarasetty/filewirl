@@ -32,16 +32,16 @@
 
 <aside id="studio-navigation" class="rail" class:compact={collapsed} aria-label="Studio navigation">
   <div class="rail-head">
-    <a class="rail-brand" href="#workspace" aria-label="Filewirl Studio workspace">
+    <a class="rail-brand" href="#workspace" aria-label="Filewirl Studio">
       <img src={logo} alt="" width="32" height="32" />
-      <span class="rail-wordmark"><strong>filewirl</strong><em>Studio</em></span>
+      <span class="rail-wordmark"><strong>filewirl</strong>{" "}<em>Studio</em></span>
     </a>
     <button class="rail-close" aria-label="Close navigation" onclick={onclose}>
       <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
     </button>
   </div>
 
-  <button class="rail-search" onclick={onsearch} aria-keyshortcuts={modKey === "⌘" ? "Meta+K" : "Control+K"} aria-label="Search tools" data-tip={collapsed ? `Search  ${modKey === "⌘" ? "⌘K" : "Ctrl K"}` : undefined}>
+  <button class="rail-search" onclick={onsearch} aria-keyshortcuts={modKey === "⌘" ? "Meta+K" : "Control+K"} aria-label={collapsed ? "Search" : undefined} data-tip={collapsed ? `Search  ${modKey === "⌘" ? "⌘K" : "Ctrl K"}` : undefined}>
     <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.6" /><path d="m13 13 4 4" /></svg>
     <span class="rail-label">Search</span>
     <kbd class="rail-label" aria-hidden="true">{modKey === "⌘" ? "⌘K" : "Ctrl K"}</kbd>
@@ -75,7 +75,7 @@
   </nav>
 
   <div class="rail-foot">
-    <button class="rail-item theme-toggle" aria-label={`Switch to ${dark ? "light" : "dark"} appearance`} data-tip={collapsed ? (dark ? "Light theme" : "Dark theme") : undefined} onclick={ontheme}>
+    <button class="rail-item theme-toggle" aria-label={`Switch to ${dark ? "light" : "dark"} theme`} data-tip={collapsed ? (dark ? "Light theme" : "Dark theme") : undefined} onclick={ontheme}>
       <span class="rail-icon">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           {#if dark}<g><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></g>

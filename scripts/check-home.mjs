@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
+import { misnamed } from "./ui-names.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 import { soon } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
@@ -30,6 +31,7 @@ const axe = async (page) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/home-${String(shot++).padStart(2, "0")}.png` });
   const found = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
   assert.deepEqual(found.map((v) => v.id), [], JSON.stringify(found.map((v) => v.nodes.map((n) => n.target))));
+  assert.deepEqual(await misnamed(page), []);
 };
 const noOverflow = async (page, where) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${where} overflows`);
 
@@ -117,7 +119,7 @@ try {
       await page.keyboard.press("Control+1");
       await title.waitFor();
       // Recent History is local and repeatable from Home.
-      await page.getByRole("button", { name: /^Use Compress images again, 4 files processed 2 min ago$/ }).waitFor();
+      await page.getByRole("button", { name: /^Use again: Compress images, 4 files processed 2 min ago$/ }).waitFor();
       await noOverflow(page, `Home ${width} ${theme}`);
       await axe(page);
 
