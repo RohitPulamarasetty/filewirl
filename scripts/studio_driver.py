@@ -108,6 +108,8 @@ class Studio:
     def press(self, name, *areas, **how):
         c = self.until(lambda: self.find(name, *areas, **how), f"no control named {getattr(name, 'pattern', name)!r}", 5)
         self.until(lambda: not (self.find(name, *areas, **how) or {"off": True})["off"], f"{c['name']!r} stays disabled", 5)
+        # A list that is still unrolling lies under what comes after it.
+        self.until(lambda: self.d("still"), "the page never stops moving", 5)
         c = self.find(name, *areas, **how)
         done = self.d("click", c["i"])
         assert done is True, f"{c['name']!r}: {done}"

@@ -6,6 +6,8 @@ files it saves, read back with other libraries.
 A setting passes when the control shows the change, Studio saves a file that
 differs from the default one in a way the independent reader can see, and Reset
 puts every control back. Whatever does not is listed for a person to judge.
+Exits 1 when a tool could not save its file, the page reported an error, or an
+original was changed.
 """
 import argparse
 import json
@@ -364,7 +366,10 @@ def main():
             Path(args.report).write_text(json.dumps(records, indent=1, default=str))
             flagged = [e for e in records[-1]["tested"] if e.get("flag") or e.get("reset")]
             print(tool["id"], len(records[-1]["tested"]), "changes,", len(flagged), "to look at,", records[-1]["seconds"], "s", records[-1]["problems"] or "", flush=True)
+    broken = [r["tool"] for r in records if r["problems"]]
+    print(f"{len(records) - len(broken)} of {len(records)} tools without problems.", *broken)
+    return 1 if broken else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -48,6 +48,8 @@
       const found = nodes.map((e, i) => ({ i, area: area(e), kind: kind(e), name: name(e), group: group(e), state: state(e), off: !!e.disabled || e.getAttribute("aria-disabled") === "true", why: e.title || "", min: e.min || null, max: e.max || null, step: e.step || null }));
       return where ? found.filter((c) => where.includes(c.area)) : found;
     },
+    /** Nothing is sliding or fading into place. Spinners never end, so they don't count. */
+    still: () => !document.getAnimations().some((a) => a.playState === "running" && a.effect?.getComputedTiming().endTime !== Infinity),
     /** What sits on top at the control's middle: true when a click there reaches it. */
     reach(i) {
       const e = nodes[i];
