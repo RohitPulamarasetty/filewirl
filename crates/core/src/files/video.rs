@@ -713,9 +713,9 @@ fn job_for(ctx: &Context, inputs: &[&Path], to: Option<&str>, codec: Codec) -> R
         .iter()
         .map(|i| missing_codecs(i, &decoders, sound))
         .collect();
-    // Windows' H.264 encoder can't go as low as a chosen bitrate or size may
-    // ask. An installed FFmpeg with x264 can, so it does those jobs.
-    let rate_chosen = o.video_bitrate.is_some() || o.target_bytes.is_some();
+    // Windows' H.264 encoder can't go as low as a chosen quality, bitrate or
+    // size may ask: Smaller and High come out nearly alike. An installed FFmpeg with x264 can, so it does those jobs.
+    let rate_chosen = o.quality.is_some() || o.video_bitrate.is_some() || o.target_bytes.is_some();
     if rate_chosen
         && codec == Codec::Usual
         && let Some(t @ ("mp4" | "mov" | "m4v")) = to

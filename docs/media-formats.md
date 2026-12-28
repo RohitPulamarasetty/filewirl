@@ -13,7 +13,7 @@ Filewirl's own sound decoder also reads AAC-LC, which covers most M4A files and 
 
 ## H.264, HEVC, AAC and ProRes
 
-These are not in the media engine. Filewirl uses what is on the computer, in this order: its own engine if it can do the job, then the system, then an FFmpeg you installed. One exception: on Windows, an H.264 video with a bitrate or size you chose goes to an installed FFmpeg first if it has libx264, because Windows' encoder can't hold a low rate.
+These are not in the media engine. Filewirl uses what is on the computer, in this order: its own engine if it can do the job, then the system, then an FFmpeg you installed. One exception: on Windows, an H.264 video with a quality, bitrate or size you chose goes to an installed FFmpeg first if it has libx264, because Windows' encoder can't hold a low rate.
 
 | | macOS | Windows | Linux |
 | --- | --- | --- | --- |
