@@ -174,10 +174,11 @@ if WIN:
         with winreg.CreateKey(root, POLICY) as k: winreg.SetValueEx(k, APP.name, 0, winreg.REG_SZ, "--remote-debugging-port=9333 --remote-allow-origins=*")
 install(); assert version() == a.old_version, version(); say("installed the published", version())
 start(); say("started once")
-if WIN: in_page("; ".join(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)})" for k, v in WANT.items()))
 close(); choose(); (DATA).mkdir(parents=True, exist_ok=True); (DATA / "kept.txt").write_text("mine")
 github(); start()
 if WIN:
+    # Chosen in the running app: a forced end loses what WebView2 has not written yet.
+    in_page("; ".join(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)})" for k, v in WANT.items()) + "; location.reload()"); time.sleep(6)
     in_page("JSON.stringify(localStorage)")
     in_page("document.body.innerText.slice(0,150)")
 if WIN and not asked:
