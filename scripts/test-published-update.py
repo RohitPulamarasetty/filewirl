@@ -105,11 +105,19 @@ def version():
 def running():
     if WIN: return "filewirl-studio.exe" in run("tasklist", "/FI", "IMAGENAME eq filewirl-studio.exe").stdout
     return run("pgrep", "-f", "MacOS/filewirl-studio" if MAC else "filewirl-studio", check=False).returncode == 0
+seen = []
+def look():
+    if len(seen) < 3:
+        seen.append(1); time.sleep(8); print("answer:", mac("a.isFinishedLaunching, a.isHidden, a.bundleURL!"), run("pgrep", "-fl", "filewirl", check=False).stdout, flush=True)
+        run("screencapture", "-x", W / f"start-{len(seen)}.png", check=False)
+        pid = run("pgrep", "-f", "MacOS/filewirl-studio", check=False).stdout.split()[0]
+        if len(seen) == 2: print(run("sample", pid, "2", check=False).stdout[:9000], flush=True); print(run("log", "show", "--last", "1m", "--predicate", f"processID == {pid}", check=False).stdout[-3500:], flush=True)
+    return False
 def start():
     if MAC: run("open", "-n", *(["--env", f"CURL_CA_BUNDLE={os.environ['CURL_CA_BUNDLE']}"] if "CURL_CA_BUNDLE" in os.environ else []), APP)
     else: subprocess.Popen([str(APP)], stdout=open(W / "app.log", "ab"), stderr=subprocess.STDOUT)
     until("the start", running, 60)
-    if MAC: until("the end of the launch", lambda: mac("a.isFinishedLaunching") == ["true"], 120)
+    if MAC: until("the end of the launch", lambda: mac("a.isFinishedLaunching") == ["true"] or look(), 60)
     time.sleep(12)
 def mac(what): return run("swift", "-e", f'import AppKit; for a in NSRunningApplication.runningApplications(withBundleIdentifier: "{ID}") {{ print({what}) }}').stdout.split()
 def close():
