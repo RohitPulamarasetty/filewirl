@@ -84,18 +84,22 @@
       code.tabIndex = 0;
       const copy = el("button", "button button-secondary button-small", "Copy");
       copy.type = "button";
+      // The text is changed in place: Safari drops a click whose pressed text was replaced.
+      const say = (label) => (copy.firstChild.data = label);
+      let reset;
       copy.addEventListener("click", async () => {
         try {
           await navigator.clipboard.writeText(platform.quick.command);
-          copy.textContent = "Copied";
+          say("Copied");
         } catch {
           const range = document.createRange();
           range.selectNodeContents(code);
           getSelection().removeAllRanges();
           getSelection().addRange(range);
-          copy.textContent = platform.id === "macos" ? "Press Cmd+C" : "Press Ctrl+C";
+          say(platform.id === "macos" ? "Press Cmd+C" : "Press Ctrl+C");
         }
-        setTimeout(() => (copy.textContent = "Copy"), 2000);
+        clearTimeout(reset);
+        reset = setTimeout(() => say("Copy"), 2000);
       });
       quick.append(el("p", "", platform.quick.text), el("div", "quick-command"));
       quick.lastChild.append(code, copy);

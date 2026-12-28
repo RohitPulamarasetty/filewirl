@@ -116,3 +116,7 @@ jobs:
           ROUTES: /,/features,/download,/about,/docs,/compare,/faq,/changelog,/merge-pdf,/filewirl-vs-ilovepdf,/privacy,/this-page-does-not-exist
           NO_SHOTS: "1"
         run: node website/scripts/review-screenshots.mjs "$PWD" "$RUNNER_TEMP/cross-browser"
+      - name: The Copy button counts every press
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: node website/scripts/copy-check.mjs
