@@ -681,9 +681,9 @@
   const compresses = $derived(to !== "tar");
   /** TAR.BZ2 and TAR.XZ have no stored mode. */
   const canStore = $derived(to !== "tar.bz2" && to !== "tar.xz");
-  /** Sample rates the chosen audio format writes as asked. */
+  /** Sample rates the chosen audio format writes as asked. AAC from macOS and Windows holds at most 48 kHz. */
   const sampleRates = $derived(
-    to === "opus" ? ["48000"] : to === "mp3" ? ["22050", "44100", "48000"] : ["22050", "44100", "48000", "96000"],
+    to === "opus" ? ["48000"] : ["mp3", "m4a", "aac"].includes(to) ? ["22050", "44100", "48000"] : ["22050", "44100", "48000", "96000"],
   );
   // A choice the new format can't honour goes back to one it can.
   $effect(() => {

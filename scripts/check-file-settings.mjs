@@ -249,6 +249,8 @@ try {
   await chooseOption(saveAs, "opus");
   assert.deepEqual(await offeredOptions(settings.getByLabel("Sample rate")), ["keep", "48000"]);
   assert.equal("sample_rate" in (await run()), false);
+  await chooseOption(saveAs, "m4a");
+  assert.deepEqual(await offeredOptions(settings.getByLabel("Sample rate")), ["keep", "22050", "44100", "48000"], "AAC holds at most 48 kHz");
 
   // Joining has no single recording to trim, fade or normalise, and a hidden
   // setting is not sent.

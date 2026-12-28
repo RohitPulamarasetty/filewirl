@@ -42,6 +42,7 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - HE-AAC sound, common in radio recordings and small downloads, lost everything above about 11 kHz, and sometimes became mono, without a word. It is read whole now by macOS, Windows or an installed FFmpeg. Where nothing can, the file is refused and the reason given.
 - A tool opened right after Filewirl starts stays open, with the files chosen in it. The app could go back to Home and forget them once it had finished starting.
 - *Blur and redact*, *Redact PDF* and *Sign and add to PDF*: an area or mark added with the button goes beside the last one. It lay exactly on top, so a second press seemed to do nothing.
+- Sound saved as M4A or AAC no longer offers 96 kHz, which AAC here can't hold. It was saved at 48 kHz, with a notice.
 - *Split PDF* by size works at 0.05 MB, the smallest size it offers. It was refused.
 - *Images to PDF* says that spacing needs more than one image on a page, and *Combine images* offers alignment only where the images can differ in size. Both settings could be changed without any effect.
 - A preview of edits that is interrupted, for example while the app is still starting, is made again. It could stay missing until a setting was changed.
