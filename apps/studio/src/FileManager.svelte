@@ -183,8 +183,8 @@
         >
           <input class="fm-check" type="checkbox" aria-label={`Select ${item.name}`} checked={chosen.includes(item.id)} onclick={(e) => toggle(item.id, (e as MouseEvent).shiftKey)} disabled={busy} />
           {#if ordered}<span class="fm-no" aria-hidden="true">{index + 1}</span>{/if}
-          <button type="button" class="fm-main" onclick={() => onactivate?.(item.id)} title={item.name} aria-label={`Preview ${item.name}`}>
-            <span class="fm-tile">{#if item.thumb}<img src={item.thumb} alt="" loading="lazy" />{:else}<b>{item.kind.slice(0, 4)}</b>{/if}</span>
+          <button type="button" class="fm-main" onclick={() => onactivate?.(item.id)} title={item.name} aria-label={`Preview ${item.name}${item.warning ? `. ${item.warning}` : ""}`}>
+            <span class="fm-tile" aria-hidden="true">{#if item.thumb}<img src={item.thumb} alt="" loading="lazy" />{:else}<b>{item.kind.slice(0, 4)}</b>{/if}</span>
             <span class="fm-text"><strong>{item.name}</strong><small>{item.warning ?? item.meta}</small></span>
           </button>
           {#if item.status && item.status !== "ready"}<span class="fm-status" data-status={item.status}>{item.status === "working" ? "Working…" : item.status === "done" ? "Done" : "Failed"}</span>{/if}
