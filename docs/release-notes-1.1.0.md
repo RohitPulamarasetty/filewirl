@@ -63,7 +63,6 @@ If you have 0.9.0 or 1.0.0, Studio offers the update by itself on macOS, on Wind
 - HEIC and phone video depend on your system. On Windows they need Microsoft's HEIF and HEVC extensions; on Linux, libheif and FFmpeg. See [media formats](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/media-formats.md).
 - The drag gesture was tested with real file managers: File Explorer, Thunar, Nautilus, PCManFM-Qt and Dolphin under X11. Native Wayland windows hide a drag from other programs, so there Wirl opens from the file manager's menu.
 - Windows, Linux and Intel Macs are tested automatically but not by hand. If you use one of those, a [quick test](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/testing-guide.md) helps a lot.
-- The Linux packages contain a library with a known flaw rated medium. Another program you are already running could stop Filewirl's notifications until you restart it. Your files are not affected, and no fix is available yet. [Security notes](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/security.md#zbus-5-on-linux-rustsec-2026-0724) explain it.
 - [Formats and limits](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/capability-matrix.md) has the rest.
 
 Filewirl is Apache-2.0. The media engine is a separate program built from FFmpeg 8.1.4 (LGPL), LAME 3.100 (LGPL), Opus 1.5.2 (BSD) and libvpx 1.15.2 (BSD). Its sources are attached as `media-engine-sources.tar.gz`, and all notices are under Settings, About.

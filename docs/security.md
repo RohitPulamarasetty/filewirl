@@ -34,17 +34,15 @@ CI runs `cargo audit` and `cargo deny` on both lockfiles, and `npm audit`, on de
 | `unsafe-libyaml` | Unmaintained. YAML is parsed in the worker. Replacing it would change how YAML is read |
 | `chrono` (RUSTSEC-2026-0543) | Unmaintained notice with no newer release. Comes from `rxing` and Tauri |
 | `zvariant`, `zvariant_derive`, `zbus_names` | Unmaintained. Part of two Tauri plugins on Linux |
-| `zbus` 5.19 (RUSTSEC-2026-0724) | A known vulnerability, **accepted and not fixed**. See below |
+| `zbus` 5.19.1 (RUSTSEC-2026-0724) | Fixed in this version. The advisory database does not list it as patched yet. See below |
 
 ### zbus 5 on Linux: RUSTSEC-2026-0724
 
-- **What it is:** a program running as the same user can send a D-Bus message that makes Filewirl stop reading from the session bus. Rated medium, 5.5 (`CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H`).
-- **What it does to Filewirl:** until it is restarted, notifications stop, and opening another file from the file manager gets no answer. It gives no access to files, runs no code and changes no data. Conversions run in a worker process that doesn't use D-Bus. We worked this out from the advisory and the plugins' source, and have not staged an attack.
-- **What it needs:** a program already running in your desktop session, and a bus that passes unknown header fields on, as `dbus-broker` and `dbus-daemon` before 1.13 do.
-- **Where it is:** `zbus` 5.19.0 in the Linux packages, through `tauri-plugin-single-instance` 2.5.5 and `tauri-plugin-notification` 2.8.1. macOS and Windows don't contain it. Filewirl 1.0.0 is affected too.
-- **Why it is accepted:** the fix is in `zbus` 6.9.0 and there is no patched 5.x. Both plugins still need 5.x ([plugins-workspace#3716](https://github.com/tauri-apps/plugins-workspace/issues/3716), [#3759](https://github.com/tauri-apps/plugins-workspace/pull/3759)).
-- **What was done:** the copy of `zbus` 6 that Filewirl also contains is at 6.9.0, and the file pickers moved to a version that doesn't use `zbus`. If it happens, quit Filewirl and open it again.
-- **When it goes:** as soon as both plugins use a patched version. [Issue 162](https://github.com/RohitPulamarasetty/filewirl/issues/162) tracks it. It is reviewed by 31 January 2027 and before every release.
+- **What it was:** a program running as the same user could send a D-Bus message that made Filewirl stop reading from the session bus. Until a restart, notifications stopped and opening another file from the file manager got no answer. It gave no access to files. Rated medium, 5.5 (`CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H`).
+- **Who has it:** Filewirl 1.0.0 for Linux, with `zbus` 5.19.0. macOS and Windows don't contain it.
+- **The fix:** `zbus` 5.19.1, released on 28 December 2026. `tauri-plugin-single-instance` and `tauri-plugin-notification` use it. The copy of `zbus` 6 that Filewirl also contains is at the fixed 6.9.0.
+- **How it was checked:** a small test program sent one message with an unknown header field, and one with an unknown flag, to a service built with each version. With 5.19.0 the service answered nothing more. With 5.19.1 it answered every call.
+- **Why it is still listed:** the advisory names only 6.9.0 as patched, so scanners report 5.19.1 too. [advisory-db#3841](https://github.com/rustsec/advisory-db/pull/3841) corrects that. The entry goes when it is merged, tracked in [issue 162](https://github.com/RohitPulamarasetty/filewirl/issues/162).
 
 Inline styles are allowed in the content policies of Studio and the website. Scripts are not.
 
