@@ -10,6 +10,7 @@ on:
     paths:
       - "crates/**"
       - "scripts/test-settings-matrix.py"
+      - "scripts/check-matrix-catches.py"
       - "scripts/test-settings.py"
       - "scripts/test-tool-matrix.py"
       - "scripts/sweep-all-tools.py"
@@ -112,7 +113,13 @@ jobs:
       - name: Every tool, sweep
         run: '"$PY" scripts/sweep-all-tools.py --engine "$ENGINE" --markdown "$RUNNER_TEMP/tool-sweep.md"'
       - name: Every setting, default against a different value
-        run: '"$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --json "$RUNNER_TEMP/settings-matrix.json"'
+        run: '"$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --require-media --json "$RUNNER_TEMP/settings-matrix.json"'
+      - name: That test notices every setting that stops working (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          for i in 1 2 3; do "$PY" scripts/check-matrix-catches.py --engine "$ENGINE" --part $i/3 > "$RUNNER_TEMP/catches-$i.txt" 2>&1 & pids[i]=$!; done
+          bad=0; for i in 1 2 3; do wait "${pids[i]}" || bad=1; grep -E 'taken away|NOT NOTICED|FAILS|Error' "$RUNNER_TEMP/catches-$i.txt" || bad=1; done
+          exit $bad
       - name: Settings and tool matrix
         run: |
           "$PY" scripts/test-settings.py --engine "$ENGINE"

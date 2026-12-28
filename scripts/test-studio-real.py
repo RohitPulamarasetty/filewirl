@@ -31,6 +31,8 @@ from studio_measure import differences, measure
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = json.loads((ROOT / "apps/studio/src/toolRegistry.json").read_text())
+INVENTORY_FILE = Path(__file__).with_name("studio_settings.json")
+INVENTORY = json.loads(INVENTORY_FILE.read_text("utf-8")) if INVENTORY_FILE.exists() else {}
 SKIP = re.compile(r"^(Reset|Save these settings as a look|Delete the look|Hide settings|Close (settings|result)|What else|Which videos|Details|Advanced|Export options)")
 # Steps that give a tool what it cannot start without.
 NEEDS = {
@@ -383,8 +385,10 @@ class Tool:
                     entry["effect"] = self.same(before, result)[:4]
                     if "files" not in result:
                         entry["flag"] = result.get("refused") and f"refused: {result['refused']}" or f"failed: {result['problem']}"
-                    elif not entry["effect"]:
-                        entry["flag"] = "same file"
+                    else:
+                        self.record["problems"] += [f"{entry['control']} = {entry['to']}: {w}" for w in studio_expected.wrong(self.id, f"{entry['control']} = {entry['to']}", result["files"], before["files"])]
+                        if not entry["effect"]:
+                            entry["flag"] = "same file"
                     fresh = [x for x in self.settings() if key(x) not in known] if depth else []
                     wrong = self.reset()
                     if wrong:
@@ -428,6 +432,14 @@ class Tool:
     def judge(self):
         """Every flag needs a reason written down beforehand; the rest are problems."""
         self.record["tested"] += [{"control": name, "kind": kind, "to": "", "flag": f"never on: {why}"} for k, (name, kind, why) in self.idle.items() if k not in self.tried]
+        self.record["controls"] = found = sorted({f"{e['kind']} {e['control']}" for e in self.record["tested"]})
+        known = INVENTORY.get(self.id)
+        if known is not None:  # {control: [systems it is on]}, or [] for all of them
+            here = {c for c, where in known.items() if not where or platform.system() in where}
+            self.record["problems"] += [f"missing from the page: {c}" for c in sorted(here - set(found))]
+            self.record["problems"] += [f"not in studio_settings.json, so nobody has looked at it: {c}" for c in found if c not in here]
+        elif INVENTORY:
+            self.record["problems"].append("the tool is not in studio_settings.json")
         used = set()
         for e in self.record["tested"]:
             if not e.get("flag"):
@@ -491,8 +503,9 @@ def main():
             flagged = [e for e in records[-1]["tested"] if e.get("reason")]
             print(tool["id"], len(records[-1]["tested"]), "changes,", len(flagged), "with a known reason,", records[-1]["seconds"], "s", records[-1]["problems"] or "", flush=True)
     broken = [r["tool"] for r in records if r["problems"] or not r["tested"] and r["tool"] not in studio_expected.NO_SETTINGS]
-    print(f"{len(records) - len(broken)} of {len(records)} tools without problems.", *broken)
-    return 1 if broken else 0
+    missing = [t for t in chosen if t not in {r["tool"] for r in records}] or ([] if records else ["every tool"])
+    print(f"{len(records) - len(broken)} of {len(chosen)} tools without problems.", *broken, *(f"never tried: {t}" for t in missing))
+    return 1 if broken or missing else 0
 
 
 if __name__ == "__main__":

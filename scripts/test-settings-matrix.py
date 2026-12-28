@@ -49,6 +49,7 @@ parser.add_argument("--engine", required=True)
 parser.add_argument("--only", help="run rows whose tool, setting or section contains this")
 parser.add_argument("--json", help="write the rows as JSON")
 parser.add_argument("--ffmpeg", help="an FFmpeg program with an H.264 encoder: the rows named 'installed FFmpeg' put it on the PATH of the tool they run")
+parser.add_argument("--require-media", action="store_true", help="fail when the media engine is missing, instead of leaving its rows unverified")
 parser.add_argument("--markdown", help="rewrite the table between the matrix markers in this Markdown file")
 args = parser.parse_args()
 
@@ -386,7 +387,7 @@ def _():
     p = picture()
     fast = convert(p, "png", "--png-compression", "fast").stat().st_size
     high = convert(p, "png", "--png-compression", "high").stat().st_size
-    assert high <= fast
+    assert high < fast
     return f"fast {fast} B, high {high} B", "file size; pixels identical"
 
 
@@ -439,15 +440,20 @@ def _():
     return got.name, "file name"
 
 
-@row("convert", "keep-authorship / keep-camera / keep-capture-time / keep-gps", "all stripped", "each kept alone")
-def _():
+def tagged_photo():
     exif = Image.Exif()
     exif[0x010F] = "Maker"
     exif[0x013B] = "Author"
     exif[0x8825] = {1: "N", 2: (51.0, 30.0, 0.0)}
     exif[0x8769] = {0x9003: "2020:01:02 03:04:05"}
-    j = src / "gps.jpg"
-    Image.new("RGB", (64, 64)).save(j, exif=exif)
+    path = src / "gps.jpg"
+    Image.new("RGB", (64, 64)).save(path, exif=exif)
+    return path
+
+
+@row("convert", "keep-authorship / keep-camera / keep-capture-time / keep-gps", "all stripped", "each kept alone")
+def _():
+    j = tagged_photo()
 
     def kept(*flags):
         e = Image.open(convert(j, "jpg", *flags)).getexif()
@@ -523,8 +529,11 @@ def _():
 @row("compress", "min-quality (stops lowering)", "40", "90")
 def _():
     p = photo("mq.png", (800, 600))
-    a = refused("convert", p, "--to", "jpg", "--target-bytes", "20000", "--min-quality", "90")
-    return "refused: quality floor reached", a[:90]
+    limit = str(convert(p, "jpg", "--quality", "60").stat().st_size)
+    lower = convert(p, "jpg", "--target-bytes", limit).stat().st_size
+    a = refused("convert", p, "--to", "jpg", "--target-bytes", limit, "--min-quality", "90")
+    assert lower <= int(limit)
+    return f"the same {limit} B limit is met at a lower quality and refused with a floor of 90", a[:90]
 
 
 # ---- resize
@@ -602,10 +611,21 @@ def _():
     return "R=G=B", "Pillow pixel"
 
 
+def tones():
+    path = src / "tones.png"
+    Image.merge("RGB", [Image.linear_gradient("L"), Image.new("L", (256, 256), 120), Image.new("L", (256, 256), 90)]).save(path)
+    return path
+
+
+def grain():
+    path = src / "grain.png"
+    Image.effect_noise((200, 200), 25).convert("RGB").save(path)
+    return path
+
+
 @row("adjust", "exposure", "0", "+1 and -1")
 def _():
-    base = src / "tones.png"
-    Image.merge("RGB", [Image.linear_gradient("L"), Image.new("L", (256, 256), 120), Image.new("L", (256, 256), 90)]).save(base)
+    base = tones()
     plain = mean(rgb(convert(base, "png")))
     up, down = mean(rgb(convert(base, "png", "--exposure", "1"))), mean(rgb(convert(base, "png", "--exposure=-1")))
     assert up > plain + 20 > down + 40 - 20 and down < plain - 20
@@ -615,7 +635,7 @@ def _():
 
 @row("adjust", "contrast", "0", "+50 and -50")
 def _():
-    base = src / "tones.png"
+    base = tones()
     plain = spread(rgb(convert(base, "png")))
     hi, lo = spread(rgb(convert(base, "png", "--contrast", "50"))), spread(rgb(convert(base, "png", "--contrast=-50")))
     assert hi > plain + 3 and lo < plain - 3
@@ -624,7 +644,7 @@ def _():
 
 @row("adjust", "saturation", "0", "+50 and -100")
 def _():
-    base = src / "tones.png"
+    base = tones()
     sat = lambda im: ImageStat.Stat(im.convert("HSV")).mean[1]
     plain, up, none = sat(rgb(convert(base, "png"))), sat(rgb(convert(base, "png", "--saturation", "50"))), sat(rgb(convert(base, "png", "--saturation=-100")))
     assert up > plain + 5 and none < 2
@@ -633,8 +653,7 @@ def _():
 
 @row("enhance", "sharpen", "0", "80")
 def _():
-    noise = src / "grain.png"
-    Image.effect_noise((200, 200), 25).convert("RGB").save(noise)
+    noise = grain()
     a, b = spread(rgb(convert(noise, "png"))), spread(rgb(convert(noise, "png", "--sharpen", "80")))
     assert b > a * 1.1
     return f"std {a:.1f} to {b:.1f}", "Pillow standard deviation"
@@ -642,7 +661,7 @@ def _():
 
 @row("enhance", "denoise", "0", "80")
 def _():
-    noise = src / "grain.png"
+    noise = grain()
     a, b = spread(rgb(convert(noise, "png"))), spread(rgb(convert(noise, "png", "--denoise", "80")))
     assert b < a * 0.9
     return f"std {a:.1f} to {b:.1f}", "Pillow standard deviation"
@@ -722,6 +741,9 @@ def _():
     assert full.getpixel((790, 590)) == (0, 255, 0)
     half = rgb(convert(p, "png", "--watermark-image", logo, "--watermark-image-width", "100", "--watermark-image-opacity", "40", "--watermark-image-anchor", "bottom_right", "--watermark-image-margin", "0"))
     assert half.getpixel((790, 590)) != (0, 255, 0)
+    first = rgb(convert(p, "png", "--watermark-image", logo, "--watermark-image-width", "5", "--watermark-image-opacity", "100", "--watermark-image-anchor", "top_left", "--watermark-image-margin", "0"))
+    box = ImageChops.difference(first, rgb(p)).getbbox()
+    assert box == (0, 0, 40, 40), box  # 5% of the 800 pixels, in the first corner
     moved = rgb(convert(p, "png", "--watermark-image", logo, "--watermark-image-width", "100", "--watermark-image-opacity", "100", "--watermark-image-anchor", "bottom_right", "--watermark-image-margin", "50"))
     assert moved.getpixel((790, 590)) != (0, 255, 0) and moved.getpixel((740, 540)) == (0, 255, 0)
     small = src / "small-logo.png"
@@ -769,7 +791,7 @@ def _():
 # ---- metadata tool
 @row("metadata", "(reads) / keep-* groups", "inspect only", "see convert keep-*")
 def _():
-    j = src / "gps.jpg"
+    j = tagged_photo()
     done = engine("metadata", j)
     assert done.returncode == 0 and "Maker" in done.stdout, done.stdout[:200]
     return "inspect lists the EXIF fields without writing", "stdout contains the camera maker"
@@ -788,7 +810,7 @@ def _():
 def _():
     p = photo("rdn.png", (400, 400))
     src_img = rgb(p)
-    results = {}
+    results, looks = {}, []
     for style in ["pixelate", "blur"]:
         weak = rgb(convert(p, "png", "--redact", "0,0,300,300", "--redact-style", style, "--redact-strength", "5"))
         strong = rgb(convert(p, "png", "--redact", "0,0,300,300", "--redact-style", style, "--redact-strength", "80"))
@@ -797,7 +819,11 @@ def _():
         assert s_strong < s_weak < s_src, (style, s_src, s_weak, s_strong)
         outside = ImageChops.difference(strong.crop((300, 300, 400, 400)), src_img.crop((300, 300, 400, 400))).getbbox()
         assert outside is None, "pixels outside the box changed"
+        solid = rgb(convert(p, "png", "--redact", "0,0,300,300"))
+        looks.append(strong.tobytes())
+        assert strong.tobytes() != solid.tobytes(), f"{style} is the same as a solid fill"
         results[style] = (round(s_src, 1), round(s_weak, 1), round(s_strong, 1))
+    assert looks[0] != looks[1], "pixelate and blur look the same"
     return f"std inside box (source, strength 5, strength 80): {results}", "Pillow standard deviation; outside the box byte-identical"
 
 
@@ -844,6 +870,8 @@ def _():
     f = [picture(f"k{i}.png", (200, 100)) for i in range(3)]
     sizes = [Image.open(combine(f, layout=l, gap=0, padding=0, **({"columns": 2, "size": 100} if l == "grid" else {}))).size for l in ["row", "column", "grid"]]
     assert sizes == [(600, 100), (200, 300), (200, 200)], sizes
+    wide = Image.open(combine(f, layout="grid", columns=3, size=100, gap=0, padding=0)).size
+    assert wide == (300, 100), wide
     return str(sizes), "Pillow size"
 
 
@@ -918,7 +946,8 @@ def _():
     clear = src / "clear-split.png"
     Image.new("RGBA", (40, 40), (0, 0, 0, 0)).save(clear)
     _, tt = split(clear, format="jpeg", background=[0, 255, 0], columns=1, rows=1)
-    assert rgb(tt[0]).getpixel((5, 5))[1] > 240
+    red, green, _ = rgb(tt[0]).getpixel((5, 5))
+    assert green > 240 and red < 20, (red, green)
     return "folder name, JPEG tiles, quality changes size, background fills transparency", "Pillow format, size and pixel"
 
 
@@ -958,7 +987,7 @@ def _():
 def _():
     a, b = picture("i1.png"), picture("i2.png", (600, 900))
     mk = lambda **o: tree(run("images-to-pdf", a, b, "--options", json.dumps(o))[0])[0]
-    assert len(PdfReader(mk()).pages) == 2 and len(PdfReader(mk(rows=2, columns=1)).pages) == 1
+    assert len(PdfReader(mk()).pages) == 2 and len(PdfReader(mk(rows=2, columns=1)).pages) == 1 and len(PdfReader(mk(rows=1, columns=2)).pages) == 1
     render = lambda f: rgb(tree(pdf("images", [f], "--dpi", "72"))[0])
     differ(render(mk(rows=2, columns=1, gap_mm=5)).tobytes(), render(mk(rows=2, columns=1, gap_mm=30)).tobytes(), "gap")
     lo, hi = mk(dpi=72, paper={"kind": "image"}), mk(dpi=300, paper={"kind": "image"})
@@ -1041,7 +1070,9 @@ def _():
     m = pdf("merge", [a, b], "--title", "Both", "--author", "A", "--subject", "S", "--keywords", "K", "--name", "both")
     meta = PdfReader(m).metadata
     assert m.name == "both.pdf" and (meta.title, meta.author, meta.subject, meta.get("/Keywords")) == ("Both", "A", "S", "K")
-    plain = pdf("merge", [a, b], "--remove-metadata")
+    titled = pdf("merge", [m, b])
+    assert PdfReader(titled).metadata.title == "Both"
+    plain = pdf("merge", [m, b], "--remove-metadata")
     assert not (PdfReader(plain).metadata or {}).get("/Title")
     ba = pdf("merge", [b, a])
     assert "Word1" in PdfReader(ba).pages[0].extract_text()
@@ -1065,6 +1096,8 @@ def _():
 @row("pdf-images", "to / dpi / quality / pages", "png, 150, 90", "jpg, dpi 72 vs 144, quality 40 vs 95, pages 2")
 def _():
     d = text_pdf("img.pdf", 3)
+    counts = [len(tree(run("pdf", "images", d, "--dpi", "72", *f)[0])) for f in ([], ["--pages", "2"])]
+    assert counts == [3, 1], counts
     lo, hi = tree(pdf("images", [d], "--dpi", "72", "--pages", "2"))[0], tree(pdf("images", [d], "--dpi", "144", "--pages", "2"))[0]
     assert Image.open(lo).size[0] * 2 == Image.open(hi).size[0] or abs(Image.open(lo).size[0] * 2 - Image.open(hi).size[0]) <= 2
     q1 = tree(pdf("images", [picture_pdf()], "--to", "jpg", "--quality", "40"))[0]
@@ -1109,6 +1142,7 @@ def _():
 
 @row("pdf-protect", "new-password / owner-password / no-print / no-copy", "unprotected", "pw12345; both rights off")
 def _():
+    from pypdf import PasswordType
     from pypdf.constants import UserAccessPermissions as U
 
     d = make_pdf("lock.pdf", 1)
@@ -1121,8 +1155,9 @@ def _():
     open_.decrypt("pw12345")
     assert open_.user_access_permissions & U.PRINT and open_.user_access_permissions & U.EXTRACT
     owner = PdfReader(locked)
-    assert owner.decrypt("own99999")
+    assert owner.decrypt("own99999") == PasswordType.OWNER_PASSWORD
     wrong = refused("pdf", "unlock", locked, "--password", "nope")
+    assert wrong != refused("pdf", "unlock", locked), wrong
     return "encrypted; print and copy rights cleared only with the flags; owner password opens; wrong password refused", "pypdf encryption and permission flags"
 
 
@@ -1406,6 +1441,9 @@ def _():
     differ(json.dumps(a), json.dumps(b), "header")
     x = one("sheet-convert", [write("p.csv", "a|b\n1|2\n")], "xlsx", input_delimiter="|")
     assert openpyxl.load_workbook(x).active.max_column == 2
+    # Three semicolons a line would win if the separator were guessed.
+    forced = one("sheet-convert", [write("tie.csv", "a;b;c|d;e\n1;2;3|4;5\n")], "xlsx", input_delimiter="|")
+    assert openpyxl.load_workbook(forced).active.max_column == 2
     return "sheet pick, delimiter, TSV, per-sheet files, header and input delimiter measured", "text / openpyxl / JSON"
 
 
@@ -1488,7 +1526,9 @@ def _():
     assert one("sheet-edit", [t], "tsv", header=True).read_text().splitlines()[0] == "name\tqty"
     assert json.loads(one("sheet-edit", [t], "json", header=True).read_text())[0]["name"] == "b"
     assert openpyxl.load_workbook(one("sheet-edit", [t], "xlsx", header=True)).active["A1"].value == "name"
-    return "three output formats read back", "file text / openpyxl"
+    bare = json.loads(one("sheet-edit", [t], "json", header=False).read_text())
+    assert "name" in json.dumps(bare[0]) and len(bare) == 2, bare
+    return "three output formats read back; without a header the first row is data", "file text / openpyxl"
 
 
 @row("csv-merge", "header", "on", "off")
@@ -1515,7 +1555,7 @@ def _():
 def _():
     t = write("c.csv", "n,q\n b ,2\na,1\na,1\n,\n")
     rows = lambda **o: one("csv-clean", [t], **{"trim": False, "dedupe": False, "drop_empty": False, **o}).read_text().splitlines()
-    assert " b ,2" in rows() and "b,2" in rows(trim=True) and rows(dedupe=True).count("a,1") == 1 and "," not in rows(drop_empty=True)
+    assert " b ,2" in rows() and rows().count("a,1") == 2 and "," in rows() and "b,2" in rows(trim=True) and rows(dedupe=True).count("a,1") == 1 and "," not in rows(drop_empty=True)
     return "each option changes only its own thing", "file text"
 
 
@@ -1637,6 +1677,8 @@ def _():
 @row("archive-create", "password", "none", "s3cret! (zip, 7z)")
 def _():
     f = src / "pack"
+    f.mkdir(exist_ok=True)
+    (f / "big.txt").write_text("abc " * 50000)
     z = one("archive-create", [f], "zip", password="s3cret!")
     assert all(i.flag_bits & 1 for i in zipfile.ZipFile(z).infolist() if not i.is_dir())
     import py7zr
@@ -1691,13 +1733,20 @@ def _():
     return "7z needs its password (missing and wrong refused); one chosen entry comes out of each tar flavour", "file listing"
 
 
-@row("archive-convert", "to / level / password", "-", "tar.gz to zip; level; password")
+@row("archive-convert", "to / level / password", "-", "tar.gz to zip; level 0 vs 9; a protected zip to tar.gz")
 def _():
     f = src / "pack"
+    f.mkdir(exist_ok=True)
+    (f / "big.txt").write_text("abc " * 50000)
     t = one("archive-create", [f], "tar.gz")
-    z = one("archive-convert", [t], "zip", level=9)
-    assert zipfile.ZipFile(z).namelist()
-    return "tar.gz to zip keeps entries", "zipfile"
+    stored, packed = (one("archive-convert", [t], "zip", level=n) for n in (0, 9))
+    assert zipfile.ZipFile(packed).read("pack/big.txt") == (f / "big.txt").read_bytes()
+    assert packed.stat().st_size * 5 < stored.stat().st_size, (packed.stat().st_size, stored.stat().st_size)
+    # The password opens a protected source; the new archive is not protected.
+    locked = one("archive-create", [f], "zip", password="s3cret-test")
+    bad("archive-convert", [locked], "tar.gz")
+    assert "big.txt" in str(tarfile.open(one("archive-convert", [locked], "tar.gz", password="s3cret-test")).getnames())
+    return f"tar.gz to zip keeps the bytes; level 0 {stored.stat().st_size} B, 9 {packed.stat().st_size} B; a protected source opens only with its password", "zipfile"
 
 
 @row("archive-test", "password", "none", "(none: reports a damaged archive)")
@@ -1796,6 +1845,16 @@ def _():
     cut = probe(one("audio-convert", [w], "wav", remove_silence=True, silence_db=-45, silence_seconds=0.5))["seconds"]
     keep = probe(one("audio-convert", [w], "wav", remove_silence=True, silence_db=-45, silence_seconds=3.0))["seconds"]
     assert cut < 5.0 and keep > 5.9, (cut, keep)
+    # A quiet passage at about -36 dB is silence only when the limit is above it.
+    data, rate, channels = pcm(make_wav("murmur.wav", seconds=6, channels=1, amplitude=12000))
+    soft = src / "murmur.wav"
+    with wave.open(str(soft), "wb") as o:
+        o.setnchannels(channels)
+        o.setsampwidth(2)
+        o.setframerate(rate)
+        o.writeframes(array.array("h", (v // 32 if 2 * rate <= i < 4 * rate else v for i, v in enumerate(data))).tobytes())
+    strict, loose = (probe(one("audio-convert", [soft], "wav", remove_silence=True, silence_db=db, silence_seconds=0.5))["seconds"] for db in (-60, -25))
+    assert strict > 5.9 and loose < 5.0, (strict, loose)
     return f"2 s gap shortened: {cut:.2f} s; with a 3 s minimum it is kept: {keep:.2f} s", "PyAV duration"
 
 
@@ -1954,24 +2013,25 @@ def _():
 
 @row("video-merge", "preset / fps / mute", "-", "480p, 12, mute", needs_media=True)
 def _():
-    v = make_video("s.webm", seconds=4)
+    v = make_video("tall.webm", seconds=2, size=(1280, 720))
     j = probe(one("video-merge", [v, v], "webm", preset="480p", mute=True, fps=12))
-    assert abs(j["seconds"] - 8) < 0.3 and j["audio"] is None
-    return f"{j['seconds']:.2f} s, no audio", "PyAV"
+    assert abs(j["seconds"] - 4) < 0.3 and j["audio"] is None
+    assert j["video"]["size"][1] == 480 and abs(j["video"]["frames"] - 48) <= 2, (j["video"]["size"], j["video"]["frames"])
+    return f"{j['seconds']:.2f} s, no audio, {j['video']['size']}, {j['video']['frames']} frames", "PyAV"
 
 
-@row("video-frames", "fps / start / end / to", "one picture", "jpg at 2 per second from 0 to 2 s", needs_media=True)
+@row("video-frames", "fps / start / end / to", "one picture", "jpg at 2 per second from 1 to 3 s", needs_media=True)
 def _():
     v = make_video("s.webm", seconds=4)
     assert Image.open(one("video-frames", [v], "png", start=1.0)).size == (640, 360)
-    many = tree(one("video-frames", [v], "jpg", fps=2, start=0, end=2))
+    many = tree(one("video-frames", [v], "jpg", fps=2, start=1, end=3))
     assert 3 <= len(many) <= 5 and Image.open(many[0]).format == "JPEG"
     return f"{len(many)} JPEG frames", "Pillow"
 
 
-@row("video-audio", "to / start / end / bitrate", "-", "mp3 0-2 s", needs_media=True)
+@row("video-audio", "to / start / end / bitrate", "-", "mp3 1-3 s", needs_media=True)
 def _():
-    s = probe(one("video-audio", [make_video("s.webm", seconds=4)], "mp3", start=0, end=2))
+    s = probe(one("video-audio", [make_video("s.webm", seconds=4)], "mp3", start=1, end=3))
     assert s["video"] is None and abs(s["seconds"] - 2) < 0.2
     return f"{s['seconds']:.2f} s, audio only", "PyAV"
 
@@ -2138,7 +2198,7 @@ def _():
     with Image.open(still) as picture:
         diff = mean_difference(picture.convert("RGB"), frame_of(v))
         assert picture.size == probe(v)["video"]["size"] and diff < 8, (picture.size, diff)
-    s = probe(one("video-audio", [v], "m4a", start=0, end=1))
+    s = probe(one("video-audio", [v], "m4a", start=0.5, end=1.5))
     assert s["video"] is None and abs(s["seconds"] - 1) < 0.2
     assert probe(one("video-mute", [v]))["audio"] is None
     return f"a still (difference {diff:.1f}), audio extract and mute all read an H.264 MP4 through the system", "PyAV; picture difference"
@@ -2767,7 +2827,7 @@ def _():
     found = [int(n) for n in re.findall(r"difference (\d+) of 64", text)]
     distance = max(found, default=0)
     assert 1 <= distance <= 16, f"fixture distance {distance}: {text[:200]}"
-    off = one("duplicates", [a, b], similar=False).read_text()
+    off = one("duplicates", [a, b], similar=False, threshold=16).read_text()
     wide = text
     assert "m2.jpg" not in off and "m2.jpg" in wide, (off, wide)
     inside = one("duplicates", [a, b], similar=True, threshold=distance).read_text()
@@ -2788,7 +2848,7 @@ def _():
     a, b = write("Alpha.txt", "1"), write("Beta.txt", "2")
     made = tool("batch-rename", [a, b], pattern="{name}-{n}", case="upper", start_number=5, digits=3, find="a", replace="o")
     names = sorted(p.name for m in made for p in tree(m))
-    assert any("005" in n for n in names) and any("006" in n for n in names) and all(n.split(".")[0] == n.split(".")[0].upper() for n in names), names
+    assert [n.split(".")[0] for n in names] in (["ALPHO-005", "BETO-006"], ["OLPHO-005", "BETO-006"], ["BETO-006", "OLPHO-005"]), names
     return str(names), "file names"
 
 
@@ -2797,8 +2857,9 @@ def _():
     d = fresh()
     f = d / "keep.txt"
     f.write_text("x")
-    r = engine("tool", "batch-rename", f, "--options", json.dumps({"pattern": "new-{name}", "preview": True}), "--output-dir", fresh())
-    assert r.returncode == 0 and f.exists() and not (d / "new-keep.txt").exists()
+    out = fresh()
+    r = engine("tool", "batch-rename", f, "--options", json.dumps({"pattern": "new-{name}", "preview": True}), "--output-dir", out)
+    assert r.returncode == 0 and f.exists() and not (d / "new-keep.txt").exists() and not list(out.iterdir())
     r = engine("tool", "batch-rename", f, "--options", json.dumps({"pattern": "new-{name}", "in_place": True}))
     assert r.returncode == 0 and (d / "new-keep.txt").exists() and not f.exists(), r.stderr
     return "preview writes nothing; in-place renames the original", "file system"
@@ -2878,7 +2939,7 @@ def _():
     return "three formats", "text"
 
 
-@row("subtitle-convert", "to / offset / encoding", "srt, 0, detect", "vtt and ass; +1.5 s; windows-1252")
+@row("subtitle-convert", "to / offset / encoding", "srt, 0, detect", "vtt and ass; +1.5 s; windows-1252 and 1250")
 def _():
     shifted = decoded_cues(one("subtitle-convert", [cues()], "vtt", offset=1.5))
     assert [t for t, _ in shifted] == [1.75, 2.5], shifted
@@ -2886,6 +2947,9 @@ def _():
     old = fresh() / "old.srt"
     old.write_bytes("1\n00:00:00,000 --> 00:00:01,000\nCafé\n".encode("cp1252"))
     assert "Café" in one("subtitle-convert", [old], "vtt", encoding="windows-1252").read_text("utf-8")
+    old.write_bytes("1\n00:00:00,000 --> 00:00:01,000\nŁ\n".encode("cp1250"))
+    named, guessed = (one("subtitle-convert", [old], "vtt", **o).read_text("utf-8") for o in ({"encoding": "windows-1250"}, {}))
+    assert "Ł" in named and "Ł" not in guessed, (named, guessed)
     bad("subtitle-convert", [cues()], "vtt", offset=-100)
     return "times moved and read back; old encoding decoded; an offset that drops every cue refused", "PyAV packets"
 
@@ -3361,7 +3425,9 @@ def _():
     large = pdf("image-watermark", [d], "--image", mark, "--scale", "90", "--opacity", "100")
     streams = [PdfReader(p).pages[0].get_contents().get_data() for p in (small, large)]
     differ(streams[0], streams[1], "placement")
-    return "picture only on page 2; scale changes the placement", "pypdf images and content streams (opacity not measured here)"
+    shown = lambda f: [float(g.get_object()["/ca"]) for g in PdfReader(f).pages[1]["/Resources"]["/ExtGState"].values()]
+    assert shown(small) == [1.0] and shown(out) == [0.25], (shown(small), shown(out))
+    return "picture only on page 2; scale changes the placement; opacity 1.0 when asked and 0.25 otherwise", "pypdf images, content streams and graphics states"
 
 
 @row("pdf-resize", "size / fit / pages", "unchanged, fit", "a5 on page 2; letter with fill")
@@ -3390,9 +3456,14 @@ def _():
 def _():
     a_, b_ = text_pdf("first.pdf", 1), text_pdf("second.pdf", 1)
     each = PdfReader(run("pdf", "merge", a_, b_, "--bookmark-per-file")[0])
-    none = PdfReader(run("pdf", "merge", a_, b_, "--no-bookmarks")[0])
     titles = [o.title for o in each.outline if not isinstance(o, list)]
-    assert len(titles) >= 2 and not none.outline, (titles, none.outline)
+    marked = src / "marked.pdf"
+    w = PdfWriter(clone_from=a_)
+    w.add_outline_item("Chapter", 0)
+    w.write(marked)
+    kept = PdfReader(run("pdf", "merge", marked, b_)[0])
+    none = PdfReader(run("pdf", "merge", marked, b_, "--no-bookmarks")[0])
+    assert len(titles) >= 2 and kept.outline and not none.outline, (titles, kept.outline, none.outline)
     return f"bookmarks {titles}; none with --no-bookmarks", "pypdf outline"
 
 
@@ -3823,7 +3894,12 @@ def main():
         _, tail = rest.split("<!-- matrix:end -->", 1)
         target.write_text(head + "<!-- matrix:start -->\n" + render_markdown(RESULTS) + "\n<!-- matrix:end -->" + tail)
     shutil.rmtree(work, ignore_errors=True)
-    sys.exit(1 if failed else 0)
+    if not ran:
+        print("no row matches, so nothing was verified")
+    if args.require_media and not HAS_MEDIA:
+        print("the media engine is missing, so its rows were not verified")
+        failed += 1
+    sys.exit(1 if failed or not ran else 0)
 
 
 main()
