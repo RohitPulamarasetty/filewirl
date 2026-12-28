@@ -2182,9 +2182,10 @@
   let sidebarCollapsed = $state(false);
   let interfaceScale = $state(1);
   let lastScaleKey = -Infinity;
-  async function setInterfaceScale(value: number) {
+  function setInterfaceScale(value: number) {
     interfaceScale = clampScale(value);
-    interfaceScale = await applyScale(interfaceScale);
+    // The answer comes later and must not set the size: by then a quick second press has.
+    void applyScale(interfaceScale);
   }
   let navigationButton: HTMLButtonElement | undefined = $state();
   function navigateTool(index: number, record=true) {
@@ -2288,7 +2289,7 @@
       event.stopPropagation();
       if (event.repeat && action === 0) return;
       lastScaleKey = performance.now();
-      void setInterfaceScale(action === 0 ? 1 : stepScale(interfaceScale, action));
+      setInterfaceScale(action === 0 ? 1 : stepScale(interfaceScale, action));
     };
     addEventListener("keydown", scaleKeys, { capture: true });
     // macOS View menu items arrive here; a key press that WebKit already
@@ -2296,10 +2297,10 @@
     const zoomMenu = new Channel<number>();
     zoomMenu.onmessage = (action) => {
       if (performance.now() - lastScaleKey < 250) return;
-      void setInterfaceScale(action === 0 ? 1 : stepScale(interfaceScale, action > 0 ? 1 : -1));
+      setInterfaceScale(action === 0 ? 1 : stepScale(interfaceScale, action > 0 ? 1 : -1));
     };
     void invoke("subscribe_interface_zoom", { updates: zoomMenu }).catch(() => {});
-    void setInterfaceScale(savedScale());
+    setInterfaceScale(savedScale());
     addEventListener("studio-appearance", syncAppearance);
     const escapeDrop = (event: KeyboardEvent) => {
       if (event.key === "Escape" && dropState === "loading") {

@@ -57,6 +57,35 @@ try {
     await page.getByText("Preview only. Nothing saved.").waitFor({ timeout: 5000 });
     await page.close();
   }
+  // Quick presses of the size keys count, though the window answers the first one last.
+  {
+    const page = await browser.newPage({ viewport: { width: 1160, height: 780 } });
+    page.on("pageerror", (e) => errors.push(`size: ${e.message}`));
+    await page.addInitScript(toolDoubles);
+    await page.addInitScript(() => {
+      const native = window.__TAURI_INTERNALS__, invoke = native.invoke;
+      window.__sized = [];
+      native.invoke = async (command, ...rest) => {
+        if (command.endsWith("set_webview_zoom") && window.__hold) await new Promise((go) => window.__sized.push(go));
+        const reply = await invoke(command, ...rest);
+        if (command === "subscribe_handoff") window.__started = true;
+        return reply;
+      };
+    });
+    await page.goto(`http://127.0.0.1:${server.address().port}`);
+    await page.waitForFunction(() => window.__started);
+    await page.waitForTimeout(100);
+    await page.evaluate(() => (window.__hold = true));
+    const mod = (await page.evaluate(() => /Mac/.test(navigator.platform))) ? "Meta" : "Control";
+    const size = () => page.evaluate(() => document.documentElement.dataset.interfaceScale);
+    for (const wanted of ["1.1", "1.25"]) { await page.keyboard.press(`${mod}+Equal`); assert.equal(await size(), wanted); }
+    await page.waitForFunction(() => window.__sized.length === 2);
+    await page.evaluate(() => window.__sized[0]());
+    await page.waitForTimeout(100);
+    await page.keyboard.press(`${mod}+Equal`);
+    assert.equal(await size(), "1.4", "a late answer does not undo a size step");
+    await page.close();
+  }
   for (const [id, title, name] of [["document-convert", "Convert documents", "report.docx"], ["ocr", "OCR", "report.pdf"], ["document-convert", "Convert documents", "report.txt"], ["audio-convert", "Convert audio", "song.mp3"]]) {
     for (const answer of ["fails", "arrives"]) {
       const page = await browser.newPage({ viewport: { width: 1160, height: 780 } });
@@ -100,4 +129,4 @@ try {
   server.close();
 }
 assert.deepEqual(errors, []);
-console.log("Late answers: starting up changes nothing on screen, a stopped preview is made again, and previews of closed results raise no error.");
+console.log("Late answers: starting up changes nothing on screen, quick size steps all count, a stopped preview is made again, and previews of closed results raise no error.");

@@ -35,6 +35,7 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 ### Fixed
 - A tool opened right after Filewirl starts stays open, with the files chosen in it. The app could go back to Home and forget them once it had finished starting.
 - A preview of edits that is interrupted, for example while the app is still starting, is made again. It could stay missing until a setting was changed.
+- Pressing ⌘+ or ⌘− (Ctrl on Windows and Linux) quickly changes the interface size by every press. A late answer could undo a step.
 - A short message such as "Diagnostics copied" closes by itself again after an earlier one was dismissed with the pointer resting on it. On macOS and Linux it could stay until it was closed by hand.
 - *Edit a table*: Reset no longer leaves a workbook with several sheets unable to save. It asked to choose the sheet to edit, and choosing the one on screen did nothing.
 - A PDF opens and shows its pages at once while another Filewirl window, the menu-bar app or the command line is converting something. It used to wait in line behind that job, for up to five minutes. The same goes for reading audio tags and archive contents.
