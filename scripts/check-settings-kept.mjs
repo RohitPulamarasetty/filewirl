@@ -67,7 +67,8 @@ try {
       await page.goto(base);
       await page.getByRole("button", { name: "Settings", exact: true }).first().click();
       await page.locator("main button").filter({ hasText: new RegExp(`^\\s*${section}\\s*$`) }).first().click();
-      await page.waitForTimeout(300);
+      // Its rows come with three separate answers; one that arrives now moves the switches below it.
+      await settled(async () => JSON.stringify(await state(page)), 500);
     };
     await open();
     const first = await state(page);

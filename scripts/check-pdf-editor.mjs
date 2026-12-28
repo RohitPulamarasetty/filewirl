@@ -223,6 +223,12 @@ try {
     await shot("redact");
     const redaction = await sent("Redact and save");
     assert.deepEqual(redaction.action.areas.map((a) => a.page), [1, 1, 2, 2, 3, 3]);
+    // A second area goes beside the first, not on top of it.
+    await page.getByRole("button", { name: "Change settings and run again" }).click();
+    const boxes = page.locator('.stage-box[data-tone="redact"]'), had = await boxes.count();
+    for (let n = 1; n <= 3; n++) { await tool("Add an area to this page"); await boxes.nth(had + n - 1).waitFor(); }
+    const corners = await boxes.evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return `${Math.round(r.x)},${Math.round(r.y)}`; }));
+    assert.equal(new Set(corners).size, corners.length, `areas lie on top of each other: ${corners.join(" ")}`);
 
     // Fill -------------------------------------------------------------------------
     await open("pdf-fill", "Fill PDF form");

@@ -235,6 +235,8 @@
       <p class="combine-note">{#if plan}{plan.tiles.length} tiles · {plan.columns} × {plan.rows} · each {spanText}{/if}</p>
     </section>
 
+    <!-- It scrolls, so the keyboard must be able to reach it. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <section class="combine-settings pdf-settings" tabindex="0" aria-label="Split settings">
       <PanelHead title="Settings" kind="settings"><ResetButton onreset={resetSettings} {busy} /></PanelHead>
       {#if saved}

@@ -239,6 +239,8 @@
 {/snippet}
 {#snippet animationStage()}
   {#if selected}
+  <!-- It scrolls, so the keyboard must be able to reach it. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <section class="pdf-board anim-board" aria-label="Selected frame preview" tabindex="0">
     <header class="panel-head"><h2 class="panel-title">Frame {frame} of {selected.info.frames.length}</h2><span class="panel-meta" title={selected.name}>{selected.name}</span></header>
     <div class="anim-facts" aria-label="Animation information">
@@ -260,6 +262,8 @@
       <span class="anim-number"><input type="number" min="1" max={selected.info.frames.length} step="1" bind:value={frame} disabled={busy} aria-label="Frame number" aria-invalid={!valid} /> of {selected.info.frames.length}</span>
     </div>
   </section>
+  <!-- It scrolls, so the keyboard must be able to reach it. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <section class="pdf-settings anim-panel" tabindex="0" aria-label="Frame extraction settings">
     {#if saved.length}{#key saved.length}<ShowResult />{/key}<section class="anim-saved" aria-label="Extracted frames">
       <h3>Saved frames</h3>

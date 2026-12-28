@@ -2505,6 +2505,12 @@ try {
         await page.getByText("1 area in this image", { exact: true }).waitFor();
         await page.getByRole("button", { name: "Add area", exact: true }).click();
         await page.getByText("2 areas in this image", { exact: true }).waitFor();
+        // Another one goes beside it, not on top of it, where nobody would see it.
+        await page.getByRole("button", { name: "Add area", exact: true }).click();
+        await page.getByText("3 areas in this image", { exact: true }).waitFor();
+        const places = await page.locator(".redact-overlay rect[stroke]").evaluateAll((all) => all.map((r) => `${r.getAttribute("x")},${r.getAttribute("y")}`));
+        assert.equal(new Set(places).size, 3, `areas lie on top of each other: ${places.join(" ")}`);
+        await page.getByRole("button", { name: "Remove area 3", exact: true }).click();
         await page.getByRole("button", { name: "Remove area 2", exact: true }).click();
         await page.getByText("1 area in this image", { exact: true }).waitFor();
         // Select by clicking, nudge with the keyboard.

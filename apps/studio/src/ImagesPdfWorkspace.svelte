@@ -130,7 +130,7 @@
       <Stepper label="Margins (mm)" min={0} max={5080} step={0.5} defaultValue={10} bind:value={margin}/>
       <Segmented label="Image fit" bind:value={fit} options={[{ value: "fit", label: "Fit entire image" }, { value: "fill", label: "Fill (crop edges)" }, { value: "stretch", label: "Stretch to fit" }]} />
       <Advanced label="More page options">
-        {#if !separate&&paper!=="image"}<div class="field-grid"><Stepper compact label="Images across" min={1} max={65535} defaultValue={1} bind:value={columns}/><Stepper compact label="Images down" min={1} max={65535} defaultValue={1} bind:value={rows}/></div><Stepper label="Spacing (mm)" min={0} max={5080} step={0.5} defaultValue={5} bind:value={gap}/>{/if}
+        {#if !separate&&paper!=="image"}<div class="field-grid"><Stepper compact label="Images across" min={1} max={65535} defaultValue={1} bind:value={columns}/><Stepper compact label="Images down" min={1} max={65535} defaultValue={1} bind:value={rows}/></div><Stepper label="Spacing (mm)" min={0} max={5080} step={0.5} defaultValue={5} disabledReason={columns * rows > 1 ? "" : "Used when a page holds more than one image."} bind:value={gap}/>{/if}
         <AnchorPicker label="Alignment" bind:value={alignment} />
         <ColorField label="Page background" bind:value={background} defaultValue="#ffffff" />
         {#if paper==="image"}<Stepper label="Page scale (DPI)" min={1} max={65535} defaultValue={96} bind:value={dpi} help="DPI changes the physical page size, not image resolution." />{/if}

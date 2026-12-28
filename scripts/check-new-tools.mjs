@@ -11,7 +11,7 @@ import { resolve, extname, sep, join } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { chooseOption } from "./choose-option.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
-import { settled } from "./ui-wait.mjs";
+import { settled, still } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
 const shots = process.env.FILEWIRL_SHOTS;
@@ -386,6 +386,8 @@ async function payloads() {
     }
     await pick.click();
     await page.locator(".tool-action-bar:visible button.primary").waitFor();
+    // Once the file is read the settings move up; a list opened before then closes.
+    await still(async () => files().first().locator("label, [role=combobox]").last().boundingBox().catch(() => null));
   };
   let chosen;
   const pick = async (title, ...formats) => {

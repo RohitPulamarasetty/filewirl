@@ -1915,8 +1915,9 @@ fn split(
     })
 }
 
-/// The smallest size a split by size accepts.
-const MIN_PART_BYTES: u64 = 50 * 1024;
+/// The smallest size a split by size accepts. The app counts 1 MB as 1,000,000
+/// bytes, and its smallest choice is 0.05 MB.
+const MIN_PART_BYTES: u64 = 50_000;
 
 type Built = (Vec<u8>, u32);
 
@@ -2482,8 +2483,12 @@ mod tests {
         });
         let one = edit_pdfs(&req, &Cancellation::default(), &quiet).unwrap();
         assert!(!one.directory && one.pages == 9);
-        req.split = Some(PdfSplit::MaxSize { bytes: 10 });
-        assert!(edit_pdfs(&req, &Cancellation::default(), &quiet).is_err());
+        // The app offers 0.05 MB as its smallest size, so that one works.
+        for (bytes, works) in [(50_000, true), (49_999, false), (10, false)] {
+            req.split = Some(PdfSplit::MaxSize { bytes });
+            let made = edit_pdfs(&req, &Cancellation::default(), &quiet);
+            assert_eq!(made.is_ok(), works, "{bytes}");
+        }
     }
 
     #[test]

@@ -372,6 +372,8 @@
       </p>
     </section>
 
+    <!-- It scrolls, so the keyboard must be able to reach it. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <section class="combine-settings pdf-settings" tabindex="0" aria-label="Combine settings">
       <PanelHead title="Settings" kind="settings"><ResetButton onreset={resetSettings} {busy} /></PanelHead>
       {#if saved}
@@ -429,7 +431,8 @@
           {#if layout === "grid" && sizeMode !== "original"}
             <Segmented label="Image fit" bind:value={fit} options={[{ value: "contain", label: "Show whole image" }, { value: "cover", label: "Fill cell and trim" }]} />
           {/if}
-          {#if layout === "grid" || sizeMode === "original" || layout === "column"}
+          <!-- Otherwise a row makes every height the same and a column every width: nothing is left to align. -->
+          {#if layout === "grid" || sizeMode === "original"}
             <Segmented label="Alignment" bind:value={align} options={alignOptions} />
           {/if}
           <SliderField label="Outer padding" min={0} max={200} bind:value={padding} defaultValue={16} unit="px" valuetext={(v) => `${v} pixels`} />
