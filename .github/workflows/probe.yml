@@ -1,0 +1,187 @@
+name: Probe
+on:
+  push:
+    branches: [probe/windows-ui]
+permissions:
+  contents: read
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows x64, os: windows-latest, triple: x86_64-pc-windows-msvc, bundles: nsis }
+          - { name: Linux x64, os: ubuntu-22.04, triple: x86_64-unknown-linux-gnu, bundles: "appimage,deb,rpm" }
+    runs-on: ${{ matrix.os }}
+    # A cold media-engine build alone takes 12 minutes on Windows.
+    timeout-minutes: 120
+    env:
+      FILEWIRL_MEDIA_PROFILE: ${{ inputs.profile || 'extended' }}
+      # Used only to check outputs in CI; never shipped.
+      VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          bash scripts/ci-apt.sh --no-install-recommends nasm yasm zlib1g-dev pkg-config libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev cmake rpm xvfb xauth dbus-x11 file imagemagick
+      - name: Install NASM (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          choco install nasm -y --no-progress
+          echo "C:\\Program Files\\NASM" >> "$GITHUB_PATH"
+      - name: Restore the media engine
+        id: media
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            media-engine
+            media-sources
+          key: media-${{ matrix.os }}-${{ env.FILEWIRL_MEDIA_PROFILE }}-${{ hashFiles('scripts/build-media-engine.sh') }}
+      - name: Build the media engine (Linux)
+        if: runner.os == 'Linux' && steps.media.outputs.cache-hit != 'true'
+        run: scripts/build-media-engine.sh media-engine media-sources
+      - name: Restore the text recogniser (Linux)
+        if: runner.os == 'Linux'
+        id: ocr
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ocr-engine
+            ocr-sources
+          key: ocr-${{ matrix.os }}-${{ hashFiles('scripts/build-ocr-engine.sh') }}
+      - name: Build the text recogniser (Linux)
+        if: runner.os == 'Linux' && steps.ocr.outputs.cache-hit != 'true'
+        run: scripts/build-ocr-engine.sh ocr-engine ocr-sources
+      - name: Set up MSYS2 (Windows)
+        if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with:
+          msystem: MINGW64
+          install: >-
+            make diffutils tar xz curl perl
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-pkgconf mingw-w64-x86_64-zlib mingw-w64-x86_64-python
+      - name: Build the media engine (Windows)
+        if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: FILEWIRL_MEDIA_PROFILE="${{ env.FILEWIRL_MEDIA_PROFILE }}" scripts/build-media-engine.sh media-engine media-sources
+      - name: The engine matches the chosen profile
+        run: |
+          EXT=""; [[ "$RUNNER_OS" == Windows ]] && EXT=".exe"
+          python3 scripts/check-media-engine.py "media-engine/filewirl-media$EXT" "$FILEWIRL_MEDIA_PROFILE"
+      - name: Build frontend and engine
+        run: |
+          npm ci --prefix apps/studio --ignore-scripts --no-audit --no-fund
+          npm run build --prefix apps/studio
+          cargo build --locked --release -p filewirl-cli
+          EXT=""; [[ "$RUNNER_OS" == Windows ]] && EXT=".exe"
+          mkdir -p apps/studio/src-tauri/binaries
+          cp "target/release/filewirl$EXT" "apps/studio/src-tauri/binaries/filewirl-engine-${{ matrix.triple }}$EXT"
+          cp "media-engine/filewirl-media$EXT" "apps/studio/src-tauri/binaries/filewirl-media-${{ matrix.triple }}$EXT"
+          if [[ "$RUNNER_OS" == Linux ]]; then cp ocr-engine/filewirl-ocr "apps/studio/src-tauri/binaries/filewirl-ocr-${{ matrix.triple }}"; fi
+      - name: Install the Tauri packager
+        run: npm install --prefix "$RUNNER_TEMP/tauri-cli" @tauri-apps/cli@2.13.1 --ignore-scripts --no-audit --no-fund
+      # With a certificate (docs/releasing.md) installers are signed for
+      # real. On pull requests a throwaway certificate that nothing trusts proves
+      # that every program gets signed; those installers are never uploaded.
+      - name: Choose the Windows signing certificate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CERTIFICATE: ${{ github.event_name == 'workflow_dispatch' && secrets.WINDOWS_CERTIFICATE || '' }}
+          CERTIFICATE_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
+        run: |
+          if ($env:CERTIFICATE) {
+            $pfx = Join-Path $env:RUNNER_TEMP 'certificate.pfx'
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERTIFICATE))
+            $password = ConvertTo-SecureString $env:CERTIFICATE_PASSWORD -AsPlainText -Force
+            $certificate = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+            Remove-Item $pfx
+            $kind = 'trusted'
+          } elseif ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Filewirl CI throwaway' -CertStoreLocation Cert:\CurrentUser\My
+            $kind = 'throwaway'
+          } else {
+            '::notice::No Windows certificate: this installer is unsigned.'
+            exit 0
+          }
+          "FILEWIRL_SIGN_THUMBPRINT=$($certificate.Thumbprint)" >> $env:GITHUB_ENV
+          "FILEWIRL_SIGN_KIND=$kind" >> $env:GITHUB_ENV
+      - name: Build packages
+        working-directory: apps/studio/src-tauri
+        run: |
+          signing=()
+          if [[ -n "${FILEWIRL_SIGN_THUMBPRINT:-}" ]]; then
+            script=$(cygpath -m "$GITHUB_WORKSPACE/scripts/sign-windows.ps1")
+            printf '{"bundle":{"windows":{"signCommand":{"cmd":"pwsh","args":["-NoProfile","-File","%s","%%1"]}}}}' "$script" > "$RUNNER_TEMP/sign.json"
+            signing=(--config "$RUNNER_TEMP/sign.json")
+          fi
+          extra=(); if [[ "$RUNNER_OS" == Linux ]]; then extra=(--config tauri.bundle.linux.conf.json); fi
+          node "$RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build \
+            --config tauri.bundle.conf.json "${extra[@]}" "${signing[@]}" --bundles ${{ matrix.bundles }} --ci
+      - name: Collect artifacts
+        run: |
+          mkdir -p out
+          find target/release/bundle apps/studio/src-tauri/target/release/bundle -type f \
+            \( -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) ! -name 'linuxdeploy*' \
+            -exec cp {} out/ \; 2>/dev/null || true
+          ls -l out
+          test -n "$(ls out)"
+          (cd out && sha256sum * > SHA256SUMS.txt)
+      # Off until SignPath Foundation accepts the project and its settings
+      # exist (docs/releasing.md). It signs the installer; every request waits
+      # for approval on SignPath. Only runs started by hand ask.
+      # Pictures of the installed app and Wirl in real windows, for review. They
+      # show only test files made here. A hosted runner is not a person's
+      # desktop: no compositor, file manager or second monitor is exercised.
+      # Used by the click-through below and by the processing checks after it.
+      - name: Install the verification libraries
+        run: python3 -m venv "$RUNNER_TEMP/verify" && "$RUNNER_TEMP/verify/${{ runner.os == 'Windows' && 'Scripts/python' || 'bin/python' }}" -m pip install -q $VERIFY_LIBRARIES
+      # The installed window itself, clicked through WebDriver: first launch,
+      # every tool's screen, real jobs and the Wirl menu.
+      - name: Install the window driver
+        if: runner.os == 'Linux'
+        run: cargo install tauri-driver --version 2.0.6 --locked
+      - name: Click through the installed app (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 60
+        run: |
+          sudo apt-get install -y ./out/*.deb webkit2gtk-driver
+          code=0; for round in 1 2 3 4; do echo "round $round"; xvfb-run -a -s "-screen 0 1280x900x24" dbus-run-session -- "$RUNNER_TEMP/verify/bin/python" scripts/test-desktop-ui.py --app /usr/bin/filewirl-studio --shots screens-ui || code=1; done
+          exit $code
+      - name: Click through the installed app (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 60
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem out/*-setup.exe | Select-Object -First 1).FullName
+          Start-Process -FilePath $installer -ArgumentList '/S' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Filewirl Studio'
+          Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
+          $env:PYTHONUTF8 = '1'
+          python -m venv "$env:RUNNER_TEMP/ui"
+          & "$env:RUNNER_TEMP/ui/Scripts/python" -m pip install -q playwright==1.55.0 ($env:VERIFY_LIBRARIES -split ' ')
+          $code = 0
+          foreach ($round in 1..4) {
+            Write-Host "round $round"
+            & "$env:RUNNER_TEMP/ui/Scripts/python" scripts/test-desktop-ui.py --app "$dir\filewirl-studio.exe" --shots screens-ui
+            if ($LASTEXITCODE -ne 0) { $code = 1 }
+          }
+          Get-Process filewirl-studio -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait
+          exit $code
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: screens-ui-${{ matrix.triple }}
+          path: screens-ui
+          retention-days: 7
