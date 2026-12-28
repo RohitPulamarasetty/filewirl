@@ -142,8 +142,9 @@ def choose():
     """What choosing "Download automatically" writes. Windows: in the page itself."""
     if WIN: return
     if MAC: files = list((HOME / "Library/WebKit" / ID).glob("**/localstorage.sqlite3"))
-    else: files = list(DATA.glob("**/tauri_localhost_0.localstorage"))
-    assert files, "the app has kept nothing yet"
+    else: files = [*DATA.glob("**/*.localstorage"), *DATA.glob("**/localstorage.sqlite3")]
+    say("its settings:", files)
+    assert files, [str(p) for d in (HOME / ".local/share", HOME / ".cache") for p in d.glob("**/*") if "filewirl" in str(p)][:60]
     for f in files:
         db = sqlite3.connect(f)
         for k, v in WANT.items(): db.execute("INSERT OR REPLACE INTO ItemTable(key,value) VALUES(?,?)", (k, v.encode("utf-16-le")))
@@ -155,7 +156,11 @@ def in_page(script):
     body = json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": script, "returnByValue": True}}).encode(); mask = os.urandom(4)
     s.sendall(b"\x81" + (bytes([0x80 | len(body)]) if len(body) < 126 else b"\xfe" + struct.pack(">H", len(body))) + mask + bytes(c ^ mask[i % 4] for i, c in enumerate(body))); say("page:", s.recv(65536)[2:300]); s.close()
 
-if WIN: os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--remote-debugging-port=9333 --remote-allow-origins=*"
+if WIN:
+    import winreg
+    POLICY = r"Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        with winreg.CreateKey(root, POLICY) as k: winreg.SetValueEx(k, APP.name, 0, winreg.REG_SZ, "--remote-debugging-port=9333 --remote-allow-origins=*")
 install(); assert version() == a.old_version, version(); say("installed the published", version())
 start(); say("started once")
 if WIN: in_page("; ".join(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)})" for k, v in WANT.items()))

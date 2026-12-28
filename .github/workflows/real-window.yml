@@ -25,7 +25,7 @@ jobs:
           gh release download v1.1.0 -D new -p latest.json -p '*.app.tar.gz' -p '*setup.exe' -p '*.AppImage'
           ls -l old new
       - if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -qy libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libfuse2t64 xvfb xfwm4 wmctrl dbus-x11
+        run: sudo apt-get update -q && sudo apt-get install -qy libwebkit2gtk-4.1-0 libayatana-appindicator3-1 $([ "${{ matrix.os }}" = ubuntu-22.04 ] && echo libfuse2 || echo libfuse2t64) xvfb xfwm4 wmctrl dbus-x11
       - run: |
           show=(); [ "$RUNNER_OS" != Linux ] || show=(xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- bash -c 'xfwm4 & sleep 2; exec "$@"' x)
           py=python3; [ "$RUNNER_OS" != Windows ] || py=python
