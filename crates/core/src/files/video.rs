@@ -713,6 +713,20 @@ fn job_for(ctx: &Context, inputs: &[&Path], to: Option<&str>, codec: Codec) -> R
         .iter()
         .map(|i| missing_codecs(i, &decoders, sound))
         .collect();
+    // Windows' H.264 encoder can't go as low as a chosen quality, bitrate or
+    // size may ask: Smaller and High come out nearly alike. An installed FFmpeg with x264 can, so it does those jobs.
+    let rate_chosen = o.quality.is_some() || o.video_bitrate.is_some() || o.target_bytes.is_some();
+    if rate_chosen
+        && codec == Codec::Usual
+        && let Some(t @ ("mp4" | "mov" | "m4v")) = to
+        && h264(&engine_encoders(&engine)) == Some("h264_mf")
+        && let Some(ffmpeg) = system_ffmpeg()
+        && h264(&ffmpeg.encoders()) == Some("libx264")
+        && ffmpeg.writes(t)
+        && inputs.iter().all(|i| ffmpeg.opens(i, sound))
+    {
+        return Ok(Job::system(ffmpeg, inputs));
+    }
     if missing.iter().all(Vec::is_empty) && bundled_writes {
         return Ok(Job::bundled(engine, inputs));
     }
@@ -1113,10 +1127,42 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
         )?;
         verify(ctx, staged.path(), to)?;
         note_dropped_tracks(ctx, done, input, to);
+        if let Some(asked) = o.video_bitrate.filter(|_| to != "gif") {
+            let bytes = std::fs::metadata(staged.path())?.len();
+            let sound = o.mute != Some(true);
+            if let Some(got) = overshoot(bytes, seconds, sound, asked) {
+                let windows = plan.codec == Codec::Usual
+                    && matches!(to, "mp4" | "mov" | "m4v")
+                    && h264(&job.encoders) == Some("h264_mf");
+                done.notices
+                    .push(over_bitrate(&display_name(input), got, asked, windows));
+            }
+        }
         let name = if total == 1 { o.name.clone() } else { None };
         ctx.publish_stage(done, staged, input, to, name.as_deref())?;
     }
     Ok(())
+}
+
+/// The picture's rate in kbps, when it is well above the one asked for. Up to
+/// 192 kbps of the file is taken to be sound, so a small miss is not reported.
+fn overshoot(bytes: u64, seconds: f64, sound: bool, asked: u32) -> Option<u32> {
+    if seconds <= 0.0 {
+        return None;
+    }
+    let picture = bytes as f64 * 8.0 / seconds / 1000.0 - if sound { 192.0 } else { 0.0 };
+    (picture > f64::from(asked) * 1.5).then_some(picture as u32)
+}
+
+fn over_bitrate(name: &str, got: u32, asked: u32, windows: bool) -> String {
+    format!(
+        "{name} came out at about {got} kbps, more than the {asked} you chose. {}",
+        if windows {
+            "Windows' video encoder doesn't go that low for this picture. A smaller resolution helps, or install FFmpeg (for example `winget install ffmpeg`)."
+        } else {
+            "A smaller resolution or fewer frames a second bring it down."
+        }
+    )
 }
 
 /// One video to be saved under a size.
@@ -2039,6 +2085,19 @@ mod tests {
     use crate::files::tests_support::{request, run};
     use image::{Rgba, RgbaImage};
     use std::path::PathBuf;
+
+    #[test]
+    fn a_missed_bitrate_is_reported() {
+        // 3 s at 3,038 kbps where 300 was asked, as Windows' encoder wrote it.
+        assert_eq!(overshoot(1_139_413, 3.0, false, 300), Some(3038));
+        assert_eq!(overshoot(1_139_413, 3.0, true, 300), Some(2846));
+        // Within half as much again, or without a length, nothing is said.
+        assert_eq!(overshoot(1_139_413, 3.0, false, 2100), None);
+        assert_eq!(overshoot(1_139_413, 0.0, false, 300), None);
+        let said = over_bitrate("clip.mp4", 3038, 300, true);
+        assert!(said.contains("3038 kbps") && said.contains("300") && said.contains("Windows"));
+        assert!(!over_bitrate("clip.mp4", 900, 300, false).contains("Windows"));
+    }
 
     /// Two seconds of numbered pictures at the 25 per second they're read at.
     fn pictures(dir: &Path) -> PathBuf {

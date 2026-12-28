@@ -186,6 +186,17 @@ jobs:
           exit $failed
       # Last on purpose: with FFmpeg and libjxl installed the engine behaves differently, so
       # every other step above runs without them. These rows are skipped without them.
+      - name: Rows that need an installed FFmpeg (Windows and macOS)
+        if: runner.os != 'Linux'
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            choco install ffmpeg -y --no-progress
+            # The program itself, not Chocolatey's stand-in for it.
+            ff=$(find /c/ProgramData/chocolatey/lib/ffmpeg -name ffmpeg.exe | head -1); ff=$(cygpath -m "$ff")
+          else
+            brew install ffmpeg; ff=$(command -v ffmpeg)
+          fi
+          "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --ffmpeg "$ff" --only "FFmpeg" --json "$RUNNER_TEMP/settings-ffmpeg.json"
       - name: Rows that need an installed FFmpeg or libjxl (Linux)
         if: runner.os == 'Linux'
         run: |
