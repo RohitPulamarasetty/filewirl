@@ -17,6 +17,7 @@ import base64
 import http.client
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -123,6 +124,16 @@ class Window:
         steps += [{"type": "pointerUp", "button": 0}]
         call("POST", self.base + "/actions", {"actions": [{"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"}, "actions": steps}]})
 
+    def press(self, x, y):
+        """Puts the pointer down at (x, y) and leaves it down until release()."""
+        self.pointer({"type": "pointerMove", "duration": 0, "x": int(x), "y": int(y), "origin": "viewport"}, {"type": "pointerDown", "button": 0})
+
+    def release(self):
+        self.pointer({"type": "pointerUp", "button": 0})
+
+    def pointer(self, *steps):
+        call("POST", self.base + "/actions", {"actions": [{"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"}, "actions": list(steps)}]})
+
     def type_into(self, css, text):
         self.reveal(css)
         element = self.find(css)
@@ -168,7 +179,6 @@ class Window:
 class WebView2Window(Window):
     """The same window, driven over WebView2's DevTools port (Windows)."""
 
-    PORT = 9333
     NAMES = {CONTROL: "Control", ENTER: "Enter"}
     playwright = None
 
@@ -177,11 +187,17 @@ class WebView2Window(Window):
 
         if WebView2Window.playwright is None:
             WebView2Window.playwright = sync_playwright().start()
+        # A port of its own for every start. The browser tries to open it once, so one the
+        # window before still held would leave this window running but out of reach.
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        webview_debugging(port)
         self.process = subprocess.Popen([args.app, *(str(a) for a in arguments)])
         end = time.time() + 45
         while True:
             try:
-                self.browser = self.playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{self.PORT}", timeout=5000)
+                self.browser = self.playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{port}", timeout=5000)
                 # The Wirl wheel is loaded ahead of time as a hidden page of its own.
                 pages = [p for p in self.browser.contexts[0].pages if p.url not in ("", "about:blank")]
                 studio = [p for p in pages if not p.url.endswith("/wirl.html")]
@@ -203,7 +219,16 @@ class WebView2Window(Window):
         # Closing the window only hides it to the tray, so end the process tree.
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.process.pid)], capture_output=True)
         subprocess.run(["taskkill", "/F", "/T", "/IM", Path(args.app).name], capture_output=True)
-        time.sleep(3)
+        import psutil
+
+        # Its browser processes share one profile, which the next window needs to itself.
+        name = f"--webview-exe-name={Path(args.app).name}"
+        end = time.time() + 30
+        while left := [p.pid for p in psutil.process_iter(["name", "cmdline"])
+                       if p.info["name"] == Path(args.app).name or name in (p.info["cmdline"] or [])]:
+            if time.time() > end:
+                raise RuntimeError(f"the closed window's processes are still running: {left}")
+            time.sleep(0.2)
 
     def js(self, script, *values):
         # A page that is still committing its document (the wheel window just opened, or the
@@ -232,6 +257,13 @@ class WebView2Window(Window):
         self.page.mouse.down()
         for px, py in path:
             self.page.mouse.move(px, py, steps=3)
+        self.page.mouse.up()
+
+    def press(self, x, y):
+        self.page.mouse.move(x, y)
+        self.page.mouse.down()
+
+    def release(self):
         self.page.mouse.up()
 
     def type_into(self, css, text):
@@ -393,6 +425,35 @@ def job(tool, names, expect_suffix, name=None, prepare=None, verify=None):
             raise RuntimeError(f"script errors during the job: {errors}")
 
     check(name or f"job-{tool}", work, ["--open", tool, *(folder / n for n in names)])
+
+
+def press_after_done():
+    """A press that begins while the button says Done and ends after its label is back runs the tool again."""
+    folder = Path(tempfile.mkdtemp(prefix="filewirl-ui-"))
+    FIXTURES["data.json"](folder / "data.json")
+    shown = f"[...document.querySelectorAll('{RUN}')].find(b => b.offsetParent)"
+    done = f"return !!({shown})?.classList.contains('is-done')"
+
+    def work(window):
+        ready(window)
+        window.until("an enabled run button", f"return !!({shown}) && !({shown}).disabled", 60)
+        window.js(f"({shown}).setAttribute('data-ui-test', '1')")
+        window.click("button[data-ui-test]")
+        window.until("Done on the button", done, 60)
+        x, y = window.js(f"const r = ({shown}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]")
+        window.press(x, y)
+        if not window.js(done):
+            raise RuntimeError("the press came after the button had stopped saying Done, so this shows nothing")
+        window.until("the button's own label", done.replace("!!", "!"))
+        before = listing(folder)
+        window.release()
+        end = time.time() + 30
+        while listing(folder) == before:
+            if time.time() > end:
+                raise RuntimeError("the press did nothing: no second file was made")
+            time.sleep(0.3)
+
+    check("press-after-done", work, ["--open", "data-convert", folder / "data.json"])
 
 
 def png(path):
@@ -563,20 +624,18 @@ def wirl_handoff():
         check("wirl-mixed-category", lambda window: work(window, True), ["--wirl", report, photo])
 
 
-def webview_debugging(on):
-    """WebView2 ignores per-user overrides in elevated processes, as CI's are."""
+def webview_debugging(port):
+    """Set the DevTools port of the next window, or None to remove it. WebView2 ignores per-user overrides in elevated processes, as CI's are."""
     import winreg
 
     key_path = r"SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
     with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, key_path, 0, winreg.KEY_SET_VALUE) as key:
-        if on:
-            winreg.SetValueEx(key, Path(args.app).name, 0, winreg.REG_SZ, f"--remote-debugging-port={WebView2Window.PORT}")
+        if port:
+            winreg.SetValueEx(key, Path(args.app).name, 0, winreg.REG_SZ, f"--remote-debugging-port={port}")
         else:
             winreg.DeleteValue(key, Path(args.app).name)
 
 
-if WINDOWS:
-    webview_debugging(True)
 driver = None if WINDOWS else subprocess.Popen(["tauri-driver", "--port", "4444"])
 try:
     time.sleep(3)
@@ -595,6 +654,7 @@ try:
     job("archive-create", ["notes.md", "table.csv"], ".zip")
     # A damaged picture in a batch must not stop the healthy one.
     job("convert", ["damaged.avif", "photo one.png"], "", name="job-damaged-picture")
+    press_after_done()
     for tool, names, steps, suffix, verify in new_tools.JOBS:
         job(tool, names, suffix, name=f"new-{tool}", prepare=steps, verify=verify)
     wirl()
@@ -603,7 +663,7 @@ finally:
     if driver:
         driver.terminate()
     if WINDOWS:
-        webview_debugging(False)
+        webview_debugging(None)
 
 print(f"\n{len(problems)} problems")
 for problem in problems:
