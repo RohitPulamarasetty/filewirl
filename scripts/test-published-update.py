@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 WIN, MAC = os.name == "nt", sys.platform == "darwin"
-ID = "io.github.rohitpulamarasetty.filewirl.studio"
+ID = "io.github.rohitpulamarasetty.filewirl.studio" + (".dev" if sys.platform == "darwin" else "")
 REPO = "/RohitPulamarasetty/filewirl"
 HOME = Path.home()
 WANT = {"filewirl-update-mode": "auto", "filewirl-welcomed-v1": "yes"}
