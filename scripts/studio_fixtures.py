@@ -40,6 +40,25 @@ base = _base()
 IMAGE_TOOLS = ("convert compress resize crop rotate adjust enhance watermark canvas metadata redact palette icons").split()
 
 
+def display_p3():
+    """A small Display P3 profile, made here because only macOS comes with one."""
+    fixed = lambda *v: b"".join(struct.pack(">i", round(x * 65536)) for x in v)
+    xyz = lambda *v: b"XYZ \0\0\0\0" + fixed(*v)
+    name = b"Display P3\0"
+    curve = b"curv\0\0\0\0" + struct.pack(">I1024H", 1024, *(
+        round(65535 * (x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4)) for x in (i / 1023 for i in range(1024))))
+    tags = {
+        b"desc": b"desc\0\0\0\0" + struct.pack(">I", len(name)) + name + bytes(78), b"cprt": b"text\0\0\0\0No copyright\0",
+        b"wtpt": xyz(0.9642, 1, 0.8249), b"rXYZ": xyz(0.51512, 0.2412, -0.00105), b"gXYZ": xyz(0.29198, 0.69225, 0.04189),
+        b"bXYZ": xyz(0.1571, 0.06657, 0.78407), b"rTRC": curve, b"gTRC": curve, b"bTRC": curve}
+    table, body, at = b"", b"", 132 + 12 * len(tags)
+    for tag, data in tags.items():
+        table += tag + struct.pack(">II", at + len(body), len(data))
+        body += data + bytes(-len(data) % 4)
+    head = struct.pack(">I4sI4s4s4s12x4s4s", at + len(body), b"\0\0\0\0", 0x02100000, b"mntr", b"RGB ", b"XYZ ", b"acsp", b"\0\0\0\0")
+    return (head.ljust(68, b"\0") + fixed(0.9642, 1, 0.8249)).ljust(128, b"\0") + struct.pack(">I", len(tags)) + table + body
+
+
 class Fixtures:
     def __init__(self, folder, engine):
         self.folder, self.engine = Path(folder), str(engine)
@@ -93,12 +112,11 @@ class Fixtures:
         return self.file("logo clear.png", make)
 
     def wide_colour(self):
-        """A picture tagged with Display P3, where macOS has that profile to copy."""
+        """A picture tagged with Display P3."""
         def make(path):
             image = Image.new("RGB", (600, 400), (240, 60, 40))
             ImageDraw.Draw(image).rectangle([0, 0, 300, 400], fill=(30, 220, 90))
-            profile = Path("/System/Library/ColorSync/Profiles/Display P3.icc")
-            image.save(path, quality=95, **({"icc_profile": profile.read_bytes()} if profile.is_file() else {}))
+            image.save(path, quality=95, icc_profile=display_p3())
         return self.file("wide colour.jpg", make)
 
     def gif(self):
@@ -239,14 +257,18 @@ class Fixtures:
             path.write_bytes(self.tool("audio-tags", [made], options={"tags": {"title": "Harbour", "artist": "Keepers", "album": "Coast"}})[0].read_bytes())
         return self.file("song.mp3", make)
 
-    def clip(self, name="holiday clip.mp4", seconds=4):
+    def clip(self, name="holiday clip.mp4", seconds=4, size=(640, 360)):
         """A film with sound, so every audio setting has something to work on."""
         def make(path):
-            silent = base.video(path.with_name("silent " + path.name), seconds, (640, 360))
+            silent = base.video(path.with_name("silent " + path.name), seconds, size)
             made = self.tool("video-add-audio", [silent, self.sound()], options={})
             path.write_bytes(made[0].read_bytes())
             silent.unlink()
         return self.file(name, make)
+
+    def large_clip(self):
+        """Taller than 480 lines, so the smaller sizes have something to shrink."""
+        return self.clip("large clip.mp4", 2, (960, 540))
 
     def words(self):
         return self.text("words.srt", "1\n00:00:00,250 --> 00:00:01,400\nFirst line\n\n2\n00:00:01,600 --> 00:00:03,000\nSecond café line\n")
@@ -289,8 +311,8 @@ class Fixtures:
             "text-encoding": lambda: [self.text("old note.txt", "café déjà vu\r\nsecond line\r\n".encode("cp1252"))], "base64": lambda: [self.text("tiny.txt", "hello base64\n")],
             "archive-create": lambda: [self.photo(), self.docx(), self.text("long log.txt", "".join(f"{i * 7919 % 10007} line {i}\n" for i in range(20000)))], "archive-extract": lambda: [self.archive()], "archive-test": lambda: [self.archive()], "archive-convert": lambda: [self.archive()],
             "audio-convert": lambda: [self.sound()], "audio-merge": lambda: [self.sound(), self.sound("reply.wav", 2, 660)], "audio-split": lambda: [self.sound()], "audio-tags": lambda: [self.song()],
-            "video-convert": lambda: [self.clip()], "video-split": lambda: [self.clip()], "video-merge": lambda: [self.clip(), self.clip("second clip.mp4", 2)], "video-gif-edit": lambda: [self.gif()],
-            "video-frames": lambda: [self.clip()], "video-audio": lambda: [self.clip()], "video-mute": lambda: [self.clip()], "video-add-audio": lambda: [self.clip(), self.sound()], "media-strip": lambda: [self.song()],
+            "video-convert": lambda: [self.large_clip()], "video-split": lambda: [self.clip("long clip.mp4", 4, (960, 540))], "video-merge": lambda: [self.large_clip(), self.clip("second clip.mp4", 2)], "video-gif-edit": lambda: [self.gif()],
+            "video-frames": lambda: [self.large_clip()], "video-audio": lambda: [self.clip()], "video-mute": lambda: [self.clip()], "video-add-audio": lambda: [self.clip(), self.sound()], "media-strip": lambda: [self.song()],
             "checksum": lambda: [self.photo(), self.docx()], "file-hashes": lambda: [self.photo(), self.docx()], "hash-verify": lambda: [self.sums(), self.photo()],
             "duplicates": lambda: [self.photo(), self.file("copy of harbour.jpg", lambda p: p.write_bytes(self.photo().read_bytes())), self.file("smaller harbour.png", lambda p: Image.open(self.photo()).resize((600, 400)).save(p)), self.docx()],
             "file-compare": lambda: [self.text("first draft.txt", "one\ntwo\nthree\nFour five\n"), self.text("second draft.txt", "one\n2\nTHREE\nFour  five\n")],

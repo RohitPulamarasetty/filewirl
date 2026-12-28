@@ -232,6 +232,14 @@ class Tool:
         if not wrong and steady:
             self.prepare()
             wrong = [f"after Reset the file is not the first one: {d}" for d in self.same(first, self.run())]
+            if wrong:
+                # A system's video encoder can make a few slightly different files from the same settings.
+                # Then both sides make several: a setting left behind gives no file in common.
+                after = [self.run() for _ in range(4)]
+                self.open()
+                fresh = [first] + [self.run() for _ in range(4)]
+                if any(not self.same(a, b) for a in after for b in fresh):
+                    self.record["varies"], wrong = wrong[:3], []
         if wrong:
             self.record["problems"].append(f"Reset after a run: {'; '.join(wrong[:4])}")
 
@@ -318,7 +326,12 @@ class Tool:
             if lead and k == lead[0]:
                 continue
             try:
+                if lead:  # The last Reset took this setting away again.
+                    self.change(*lead[:3])
+                    self.expand()
                 choices = self.options(c)
+                if lead and (wrong := self.reset()):
+                    self.record["problems"].append(f"Reset after {lead[3]}: {'; '.join(wrong[:4])}")
             except AssertionError as e:
                 self.record["tested"].append({"control": c["name"], "kind": c["kind"], "to": "", "flag": str(e)[:200]})
                 self.open()
