@@ -1811,7 +1811,7 @@
     {/snippet}
     {#snippet wsFooter()}
     {#if !editing}
-        <ToolActionBar failure={error} primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={documents.length} outputSummary={saved?.name ?? (mode === "pdf-merge" ? `${plural(documents.reduce((total, doc) => total + doc.info.pages, 0), "page")} in the result` : "")} {status} problem={saved ? "" : problem} progress={stage === "writing" || stage === "fitting" ? completed : 0} progressMax={(stage === "writing" || stage === "fitting") && total > 1 ? total : 0} progressLabel={stage === "fitting" ? "Pages placed" : "Files written"} onprimary={save} oncancel={cancel} />
+        <ToolActionBar tool={mode} failure={error} primaryLabel={runLabel} primaryDisabled={!!problem} {busy} count={documents.length} outputSummary={saved?.name ?? (mode === "pdf-merge" ? `${plural(documents.reduce((total, doc) => total + doc.info.pages, 0), "page")} in the result` : "")} {status} problem={saved ? "" : problem} progress={stage === "writing" || stage === "fitting" ? completed : 0} progressMax={(stage === "writing" || stage === "fitting") && total > 1 ? total : 0} progressLabel={stage === "fitting" ? "Pages placed" : "Files written"} onprimary={save} oncancel={cancel} />
     {/if}
     {/snippet}
   </ToolWorkspace>

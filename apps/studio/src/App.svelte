@@ -3554,7 +3554,7 @@
             </SettingsPanel>
           {/snippet}
           {#snippet wsFooter()}
-            <ToolActionBar failure={error} partialNote={failures.length ? status : ""}
+            <ToolActionBar tool={imageToolId} failure={error} partialNote={failures.length ? status : ""}
               count={files.length}
               outputSummary={imageToolId === "palette" ? "Colour palette · Preview only" : `${formatLabels[format]} · ${outputMode === 'folder' ? 'Chosen folder' : 'Original folder'}`}
               {status}
