@@ -87,7 +87,7 @@ jobs:
           npm ci --prefix apps/studio --ignore-scripts --no-audit --no-fund
           npm run build --prefix apps/studio
           npm ci --prefix website --ignore-scripts --no-audit --no-fund
-          cd website && npx playwright install --with-deps chromium webkit
+          bash scripts/ci-browser.sh chromium webkit
       # Previews of combined, split and marked pages are compared with the engine's own geometry.
       - name: Build the engine
         run: |
@@ -132,7 +132,7 @@ jobs:
           npm ci --prefix apps/studio --ignore-scripts --no-audit --no-fund
           npm run build --prefix apps/studio
           npm ci --prefix website --ignore-scripts --no-audit --no-fund
-          cd website && npx playwright install --with-deps webkit
+          bash scripts/ci-browser.sh webkit
       - name: Every tool at this size
         run: |
           part() { FILEWIRL_ONLY=$(python3 -c "import json; print(','.join([t['id'] for t in json.load(open('apps/studio/src/toolRegistry.json'))][$1::3]))") node scripts/check-tool-screens.mjs > "$RUNNER_TEMP/part-$1.log" 2>&1; }

@@ -50,8 +50,7 @@ jobs:
       - name: Install browser test tooling
         run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
       - name: Install Chromium
-        working-directory: website
-        run: npx playwright install --with-deps chromium
+        run: bash scripts/ci-browser.sh chromium
       - name: Browser interaction and accessibility checks
         run: npm test --prefix website
   visual-review:
@@ -69,7 +68,7 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
-      - run: npx --prefix website playwright install --with-deps chromium
+      - run: bash scripts/ci-browser.sh chromium
       - name: All routes, both themes, viewport screenshot and layout checks
         env:
           WIDTHS: ${{ matrix.width }}
@@ -108,7 +107,7 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci --prefix website --ignore-scripts --no-audit --no-fund
-      - run: npx --prefix website playwright install --with-deps ${{ matrix.browser }}
+      - run: bash scripts/ci-browser.sh ${{ matrix.browser }}
       - name: Cross-browser route families, both themes
         env:
           BROWSER: ${{ matrix.browser }}
