@@ -105,6 +105,7 @@ jobs:
       matrix:
         os: [ubuntu-22.04, ubuntu-24.04]
         manager: [thunar, nautilus, pcmanfm-qt, dolphin]
+        include: [{ manager: dolphin, icons: breeze-icon-theme }]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -116,7 +117,7 @@ jobs:
           name: app-Linux
           path: app
       - run: |
-          bash scripts/ci-apt.sh --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 xvfb xfwm4 xdotool dbus-x11 imagemagick x11-xserver-utils python3-pil adwaita-icon-theme gvfs ${{ matrix.manager }} ${{ matrix.manager == 'dolphin' && 'breeze-icon-theme' || '' }}
+          bash scripts/ci-apt.sh --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 xvfb xfwm4 xdotool dbus-x11 imagemagick x11-xserver-utils python3-pil adwaita-icon-theme gvfs ${{ matrix.manager }} ${{ matrix.icons }}
           chmod +x app/*
       - name: Hold Shift and drag
         run: |
