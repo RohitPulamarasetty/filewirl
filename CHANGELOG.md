@@ -34,7 +34,7 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - On Linux, another program could stop Filewirl's notifications until a restart, through a flaw in the `zbus` library (RUSTSEC-2026-0724). The library is updated to a fixed version. See the [security notes](docs/security.md).
 
 ### Fixed
-- On Windows, an MP4 could come out at up to ten times the bitrate you chose, without a word. An installed FFmpeg with x264 now does those jobs and keeps to it. Without one, Windows' own encoder still can't go very low, and the result says what rate it reached.
+- On Windows, an MP4 could come out at up to ten times the bitrate you chose, without a word, and Smaller could be nearly as large as High. An installed FFmpeg with x264 now does those jobs and keeps to it. Without one, Windows' own encoder still can't go very low, and the result says what rate it reached.
 - A tool opened right after Filewirl starts stays open, with the files chosen in it. The app could go back to Home and forget them once it had finished starting.
 - A preview of edits that is interrupted, for example while the app is still starting, is made again. It could stay missing until a setting was changed.
 - Pressing ⌘+ or ⌘− (Ctrl on Windows and Linux) quickly changes the interface size by every press. A late answer could undo a step.
