@@ -34,6 +34,8 @@ TOOLS = json.loads((ROOT / "apps/studio/src/toolRegistry.json").read_text())
 INVENTORY_FILE = Path(__file__).with_name("studio_settings.json")
 INVENTORY = json.loads(INVENTORY_FILE.read_text("utf-8")) if INVENTORY_FILE.exists() else {}
 SKIP = re.compile(r"^(Reset|Save these settings as a look|Delete the look|Hide settings|Close (settings|result)|What else|Which videos|Details|Advanced|Export options)")
+# With --limits only number fields are tried, at the lowest and highest value the page allows.
+LIMITS = False
 # Steps that give a tool what it cannot start without.
 NEEDS = {
     "pdf-extract": lambda s: s.press("Page 3: source", "main"),
@@ -50,7 +52,7 @@ NEEDS = {
     "barcode-create": lambda s: s.fill("Text or number", "ABC-123"),
     "pdf-unlock": lambda s: (s.fill("Password", "open-me", "main"), s.press(re.compile("^(Unlock|Open)$"), "main")) if not s.js("!!document.querySelector('.tool-action-bar')") else None,
     "file-split": lambda s: (s.press("KB", "settings", exact=True) if s.find("KB", "settings", exact=True) else None, s.fill("Part size", "0.1", exact=True)),
-    "pdf-image-watermark": lambda s: s.give_picture("PNG, JPEG or WebP", s.fixtures.logo()),
+    "pdf-image-watermark": lambda s: s.give_picture("PNG, JPEG or WebP", s.fixtures.on_white()),
     "pdf-sign": lambda s: s.press("Date", "settings", exact=True, kinds=["toggle"]),
 }
 # Tools whose answer is on the page, not in a file.
@@ -140,6 +142,9 @@ class Tool:
     def open(self):
         self.s.fresh()
         self.s.open(self.title)
+        if self.id == "batch-rename":  # it may have renamed the originals, as asked: they are made again
+            for name in [n for n in self.fx.cache if not (self.fx.folder / n).exists()]:
+                del self.fx.cache[name]
         files = self.fx.for_tool(self.id)
         if files:
             self.s.pick(files)
@@ -269,6 +274,8 @@ class Tool:
             self.idle.setdefault(key(c), (label(c), kind, c["why"]))
             return []
         self.tried.add(key(c))
+        if LIMITS and kind != "number":
+            return [("click", None)] if kind in ("switch", "radio") and str(state).lower() != "true" else []
         if kind in ("switch", "checkbox"):
             return [("click", None)]
         if kind in ("radio", "toggle", "tab"):
@@ -278,14 +285,16 @@ class Tool:
             step = float(c["step"]) if c["step"] and c["step"] != "any" else 1
             now = float(state or 0)
             middle = low + round((high - low) * 0.3 / step) * step
-            if kind == "number" and (typed := studio_expected.value_for(self.id, c["name"])):
+            if kind == "number" and not LIMITS and (typed := studio_expected.value_for(self.id, c["name"])):
                 return [("set", typed)] if typed != str(state) else []
             if abs(middle - now) < step:
                 middle = low + round((high - low) * 0.6 / step) * step
+            if LIMITS:
+                return [("set", f"{v:.12g}") for v in (low, high) if v != now and abs(v) < 1e6]
             values = [middle] if high - low > 1e4 else [low, middle, high] if kind == "range" else [middle]
             if high > 5000 and now:
                 values = [max(low, round(now * 0.6)), round(now * 1.4)]
-            return [("set", f"{v:g}") for v in dict.fromkeys(values) if v != now]
+            return [("set", f"{v:.12g}") for v in dict.fromkeys(values) if v != now]
         if kind == "combobox":
             self.shut()
             self.expand()
@@ -431,6 +440,9 @@ class Tool:
 
     def judge(self):
         """Every flag needs a reason written down beforehand; the rest are problems."""
+        if LIMITS:
+            self.record["problems"] = [f"{e['control']} = {e['to']}{' after ' + e['after'] if e.get('after') else ''}: {e['flag']}" for e in self.record["tested"] if e["kind"] == "number" and e.get("flag", "").startswith(("refused", "failed"))]
+            return
         self.record["tested"] += [{"control": name, "kind": kind, "to": "", "flag": f"never on: {why}"} for k, (name, kind, why) in self.idle.items() if k not in self.tried]
         self.record["controls"] = found = sorted({f"{e['kind']} {e['control']}" for e in self.record["tested"]})
         known = INVENTORY.get(self.id)
@@ -482,11 +494,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", required=True)
     parser.add_argument("--tools")
+    parser.add_argument("--limits", action="store_true", help="only number fields, at both ends of what the page allows: none may be refused or fail")
     parser.add_argument("--part", default="1/1", help="2/4 runs every fourth tool, from the second")
     parser.add_argument("--port", type=int, default=4590)
     parser.add_argument("--work", required=True)
     parser.add_argument("--report", required=True)
     args = parser.parse_args()
+    global LIMITS
+    LIMITS = args.limits
     app = Path(args.app)
     fixtures = Fixtures(Path(args.work) / "files", beside(app, "filewirl-engine"))
     chosen = args.tools.split(",") if args.tools else [t["id"] for t in TOOLS]

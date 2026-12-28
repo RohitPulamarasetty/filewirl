@@ -65,7 +65,7 @@ def media(path):
         streams = [{"type": s.type, "codec": s.codec_context.name if s.codec_context else "?", "profile": getattr(s.codec_context, "profile", None) if s.type != "subtitle" else None, "language": s.metadata.get("language"), "disposition": str(s.disposition) if hasattr(s, "disposition") else None} for s in box.streams]
         tags = {k: v for k, v in box.metadata.items() if k not in ("creation_time", "encoder")}
         seconds = round((box.duration or 0) / av.time_base, 1)
-        rate = box.bit_rate
+        held = 0
         looks = hashlib.sha256()
         for i, stream in enumerate(box.streams):
             if stream.type == "video":
@@ -80,8 +80,12 @@ def media(path):
                 if packet.size:
                     words.setdefault(packet.stream_index, []).append([round(float(packet.pts * packet.time_base), 2), bytes(packet).decode("utf-8", "replace")[:60]])
             box.seek(0)
-        for frame in box.decode(*[s for s in box.streams if s.type in ("video", "audio")]):
-            looks.update(bytes(frame.planes[0]))
+        for packet in box.demux(*[s for s in box.streams if s.type in ("video", "audio")]):
+            held += packet.size
+            for frame in packet.decode():
+                looks.update(bytes(frame.planes[0]))
+        # Of the sound and pictures alone: a short file's own headers would count as much.
+        rate = round(held * 8 * av.time_base / box.duration) if box.duration else None
     return {"streams": streams, "tags": tags, "seconds": seconds, "rate": rate, "decoded": looks.hexdigest()[:12], "words": words, "bytes": path.stat().st_size}
 
 

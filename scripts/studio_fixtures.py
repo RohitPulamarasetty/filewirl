@@ -11,6 +11,7 @@ import io
 import json
 import math
 import os
+import random
 import struct
 import subprocess
 import sys
@@ -112,6 +113,8 @@ class Fixtures:
             grain = Image.merge("RGB", [Image.effect_noise(size, 90) for _ in range(3)])
             exif = Image.Exif()
             exif[0x010F], exif[0x013B], exif[0x8298], exif[0x010E] = "Example", "Alex Morgan", "2026 Alex Morgan", "The harbour"
+            exif.get_ifd(0x8769)[0x9003] = "2026:05:02 06:12:44"
+            exif.get_ifd(0x8825).update({1: "N", 2: (12.0, 58.0, 17.0), 3: "E", 4: (77.0, 35.0, 40.0)})
             Image.blend(image, grain, 0.35).save(path, quality=95, exif=exif, icc_profile=display_p3())
         return self.file(name, make)
 
@@ -177,6 +180,17 @@ class Fixtures:
                     writer.add_outline_item(f"Chapter {label}", i)
             writer.write(path)
         return self.file(name, make)
+
+    def illustrated_report(self):
+        """The report with a picture of about 20 KB on every page, so a size limit has something to split."""
+        def make(path):
+            writer = PdfWriter(clone_from=self.report())
+            for i, page in enumerate(writer.pages):
+                some, held = random.Random(i), io.BytesIO()
+                Image.frombytes("L", (140, 140), some.randbytes(140 * 140)).save(held, "PDF")
+                page.merge_page(PdfReader(held).pages[0])
+            writer.write(path)
+        return self.file("illustrated report.pdf", make)
 
     def scan(self):
         def make(path):
@@ -291,6 +305,15 @@ class Fixtures:
                 w.writeframes(b"".join(struct.pack("<hh", *(int(level * math.sin(2 * math.pi * f * i / 44100)) for f in (pitch, pitch * 1.5))) for i in range(int(44100 * seconds))))
         return self.file(name, make)
 
+    def steady(self, name="steady.wav", seconds=4, seed=1):
+        """Even noise, which uses all of the bitrate it is given; an encoder spends less on a pure tone."""
+        def make(path):
+            some = random.Random(seed)
+            with wave.open(str(path), "wb") as w:
+                w.setnchannels(2); w.setsampwidth(2); w.setframerate(44100)
+                w.writeframes(b"".join(struct.pack("<hh", some.randint(-8000, 8000), some.randint(-8000, 8000)) for _ in range(int(44100 * seconds))))
+        return self.file(name, make)
+
     def pauses(self):
         """Speech-like tones with quiet stretches of several lengths and depths, each found by other silence settings."""
         def make(path):
@@ -380,7 +403,8 @@ class Fixtures:
         return {
             "split": lambda: [self.cutout()], "animation": lambda: [self.gif()],
             "pdf-merge": lambda: [self.report(), self.report("appendix.pdf", ("Appendix one", "Appendix two"))],
-            "pdf-fill": lambda: [self.form()], "pdf-unlock": lambda: [self.locked()], "pdf-repair": lambda: [self.broken_pdf()],
+            "pdf-redact": lambda: [self.report("contacts.pdf", ("Alpha page", "Write to alex@example.org", "Call 020 7946 0958", "Card 4111 1111 1111 1111", "Page of pageants"))],
+            "pdf-split": lambda: [self.illustrated_report()], "pdf-fill": lambda: [self.form()], "pdf-unlock": lambda: [self.locked()], "pdf-repair": lambda: [self.broken_pdf()],
             "ocr": lambda: [self.file("letter scan.pdf", words_picture), self.file("receipt photo.jpg", lambda p: words_picture(p, ("Corner Cafe", "Two coffees 7.50", "Paid by card")))],
             "pdf-compress": lambda: [self.scan()], "pdf-target-size": lambda: [self.scan()],
             "document-convert": lambda: [self.docx()], "document-merge": lambda: [self.docx(), self.slides(), self.text("notes.md", "# Notes\n\nBody of the notes\n")],
@@ -390,7 +414,7 @@ class Fixtures:
             "data-convert": lambda: [self.text("people.json", '[{"name":"Ada","age":36,"likes":["maps","tea"]},{"name":"Bo","age":41,"likes":["rain"]}]')], "data-format": lambda: [self.text("config.json", '{"b":1,"a":["x","y"],"c":{"d":null}}')],
             "text-encoding": lambda: [self.text("old note.txt", "café déjà vu\r\nsecond line\r\n".encode("cp1252"))], "base64": lambda: [self.text("tiny.txt", "hello base64\n")],
             "archive-create": lambda: [self.photo(), self.docx(), self.text("long log.txt", "".join(f"{i * 7919 % 10007} line {i}\n" for i in range(20000)))], "archive-extract": lambda: [self.archive()], "archive-test": lambda: [self.archive()], "archive-convert": lambda: [self.archive()],
-            "audio-convert": lambda: [self.pauses()], "audio-merge": lambda: [self.sound(), self.sound("reply.wav", 2, 660)], "audio-split": lambda: [self.sound()], "audio-tags": lambda: [self.song()],
+            "audio-convert": lambda: [self.pauses()], "audio-merge": lambda: [self.steady(), self.steady("reply.wav", 2, 2)], "audio-split": lambda: [self.steady()], "audio-tags": lambda: [self.song()],
             "video-convert": lambda: [self.large_clip()], "video-split": lambda: [self.clip("long clip.mp4", 4, (960, 540))], "video-merge": lambda: [self.large_clip(), self.clip("second clip.mp4", 2)], "video-gif-edit": lambda: [self.film_gif()],
             "video-frames": lambda: [self.large_clip()], "video-audio": lambda: [self.film_with_pauses()], "video-mute": lambda: [self.clip()], "video-add-audio": lambda: [self.clip(), self.sound()], "media-strip": lambda: [self.album_song()],
             "checksum": lambda: [self.photo(), self.docx()], "file-hashes": lambda: [self.photo(), self.docx()], "hash-verify": lambda: [self.sums(), self.photo()],

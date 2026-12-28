@@ -15,12 +15,15 @@
     if (e.getAttribute("aria-label")) return e.getAttribute("aria-label").trim();
     if (by) return by.split(/\s+/).map((id) => text(document.getElementById(id))).join(" ").trim();
     if (e.labels?.length) return text(e.labels[0]) || e.name;
+    // The − and + beside a number take its name, so each is known apart from the others.
+    const beside = e.tagName === "BUTTON" && e.closest(".stepper-box")?.querySelector("input");
+    if (beside) return `${text(e)} ${name(beside)}`;
     return text(e) || e.title || e.placeholder || "";
   };
   const group = (e) => {
     const g = e.parentElement?.closest("[role=group], [role=radiogroup], [role=toolbar], [role=listbox], fieldset");
     if (!g) return "";
-    return g.getAttribute("aria-label") || (g.getAttribute("aria-labelledby") ? name(g) : text(g.querySelector("legend")));
+    return g.getAttribute("aria-label") || (g.getAttribute("aria-labelledby") ? name(g) : text([...g.children].find((c) => c.tagName === "LEGEND")));
   };
   const kind = (e) => {
     const role = e.getAttribute("role");
@@ -86,6 +89,22 @@
       e.dispatchEvent(new PointerEvent("pointerup", at));
       e.dispatchEvent(new MouseEvent("mouseup", { ...at, detail: 1 }));
       e.click();
+      return true;
+    },
+    /** Draws on a surface with the pointer held down; points are shares of its width and height. */
+    drag(selector, points) {
+      const e = document.querySelector(selector);
+      if (!e) return `nothing to draw on: ${selector}`;
+      e.scrollIntoView({ block: "center" });
+      const r = e.getBoundingClientRect();
+      const send = (type, [x, y], buttons) => e.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, view: window, button: type === "pointermove" ? -1 : 0, buttons, clientX: r.x + x * r.width, clientY: r.y + y * r.height, pointerId: 1, isPrimary: true, pointerType: "mouse" }));
+      // Only a real pointer can be captured, and this one is made here.
+      const capture = e.setPointerCapture;
+      e.setPointerCapture = () => {};
+      send("pointerdown", points[0], 1);
+      for (const point of points.slice(1)) send("pointermove", point, 1);
+      send("pointerup", points.at(-1), 0);
+      e.setPointerCapture = capture;
       return true;
     },
     set(i, value) {
