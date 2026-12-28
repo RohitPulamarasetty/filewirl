@@ -89,7 +89,9 @@ def rules():
     cases = [  # tool, setting, file name, a right result, a wrong one, the result before
         ("video-convert", "Speed / 2× = click", "a.mp4", {**film, "seconds": 2.0}, film, film),
         ("audio-convert", "End = 0:01.5", "a.mp3", {**song, "seconds": 1.5}, song, song),
-        ("audio-convert", "Bitrate = 128 kbps", "a.mp3", song, {**song, "rate": 64000}, song),
+        ("audio-merge", "Bitrate = 128 kbps", "a.mp3", song, {**song, "rate": 64000}, song),
+        ("audio-convert", "Bitrate = 128 kbps", "a.mp3", song, {**song, "rate": 32000}, song),
+        ("audio-convert", "Bitrate = 128 kbps", "a.mp3", song, {**song, "rate": 192000}, song),
         ("audio-convert", "Channels / Mono = click", "a.mp3", {**song, "streams": [{"type": "audio", "channels": 1}]}, song, song),
         ("video-convert", "Frame rate = 24 per second", "a.mp4", film, {**film, "streams": [{"type": "video", "size": (640, 360), "fps": 30}]}, film),
         ("video-convert", "Resolution = Up to 360p", "a.mp4", film, {**film, "streams": [{"type": "video", "size": (1280, 720), "fps": 24}]}, film),
