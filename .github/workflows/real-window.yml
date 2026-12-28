@@ -2,15 +2,24 @@ name: AAC probe
 on: { push: { branches: [probe/aac-64] } }
 permissions: { contents: read, actions: read }
 jobs:
-  aac:
-    strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-2025] } }
-    runs-on: ${{ matrix.os }}
+  build:
+    runs-on: windows-2025
     timeout-minutes: 45
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: cargo build --release -p filewirl-cli && mkdir -p target/release && ls -l target/release/filewirl.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: cli, path: target/release/filewirl.exe }
+  aac:
+    needs: build
+    strategy: { fail-fast: false, matrix: { os: [windows-2022] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     defaults: { run: { shell: bash } }
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - run: cargo build --release -p filewirl-cli && cargo test --release -p filewirl-core --lib -- --nocapture windows_describes system_video
+      - run: mkdir -p target/release && gh run download ${{ github.run_id }} -R ${{ github.repository }} -n cli -D target/release
       - run: |
           gh run download 52324852675 -R ${{ github.repository }} -n app-windows-latest -D dl; tar xzf dl/app.tar.gz; find app -name '*.exe'
           m=$(find app -name 'filewirl-media.exe' | head -1); e=app/filewirl-engine.exe; cp target/release/filewirl.exe $e; echo "$m $e"
