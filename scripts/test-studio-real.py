@@ -387,6 +387,8 @@ def main():
     app = Path(args.app)
     fixtures = Fixtures(Path(args.work) / "files", beside(app, "filewirl-engine"))
     chosen = args.tools.split(",") if args.tools else [t["id"] for t in TOOLS]
+    if unknown := set(chosen) - {t["id"] for t in TOOLS}:
+        parser.error(f"no such tool: {', '.join(sorted(unknown))}")
     part, parts = map(int, args.part.split("/"))
     chosen = chosen[part - 1 :: parts]
     records = []
