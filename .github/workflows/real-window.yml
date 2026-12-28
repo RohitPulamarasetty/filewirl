@@ -29,5 +29,5 @@ jobs:
           py=python3; [ "$RUNNER_OS" != Windows ] || py=python
           "${show[@]}" "$py" -u scripts/test-published-update.py --old old/* --assets new --from 1.0.0 --to 1.1.0 --work work
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: "seen-${{ matrix.os }}", path: "work/*.png", if-no-files-found: ignore }
