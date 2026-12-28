@@ -10,7 +10,7 @@ jobs:
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - run: |
-          gh run download 52324852675 -R ${{ github.repository }} -n app-windows-latest -D app; find app -name '*.exe'
+          gh run download 52324852675 -R ${{ github.repository }} -n app-windows-latest -D dl; tar xzf dl/app.tar.gz; find app -name '*.exe'
           m=$(find app -name 'filewirl-media.exe' | head -1); e=$(find app -name 'filewirl-engine.exe' -o -name 'filewirl.exe' | head -1); echo "$m $e"
           "$m" -hide_banner -h encoder=aac_mf || true
           python - <<'P'
