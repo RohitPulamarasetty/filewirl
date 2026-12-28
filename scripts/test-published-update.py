@@ -62,7 +62,9 @@ class Github(BaseHTTPRequestHandler):
 
 def github():
     ca, key, csr, crt = (W / n for n in ("ca.pem", "k.pem", "r.csr", "c.pem"))
-    run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", W / "cak.pem", "-out", ca, "-subj", "/CN=Update test", "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+    # Its own settings file: some openssl versions add the authority entry themselves, and twice is invalid.
+    (W / "ca.cnf").write_text("[req]\ndistinguished_name=dn\nx509_extensions=ca\nprompt=no\n[dn]\nCN=Update test\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n")
+    run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", W / "cak.pem", "-out", ca, "-config", W / "ca.cnf")
     run("openssl", "req", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", csr, "-subj", "/CN=github.com")
     (W / "ext").write_text("subjectAltName=DNS:github.com,DNS:api.github.com\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\nkeyUsage=digitalSignature,keyEncipherment\n")
     run("openssl", "x509", "-req", "-in", csr, "-CA", ca, "-CAkey", W / "cak.pem", "-CAcreateserial", "-days", "2", "-extfile", W / "ext", "-out", crt)
