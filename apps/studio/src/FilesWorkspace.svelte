@@ -377,8 +377,13 @@
   const askedAudio = invoke<string[]>("audio_outputs").then((list) => { if (Array.isArray(list) && list.length) audioOutputs = list; }).catch(() => {});
 
   /** The only bitrates M4A and AAC can have here; empty when any will do. */
-  let aacBitrates = $state<number[]>([]);
-  void invoke<number[]>("aac_bitrates").then((list) => { if (Array.isArray(list)) aacBitrates = list; }).catch(() => {});
+  let aacLists = $state<number[][]>([]);
+  void invoke<number[][]>("aac_bitrates").then((lists) => { if (Array.isArray(lists)) aacLists = lists; }).catch(() => {});
+  /** In mono the list is shorter. Kept channels are mono when every file is. */
+  const savesMono = $derived(
+    channels === "1" || (channels === "keep" && files.length > 0 && files.every((f) => f.report.details.find(([name]) => name === "Audio")?.[1].endsWith("mono"))),
+  );
+  const aacBitrates = $derived(aacLists[savesMono ? 0 : 1] ?? []);
 
   /** Video formats the engine says it can write; null until it answers. */
   let videoOutputs = $state<string[] | null>(null);

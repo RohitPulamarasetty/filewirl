@@ -210,16 +210,16 @@ fn windows_aac_offered(channels: u16, rate: u32) -> Vec<u32> {
     vec![96, 128, 160, 192]
 }
 
+#[cfg(windows)]
 const WINDOWS_AAC_FORMS: [(u16, u32); 4] = [(1, 44_100), (1, 48_000), (2, 44_100), (2, 48_000)];
 
-/// The bitrates Windows' AAC encoder has whatever the channels and sample rate.
-pub(crate) fn windows_aac_always() -> Vec<u32> {
-    let mut all = WINDOWS_AAC_FORMS
-        .map(|(c, r)| windows_aac_offered(c, r))
-        .into_iter();
-    let first = all.next().unwrap_or_default();
-    all.fold(first, |kept, next| {
-        kept.into_iter().filter(|b| next.contains(b)).collect()
+/// The bitrates Windows' AAC encoder has in mono and in stereo, at either rate.
+pub(crate) fn windows_aac_lists() -> [Vec<u32>; 2] {
+    [1, 2].map(|channels| {
+        let at_48 = windows_aac_offered(channels, 48_000);
+        let mut both = windows_aac_offered(channels, 44_100);
+        both.retain(|kbps| at_48.contains(kbps));
+        both
     })
 }
 
@@ -1320,7 +1320,7 @@ mod tests {
         ] {
             assert_eq!(windows_aac_form(asked.0, asked.1), given, "{asked:?}");
         }
-        assert!(windows_aac_always().contains(&192));
+        assert!(windows_aac_lists().iter().all(|list| list.contains(&192)));
     }
 
     #[test]

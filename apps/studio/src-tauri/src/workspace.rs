@@ -2866,9 +2866,9 @@ fn audio_outputs() -> Vec<&'static str> {
     filewirl_core::files::audio_outputs_with(runner::media_engine().as_deref())
 }
 
-/// The only bitrates M4A and AAC can be saved at here; empty when any can.
+/// The only bitrates M4A and AAC can be saved at here, in mono and in stereo; empty when any can.
 #[tauri::command(async)]
-fn aac_bitrates() -> Vec<u32> {
+fn aac_bitrates() -> [Vec<u32>; 2] {
     filewirl_core::files::aac_bitrates_with(runner::media_engine().as_deref())
 }
 

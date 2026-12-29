@@ -211,15 +211,15 @@ fn aac_encoder(engine: Option<&Path>) -> Option<(PathBuf, &'static str)> {
         .or_else(|| system_ffmpeg().and_then(|f| Some((f.path.clone(), pick_aac(&f.encoders())?))))
 }
 
-/// The only bitrates, in kbps, at which this computer saves M4A and AAC.
-/// Empty when it takes any: only Windows' own encoder has a fixed list.
-pub fn aac_bitrates_with(engine: Option<&Path>) -> Vec<u32> {
+/// The only bitrates, in kbps, at which this computer saves M4A and AAC, in
+/// mono and in stereo. Empty when it takes any: only Windows' own encoder has a fixed list.
+pub fn aac_bitrates_with(engine: Option<&Path>) -> [Vec<u32>; 2] {
     if system_audio_encoder_available("aac") {
-        return Vec::new();
+        return Default::default();
     }
     match aac_encoder(engine) {
-        Some((_, "aac_mf")) => super::system_video::windows_aac_always(),
-        _ => Vec::new(),
+        Some((_, "aac_mf")) => super::system_video::windows_aac_lists(),
+        _ => Default::default(),
     }
 }
 
