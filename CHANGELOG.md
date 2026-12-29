@@ -9,6 +9,7 @@ The published release is 1.1.0.
 ### Fixed
 - Studio's Home page kept the processor busy while nothing was happening on computers without a graphics card. Its background no longer moves.
 - On Windows 11, a silent uninstall while Filewirl was open for the first time could stop halfway and leave the app installed.
+- On Linux desktops that use Wayland, Wirl opened from the file menu could stay invisible.
 
 ## [1.1.0] - 2026-12-29
 
