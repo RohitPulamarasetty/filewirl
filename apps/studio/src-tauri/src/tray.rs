@@ -1,9 +1,9 @@
 //! Windows and Linux: closing the window leaves Filewirl in the tray. macOS has
 //! the Filewirl menu bar app for this, so Studio simply quits there.
 //!
-//! Some Linux desktops show no tray. There, closing quits as usual unless Wirl
-//! is waiting for drags: then Filewirl keeps running, and opening it again
-//! brings the window back.
+//! Some Linux desktops show no tray, and a hidden window nobody can reach or
+//! quit is worse than none. There, closing quits as usual, unless the person
+//! asked for Filewirl to wait in the background from sign-in.
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager};
 
@@ -131,15 +131,24 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Takes over closing the Studio window; false when nothing would bring it back
-/// and Wirl is not waiting for drags either.
+/// Takes over closing the Studio window; false when it should quit.
 pub fn close_to_tray(app: &AppHandle) -> bool {
     let Some(tray) = app.try_state::<Tray>() else {
         return false;
     };
-    let stays = reachable(app);
+    let stays = stays(
+        tray.icon.load(Ordering::Acquire),
+        crate::drag::watching(app),
+        crate::startup::enabled,
+    );
     tray.waiting.store(stays, Ordering::Release);
     stays
+}
+
+/// With an icon there is always a way back and a way to quit. Without one, only
+/// *Start when I sign in* says that Filewirl may run unseen, and only for drags.
+fn stays(icon: bool, watching: bool, starts_at_sign_in: impl Fn() -> bool) -> bool {
+    icon || (watching && starts_at_sign_in())
 }
 
 /// Whether there is a tray icon or a drag to wait for.
@@ -154,4 +163,17 @@ pub fn reachable(app: &AppHandle) -> bool {
 pub fn holds_studio(app: &AppHandle) -> bool {
     app.try_state::<Tray>()
         .is_some_and(|tray| tray.waiting.load(Ordering::Acquire))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stays;
+
+    #[test]
+    fn without_a_tray_closing_quits_unless_a_background_start_was_asked_for() {
+        assert!(stays(true, false, || false));
+        assert!(!stays(false, true, || false));
+        assert!(!stays(false, false, || true));
+        assert!(stays(false, true, || true));
+    }
 }

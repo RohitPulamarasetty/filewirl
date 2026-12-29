@@ -282,7 +282,8 @@ pub(crate) fn prepare(app: &AppHandle) {
     capabilities();
 }
 
-/// The gesture was turned off, so an unused wheel need not be kept.
+/// The gesture was turned off or Studio closed for good, so an unused wheel
+/// need not be kept.
 pub(crate) fn rest(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL)
         && !window.is_visible().unwrap_or(true)

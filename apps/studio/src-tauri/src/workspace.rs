@@ -3496,6 +3496,14 @@ pub fn start() {
                     _ => {}
                 }
             }
+            // The wheel kept ready for a drag is a window too, and would hold a
+            // closed Filewirl open without anyone seeing it.
+            if window.label() == "studio"
+                && matches!(event, tauri::WindowEvent::Destroyed)
+                && !crate::tray::holds_studio(window.app_handle())
+            {
+                wirl::rest(window.app_handle());
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<Workspace>();
                 if wirl::wirl_is_working(&state) || crate::tray::close_to_tray(window.app_handle())
