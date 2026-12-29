@@ -49,7 +49,7 @@ Closing the window leaves Filewirl in the tray. Quit from there.
 
 The DEB and RPM install a Dolphin service menu and a launcher action. Settings › Wirl and startup adds the menus for one account, which is how the AppImage gets them. If you move an AppImage, turn that switch off and on again.
 
-The tray needs a desktop with a status notifier host. Without one, closing the window quits.
+The tray needs a desktop with a status notifier host. Without one, closing the window quits, unless *Start when I sign in* is on: then Filewirl keeps waiting for drags, and opening it again brings the window back. To quit it there, turn that off and close the window.
 
 Holding Shift while you drag files opens Wirl on X11, tested with Thunar, Nautilus, PCManFM-Qt and Dolphin. A Wayland desktop shows other programs only the drags of X11 windows, so most drags there cannot open Wirl. Use the file manager's menu instead; Settings says so.
 
