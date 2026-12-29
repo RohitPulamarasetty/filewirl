@@ -14,7 +14,7 @@ import av
 import openpyxl
 import py7zr
 from PIL import Image, ImageSequence
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
 
 try:
     import pillow_heif
@@ -55,9 +55,11 @@ def document(data):
             return {"encrypted": True}
     pages = [{"text": p.extract_text(), "box": [round(float(v), 1) for v in p.mediabox], "crop": [round(float(v), 1) for v in p.cropbox], "rotate": p.rotation, "drawing": short(p.get_contents().get_data()) if p.get_contents() else "",
               "images": sorted((i.image.size if i.image else (0, 0)) + (len(i.data),) for i in p.images), "notes": len(p.get("/Annots") or [])} for p in reader.pages]
+    # A protected copy is salted anew each time, which alone moves its size by a few bytes: count what it holds.
+    size = len(data) if not reader.is_encrypted else sum(len(o._data) for o in PdfWriter(clone_from=reader)._objects if hasattr(o, "_data"))
     meta = {k: str(v) for k, v in (reader.metadata or {}).items() if "Date" not in k}
     fields = {k: str(v.get("/V")) for k, v in (reader.get_fields() or {}).items()}
-    return {"drawn": drawn(data), "pages": pages, "meta": meta, "outline": len(reader.outline), "encrypted": reader.is_encrypted, "rights": int(reader.user_access_permissions or 0) if reader.is_encrypted else None, "fields": fields, "xmp": reader.xmp_metadata is not None, "bytes": len(data)}
+    return {"drawn": drawn(data), "pages": pages, "meta": meta, "outline": len(reader.outline), "encrypted": reader.is_encrypted, "rights": int(reader.user_access_permissions or 0) if reader.is_encrypted else None, "fields": fields, "xmp": reader.xmp_metadata is not None, "bytes": size}
 
 
 def media(path):

@@ -1161,6 +1161,14 @@ def _():
     return "encrypted; print and copy rights cleared only with the flags; owner password opens; wrong password refused", "pypdf encryption and permission flags"
 
 
+@row("pdf-protect", "no-compress", "off", "on, on a PDF whose streams are not packed")
+def _():
+    d = raw_pdf("lock-raw.pdf")
+    packed, plain = (pdf("protect", [d], "--new-password", "pw12345", *more).stat().st_size for more in ([], ["--no-compress"]))
+    assert packed < plain * 0.5, (packed, plain)
+    return f"packed {packed} bytes, as it is {plain}", "file size"
+
+
 @row("pdf-protect", "allow-edit", "off", "on")
 def _():
     from pypdf.constants import UserAccessPermissions as U

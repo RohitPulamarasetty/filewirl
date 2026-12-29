@@ -170,6 +170,7 @@ EXPECTED = [
     (".*", r"^Quality / Custom", "same file", SAME_START),
     (".*", r"Change folder = press", "same file", "the same folder is chosen again"),
     ("archive-convert|archive-extract|archive-test|pdf-text|pdf-sheets|pdf-repair|pdf-target-size|ocr", r"^Password = ", "same file", "this file has no password; protected ones are opened in the settings matrix"),
+    ("pdf-protect", r"^Compress losslessly", "same file", "the test PDF is packed already; the settings matrix packs one that is not", None),
     ("pdf-protect", r"^(Owner password|Password|Confirm) = ", "same file", "a password does not show in the pages; the settings matrix opens the copies with each", None),
     # Sound and film: the test file already has the property chosen.
     ("audio-convert|audio-merge|video-audio", r"^Channels / Stereo", "same file", "the file is in stereo"),
