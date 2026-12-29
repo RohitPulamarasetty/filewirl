@@ -594,9 +594,8 @@ try {
       await page.keyboard.press("Enter");
       await page.locator("dialog.command-palette[open]").waitFor({ state: "detached" });
     await page.getByRole("heading", { level: 1, name: title }).waitFor();
-      // The workspace shows its settings once files are chosen.
-      const start = page.locator("main button.choose:visible").filter({ hasText: /^Choose (PDF|PDFs|files)$/ }).first();
-      if (await start.count()) await start.click();
+      // The PDF of this session is open already. The start screen shows until the
+      // engine has said so, and then goes: nothing on it is there to be pressed.
       await drawerOpen();
     };
     const last = () => page.evaluate(() => window.__calls.at(-1));
