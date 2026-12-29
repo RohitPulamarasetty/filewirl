@@ -421,6 +421,16 @@
   const choosesCodec = $derived(fullVideo && ["mp4", "mov", "m4v"].includes(to) && codecChoices.length > 1);
   const codec = $derived(choosesCodec && codecChoices.some((c) => c.value === videoCodec) ? videoCodec : "h264");
   const videoSizes = $derived(codec === "hevc" ? ["2160p", "1080p"] : ["2160p", "1080p", "720p", "480p"]);
+  /** Whether a container holds the film's picture as it is, for the tools that copy it. The same rule as the engine's. */
+  const holdsFilm = (container: string) => {
+    if (container === "mkv") return true;
+    const film = files.find((f) => f.report.family === "video");
+    const said = (label: string) => film?.report.details.find(([name]) => name === label)?.[1].toLowerCase().split(" · ") ?? [];
+    const picture = said("Video").at(-1), sound = said("Audio")[0];
+    if (!picture) return true;
+    if (container === "webm") return ["vp8", "vp9", "av1"].includes(picture) && (tool !== "subtitle-add" || !sound || ["opus", "vorbis"].includes(sound));
+    return (container === "mov" ? ["h264", "hevc", "mpeg4", "mjpeg", "prores"] : ["h264", "hevc", "mpeg4", "vp9", "av1"]).includes(picture);
+  };
   /** Formats offered for the current tool, without those this computer can't encode. */
   /** Without the engine, macOS converts only MP4, MOV and M4V, so other videos can't use its formats. */
   const systemCannotRead = $derived(
@@ -434,6 +444,7 @@
         !(pureConverters.includes(tool) && files.length > 0 && files.every((file) => file.report.format === f)) &&
         // The bundled engine has no MP4 subtitle encoder, so only the containers it can write are offered.
         !(tool === "subtitle-add" && !["mkv", "webm"].includes(f)) &&
+        !(["subtitle-add", "video-add-audio"].includes(tool) && !holdsFilm(f)) &&
         (!mediaTools.includes(tool) ||
           (videoWriters.includes(tool)
             ? videoOutputs
@@ -501,14 +512,14 @@
   });
   // Added audio keeps the video's own container when it can be written.
   $effect(() => {
-    if (tool !== "video-add-audio" || toTouched || !files.length) return;
+    if (tool !== "video-add-audio" || (toTouched && targets.includes(to)) || !files.length) return;
     const own = files.find((f) => f.report.family === "video")?.report.format;
     const pick = own && targets.includes(own) ? own : "mkv";
     if (targets.includes(pick) && to !== pick) to = pick;
   });
   // Subtitles added to WebM keep it WebM; every other video becomes MKV.
   $effect(() => {
-    if (tool !== "subtitle-add" || toTouched || !files.length) return;
+    if (tool !== "subtitle-add" || (toTouched && targets.includes(to)) || !files.length) return;
     const pick = files.some((f) => f.report.format === "webm") ? "webm" : "mkv";
     if (targets.includes(pick) && to !== pick) to = pick;
   });

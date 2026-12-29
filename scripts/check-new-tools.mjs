@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { resolve, extname, sep, join } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
-import { chooseOption } from "./choose-option.mjs";
+import { chooseOption, offeredOptions } from "./choose-option.mjs";
 import { AxeBuilder } from "../website/node_modules/@axe-core/playwright/dist/index.mjs";
 import { settled, still } from "./ui-wait.mjs";
 const root = resolve(import.meta.dirname, "..");
@@ -72,7 +72,7 @@ function doubles() {
         const { format, count } = window.__files;
         const family = (f) => (["mp4", "mkv", "mov", "webm"].includes(f) ? "video" : ["mp3", "wav", "m4a"].includes(f) ? "audio" : "document");
         const formats = [format, ...(window.__files.more ?? Array(count - 1).fill(format))];
-        return { files: formats.map((f, i) => ({ id: `f${i}`, name: `clip-${i}.${f}`, report: { family: family(f), format: f, bytes: 4_000_000, details: [], items: [] } })), rejected: [] };
+        return { files: formats.map((f, i) => ({ id: `f${i}`, name: `clip-${i}.${f}`, report: { family: family(f), format: f, bytes: 4_000_000, details: window.__film?.[f] ?? [], items: [] } })), rejected: [] };
       }
       if (command === "clear_documents" || command === "clear_pdfs") return null;
       if (["file_selection", "utility_selection"].includes(command)) return [];
@@ -422,6 +422,16 @@ async function payloads() {
   await save("video-add-audio: mix with gains, offset and loop");
   await files().getByLabel("Start the audio at", { exact: true }).fill("-0.5");
   await save("video-add-audio: skips into the audio");
+
+  // Only files that can hold the film's picture as it is are offered.
+  await page.evaluate(() => { window.__film = { mp4: [["Video", "960 × 540 · H264"], ["Audio", "AAC · 48000 Hz · mono"]], webm: [["Video", "960 × 540 · VP8"], ["Audio", "AAC · 48000 Hz"]] }; });
+  await pick("Add audio to video", "mp4", "mp3");
+  assert.deepEqual((await offeredOptions(files().getByLabel("Save as"))).sort(), ["mkv", "mov", "mp4"]);
+  await pick("Add audio to video", "webm", "mp3");
+  assert.deepEqual((await offeredOptions(files().getByLabel("Save as"))).sort(), ["mkv", "webm"]);
+  await pick("Add subtitles to video", "webm", "srt");
+  assert.deepEqual(await offeredOptions(files().getByLabel("Save as")), ["mkv"], "WebM holds no AAC sound");
+  await page.evaluate(() => { window.__film = undefined; });
 
   await pick("Compress PDF to a size", "pdf");
   for (const limit of ["100 KB", "200 KB", "500 KB", "1 MB", "2 MB"]) {

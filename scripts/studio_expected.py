@@ -185,7 +185,6 @@ EXPECTED = [
     ("video-convert", r"^Resolution = Up to 480p <.*GIF", "same file", "a GIF starts at this size", "Darwin"),
     ("video-convert", r"^Quality = (4K \(H.264\)|Best quality)", "same file", "the same as the tool starts with for a film this small", "Darwin"),
     ("video-convert", r"^Largest size = 0.1", "failed: .* at best, over the 100 KB", "Windows' own encoder does not go lower, and says so", "Windows"),
-    ("video-add-audio", r"^Save as = (MP4|M4V|MOV)", "can't hold this video's VP8", "the film is VP8 there, which these files can't hold", "Windows"),
     # Pictures
     ("convert|metadata|compress", r"Allow enlargement = click <.*ICO", "same file", "both pictures are larger than an icon"),
     ("icons", r"Allow enlargement = click", "same file", "both pictures are larger than an icon"),
@@ -239,7 +238,6 @@ EXPECTED = [
     ("text-encoding", r"Original encoding = (Latin-1|Windows \(Western\))", "same file", "what it found by itself, or the same for these letters"),
     ("subtitle-add|subtitle-convert", r"Original encoding = UTF-16", "failed: .*No subtitles were found", "the file is UTF-8"),
     ("ocr", r"^Language of the text = ", "same file", "the page is in plain English, read alike by the languages that share its letters; Chinese ones differ", None),
-    ("subtitle-add", r"^Save as = WEBM", "WebM can't hold this video", "the film is H.264 there, which WebM can't hold; the message names MKV", None),
     ("duplicates", r"^Likeness / ", "same file", "the smaller copy is alike at every setting; the settings matrix has pictures that are not"),
     ("file-split", r"^Common part sizes / ", "never on", "the photo is smaller than one part"),
     ("file-split", r"^Part size unit / GB", "same file", "the same size, shown in the other unit"),
