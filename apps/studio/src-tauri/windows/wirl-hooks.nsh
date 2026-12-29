@@ -5,6 +5,55 @@
 ;   gathers them. MultiSelectModel lifts the default 15-file limit to 100.
 ; - Send to: one process receives every file, in order.
 
+; Windows and virus scanners open a program's file for a moment, most often the
+; first time it runs. The packager's own check takes that for Filewirl still
+; running, and a silent install or uninstall then stops without a word
+; (tauri-apps/tauri#16809). So Filewirl is closed first where nobody can be
+; asked, and its file gets up to 20 seconds to be let go.
+!macro FILEWIRL_FILE_LET_GO
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  nsis_tauri_utils::FindProcessCurrentUser "${MAINBINARYNAME}.exe"
+  Pop $4
+  ${If} $4 = 0
+    ${If} ${Silent}
+    ${OrIf} $PassiveMode = 1
+      nsis_tauri_utils::KillProcessCurrentUser "${MAINBINARYNAME}.exe"
+      Pop $4
+      StrCpy $4 1
+    ${EndIf}
+  ${EndIf}
+  ; Still 0: a person is about to be asked whether Filewirl may be closed.
+  ${If} $4 <> 0
+    ${For} $1 1 40
+      !insertmacro RestartManager_StartSession $2
+      ${If} $2 == ""
+        ${ExitFor}
+      ${EndIf}
+      !insertmacro RestartManager_RegisterFile $2 "$INSTDIR\${MAINBINARYNAME}.exe"
+      System::Call 'RSTRTMGR::RmGetList(i $2, *i .r3, *i 0 .r3, p 0, *i .r3) i .r0'
+      !insertmacro RestartManager_EndSession $2
+      ; ERROR_MORE_DATA: something has the file open.
+      ${If} $0 <> 234
+        ${ExitFor}
+      ${EndIf}
+      Sleep 500
+    ${Next}
+  ${EndIf}
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+!macroend
+
+!macro NSIS_HOOK_PREINSTALL
+  !insertmacro FILEWIRL_FILE_LET_GO
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   ; Up to 0.7.0 no publisher was set, so the installer kept its notes under "github".
   DeleteRegKey HKCU "Software\github\${PRODUCTNAME}"
@@ -86,6 +135,7 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  !insertmacro FILEWIRL_FILE_LET_GO
   DeleteRegKey HKCU "Software\Classes\*\shell\FilewirlWirl"
   DeleteRegKey HKCU "Software\Classes\Applications\${MAINBINARYNAME}.exe"
   Delete "$SENDTO\Filewirl quick actions.lnk"
