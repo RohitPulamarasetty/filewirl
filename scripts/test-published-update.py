@@ -175,7 +175,7 @@ if WIN:
 install(); assert version() == a.old_version, version(); say("installed the published", version())
 start(); say("started once")
 close(); choose(); (DATA).mkdir(parents=True, exist_ok=True); (DATA / "kept.txt").write_text("mine")
-github(); start()
+say("no stand-in: the public feed is asked"); start()
 if WIN:
     # Chosen in the running app: a forced end loses what WebView2 has not written yet.
     in_page("; ".join(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)})" for k, v in WANT.items()) + "; location.reload()"); time.sleep(6)
@@ -186,9 +186,7 @@ if WIN and not asked:
     for name in ("Settings", "Updates"):
         in_page(f"(b=>b?(b.click(),'pressed'):'not there')([...document.querySelectorAll('button,a,[role=tab]')].find(b=>b.offsetParent&&(b.innerText||'').trim().startsWith({json.dumps(name)})))"); time.sleep(2)
     in_page("(document.querySelector('.update-mode')?.closest('section,main')||document.body).innerText.slice(0,600)")
-until("the check", lambda: any("/repos/" in x for x in asked), 60); say("it asked for releases")
-until("the download", lambda: sum("/download/" in x for x in asked) >= 2, 90); say("it fetched", [x for x in asked if "/download/" in x])
-until("the checked update", lambda: any(p.name == "staged.json" or "ready" in p.name for p in (DATA / "updates").glob("**/*")) or None, 120); time.sleep(5); say("ready:", listing())
+until("the checked update", lambda: any(p.name == "staged.json" or "ready" in p.name for p in (DATA / "updates").glob("**/*")) or None, 300); time.sleep(5); say("ready:", listing())
 assert version() == a.old_version, "it replaced itself while running"
 if WIN:
     # The button a person presses; the app then installs and starts again by itself.
@@ -201,4 +199,4 @@ if WIN: until("the restart", running, 90); time.sleep(10); close()
 elif running(): close()
 asked.clear(); start(); assert running(); say("the new version runs"); time.sleep(5)
 assert version() == a.to and (DATA / "kept.txt").read_text() == "mine"; close()
-print(f"PASSED: the published {a.old_version} found, checked and installed {a.to} by itself on {platform.platform()}")
+print(f"PASSED, PUBLIC FEED: the published {a.old_version} found, checked and installed {a.to} by itself on {platform.platform()}")
