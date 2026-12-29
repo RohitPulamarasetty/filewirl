@@ -6,6 +6,9 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 The published release is 1.1.0.
 
+### Fixed
+- On Windows 11, a silent uninstall while Filewirl was open for the first time could stop halfway and leave the app installed.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added
