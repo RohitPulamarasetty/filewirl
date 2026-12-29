@@ -340,6 +340,17 @@ check(
 
 // Documents, sheets, data, archives and media get their own quick actions.
 func file(_ family: String, _ format: String) -> FileInfo { FileInfo(family: family, format: format, bytes: 10) }
+func offered(_ files: [FileInfo], mediaEngine: Bool = true) -> [String] {
+  WirlAction.forSelection([], files: files, studio: true, mediaEngine: mediaEngine, openEngine: true).map(\.id)
+}
+let screenRecording = FileInfo(family: "video", format: "mov", bytes: 10, silent: true)
+check(offered([file("video", "mov")]).first == "video.audio", "A video with sound offers it first")
+check(!offered([screenRecording]).contains("video.audio"), "A video without sound is not offered its sound")
+check(!offered([screenRecording, file("video", "mov")]).contains("video.audio"), "One silent video would stop the whole action")
+let movingGIF = FileInfo(family: "image", format: "gif", bytes: 10, animated: true)
+check(offered([movingGIF]) == ["gif.edit", "gif.frames", "files.zip", "studio"], "A moving GIF opens in its own tools")
+check(offered([movingGIF], mediaEngine: false) == ["gif.frames", "files.zip", "studio"], "Editing a GIF needs the media engine")
+check(offered([movingGIF, movingGIF]) == ["files.zip", "studio"], "Several moving pictures can be archived")
 func fileTitles(_ files: [FileInfo], studio: Bool = false) -> [String] {
   WirlAction.forSelection([], files: files, studio: studio).map(\.title)
 }

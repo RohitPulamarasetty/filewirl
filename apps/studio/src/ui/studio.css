@@ -85,6 +85,8 @@
 .tw-body.custom > :is(.pdf-board, .pdf-editor-board, .pdf-preview, .combine-preview, .animation-workspace) { border-radius: 0; box-shadow: none; background: transparent; padding: var(--s-5) var(--pad-x); }
 .tw-body.custom > .pdf-settings { border-radius: 0; box-shadow: inset 1px 0 0 var(--hairline); background: var(--fw-panel); padding: 0 var(--s-5) var(--s-5); }
 .tw .panel-head, .tw .settings-head { margin-inline: calc(var(--s-5) * -1); padding-inline: var(--s-5) var(--s-4); min-height: 52px; margin-bottom: var(--s-4); }
+/* Reset stays in reach however long the settings are. */
+.tw-body.custom > .pdf-settings > :is(.panel-head, .settings-head) { position: sticky; top: 0; z-index: 3; background: var(--fw-panel); box-shadow: inset 1px 0 0 var(--hairline); }
 .tw .panel-head .panel-title, .tw .panel-head h2, .tw .settings-head h2, .tw .settings-head .inspector-title { font-size: var(--t-md); font-weight: 650; }
 .tw-body.custom > .pdf-board > .panel-head, .tw-body.custom > .anim-board > .panel-head { margin-inline: calc(var(--pad-x) * -1); padding-inline: var(--pad-x); border-bottom: 0; }
 

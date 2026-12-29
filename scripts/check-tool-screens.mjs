@@ -134,6 +134,14 @@ function measure() {
     }
     // The system's own button: light in a dark theme on some systems, with the app's light text on it.
     if (el.tagName === "BUTTON" && getComputedStyle(el).borderTopStyle === "outset") found.push(`button without a style: ${label(el)}`);
+    // The longest number a box takes has to be readable in it, not only today's.
+    if (el.type === "number" && el.clientWidth) {
+      const look = getComputedStyle(el), pen = (measure.pen ??= document.createElement("canvas").getContext("2d"));
+      pen.font = `${look.fontWeight} ${look.fontSize} ${look.fontFamily}`;
+      const room = el.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight);
+      const longest = Math.max(...[el.value, el.min, el.max].map((text) => pen.measureText(text).width));
+      if (longest > room + 1) found.push(`a number is cut off: ${el.getAttribute("aria-label") || el.labels?.[0]?.innerText.trim()} has ${Math.round(room)}px for ${Math.ceil(longest)}px`);
+    }
     if (el.tagName === "BUTTON" && el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).textOverflow !== "ellipsis" && getComputedStyle(el).overflow !== "visible")
       found.push(`clipped button text: ${label(el)}`);
   }

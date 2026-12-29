@@ -10,6 +10,8 @@ import importlib.util
 import io
 import json
 import math
+import os
+import random
 import struct
 import subprocess
 import sys
@@ -37,7 +39,28 @@ def _base():
 
 
 base = _base()
+# macOS and Windows read a phone's H.264 themselves. Linux needs an installed FFmpeg for it, so it keeps the free formats.
+PHONE = sys.platform != "linux"
 IMAGE_TOOLS = ("convert compress resize crop rotate adjust enhance watermark canvas metadata redact palette icons").split()
+
+
+def display_p3():
+    """A small Display P3 profile, made here because only macOS comes with one."""
+    fixed = lambda *v: b"".join(struct.pack(">i", round(x * 65536)) for x in v)
+    xyz = lambda *v: b"XYZ \0\0\0\0" + fixed(*v)
+    name = b"Display P3\0"
+    curve = b"curv\0\0\0\0" + struct.pack(">I1024H", 1024, *(
+        round(65535 * (x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4)) for x in (i / 1023 for i in range(1024))))
+    tags = {
+        b"desc": b"desc\0\0\0\0" + struct.pack(">I", len(name)) + name + bytes(78), b"cprt": b"text\0\0\0\0No copyright\0",
+        b"wtpt": xyz(0.9642, 1, 0.8249), b"rXYZ": xyz(0.51512, 0.2412, -0.00105), b"gXYZ": xyz(0.29198, 0.69225, 0.04189),
+        b"bXYZ": xyz(0.1571, 0.06657, 0.78407), b"rTRC": curve, b"gTRC": curve, b"bTRC": curve}
+    table, body, at = b"", b"", 132 + 12 * len(tags)
+    for tag, data in tags.items():
+        table += tag + struct.pack(">II", at + len(body), len(data))
+        body += data + bytes(-len(data) % 4)
+    head = struct.pack(">I4sI4s4s4s12x4s4s", at + len(body), b"\0\0\0\0", 0x02100000, b"mntr", b"RGB ", b"XYZ ", b"acsp", b"\0\0\0\0")
+    return (head.ljust(68, b"\0") + fixed(0.9642, 1, 0.8249)).ljust(128, b"\0") + struct.pack(">I", len(tags)) + table + body
 
 
 class Fixtures:
@@ -85,6 +108,34 @@ class Fixtures:
             image.save(path, exif=exif, quality=92) if path.suffix == ".jpg" else image.save(path)
         return self.file(name, make)
 
+    def busy(self, name, size=(1400, 1050)):
+        """A photograph with detail everywhere: its copies are large, so size limits bite."""
+        def make(path):
+            image = Image.open(self.photo("wide view.jpg", size)).convert("RGB")
+            grain = Image.merge("RGB", [Image.effect_noise(size, 90) for _ in range(3)])
+            exif = Image.Exif()
+            exif[0x010F], exif[0x013B], exif[0x8298], exif[0x010E] = "Example", "Alex Morgan", "2026 Alex Morgan", "The harbour"
+            exif.get_ifd(0x8769)[0x9003] = "2026:05:02 06:12:44"
+            exif.get_ifd(0x8825).update({1: "N", 2: (12.0, 58.0, 17.0), 3: "E", 4: (77.0, 35.0, 40.0)})
+            Image.blend(image, grain, 0.35).save(path, quality=95, exif=exif, icc_profile=display_p3())
+        return self.file(name, make)
+
+    def cutout(self):
+        """A photo with a soft transparent edge: backgrounds, mattes and alpha cutoffs show on it."""
+        def make(path):
+            size = (900, 600)
+            image = Image.open(self.photo()).convert("RGB").resize(size)
+            image.putalpha(Image.linear_gradient("L").resize(size))
+            image.save(path)
+        return self.file("cutout photo.png", make)
+
+    def on_white(self):
+        def make(path):
+            image = Image.new("RGB", (400, 300), "white")
+            ImageDraw.Draw(image).ellipse([50, 25, 350, 275], fill=(30, 90, 220))
+            image.save(path)
+        return self.file("logo on white.png", make)
+
     def logo(self):
         def make(path):
             image = Image.new("RGBA", (400, 300), (0, 0, 0, 0))
@@ -93,12 +144,11 @@ class Fixtures:
         return self.file("logo clear.png", make)
 
     def wide_colour(self):
-        """A picture tagged with Display P3, where macOS has that profile to copy."""
+        """A picture tagged with Display P3."""
         def make(path):
             image = Image.new("RGB", (600, 400), (240, 60, 40))
             ImageDraw.Draw(image).rectangle([0, 0, 300, 400], fill=(30, 220, 90))
-            profile = Path("/System/Library/ColorSync/Profiles/Display P3.icc")
-            image.save(path, quality=95, **({"icc_profile": profile.read_bytes()} if profile.is_file() else {}))
+            image.save(path, quality=95, icc_profile=display_p3())
         return self.file("wide colour.jpg", make)
 
     def gif(self):
@@ -110,6 +160,14 @@ class Fixtures:
                 frames.append(f)
             frames[0].save(path, save_all=True, append_images=frames[1:], duration=120, loop=0)
         return self.file("spinner.gif", make)
+
+    def film_gif(self):
+        """Wide, quick and full of colours: every smaller size, rate and palette changes it."""
+        def make(path):
+            whole = Image.open(self.photo()).convert("RGB")
+            frames = [whole.crop((i * 12, 0, i * 12 + 900, 600)) for i in range(10)]
+            frames[0].save(path, save_all=True, append_images=frames[1:], duration=30, loop=0)
+        return self.file("harbour film.gif", make)
 
     # PDFs
     def report(self, name="annual report.pdf", labels=("Alpha page", "Beta page", "Gamma page", "Delta page", "Epsilon page", "Zeta page")):
@@ -124,6 +182,17 @@ class Fixtures:
                     writer.add_outline_item(f"Chapter {label}", i)
             writer.write(path)
         return self.file(name, make)
+
+    def illustrated_report(self):
+        """The report with a picture of about 20 KB on every page, so a size limit has something to split."""
+        def make(path):
+            writer = PdfWriter(clone_from=self.report())
+            for i, page in enumerate(writer.pages):
+                some, held = random.Random(i), io.BytesIO()
+                Image.frombytes("L", (140, 140), some.randbytes(140 * 140)).save(held, "PDF")
+                page.merge_page(PdfReader(held).pages[0])
+            writer.write(path)
+        return self.file("illustrated report.pdf", make)
 
     def scan(self):
         def make(path):
@@ -185,6 +254,11 @@ class Fixtures:
         rows = ["Region,Item,Qty,Price"] + [f"{['North', 'South', 'East'][i % 3]}, Item {i % 5} ,{i},{i * 1.5}" for i in range(24)] + ["North, Item 0 ,0,0.0", "", ",,,"]
         return self.text("sales.csv", "\n".join(rows) + "\n")
 
+    def accents(self):
+        """A sheet with letters beyond ASCII, an empty column and a formula, for encodings and tidying."""
+        rows = ["Region,Item,Qty,Price,"] + [f"{['North', 'South', 'East'][i % 3]}, Café {i % 5} ,{i or ''},{i * 1.5}," for i in range(12)] + ["=1+1,naïve,3,2,", "North, Café 0 ,,0.0,", ",,,,"]
+        return self.text("café sales.csv", "\n".join(rows) + "\n")
+
     def second_table(self):
         return self.text("more sales.csv", "Qty,Region,Item,Price\n5,West,Item 9,3.5\n")
 
@@ -233,20 +307,64 @@ class Fixtures:
                 w.writeframes(b"".join(struct.pack("<hh", *(int(level * math.sin(2 * math.pi * f * i / 44100)) for f in (pitch, pitch * 1.5))) for i in range(int(44100 * seconds))))
         return self.file(name, make)
 
+    def steady(self, name="steady.wav", seconds=4, seed=1):
+        """Even noise, which uses all of the bitrate it is given; an encoder spends less on a pure tone."""
+        def make(path):
+            some = random.Random(seed)
+            with wave.open(str(path), "wb") as w:
+                w.setnchannels(2); w.setsampwidth(2); w.setframerate(44100)
+                w.writeframes(b"".join(struct.pack("<hh", some.randint(-8000, 8000), some.randint(-8000, 8000)) for _ in range(int(44100 * seconds))))
+        return self.file(name, make)
+
+    def pauses(self):
+        """Speech-like tones with quiet stretches of several lengths and depths, each found by other silence settings."""
+        def make(path):
+            def tone(seconds, level):
+                return b"".join(struct.pack("<hh", *[int(level * math.sin(2 * math.pi * 440 * i / 44100))] * 2) for i in range(int(44100 * seconds)))
+            loud, near = 8000, lambda db: 32767 * 10 ** (db / 20)
+            with wave.open(str(path), "wb") as w:
+                w.setnchannels(2); w.setsampwidth(2); w.setframerate(44100)
+                for quiet, level in ((0.5, 0), (1.2, 0), (2, 0), (4, 0), (2.5, near(-50)), (2.5, near(-36))):
+                    w.writeframes(tone(0.6, loud) + tone(quiet, level))
+                w.writeframes(tone(0.6, loud))
+        return self.file("talk with pauses.wav", make)
+
+    def film_with_pauses(self):
+        def make(path):
+            silent = base.video(path.with_name("silent " + path.name), 18, (320, 180), phone=PHONE)
+            path.write_bytes(self.tool("video-add-audio", [silent, self.pauses()], options={})[0].read_bytes())
+            silent.unlink()
+        return self.file("long talk.mp4", make)
+
+    def album_song(self):
+        """An MP3 with a title and a cover picture."""
+        def make(path):
+            cover = io.BytesIO()
+            Image.new("RGB", (120, 120), (200, 60, 40)).save(cover, "JPEG")
+            frame = lambda name, body: name + struct.pack(">I", len(body)) + b"\0\0" + body
+            tags = frame(b"TIT2", b"\0Harbour") + frame(b"TPE1", b"\0Keepers") + frame(b"APIC", b"\0image/jpeg\0\x03\0" + cover.getvalue())
+            size = bytes((len(tags) >> shift) & 0x7F for shift in (21, 14, 7, 0))
+            path.write_bytes(b"ID3\x03\0\0" + size + tags + self.tool("audio-convert", [self.sound()], "mp3")[0].read_bytes())
+        return self.file("album song.mp3", make)
+
     def song(self):
         def make(path):
             made = self.tool("audio-convert", [self.sound()], "mp3")[0]
             path.write_bytes(self.tool("audio-tags", [made], options={"tags": {"title": "Harbour", "artist": "Keepers", "album": "Coast"}})[0].read_bytes())
         return self.file("song.mp3", make)
 
-    def clip(self, name="holiday clip.mp4", seconds=4):
+    def clip(self, name="holiday clip.mp4", seconds=4, size=(640, 360)):
         """A film with sound, so every audio setting has something to work on."""
         def make(path):
-            silent = base.video(path.with_name("silent " + path.name), seconds, (640, 360))
+            silent = base.video(path.with_name("silent " + path.name), seconds, size, phone=PHONE)
             made = self.tool("video-add-audio", [silent, self.sound()], options={})
             path.write_bytes(made[0].read_bytes())
             silent.unlink()
         return self.file(name, make)
+
+    def large_clip(self):
+        """Taller than 480 lines, so the smaller sizes have something to shrink."""
+        return self.clip("large clip.mp4", 2, (960, 540))
 
     def words(self):
         return self.text("words.srt", "1\n00:00:00,250 --> 00:00:01,400\nFirst line\n\n2\n00:00:01,600 --> 00:00:03,000\nSecond café line\n")
@@ -267,34 +385,44 @@ class Fixtures:
         step = len(whole) // 3 + 1
         return [self.file(f"harbour.jpg.{i + 1:03}", lambda p, i=i: p.write_bytes(whole[i * step:(i + 1) * step])) for i in range(3)]
 
+    def dated(self):
+        """Three pictures whose order in the list, by name and by date all differ."""
+        chosen = [self.photo("Harbour Two.png", (90, 60)), self.photo("alley.png", (60, 60), 9), self.photo("Beach Hut.png", (60, 90), 30)]
+        for path, day in zip(chosen, (2, 3, 1)):
+            os.utime(path, (1_790_000_000 + day * 86400,) * 2)
+        return chosen
+
     def for_tool(self, tool):
         two = lambda: [self.photo(), self.photo("second view.png", (900, 1200), 60)]
         if tool == "convert":
             return [self.wide_colour(), self.logo()]
-        if tool == "compress":
-            return [self.photo("large photo.jpg", (2400, 1800))]
+        if tool in ("compress", "metadata"):
+            return [self.busy("large photo.jpg"), self.cutout()]
+        if tool == "resize":
+            return [self.photo("large photo.jpg", (2100, 1400)), self.cutout()]
         if tool in IMAGE_TOOLS or tool == "combine" or tool == "images-pdf":
             return two()
         return {
-            "split": lambda: [self.photo()], "animation": lambda: [self.gif()],
+            "split": lambda: [self.cutout()], "animation": lambda: [self.gif()],
             "pdf-merge": lambda: [self.report(), self.report("appendix.pdf", ("Appendix one", "Appendix two"))],
-            "pdf-fill": lambda: [self.form()], "pdf-unlock": lambda: [self.locked()], "pdf-repair": lambda: [self.broken_pdf()],
+            "pdf-redact": lambda: [self.report("contacts.pdf", ("Alpha page", "Write to alex@example.org", "Call 020 7946 0958", "Card 4111 1111 1111 1111", "Page of pageants"))],
+            "pdf-split": lambda: [self.illustrated_report()], "pdf-fill": lambda: [self.form()], "pdf-unlock": lambda: [self.locked()], "pdf-repair": lambda: [self.broken_pdf()],
             "ocr": lambda: [self.file("letter scan.pdf", words_picture), self.file("receipt photo.jpg", lambda p: words_picture(p, ("Corner Cafe", "Two coffees 7.50", "Paid by card")))],
             "pdf-compress": lambda: [self.scan()], "pdf-target-size": lambda: [self.scan()],
             "document-convert": lambda: [self.docx()], "document-merge": lambda: [self.docx(), self.slides(), self.text("notes.md", "# Notes\n\nBody of the notes\n")],
             "ebook-convert": lambda: [self.book()], "office-media": lambda: [self.illustrated()], "slides-convert": lambda: [self.slides()],
-            "sheet-convert": lambda: [self.workbook()], "sheet-merge": lambda: [self.workbook(), self.table()], "sheet-edit": lambda: [self.table()],
+            "sheet-convert": lambda: [self.workbook()], "sheet-merge": lambda: [self.workbook(), self.accents()], "sheet-edit": lambda: [self.accents()],
             "csv-merge": lambda: [self.table(), self.second_table()], "csv-split": lambda: [self.text("long sales.csv", "Region,Qty\n" + "".join(f"North,{i}\n" for i in range(2500)))], "csv-clean": lambda: [self.table()],
-            "data-convert": lambda: [self.text("people.json", '[{"name":"Ada","age":36},{"name":"Bo","age":41}]')], "data-format": lambda: [self.text("config.json", '{"b":1,"a":["x","y"],"c":{"d":null}}')],
+            "data-convert": lambda: [self.text("people.json", '[{"name":"Ada","age":36,"likes":["maps","tea"]},{"name":"Bo","age":41,"likes":["rain"]}]')], "data-format": lambda: [self.text("config.json", '{"b":1,"a":["x","y"],"c":{"d":null}}')],
             "text-encoding": lambda: [self.text("old note.txt", "café déjà vu\r\nsecond line\r\n".encode("cp1252"))], "base64": lambda: [self.text("tiny.txt", "hello base64\n")],
             "archive-create": lambda: [self.photo(), self.docx(), self.text("long log.txt", "".join(f"{i * 7919 % 10007} line {i}\n" for i in range(20000)))], "archive-extract": lambda: [self.archive()], "archive-test": lambda: [self.archive()], "archive-convert": lambda: [self.archive()],
-            "audio-convert": lambda: [self.sound()], "audio-merge": lambda: [self.sound(), self.sound("reply.wav", 2, 660)], "audio-split": lambda: [self.sound()], "audio-tags": lambda: [self.song()],
-            "video-convert": lambda: [self.clip()], "video-split": lambda: [self.clip()], "video-merge": lambda: [self.clip(), self.clip("second clip.mp4", 2)], "video-gif-edit": lambda: [self.gif()],
-            "video-frames": lambda: [self.clip()], "video-audio": lambda: [self.clip()], "video-mute": lambda: [self.clip()], "video-add-audio": lambda: [self.clip(), self.sound()], "media-strip": lambda: [self.song()],
+            "audio-convert": lambda: [self.pauses()], "audio-merge": lambda: [self.steady(), self.steady("reply.wav", 2, 2)], "audio-split": lambda: [self.steady()], "audio-tags": lambda: [self.song()],
+            "video-convert": lambda: [self.large_clip()], "video-split": lambda: [self.clip("long clip.mp4", 4, (960, 540))], "video-merge": lambda: [self.large_clip(), self.clip("second clip.mp4", 2)], "video-gif-edit": lambda: [self.film_gif()],
+            "video-frames": lambda: [self.large_clip()], "video-audio": lambda: [self.film_with_pauses()], "video-mute": lambda: [self.clip()], "video-add-audio": lambda: [self.clip(), self.sound()], "media-strip": lambda: [self.album_song()],
             "checksum": lambda: [self.photo(), self.docx()], "file-hashes": lambda: [self.photo(), self.docx()], "hash-verify": lambda: [self.sums(), self.photo()],
             "duplicates": lambda: [self.photo(), self.file("copy of harbour.jpg", lambda p: p.write_bytes(self.photo().read_bytes())), self.file("smaller harbour.png", lambda p: Image.open(self.photo()).resize((600, 400)).save(p)), self.docx()],
             "file-compare": lambda: [self.text("first draft.txt", "one\ntwo\nthree\nFour five\n"), self.text("second draft.txt", "one\n2\nTHREE\nFour  five\n")],
-            "batch-rename": two, "file-report": lambda: [self.photo(), self.docx()], "file-split": lambda: [self.photo()], "file-join": self.parts,
+            "batch-rename": self.dated, "file-report": lambda: [self.photo(), self.docx()], "file-split": lambda: [self.photo()], "file-join": self.parts,
             "qr-create": lambda: [], "barcode-create": lambda: [], "qr-read": lambda: [self.code("qr")], "barcode-read": lambda: [self.code("bar")],
             "subtitle-convert": lambda: [self.words()], "subtitle-extract": lambda: [self.film_with_words()], "subtitle-add": lambda: [self.clip(), self.words()],
         }.get(tool, lambda: [self.report()])()

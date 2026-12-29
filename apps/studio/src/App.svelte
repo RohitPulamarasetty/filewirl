@@ -72,11 +72,12 @@
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import Toaster from "./Toaster.svelte";
   import { notify, dismissKey, showWork } from "./toast.svelte";
-  import { loadOutputDefault, outputDefault } from "./outputDefault.svelte";
+  import { loadOutputDefault, outputDefault, startDestination } from "./outputDefault.svelte";
   import Onboarding from "./Onboarding.svelte";
   import { loadPerformance } from "./performance.svelte";
   import { invoke as native, Channel } from "@tauri-apps/api/core";
   import LookPicker from "./LookPicker.svelte";
+  import { freeSpot } from "./freeSpot";
   import { NEUTRAL, sameTone, type Tone } from "./imageLooks";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import logo from "../../../assets/brand/filewirl-192.png";
@@ -264,10 +265,8 @@
     if (list.length >= 64) return;
     const w = Math.max(4, Math.round(file.info.width / 4)),
       h = Math.max(4, Math.round(file.info.height / 4));
-    redactAreas[file.id] = [
-      ...list,
-      { x: Math.round((file.info.width - w) / 2), y: Math.round((file.info.height - h) / 2), width: w, height: h },
-    ];
+    const middle = { x: Math.round((file.info.width - w) / 2), y: Math.round((file.info.height - h) / 2), width: w, height: h };
+    redactAreas[file.id] = [...list, freeSpot(middle, list, file.info.width, file.info.height, true)];
     redactSelected = list.length;
   }
   let cropX = $state(0),
@@ -717,7 +716,7 @@
     if(id==="palette")paletteOpen=true;
     if(id==="icons"){format="ico";colourPolicy="srgb";}
   }
-  /** Reset keeps the chosen files and output folder. */
+  /** Reset keeps the chosen files. */
   let initialSettings: ReturnType<typeof captureSettings> | undefined;
   onMount(() => { initialSettings = captureSettings(); });
   // Keep the current page's sidebar entry in view on short windows.
@@ -729,12 +728,13 @@
   let imageResets = $state(0);
   function resetImageSettings() {
     if (busy || !initialSettings) return;
-    const folder = outputFolder, mode = outputMode;
+    const folder = outputFolder;
     restoreSettings(initialSettings);
     imageResets++;
-    outputFolder = folder;
-    outputMode = mode;
-    if (outputDefault.folder) { outputFolder = outputDefault.folder; outputMode = "folder"; }
+    outputFolder = outputDefault.folder ?? folder;
+    outputMode = startDestination();
+    error = "";
+    redactAreas = {};
     redactStyle = "pixelate";
     redactStrength = 50;
     applyToolDefaults(imageToolId);
@@ -2407,16 +2407,17 @@
           animations = true;
         }
         hostSettings = !!initial.host_settings;
-        imagePdf = !!initial.image_pdf;
         pdfSmoke = !!initial.image_pdf && (initial.smoke || !!initial.drop_smoke);
         // This answer comes after the window is in use. With nothing to open it changes nothing:
         // a tool may be open by now, with pictures in it.
+        if (initial.image_pdf) imagePdf = true;
         if (initial.files.length) files = initial.files;
         if (initial.files.length || initial.animation || initial.checksum || initial.smoke || initial.drop_smoke || initial.image_pdf) home = false;
         if (initial.watermark) watermarkImage = initial.watermark;
         await loadOutputDefault();
-        outputFolder = initial.destination ?? outputDefault.folder;
-        if (outputFolder) outputMode = "folder";
+        outputFolder ??= initial.destination ?? outputDefault.folder;
+        // After a reload, such as the one Reset settings makes, the folder chosen before is still at hand but not in use.
+        if (outputDefault.folder || (outputFolder && (initial.smoke || initial.drop_smoke))) outputMode = "folder";
         if (initial.files.length) selectedId = files[0].id;
         if (initial.resize) {
           const value = initial.resize;

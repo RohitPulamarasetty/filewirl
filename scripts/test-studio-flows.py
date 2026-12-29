@@ -10,6 +10,7 @@ the outcome a person would look for: the files on disk, what the page says, and
 what is no longer there.
 """
 import argparse
+import contextlib
 import importlib.util
 import json
 import re
@@ -487,7 +488,7 @@ def _(desk):
     top = zoom()
     assert top <= 3200, f"no upper limit: {top}"
     s.press("Fit", "preview", exact=True)
-    assert abs(zoom() - fit) < 1.5
+    s.until(lambda: abs(zoom() - fit) < 1.5, lambda: f"Fit gave {zoom()}, not {fit}", 3)
     return f"fit {fit:g}%, in {closer:g}%, 1:1, 250%, highest {top:g}%"
 
 
@@ -506,7 +507,8 @@ def _(desk):
     t = desk.tool("video-convert")
     s = desk.s
     at = lambda: s.js("document.querySelector('.tw-stage video, .tw-pane video, main video')?.currentTime ?? -1")
-    s.until(lambda: s.js("(document.querySelector('main video')?.readyState ?? 0) >= 2"), "the video did not load", 15)
+    s.until(lambda: s.js("(document.querySelector('main video')?.readyState ?? 0) >= 2"), 
+            lambda: "the video did not load: " + str(s.js("(() => { const v = document.querySelector('main video'); return v ? [v.readyState, v.networkState, v.error?.code, v.error?.message, v.currentSrc.slice(0, 80), v.canPlayType('video/mp4; codecs=\"avc1.42E01E\"')] : 'no video' })()")), 15)
     s.press("Play", "preview", exact=True)
     s.until(lambda: at() > 0.3, lambda: f"it does not play: {at()}", 6)
     s.press("Pause", "preview")
@@ -568,6 +570,15 @@ def _(desk):
     return "an unmatched search says so; the column total opens"
 
 
+def kept_theme(home):
+    """The theme as it is on disk."""
+    import sqlite3
+    for file in (home / "Library/WebKit").glob("**/LocalStorage/localstorage.sqlite3"):
+        with contextlib.closing(sqlite3.connect(file)) as store:
+            for value, in store.execute("select value from ItemTable where key = 'filewirl-theme'"):
+                return value.decode("utf-16-le") if isinstance(value, bytes) else value
+
+
 @flow("theme, sidebar and a favourite survive a restart")
 def _(desk):
     s = desk.s
@@ -581,6 +592,10 @@ def _(desk):
     time.sleep(0.3)
     names = [c["name"] for c in s.controls("main") if c["kind"] in ("switch", "radio", "combobox", "button", "tab")]
     s.__exit__()
+    if sys.platform == "darwin":
+        # WebKit writes settings from a process of its own, which outlives the window for a
+        # moment. A person takes longer to open Filewirl again than this test does.
+        s.until(lambda: kept_theme(s.home) == after, lambda: f"the theme was not saved: {kept_theme(s.home)!r}, not {after!r}", 10)
     s.__enter__()
     assert theme() == after, f"{after} became {theme()}"
     s.press(re.compile("^Switch to (light|dark) theme"), "sidebar")

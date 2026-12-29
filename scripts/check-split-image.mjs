@@ -177,9 +177,9 @@ try {
       await page.getByRole("combobox", { name: "Image to split" }).click();
       await page.getByRole("option", { name: "poster.png" }).click();
       await openSettings();
-      // Advanced settings stay collapsed until asked for.
-      assert.equal(await page.locator(".combine-advanced").evaluate((d) => d.open), false);
-      await page.locator(".combine-advanced summary").click();
+      // Advanced stays collapsed until asked for.
+      assert.equal(await page.locator("details.edit-disclosure").evaluate((d) => d.open), false);
+      await page.locator("details.edit-disclosure summary").click();
       await page.getByLabel("Folder name").waitFor();
       assert.equal(await page.getByLabel("Folder name").getAttribute("placeholder"), "poster-tiles");
       const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
@@ -192,7 +192,7 @@ try {
       // Export, History and cancellation.
       await closeSettings();
       await page.getByRole("button", { name: "Split into 9 tiles", exact: true }).click();
-      await openSettings();
+      // The result comes into view by itself, also where the settings are a drawer.
       await page.locator(".combine-saved").waitFor();
       const saved = await page.evaluate(() => window.__saves.at(-1));
       assert.equal(saved.id, "a");

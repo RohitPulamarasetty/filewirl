@@ -738,13 +738,22 @@ fn recognise(paths: &[PathBuf]) -> Result<(Vec<WirlFile>, Vec<u32>), String> {
                         ..WirlFile::new(&format)
                     }
                 }
+                Err(filewirl_core::Error::Animation) => WirlFile {
+                    animated: true,
+                    ..WirlFile::new(&filewirl_core::files::detect_format(path).unwrap_or_default())
+                },
                 Err(_) => WirlFile::unreadable(),
             }
         } else {
             match filewirl_core::files::detect_format(path) {
                 // An image or PDF under the wrong name has no safe quick action.
                 Ok(format) if !matches!(format.as_str(), "pdf") => {
-                    let fact = WirlFile::new(&format);
+                    let mut fact = WirlFile::new(&format);
+                    // Beyond a few files the wheel opens at once instead, and
+                    // the action itself says which video has no sound.
+                    fact.silent = fact.family == filewirl_core::files::FileFamily::Video
+                        && paths.len() <= 20
+                        && filewirl_core::files::silent(path);
                     if fact.family == filewirl_core::files::FileFamily::Image {
                         WirlFile::unreadable()
                     } else {
@@ -1598,7 +1607,24 @@ mod tests {
         let whole = std::fs::read(&pdf).unwrap();
         let broken = write("broken.pdf", &whole[..whole.len() - 200]);
         assert!(recognise(std::slice::from_ref(&broken)).unwrap().0[0].damaged);
+        let film = write(
+            "screen.mp4",
+            include_bytes!("../../../../../crates/core/tests/fixtures/codecs/h264-1080.mp4"),
+        );
+        assert!(recognise(std::slice::from_ref(&film)).unwrap().0[0].silent);
+        let moving = root.join("moving.gif");
+        let mut frames =
+            image::codecs::gif::GifEncoder::new(std::fs::File::create(&moving).unwrap());
+        for shade in [10, 200] {
+            let still = image::RgbaImage::from_pixel(24, 16, image::Rgba([shade, 90, 160, 255]));
+            frames.encode_frame(image::Frame::new(still)).unwrap();
+        }
+        drop(frames);
+        assert!(recognise(std::slice::from_ref(&moving)).unwrap().0[0].animated);
         let selections: Vec<Vec<PathBuf>> = vec![
+            vec![film],
+            vec![moving.clone()],
+            vec![moving, png[0].clone()],
             vec![broken],
             vec![write("s.srt", b"1\n00:00:01,000 --> 00:00:02,000\nHello\n")],
             vec![

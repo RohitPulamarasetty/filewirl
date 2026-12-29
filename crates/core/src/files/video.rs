@@ -25,7 +25,7 @@ pub(crate) const ENGINE_READS: &[&str] = &["mp4", "mov", "m4v", "3gp", "mkv", "w
 pub(crate) const ENGINE_WRITES: &[&str] = &["mp4", "mov", "m4v", "webm", "mkv", "gif"];
 pub(crate) const JOIN_WRITES: &[&str] = &["mp4", "mov", "m4v", "webm", "mkv"];
 pub(crate) const FRAME_WRITES: &[&str] = &["jpg", "png"];
-const INSTALL_FFMPEG: &str = if cfg!(windows) {
+pub(crate) const INSTALL_FFMPEG: &str = if cfg!(windows) {
     "Install FFmpeg (for example `winget install ffmpeg`)"
 } else if cfg!(target_os = "macos") {
     "Install FFmpeg (for example `brew install ffmpeg`)"
@@ -1395,7 +1395,19 @@ fn video_args(
     lines: u32,
 ) -> Result<Vec<String>, Error> {
     let o = ctx.options();
+    let encoding = encoder_args(ctx, &job.encoders, to, plan, lines)?;
+    let encoder = encoding
+        .iter()
+        .skip_while(|a| *a != "-c:v")
+        .nth(1)
+        .map_or("", String::as_str);
+    let clock = frame_clock(ctx, job, encoder);
     let mut chain = filters(ctx, plan.height)?;
+    if speed(ctx)?.is_some() && o.fps.is_none() && clock.is_empty() {
+        // Left to the encoder's clock, up to two pictures too many are written
+        // and the film ends late: 26 for 24 at twice the speed.
+        chain.push("fps=source_fps".into());
+    }
     chain.push(
         match plan.codec {
             Codec::ProRes => "format=yuv422p10le",
@@ -1409,13 +1421,7 @@ fn video_args(
     }
     options.extend(["-sn", "-dn", "-map_metadata", "-1"].map(String::from));
     options.extend(["-vf".into(), chain.join(",")]);
-    let encoding = encoder_args(ctx, &job.encoders, to, plan, lines)?;
-    let encoder = encoding
-        .iter()
-        .skip_while(|a| *a != "-c:v")
-        .nth(1)
-        .map_or("", String::as_str);
-    options.extend(frame_clock(ctx, job, encoder));
+    options.extend(clock);
     options.extend(tempo(ctx)?);
     options.extend(encoding);
     options.extend(["-f".into(), container(to).into()]);
@@ -2401,7 +2407,7 @@ mod tests {
             }
             let text = header(out).unwrap();
             let found = duration(&text).unwrap();
-            assert!((found - seconds).abs() < 0.25, "{speed}: {found}");
+            assert!((found - seconds).abs() < 0.1, "{speed}: {found}");
             assert_eq!(text.contains("Audio: "), !mute, "{text}");
         }
         // A trim is in the source's own seconds.

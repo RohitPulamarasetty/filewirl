@@ -38,13 +38,15 @@
     }
   };
   let recent = $state<string[]>(read());
-  /** Up to four one-click formats: the current one, recent ones, then recommended ones. */
-  const quick = $derived(
-    [...new Set([...recent, ...formats.filter((f) => f.recommended).map((f) => f.value)])]
+  /** Up to four one-click formats: recent ones, then recommended ones, and always the current one. */
+  const quick = $derived.by(() => {
+    const row = [...new Set([...recent, ...formats.filter((f) => f.recommended).map((f) => f.value)])]
       .filter((v) => formats.some((f) => f.value === v))
-      .slice(0, 4)
-      .map((v) => formats.find((f) => f.value === v)!),
-  );
+      .slice(0, 4);
+    // Reset, or settings from History, can choose one that is in neither list.
+    if (!row.includes(value) && formats.some((f) => f.value === value)) row.splice(3, 1, value);
+    return row.map((v) => formats.find((f) => f.value === v)!);
+  });
   const current = $derived(formats.find((f) => f.value === value));
   function choose(next: string) {
     value = next;

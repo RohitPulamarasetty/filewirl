@@ -61,7 +61,8 @@ pub use video::{system_video_outputs_with, video_codecs_with, video_outputs_with
 mod video_mute;
 
 pub use media::{
-    MediaInfo, audio_outputs_with, available_audio_outputs, media_engine, system_media_available,
+    MediaInfo, aac_bitrates_with, audio_outputs_with, available_audio_outputs, media_engine,
+    silent, system_media_available,
 };
 
 /// Inputs read into memory are bounded; archives and media stream instead.
@@ -355,6 +356,13 @@ pub struct FileReport {
     pub details: Vec<(String, String)>,
     /// Archive entries, worksheet names, slides, tracks.
     pub items: Vec<String>,
+    /// A video that certainly has no sound. Told by `recognise_file` only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
+    /// A picture that moves or holds several, which the picture tools refuse.
+    /// Told by `recognise_file` only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub animated: bool,
 }
 
 pub type Progress<'a> = &'a dyn Fn(FileToolProgress);
@@ -655,8 +663,20 @@ pub fn file_tool_formats(tool: &str) -> Option<(Vec<&'static str>, Vec<&'static 
     Some((reads.to_vec(), writes.to_vec()))
 }
 
-/// What a file is and its size, without reading its contents.
-pub fn recognise_file(path: &Path) -> Result<FileReport, Error> {
+/// What a file is and its size, and what decides which quick actions can work.
+pub fn recognise_file(path: &Path, cancel: &Cancellation) -> Result<FileReport, Error> {
+    let mut report = basics(path)?;
+    match report.family {
+        FileFamily::Video => report.silent = silent(path),
+        FileFamily::Image => {
+            report.animated = matches!(crate::inspect(path, cancel), Err(Error::Animation));
+        }
+        _ => {}
+    }
+    Ok(report)
+}
+
+fn basics(path: &Path) -> Result<FileReport, Error> {
     let format = detect_format(path)?;
     Ok(FileReport {
         family: family(&format),
@@ -664,12 +684,14 @@ pub fn recognise_file(path: &Path) -> Result<FileReport, Error> {
         bytes: fs::metadata(path)?.len(),
         details: Vec::new(),
         items: Vec::new(),
+        silent: false,
+        animated: false,
     })
 }
 
 /// Describe a file without writing anything.
 pub fn inspect_file(path: &Path, cancel: &Cancellation) -> Result<FileReport, Error> {
-    let mut report = recognise_file(path)?;
+    let mut report = basics(path)?;
     let format = report.format.clone();
     let details = match report.family {
         FileFamily::Archive => archive::inspect(path, &format, &mut report, cancel),

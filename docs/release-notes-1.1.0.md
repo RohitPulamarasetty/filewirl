@@ -25,6 +25,7 @@ Version 1.1.0 adds a page viewer to the PDF tools, a better search and a guide f
 
 - Settings could not be opened again after closing its panel.
 - **More tools** in Wirl opened the tool you used last. It now shows the tools that fit the files you chose.
+- Wirl no longer offers to save the sound of a video that has none, and offers the GIF tools for an animated GIF.
 - The crop box can be made small, stays where you put it and keeps its settings.
 - Contact sheets show file names in every script. Arabic, Hindi, Japanese and others came out as rows of one symbol.
 - Archives no longer leave files out without saying so.
@@ -32,11 +33,15 @@ Version 1.1.0 adds a page viewer to the PDF tools, a better search and a guide f
 - Trimming reaches the very end of a recording, and screen recordings whose frame rate changes keep every frame when saved as WebM, or as MP4 on the Mac.
 - When only one of a video's sound tracks is kept, the result says so.
 - On Windows, an MP4 keeps to the quality or bitrate you choose if FFmpeg is installed. If it isn't, and Windows' own encoder can't go that low, the result says so.
+- On Windows, M4A at 64 kbps no longer fails. Windows' AAC encoder starts at 96 kbps, and only the bitrates it has are offered. M4A and AAC files saved there were always 48 kHz stereo; mono and 44.1 kHz are kept now.
+- HE-AAC sound keeps its high tones and its stereo. Where nothing on the computer can read all of it, Filewirl says so instead of saving half.
+- In *Blur and redact*, *Redact PDF* and *Sign and add to PDF*, a new area or mark goes beside the last one instead of exactly on top of it.
 - The spreadsheet editor keeps renamed and hidden columns after the first save.
 - Choosing another sheet in *Edit a table* asks before it drops your changes.
 - A tool opened right after Filewirl starts stays open, with the files chosen in it.
 - A preview of edits that was interrupted is made again by itself.
 - Quick presses of ⌘+ and ⌘− (Ctrl on Windows and Linux) all count.
+- Reset works in every tool, before and after a run. It puts back every setting, including where files are saved, keeps your files and says when it is done. In many tools it disappeared, scrolled out of sight or left settings behind.
 - *Edit a table* can save again after Reset in a workbook with several sheets.
 - A PDF opens at once while another Filewirl window is busy converting. It used to wait for that job to end.
 - *Audio tags* saves comments in MP3, FLAC, Ogg and Opus files and composers in M4A files. It used to refuse them.

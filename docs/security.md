@@ -34,7 +34,6 @@ CI runs `cargo audit` and `cargo deny` on both lockfiles, and `npm audit`, on de
 | `unsafe-libyaml` | Unmaintained. YAML is parsed in the worker. Replacing it would change how YAML is read |
 | `chrono` (RUSTSEC-2026-0543) | Unmaintained notice with no newer release. Comes from `rxing` and Tauri |
 | `zvariant`, `zvariant_derive`, `zbus_names` | Unmaintained. Part of two Tauri plugins on Linux |
-| `zbus` 5.19.1 (RUSTSEC-2026-0724) | Fixed in this version. The advisory database does not list it as patched yet. See below |
 
 ### zbus 5 on Linux: RUSTSEC-2026-0724
 
@@ -42,7 +41,7 @@ CI runs `cargo audit` and `cargo deny` on both lockfiles, and `npm audit`, on de
 - **Who has it:** Filewirl 1.0.0 for Linux, with `zbus` 5.19.0. macOS and Windows don't contain it.
 - **The fix:** `zbus` 5.19.1, released on 28 December 2026. `tauri-plugin-single-instance` and `tauri-plugin-notification` use it. The copy of `zbus` 6 that Filewirl also contains is at the fixed 6.9.0.
 - **How it was checked:** a small test program sent one message with an unknown header field, and one with an unknown flag, to a service built with each version. With 5.19.0 the service answered nothing more. With 5.19.1 it answered every call.
-- **Why it is still listed:** the advisory names only 6.9.0 as patched, so scanners report 5.19.1 too. [advisory-db#3841](https://github.com/rustsec/advisory-db/pull/3841) corrects that. The entry goes when it is merged, tracked in [issue 162](https://github.com/RohitPulamarasetty/filewirl/issues/162).
+- **Scanners:** the advisory database lists 5.19.1 as patched since [advisory-db#3841](https://github.com/rustsec/advisory-db/pull/3841). Nothing is ignored for it, and `deny.toml` refuses older versions.
 
 Inline styles are allowed in the content policies of Studio and the website. Scripts are not.
 

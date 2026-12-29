@@ -34,8 +34,20 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - On Linux, another program could stop Filewirl's notifications until a restart, through a flaw in the `zbus` library (RUSTSEC-2026-0724). The library is updated to a fixed version. See the [security notes](docs/security.md).
 
 ### Fixed
+- *Crop PDF* and other tools with small number boxes: a changed number stays readable. Its reset arrow took the room, so 10 looked like 1. *Split CSV* shows its largest row count in full.
+- *Split image* and *Combine images*: the name boxes under Advanced use the full width. In a narrow window every page keeps one left edge.
+- After *Reset settings*, image tools save beside the originals again instead of in the last folder chosen.
 - On Windows, an MP4 could come out at up to ten times the bitrate you chose, without a word, and Smaller could be nearly as large as High. An installed FFmpeg with x264 now does those jobs and keeps to it. Without one, Windows' own encoder still can't go very low, and the result says what rate it reached.
+- On newer versions of Windows, M4A at 64 kbps failed with "The completed output failed validation". On older ones, AAC and M4A could be saved at another bitrate than the one chosen, without a word. Both were always saved in stereo at 48 kHz, whatever *Channels* and *Sample rate* said. Mono and 44.1 kHz are kept now, and only rates that encoder has are offered. Only the bitrates Windows has are offered now.
+- *Add audio to video* and *Add subtitles to video* offered formats that could never hold the film as it is, such as WebM for a phone's video, and then refused. Only those that can are offered now.
+- On a Mac, a video job failed with "Cannot Decode" when other apps held every video decoder. It waits up to ten seconds for one now, and then says what is wrong. If macOS lets go of a sound film part way, the job starts it once more before it calls the film damaged.
+- A video saved as MP4 or MOV at another speed on Windows, or through an installed FFmpeg, ended up to two pictures late.
+- HE-AAC sound, common in radio recordings and small downloads, lost everything above about 11 kHz, and sometimes became mono, without a word. It is read whole now by macOS, Windows or an installed FFmpeg. Where nothing can, the file is refused and the reason given.
 - A tool opened right after Filewirl starts stays open, with the files chosen in it. The app could go back to Home and forget them once it had finished starting.
+- *Blur and redact*, *Redact PDF* and *Sign and add to PDF*: an area or mark added with the button goes beside the last one. It lay exactly on top, so a second press seemed to do nothing.
+- Sound saved as M4A or AAC no longer offers 96 kHz, which AAC here can't hold. It was saved at 48 kHz, with a notice.
+- *Split PDF* by size works at 0.05 MB, the smallest size it offers. It was refused.
+- *Images to PDF* says that spacing needs more than one image on a page, and *Combine images* offers alignment only where the images can differ in size. Both settings could be changed without any effect.
 - A preview of edits that is interrupted, for example while the app is still starting, is made again. It could stay missing until a setting was changed.
 - Pressing ⌘+ or ⌘− (Ctrl on Windows and Linux) quickly changes the interface size by every press. A late answer could undo a step.
 - A short message such as "Diagnostics copied" closes by itself again after an earlier one was dismissed with the pointer resting on it. On macOS and Linux it could stay until it was closed by hand.
@@ -44,7 +56,15 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - Dragging a page to the edge of a long PDF scrolls at the same speed on every computer and screen.
 - *Audio tags*: a comment can be saved in MP3, FLAC, Ogg and Opus files, and a composer in M4A files. Filewirl wrote these tags but did not recognise them when it checked the copy, so it refused to save. An MP3 comment now goes where other players look for it.
 - On Linux, videos and recordings play in the window. Studio showed still frames, and said it couldn't play any sound, because WebKitGTK plays nothing from an app's own address. Files over 256 MB still show still frames.
-- On Linux, Reset in the audio tools goes back to MP3, the format they open with. It chose WAV.
+- Reset works the same way in every tool: all settings go back to how the tool opens, the files stay, and the button says it is done.
+  - It is there after a run too, and brings the settings back. PDF, audio, video, document and file tools took it away once a result was shown.
+  - It stays in view while the settings scroll. In the PDF tools, *Combine images* and *Split image* it scrolled away.
+  - It resets where files are saved. The image and PDF tools stayed on "Selected folder", and could not run if no folder was chosen.
+  - *Blur and redact* lets go of the drawn areas, and a page range typed in a PDF tool no longer comes back.
+  - The audio tools go back to MP3 where AAC can't be written. They chose WAV.
+  - *Verify a file* has one.
+- The output format in use is always among the one-click formats of the image tools.
+- Reset settings, on the Settings page, also resets the grid or list view of All tools.
 - *Images to PDF*, *Combine images* and *Split image* say what is missing when their button is off, such as a folder to save in.
 - Reset also replaces a colour code that is still being typed.
 - In a narrow window, or with the settings hidden, a finished result now comes into view. It was left inside the closed settings panel, so only “Done” was visible. The image tools also scroll to the saved copy under the picture.
@@ -56,6 +76,8 @@ The published release is 1.0.0. Builds of this source are 1.1.0 release candidat
 - Voice control can press the theme switch, *Use again* and the files bar by the words they show. Their spoken names left those words out.
 - Settings could not be opened again after its panel was closed.
 - **More tools** in Wirl opened the tool used last instead of the tools that fit the chosen files.
+- For a video without sound, such as most screen recordings, Wirl's first suggestion was *Audio only*, which could only fail. It is no longer offered.
+- For an animated GIF, Wirl offers *Edit GIF* and *Get frames*. On Windows and Linux it only offered a ZIP, and on the Mac a selection with a moving picture in it opened no wheel at all.
 - On the Mac, Wirl offered to turn a CSV file into a CSV. It now offers Excel, JSON and, for several files, Combine.
 - A tip reading "Reading files…" could cover the middle of the Wirl wheel on Windows and Linux.
 - The crop box could not be made small, jumped when it was grabbed near an edge, and lost its settings panel.

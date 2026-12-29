@@ -53,6 +53,7 @@
     "allow-system-video-outputs",
     "allow-ocr-languages",
     "allow-video-codecs",
+    "allow-aac-bitrates",
     "allow-check-for-updates",
     "allow-open-filewirl-page",
     "allow-download-update",

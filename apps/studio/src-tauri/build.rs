@@ -81,6 +81,7 @@ fn main() {
             "system_video_outputs",
             "ocr_languages",
             "video_codecs",
+            "aac_bitrates",
             "check_for_updates",
             "open_filewirl_page",
             "download_update",

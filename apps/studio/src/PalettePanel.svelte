@@ -29,7 +29,7 @@
   }>();
 </script>
 
-<details bind:open class="palette-panel">
+<details bind:open class="edit-disclosure palette-panel">
   <summary>Colour palette</summary>
   {#if savedAvailable}
     <Segmented label="Palette source" bind:value={source} {disabled} options={[{ value: "original", label: "Original" }, ...(savedAvailable ? [{ value: "saved", label: "Saved copy" }] : [])]} />
