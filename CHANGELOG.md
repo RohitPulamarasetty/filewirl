@@ -4,7 +4,7 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
-The published release is 1.1.0.
+The published release is 1.1.0. Builds of this source are 1.1.1 release candidates until it is published.
 
 ### Fixed
 - Studio's Home page kept the processor busy while nothing was happening on computers without a graphics card. Its background no longer moves.
