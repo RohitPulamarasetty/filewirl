@@ -15,6 +15,7 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 import re
 import platform
 import shutil
@@ -102,6 +103,57 @@ def read(path):
         raise AssertionError(f"{path.name} was saved but cannot be read: {type(e).__name__}: {str(e)[:120]}") from None
 
 
+def holders(path):
+    """Windows' own answer to which programs have the file open."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    class Process(ctypes.Structure):
+        _fields_ = [("pid", w.DWORD), ("started", w.FILETIME), ("app", w.WCHAR * 256), ("service", w.WCHAR * 64),
+                    ("kind", ctypes.c_int), ("status", w.ULONG), ("session", w.DWORD), ("restartable", w.BOOL)]
+
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.OpenProcess.restype = w.HANDLE
+
+    def program(pid):  # by its file: the name above is only what the program calls itself
+        size, text, process = w.DWORD(1024), ctypes.create_unicode_buffer(1024), kernel.OpenProcess(0x1000, False, pid)
+        if process:
+            kernel.QueryFullProcessImageNameW(w.HANDLE(process), 0, text, ctypes.byref(size))
+            kernel.CloseHandle(w.HANDLE(process))
+        return text.value.replace("\\", "/").rsplit("/", 1)[-1]
+
+    rm, session, name = ctypes.WinDLL("rstrtmgr"), w.DWORD(), ctypes.create_unicode_buffer(33)
+    if rm.RmStartSession(ctypes.byref(session), 0, name):
+        return ["unknown"]
+    try:
+        needed, count, why, found = w.UINT(), w.UINT(16), w.DWORD(), (Process * 16)()
+        if rm.RmRegisterResources(session, 1, (w.LPCWSTR * 1)(str(path)), 0, None, 0, None) or \
+                rm.RmGetList(session, ctypes.byref(needed), ctypes.byref(count), found, ctypes.byref(why)):
+            return ["unknown"]
+        return [f"{x.app or x.service} ({program(x.pid) or x.pid})" for x in found[:count.value]]
+    finally:
+        rm.RmEndSession(session)
+
+
+def remove(path, seconds=10):
+    """Windows' virus scanner or search may read a new file for a moment. Filewirl may not:
+    what it has saved, a person can move or delete at once."""
+    end, told = time.monotonic() + seconds, None
+    while True:
+        try:
+            return shutil.rmtree(path) if path.is_dir() else path.unlink()
+        except PermissionError:
+            if os.name != "nt" or path.is_dir():
+                raise
+            who = holders(path)
+            assert not any("filewirl" in x.lower() for x in who), f"Filewirl still holds {path.name} after saving it: {who}"
+            assert time.monotonic() < end, f"{path.name} is still held after {seconds} s by {who or 'nobody Windows can name'}"
+            if who != told:
+                print(f"  {path.name} was held for a moment by {who or 'a program that has let go'}", flush=True)
+            told = who
+            time.sleep(0.1)
+
+
 class Tool:
     # False leaves the tool as it opens, without what it needs to start.
     ready = True
@@ -161,7 +213,7 @@ class Tool:
 
     def clean(self):
         for p in self.files():
-            shutil.rmtree(p) if p.is_dir() else p.unlink()
+            remove(p)
 
     def run(self, seconds=90, back=True):
         """Presses the main button; returns what was saved, or the reason it would not.
