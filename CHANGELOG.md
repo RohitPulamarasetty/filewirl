@@ -6,6 +6,9 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 The published release is 1.1.0.
 
+### Fixed
+- On Linux desktops that use Wayland, Wirl opened from the file menu could stay invisible.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

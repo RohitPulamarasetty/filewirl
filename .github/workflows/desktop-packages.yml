@@ -12,7 +12,7 @@ on:
         options: [extended, open]
         default: extended
   pull_request:
-    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "scripts/build-ocr-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "apps/studio/src-tauri/tauri.bundle.conf.json", "apps/studio/src-tauri/icons/**", "scripts/sign-windows.ps1", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/test-desktop-ui.py", "scripts/desktop_new_tools.py", "scripts/sweep-all-tools.py", "scripts/test-settings.py", "VERSION"]
+    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "scripts/build-ocr-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/src/workspace/wirl.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "apps/studio/src-tauri/tauri.bundle.conf.json", "apps/studio/src-tauri/icons/**", "scripts/sign-windows.ps1", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/test-desktop-ui.py", "scripts/desktop_new_tools.py", "scripts/sweep-all-tools.py", "scripts/test-settings.py", "scripts/test-wayland-wheel.py", "VERSION"]
 permissions:
   contents: write # draft releases for internal installers
   actions: read # SignPath reads the unsigned installer this run uploaded
@@ -342,6 +342,12 @@ jobs:
         run: |
           sudo apt-get install -y ./out/*.deb webkit2gtk-driver
           xvfb-run -a -s "-screen 0 1280x900x24" dbus-run-session -- "$RUNNER_TEMP/verify/bin/python" scripts/test-desktop-ui.py --app /usr/bin/filewirl-studio --shots screens-ui
+      - name: Open Wirl on a Wayland desktop
+        if: runner.os == 'Linux'
+        timeout-minutes: 6
+        run: |
+          bash scripts/ci-apt.sh sway swaybg grim wtype dbus-x11
+          "$RUNNER_TEMP/verify/bin/python" scripts/test-wayland-wheel.py --app /usr/bin/filewirl-studio --shots screens-ui/wayland
           sudo apt-get remove -y filewirl-studio
       - name: Click through the installed app (Windows)
         if: runner.os == 'Windows'
