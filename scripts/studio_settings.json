@@ -1560,7 +1560,7 @@
   "button + Move the times by": [],
   "button − Move the times by": [],
   "combobox Original encoding": [],
-  "combobox Save as": [],
+  "combobox Save as": ["Linux"],
   "number Move the times by": [],
   "radio Save to / A folder you choose": [],
   "text File name": [],

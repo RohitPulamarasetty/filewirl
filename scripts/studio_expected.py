@@ -183,6 +183,7 @@ EXPECTED = [
     ("video-convert", r"^(Aspect ratio / 16:9|Fit by / Adding black bars.*<Aspect ratio / 16:9)", "same file", "the film has this shape"),
     ("video-convert", r"^(Common sizes / 100? MB|Largest size unit / KB)", "same file", "the film is smaller than that at its best quality", None),
     ("video-convert", r"^Resolution = Up to 480p <.*GIF", "same file", "a GIF starts at this size", "Darwin"),
+    ("video-convert", r"^Quality = (720p|540p) \(H.264\)", "same file", "the film is 540 lines high: it is not enlarged, and 540 is its own size", "Darwin"),
     ("video-convert", r"^Quality = (4K \(H.264\)|Best quality)", "same file", "the same as the tool starts with for a film this small", "Darwin"),
     ("video-convert", r"^Largest size = 0.1", "failed: .* at best, over the 100 KB", "Windows' own encoder does not go lower, and says so", "Windows"),
     # Pictures
