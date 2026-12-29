@@ -1,6 +1,6 @@
 /**
  * Puts settings back to their defaults. History, favourite and recent tools,
- * saved signatures and files are not settings and are left alone.
+ * saved image looks, saved signatures and files are not settings and are left alone.
  */
 import { invoke } from "@tauri-apps/api/core";
 
@@ -9,6 +9,7 @@ export const SETTING_KEYS = [
   "filewirl-theme",
   "filewirl-interface-scale",
   "filewirl-sidebar",
+  "filewirl-catalog-view",
   "filewirl-nav-width",
   "filewirl-file-width",
   "filewirl-settings-width",

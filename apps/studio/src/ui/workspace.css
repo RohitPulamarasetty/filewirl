@@ -28,6 +28,8 @@ main:has(.tw:not([hidden] *)) > :not(.topbar):not(dialog):not(.tw):not([hidden])
 .tw-icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--fw-ink); }
 .tw-link { border: 0; background: none; color: var(--fw-accent); font-size: var(--t-xs); font-weight: 600; padding: 4px 6px; border-radius: var(--r-xs); }
 .tw-link:hover:not(:disabled) { background: var(--hover); }
+.tw-reset { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+.tw-reset-note { color: var(--fw-success); font-size: var(--t-xs); font-weight: 600; white-space: nowrap; }
 
 /* Tray */
 .tw-tray-bar { display: flex; align-items: center; }

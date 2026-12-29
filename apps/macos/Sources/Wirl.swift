@@ -152,6 +152,10 @@ struct FileInfo: Decodable, Sendable {
   let family: String
   let format: String
   let bytes: UInt64
+  /// A video that certainly has no sound.
+  var silent: Bool? = nil
+  /// A picture that moves or holds several, which the picture tools refuse.
+  var animated: Bool? = nil
 }
 
 /// Favourites and how often each action was chosen; stored locally only.
@@ -411,6 +415,12 @@ extension WirlAction {
     if file.family == "video" && (mediaEngine ? engineVideo : reads["video-convert"]!).contains(file.format) {
       values.append(studio("video.trim", "Trim…", "Set start and end in Studio", "scissors", "video-convert", 70))
     }
+    if file.family == "image" && file.format == "gif" {
+      if mediaEngine {
+        values.append(studio("gif.edit", "Edit GIF…", "Size, speed and colours in Studio", "slider.horizontal.3", "video-gif-edit", 90))
+      }
+      values.append(studio("gif.frames", "Get frames…", "Save its pictures in Studio", "photo.stack", "animation", 80))
+    }
     if file.format == "txt" {
       values.append(studio("text.qr", "QR codes…", "From this text, in Studio", "qrcode", "qr-create", 25))
       values.append(studio("text.barcode", "Barcodes…", "From this text, in Studio", "barcode", "barcode-create", 20))
@@ -526,7 +536,7 @@ extension WirlAction {
       }
     case "video":
       values += stripMetadata(formats, mediaEngine: mediaEngine)
-      if accepts("video-audio") {
+      if accepts("video-audio") && !files.contains(where: { $0.silent == true }) {
         values.append(action("video.audio", "Audio only", "Soundtrack as M4A", "music.note", "video-audio", to: "m4a", 90))
       }
       let converts =

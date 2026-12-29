@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ResetButton from "./workspace/ResetButton.svelte";
   import { intoView } from "./intoView";
   import { ended } from "./errors";
   import ToolActionBar from "./ToolActionBar.svelte";
@@ -171,6 +172,8 @@
     {#snippet wsHeader()}<ToolHeader icon="checksum" title="Verify a file" description="Calculate a checksum. Compare it with a trusted source." actions={headerActions} />{/snippet}
     {#snippet wsNotices()}{#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}{/snippet}
     {#snippet wsBody()}
+<!-- It scrolls, so the keyboard must be able to reach it. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <section class="pdf-board ck-files" aria-label="Files to verify" tabindex="0">
   <header class="panel-head"><h2 class="panel-title">{files.length === 1 ? "1 file" : `${files.length} files`}</h2><div class="panel-actions"><button class="text-link" onclick={clear} disabled={busy || choosing}>Clear all</button></div></header>
   <ul class="ck-list">
@@ -193,8 +196,10 @@
   </ul>
   {#each failures as failure}<p class="error" role="alert">{failure.name}: {failure.message}</p>{/each}
 </section>
+<!-- It scrolls, so the keyboard must be able to reach it. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <section class="pdf-settings" tabindex="0" aria-label="Compare">
-  <header class="panel-head"><h2 class="panel-title">Compare</h2></header>
+  <header class="panel-head"><h2 class="panel-title">Compare</h2><div class="panel-actions"><ResetButton onreset={() => { expected = ""; comparison = ""; }} {busy} /></div></header>
   <form class="ck-compare" onsubmit={(event) => { event.preventDefault(); compare(); }}>
     <label for="expected-hash">Expected checksum</label>
     <input id="expected-hash" bind:value={expected} oninput={() => (comparison = "")} placeholder="Paste the 64-character SHA-256" maxlength="128" spellcheck="false" autocapitalize="off" autocomplete="off" disabled={!results.length} />

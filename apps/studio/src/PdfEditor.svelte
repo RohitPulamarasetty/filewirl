@@ -3,6 +3,7 @@
   page shown at a time; the original is never changed.
 -->
 <script lang="ts">
+  import ResetButton from "./workspace/ResetButton.svelte";
   import { watchSize } from "./watchSize";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
@@ -23,6 +24,7 @@
   import Advanced from "./controls/Advanced.svelte";
   import { ask } from "./dialog.svelte";
   import { ended, explain } from "./errors";
+  import { freeSpot } from "./freeSpot";
   import { formatBytes, parseRanges } from "./pdfPages";
   import { cleaned, pictureSize, readPicture } from "./picture";
   import {
@@ -812,7 +814,7 @@
 <section class="pdf-settings" tabindex="0" aria-label="PDF settings">
   <div class="settings-head">
     <h2 class="inspector-title">{saved ? "Result" : "Settings"}</h2>
-    {#if !saved}<button class="text-link" onclick={onreset} disabled={busy}>Reset</button>{/if}
+    <ResetButton {onreset} {busy} />
   </div>
   {#if info?.digitally_signed}<div class="edit-warning" role="alert">This PDF has a digital signature. Saving a changed copy means that signature will no longer verify.</div>{/if}
   {#if info?.xfa === "only"}<div class="edit-warning" role="alert">This is an XFA form, which only some Adobe software can show or fill. Filewirl can't edit it.</div>{/if}
@@ -848,7 +850,7 @@
         <ColorField label="Colour" bind:value={() => nextColour[armed!] ?? "#000000", (v) => (nextColour[armed!] = v)} defaultValue={defaultColour[armed]} />
         {#if strokedKinds.includes(armed)}<Stepper label="Thickness" bind:value={nextStroke} min={0.5} max={20} step={0.5} unit="pt" defaultValue={2} />{/if}
         {#if wordKinds.includes(armed)}<Toggle label="Follow the text" bind:checked={snap} help={words[page]?.length === 0 ? "No text was found on this page, so drag a box instead." : "Marks whole words as you drag over them."} />{/if}
-        {#if armed !== "ink"}<button type="button" class="choose secondary" onclick={() => add(armed!, defaultRect[armed!])}>Add in the middle of the page</button>{/if}
+        {#if armed !== "ink"}<button type="button" class="choose secondary" onclick={() => add(armed!, freeSpot(defaultRect[armed!], marks.filter((m) => m.page === page).map((m) => m.rect), 1, 1))}>Add in the middle of the page</button>{/if}
       {/if}
       {#if current}
         <fieldset class="edit-group">
@@ -915,7 +917,7 @@
           <p class="help">{found.pages_without_text.length ? `${found.pages_without_text.length} page${found.pages_without_text.length === 1 ? " has" : "s have"} no text to search, such as a scan. Mark those by hand. ` : ""}Search can't see words inside pictures or slanted text, so look through the pages too.</p>
         {/if}
       </div>
-      <button type="button" class="choose secondary" onclick={() => addArea({ x: 0.35, y: 0.48, width: 0.3, height: 0.04 })}>Add an area to this page</button>
+      <button type="button" class="choose secondary" onclick={() => addArea(freeSpot({ x: 0.35, y: 0.48, width: 0.3, height: 0.04 }, areas.filter((a) => a.page === page).map((a) => a.rect), 1, 1))}>Add an area to this page</button>
       {#if areas.length}
         <ul class="area-list" aria-label="Marked areas">
           {#each areas.slice(0, 100) as a, i (a.key)}

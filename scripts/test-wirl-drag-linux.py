@@ -99,6 +99,36 @@ def made():
     return sorted(p.name for p in files.iterdir()) != before
 
 
+def closing_without_a_tray():
+    """This desktop has no tray: closing quits, unless a start at sign-in was chosen."""
+    studio = lambda: run("xdotool", "search", "--onlyvisible", "--name", "^Filewirl Studio$", check=False).split()
+    entry = home / ".config/autostart/filewirl.desktop"
+
+    def opened(name):
+        process = start(options.app, log=name)
+        until("Studio", studio, 30)
+        time.sleep(6)  # The wheel is made ahead of the first drag; it must not keep the app.
+        return process
+
+    app = opened("close-quits")
+    run("wmctrl", "-c", "Filewirl Studio")
+    until("Filewirl to quit when its window is closed", lambda: app.poll() is not None, 20)
+    assert app.returncode == 0, f"it ended with {app.returncode}"
+
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    entry.write_text(f"[Desktop Entry]\nType=Application\nName=Filewirl\nExec={options.app} --background\n")
+    app = opened("close-waits")
+    run("wmctrl", "-c", "Filewirl Studio")
+    until("the window to close", lambda: not studio(), 10)
+    time.sleep(3)
+    assert app.poll() is None, "it quit although it should wait for drags from sign-in"
+    start(options.app, log="reopened")
+    until("the window to come back", studio, 15)
+    entry.unlink()
+    run("wmctrl", "-c", "Filewirl Studio")
+    until("Filewirl to quit once that is turned off", lambda: app.poll() is not None, 20)
+
+
 def check(name, function):
     began = time.time()
     function()
@@ -112,6 +142,7 @@ before = ["a-note.txt", "photo.png"]
 original = (files / "photo.png").read_bytes()
 
 try:
+    check("closing the window without a tray", closing_without_a_tray)
     app = start(options.app, "--background", log="app")
     time.sleep(6)
     assert app.poll() is None, "Filewirl did not stay in the background"

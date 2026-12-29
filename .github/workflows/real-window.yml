@@ -1,12 +1,12 @@
 name: Real window
 # Works every tool and every setting in the real Studio window, with the real engine and
-# real files, in the web view each system ships: WebView2 on Windows, WebKitGTK on Linux.
+# real files, in the web view each system ships: WebView2 on Windows, WebKitGTK on Linux, WKWebView on a Mac.
 # What Studio saves is read back with other libraries. The build carries a test driver
-# (src/driver.rs) that no release can carry. On a Mac the same scripts run by hand.
+# (src/driver.rs) that no release can carry.
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["scripts/test-studio-*.py", "scripts/studio_*", "scripts/words_picture.py", "apps/studio/src-tauri/src/driver.rs", "VERSION", ".github/workflows/real-window.yml"]
+    paths: ["scripts/test-studio-*.py", "scripts/check-studio-catches.py", "scripts/studio_*", "scripts/words_picture.py", "apps/studio/src-tauri/src/driver.rs", "VERSION", ".github/workflows/real-window.yml"]
 permissions:
   contents: read
 concurrency:
@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        os: [ubuntu-24.04, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -42,6 +42,9 @@ jobs:
         run: |
           choco install nasm -y --no-progress
           echo "C:\\Program Files\\NASM" >> "$GITHUB_PATH"
+      - name: Install NASM (Mac)
+        if: runner.os == 'macOS'
+        run: brew install --quiet nasm
       - name: Restore the media engine
         id: media
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -62,8 +65,8 @@ jobs:
         if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
         shell: msys2 {0}
         run: scripts/build-media-engine.sh media-engine media-sources
-      - name: Build the media engine (Linux)
-        if: runner.os == 'Linux' && steps.media.outputs.cache-hit != 'true'
+      - name: Build the media engine
+        if: runner.os != 'Windows' && steps.media.outputs.cache-hit != 'true'
         run: scripts/build-media-engine.sh media-engine media-sources
       - name: Build Studio with the test driver, and the engine
         env:
@@ -87,14 +90,14 @@ jobs:
           retention-days: 3
 
   window:
-    name: ${{ matrix.part == 'flows' && 'Workflows' || format('Every tool, {0}', matrix.part) }} (${{ matrix.os }})
+    name: ${{ matrix.part == 'flows' && 'Workflows' || matrix.part == 'catches' && 'The test notices faults' || format('Every tool, {0}', matrix.part) }} (${{ matrix.os }})
     needs: build
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
-        part: [1/4, 2/4, 3/4, 4/4, flows]
+        os: [ubuntu-24.04, windows-latest, macos-15]
+        part: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8, flows, catches]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -110,9 +113,15 @@ jobs:
       - name: Install what reads its results (Windows)
         if: runner.os == 'Windows'
         run: choco install poppler -y --no-progress || echo "Pages are compared without drawing them."
+      - name: Install what reads its results (Mac)
+        if: runner.os == 'macOS'
+        run: brew install --quiet poppler
       - name: Install the verification libraries
         run: |
-          python3 -m venv "$RUNNER_TEMP/verify"
+          # PyAV ships wheels for the Pythons on the runners except the newest macOS one.
+          base=python3
+          if [ "$RUNNER_OS" = macOS ]; then brew install python@3.12 >/dev/null; base=/opt/homebrew/bin/python3.12; fi
+          "$base" -m venv "$RUNNER_TEMP/verify"
           py="$RUNNER_TEMP/verify/bin/python"; [ "$RUNNER_OS" = Windows ] && py="$RUNNER_TEMP/verify/Scripts/python"
           "$py" -m pip install -q pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography pillow-heif==1.8.1 numpy
           echo "PY=$py" >> "$GITHUB_ENV"
@@ -121,9 +130,11 @@ jobs:
           tar xzf app.tar.gz
           mkdir -p "$RUNNER_TEMP/report" "$RUNNER_TEMP/work"
           app="$PWD/app/filewirl-studio"; show=()
-          if [ "$RUNNER_OS" = Windows ]; then app="$app.exe"; else show=(xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session --); fi
+          if [ "$RUNNER_OS" = Windows ]; then app="$app.exe"; elif [ "$RUNNER_OS" = Linux ]; then show=(xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session --); fi
           if [ "${{ matrix.part }}" = flows ]; then
             "${show[@]}" "$PY" scripts/test-studio-flows.py --app "$app" --work "$RUNNER_TEMP/work" --json "$RUNNER_TEMP/report/flows.json"
+          elif [ "${{ matrix.part }}" = catches ]; then
+            "${show[@]}" "$PY" scripts/check-studio-catches.py --app "$app" --work "$RUNNER_TEMP/work" | tee "$RUNNER_TEMP/report/catches.txt"
           else
             "${show[@]}" "$PY" scripts/test-studio-real.py --app "$app" --part "${{ matrix.part }}" --work "$RUNNER_TEMP/work" --report "$RUNNER_TEMP/report/real.json"
           fi

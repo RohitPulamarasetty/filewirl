@@ -39,6 +39,7 @@ EDITS = [
      "depend on your computer; on Linux English is included and an installed Tesseract adds others."),
     (PAGES, "It uses the recogniser of your system; on Linux, install Tesseract first.",
      "It uses the recogniser of your system. The Linux packages include one for English; install Tesseract for other languages."),
+    ("website/guides.json", "An M4A cannot be saved at 96 kHz; it is saved at 48 kHz with a notice.", "M4A and AAC hold at most 48 kHz. A recording with a higher rate is saved at 48 kHz, and the result says so."),
     ("website/guides.json", "or an installed Tesseract on Linux", "or Tesseract on Linux, included for English"),
     ("website/tool-pages/pdf-documents.txt", "and Tesseract on Linux, which you install from your distribution",
      "and Tesseract on Linux, which reads English until you install more"),

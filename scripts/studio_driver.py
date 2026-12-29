@@ -10,6 +10,7 @@ the real engine and real files; only the system file chooser is scripted.
 import json
 import os
 import re
+import socket
 import subprocess
 import tempfile
 import time
@@ -33,6 +34,10 @@ class Studio:
 
     def __enter__(self):
         env = {**os.environ, "HOME": str(self.home), "CFFIXED_USER_HOME": str(self.home), "FILEWIRL_UI_DRIVER": str(self.port)}
+        with socket.socket() as knock:
+            # Another window answering there would be worked in place of this one.
+            if knock.connect_ex(("127.0.0.1", self.port)) == 0:
+                raise SystemExit(f"Port {self.port} is in use by another window. Choose another with --port.")
         binary = beside(self.app, "filewirl-studio")
         self.process = subprocess.Popen([str(binary)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.until(lambda: self.js("document.readyState === 'complete' && !!document.querySelector('main h1')"), "the window did not open", 60)

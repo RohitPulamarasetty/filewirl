@@ -461,22 +461,26 @@ try {
         const mod = await page.evaluate(() => /Mac/.test(navigator.platform)) ? "Meta" : "Control";
         const scale = () => page.evaluate(() => document.documentElement.dataset.interfaceScale);
         await page.keyboard.press(`${mod}+Equal`);
-        assert.equal(await scale(), "1.1");
+        await soon(scale, "1.1");
         await page.keyboard.press(`${mod}+Shift+Equal`);
-        assert.equal(await scale(), "1.25");
+        await soon(scale, "1.25");
         await page.keyboard.press(`${mod}+Minus`);
-        assert.equal(await scale(), "1.1");
-        assert.equal(await page.evaluate(() => localStorage.getItem("filewirl-interface-scale")), "1.1");
-        assert.equal(await page.getByRole("group", { name: "Interface size" }).locator("output").textContent(), "110%");
+        await soon(scale, "1.1");
+        await soon(() => page.evaluate(() => localStorage.getItem("filewirl-interface-scale")), "1.1");
+        await soon(() => page.getByRole("group", { name: "Interface size" }).locator("output").textContent(), "110%");
         await page.keyboard.press(`${mod}+Digit0`);
-        assert.equal(await scale(), "1");
+        await soon(scale, "1");
         await page.getByRole("button", { name: "Larger interface", exact: true }).click();
-        assert.equal(await scale(), "1.1");
+        await soon(scale, "1.1");
         await page.getByRole("group", { name: "Interface size" }).getByRole("button", { name: "Reset", exact: true }).click();
-        assert.equal(await scale(), "1");
+        await soon(scale, "1");
         for (let i = 0; i < 12; i++) await page.keyboard.press(`${mod}+Minus`);
-        assert.equal(await scale(), "0.75");
+        await soon(scale, "0.75");
         await page.keyboard.press(`${mod}+Digit0`);
+        await soon(scale, "1");
+        // The page is laid out anew: what is pressed next must have stopped moving,
+        // or it is let go beside the button it was pressed on.
+        await still(() => page.getByRole("button", { name: /^Wirl/ }).first().boundingBox());
       }
       await page.getByRole("button", { name: /^Wirl/ }).first().click();
       await page.getByRole("button",{name:"Open Wirl settings",exact:true}).click();
@@ -2505,6 +2509,12 @@ try {
         await page.getByText("1 area in this image", { exact: true }).waitFor();
         await page.getByRole("button", { name: "Add area", exact: true }).click();
         await page.getByText("2 areas in this image", { exact: true }).waitFor();
+        // Another one goes beside it, not on top of it, where nobody would see it.
+        await page.getByRole("button", { name: "Add area", exact: true }).click();
+        await page.getByText("3 areas in this image", { exact: true }).waitFor();
+        const places = await page.locator(".redact-overlay rect[stroke]").evaluateAll((all) => all.map((r) => `${r.getAttribute("x")},${r.getAttribute("y")}`));
+        assert.equal(new Set(places).size, 3, `areas lie on top of each other: ${places.join(" ")}`);
+        await page.getByRole("button", { name: "Remove area 3", exact: true }).click();
         await page.getByRole("button", { name: "Remove area 2", exact: true }).click();
         await page.getByText("1 area in this image", { exact: true }).waitFor();
         // Select by clicking, nudge with the keyboard.

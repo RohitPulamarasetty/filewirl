@@ -2866,6 +2866,12 @@ fn audio_outputs() -> Vec<&'static str> {
     filewirl_core::files::audio_outputs_with(runner::media_engine().as_deref())
 }
 
+/// The only bitrates M4A and AAC can be saved at here, in mono and in stereo; empty when any can.
+#[tauri::command(async)]
+fn aac_bitrates() -> [Vec<u32>; 2] {
+    filewirl_core::files::aac_bitrates_with(runner::media_engine().as_deref())
+}
+
 #[tauri::command]
 fn video_outputs() -> Vec<&'static str> {
     filewirl_core::files::video_outputs_with(runner::media_engine().as_deref())
@@ -3379,6 +3385,7 @@ pub fn start() {
             open_support_page,
             app_version,
             audio_outputs,
+            aac_bitrates,
             heic_support,
             video_outputs,
             system_video_outputs,
@@ -3488,6 +3495,14 @@ pub fn start() {
                     tauri::WindowEvent::CloseRequested { .. } => place.save(),
                     _ => {}
                 }
+            }
+            // The wheel kept ready for a drag is a window too, and would hold a
+            // closed Filewirl open without anyone seeing it.
+            if window.label() == "studio"
+                && matches!(event, tauri::WindowEvent::Destroyed)
+                && !crate::tray::holds_studio(window.app_handle())
+            {
+                wirl::rest(window.app_handle());
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<Workspace>();

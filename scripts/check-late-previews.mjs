@@ -57,6 +57,37 @@ try {
     await page.getByText("Preview only. Nothing saved.").waitFor({ timeout: 5000 });
     await page.close();
   }
+  // Images to PDF is a page of its own: the same late answer must not close it.
+  {
+    const page = await browser.newPage({ viewport: { width: 1160, height: 780 } });
+    page.on("pageerror", (e) => errors.push(`images to PDF: ${e.message}`));
+    await page.addInitScript(toolDoubles);
+    await page.addInitScript(() => {
+      const native = window.__TAURI_INTERNALS__, invoke = native.invoke;
+      native.invoke = async (command, ...rest) => {
+        if (command === "selection") await new Promise((go) => (window.__opened = go));
+        const reply = await invoke(command, ...rest);
+        if (command === "subscribe_handoff") window.__started = true;
+        return reply;
+      };
+    });
+    await page.goto(`http://127.0.0.1:${server.address().port}`);
+    await page.waitForFunction(() => window.__opened);
+    await page.evaluate(() => (window.__tool = "images-pdf"));
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Find the right tool" }).last().fill("Images to PDF");
+    await page.keyboard.press("Enter");
+    const title = page.getByRole("heading", { level: 1, name: "Images to PDF" });
+    await title.waitFor();
+    await page.locator("main button.choose:visible").filter({ hasText: /^Choose/ }).first().click();
+    const size = page.getByRole("combobox", { name: "Page size" });
+    await size.waitFor();
+    await page.evaluate(() => window.__opened());
+    await page.waitForFunction(() => window.__started);
+    await page.waitForTimeout(200);
+    assert.ok((await title.isVisible()) && (await size.isVisible()), "starting up leaves Images to PDF open");
+    await page.close();
+  }
   // Quick presses of the size keys count, though the window answers the first one last.
   {
     const page = await browser.newPage({ viewport: { width: 1160, height: 780 } });

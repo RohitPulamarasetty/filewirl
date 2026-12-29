@@ -18,7 +18,6 @@
 details.edit-disclosure > summary { transition: color var(--m-fast), background var(--m-fast); }
 details.edit-disclosure > summary::before, details.edit-disclosure > summary::marker { transition: transform var(--m-base) var(--m-ease); }
 details.edit-disclosure[open] > :not(summary) { animation: m-fade var(--m-base) var(--m-ease) backwards; }
-details.edit-disclosure[open] > summary::before { transform: rotate(90deg); }
 
 /* Controls: toggles slide, segmented choices glide, buttons press */
 .studio button { transition: background var(--m-fast), color var(--m-fast), border-color var(--m-fast), box-shadow var(--m-base) var(--m-ease), transform var(--m-fast) var(--m-ease), opacity var(--m-fast); }

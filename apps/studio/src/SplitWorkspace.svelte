@@ -8,6 +8,7 @@
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ShowResult from "./workspace/ShowResult.svelte";
   import PanelHead from "./PanelHead.svelte";
+  import ResetButton from "./workspace/ResetButton.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import DropStart from "./DropStart.svelte";
@@ -19,6 +20,8 @@
   import Segmented from "./controls/Segmented.svelte";
   import Stepper from "./controls/Stepper.svelte";
   import ColorField from "./controls/ColorField.svelte";
+  import TextField from "./controls/TextField.svelte";
+  import Advanced from "./controls/Advanced.svelte";
   import { requestPreview } from "./previewClient";
   import ToolActionBar from "./ToolActionBar.svelte";
   import { tileSpan } from "./split";
@@ -67,10 +70,13 @@
     try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* Remembering settings is optional. */ }
   });
 
-  /** Reset keeps the chosen files and the output folder. */
+  /** Reset keeps the chosen files. */
   function resetSettings() {
     ({ mode, columns, rows, tileWidth, tileHeight, format, quality, background } = { ...defaults });
     name = "";
+    saveTo = startDestination();
+    directory = outputDefault.folder ?? directory;
+    error = "";
     status = "Settings reset.";
   }
 
@@ -229,8 +235,10 @@
       <p class="combine-note">{#if plan}{plan.tiles.length} tiles · {plan.columns} × {plan.rows} · each {spanText}{/if}</p>
     </section>
 
+    <!-- It scrolls, so the keyboard must be able to reach it. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <section class="combine-settings pdf-settings" tabindex="0" aria-label="Split settings">
-      <PanelHead title="Settings" kind="settings"><button class="text-link" onclick={resetSettings} disabled={busy}>Reset</button></PanelHead>
+      <PanelHead title="Settings" kind="settings"><ResetButton onreset={resetSettings} {busy} /></PanelHead>
       {#if saved}
         {#key saved}<ShowResult />{/key}
         <div class="combine-saved" role="group" aria-label="Saved tiles">
@@ -266,13 +274,11 @@
           <ColorField label="Colour behind transparent areas" bind:value={background} defaultValue="#ffffff" />
         {/if}
 
-        <details class="combine-advanced" bind:open={advanced}>
-          <summary>Advanced settings</summary>
-          <label class="combine-field">Folder name<input placeholder={`${stem}-tiles`} maxlength="200" bind:value={name} /></label>
-          <p class="help">Tiles are named like {stem}-r01-c01, so they sort in reading order.</p>
+        <Advanced bind:open={advanced}>
+          <TextField label="Folder name" placeholder={`${stem}-tiles`} maxlength={200} help={`Tiles are named like ${stem}-r01-c01, so they sort in reading order.`} bind:value={name} />
           <div class="input-row"><span aria-hidden="true">Save to</span><ChoiceSelect label="Save to" value={saveTo} options={[{ value: "originals", label: "Beside the image" }, { value: "folder", label: directory ? directory.name : "Choose a folder…" }]} onchange={(v) => { if (v === "folder" && !directory) void folder(); else saveTo = v; }} /></div>
           {#if saveTo === "folder" && directory}<button class="text-button" onclick={folder}>Change folder</button>{/if}
-        </details>
+        </Advanced>
       </fieldset>
 
       <p class="help">The original is never changed and existing files are never replaced. Metadata such as GPS location is not copied.</p>

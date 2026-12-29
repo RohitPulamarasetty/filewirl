@@ -18,9 +18,7 @@ yanked = "deny"
 unmaintained = "workspace"
 # Every entry is explained in docs/security.md. cargo audit reports
 # the informational ones reviewed in docs/security.md (.cargo/audit.toml).
-ignore = [
-  { id = "RUSTSEC-2026-0724", reason = "fixed in the zbus 5.19.1 used here; the advisory lists only 6.9.0 until rustsec/advisory-db#3841; docs/security.md, issue 162" },
-]
+ignore = []
 
 [licenses]
 version = 2
@@ -59,7 +57,7 @@ deny = [
   { crate = "native-tls" },
   { crate = "rustls" },
   { crate = "h2" },
-  # One message can cut these off from D-Bus (RUSTSEC-2026-0724, ignored above).
+  # One message can cut these off from D-Bus (RUSTSEC-2026-0724).
   { crate = "zbus:<5.19.1" },
   { crate = "zbus:>=6, <6.9.0" },
 ]

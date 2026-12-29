@@ -376,6 +376,15 @@
   let knowsOutputs = $state(false);
   const askedAudio = invoke<string[]>("audio_outputs").then((list) => { if (Array.isArray(list) && list.length) audioOutputs = list; }).catch(() => {});
 
+  /** The only bitrates M4A and AAC can have here; empty when any will do. */
+  let aacLists = $state<number[][]>([]);
+  void invoke<number[][]>("aac_bitrates").then((lists) => { if (Array.isArray(lists)) aacLists = lists; }).catch(() => {});
+  /** In mono the list is shorter. Kept channels are mono when every file is. */
+  const savesMono = $derived(
+    channels === "1" || (channels === "keep" && files.length > 0 && files.every((f) => f.report.details.find(([name]) => name === "Audio")?.[1].endsWith("mono"))),
+  );
+  const aacBitrates = $derived(aacLists[savesMono ? 0 : 1] ?? []);
+
   /** Video formats the engine says it can write; null until it answers. */
   let videoOutputs = $state<string[] | null>(null);
   const askedVideo = invoke<string[]>("video_outputs").then((list) => { if (Array.isArray(list) && list.length) videoOutputs = list; }).catch(() => {});
@@ -417,6 +426,16 @@
   const choosesCodec = $derived(fullVideo && ["mp4", "mov", "m4v"].includes(to) && codecChoices.length > 1);
   const codec = $derived(choosesCodec && codecChoices.some((c) => c.value === videoCodec) ? videoCodec : "h264");
   const videoSizes = $derived(codec === "hevc" ? ["2160p", "1080p"] : ["2160p", "1080p", "720p", "480p"]);
+  /** Whether a container holds the film's picture as it is, for the tools that copy it. The same rule as the engine's. */
+  const holdsFilm = (container: string) => {
+    if (container === "mkv") return true;
+    const film = files.find((f) => f.report.family === "video");
+    const said = (label: string) => film?.report.details.find(([name]) => name === label)?.[1].toLowerCase().split(" · ") ?? [];
+    const picture = said("Video").at(-1), sound = said("Audio")[0];
+    if (!picture) return true;
+    if (container === "webm") return ["vp8", "vp9", "av1"].includes(picture) && (tool !== "subtitle-add" || !sound || ["opus", "vorbis"].includes(sound));
+    return (container === "mov" ? ["h264", "hevc", "mpeg4", "mjpeg", "prores"] : ["h264", "hevc", "mpeg4", "vp9", "av1"]).includes(picture);
+  };
   /** Formats offered for the current tool, without those this computer can't encode. */
   /** Without the engine, macOS converts only MP4, MOV and M4V, so other videos can't use its formats. */
   const systemCannotRead = $derived(
@@ -430,6 +449,7 @@
         !(pureConverters.includes(tool) && files.length > 0 && files.every((file) => file.report.format === f)) &&
         // The bundled engine has no MP4 subtitle encoder, so only the containers it can write are offered.
         !(tool === "subtitle-add" && !["mkv", "webm"].includes(f)) &&
+        !(["subtitle-add", "video-add-audio"].includes(tool) && !holdsFilm(f)) &&
         (!mediaTools.includes(tool) ||
           (videoWriters.includes(tool)
             ? videoOutputs
@@ -497,14 +517,14 @@
   });
   // Added audio keeps the video's own container when it can be written.
   $effect(() => {
-    if (tool !== "video-add-audio" || toTouched || !files.length) return;
+    if (tool !== "video-add-audio" || (toTouched && targets.includes(to)) || !files.length) return;
     const own = files.find((f) => f.report.family === "video")?.report.format;
     const pick = own && targets.includes(own) ? own : "mkv";
     if (targets.includes(pick) && to !== pick) to = pick;
   });
   // Subtitles added to WebM keep it WebM; every other video becomes MKV.
   $effect(() => {
-    if (tool !== "subtitle-add" || toTouched || !files.length) return;
+    if (tool !== "subtitle-add" || (toTouched && targets.includes(to)) || !files.length) return;
     const pick = files.some((f) => f.report.format === "webm") ? "webm" : "mkv";
     if (targets.includes(pick) && to !== pick) to = pick;
   });
@@ -677,9 +697,9 @@
   const compresses = $derived(to !== "tar");
   /** TAR.BZ2 and TAR.XZ have no stored mode. */
   const canStore = $derived(to !== "tar.bz2" && to !== "tar.xz");
-  /** Sample rates the chosen audio format writes as asked. */
+  /** Sample rates the chosen audio format writes as asked. AAC from macOS and Windows holds at most 48 kHz, and Windows' encoder, the only one with a list of bitrates, starts at 44.1. */
   const sampleRates = $derived(
-    to === "opus" ? ["48000"] : to === "mp3" ? ["22050", "44100", "48000"] : ["22050", "44100", "48000", "96000"],
+    to === "opus" ? ["48000"] : ["m4a", "aac"].includes(to) && aacBitrates.length ? ["44100", "48000"] : ["mp3", "m4a", "aac"].includes(to) ? ["22050", "44100", "48000"] : ["22050", "44100", "48000", "96000"],
   );
   // A choice the new format can't honour goes back to one it can.
   $effect(() => {
@@ -694,12 +714,15 @@
     { value: "balanced", label: "Balanced" },
     { value: "high", label: "High quality" },
   ];
-  const audioCards = [
-    { value: "smaller", label: "Smaller file", note: "128 kbps" },
-    { value: "balanced", label: "Balanced", note: "192 kbps" },
-    { value: "high", label: "High quality", note: "256 kbps" },
+  /** The bitrate that will be used: the one asked for, or the nearest this computer has for the format. */
+  const bitrateFor = (asked: number) => (["m4a", "aac"].includes(to) ? aacBitrates : [])
+    .reduce((best, b) => (Math.abs(b - asked) <= Math.abs(best - asked) ? b : best), aacBitrates.length && ["m4a", "aac"].includes(to) ? aacBitrates[0] : asked);
+  const audioCards = $derived([
+    { value: "smaller", label: "Smaller file", note: `${bitrateFor(audioBitrates.smaller)} kbps` },
+    { value: "balanced", label: "Balanced", note: `${bitrateFor(audioBitrates.balanced)} kbps` },
+    { value: "high", label: "High quality", note: `${bitrateFor(audioBitrates.high)} kbps` },
     { value: "custom", label: "Custom", note: "Choose the bitrate" },
-  ];
+  ]);
   const saveTo = [
     { value: "originals", label: "Beside the original" },
     { value: "folder", label: "A folder you choose" },
@@ -707,7 +730,7 @@
   const delimiters = [{ value: ",", label: "Comma ," }, { value: ";", label: "Semicolon ;" }, { value: "|", label: "Pipe |" }];
   const encodings = [{ value: "utf-8", label: "UTF-8" }, { value: "windows-1252", label: "Windows (Western)" }, { value: "iso-8859-1", label: "Latin-1" }, { value: "utf-16le", label: "UTF-16" }, { value: "shift_jis", label: "Shift JIS" }, { value: "gbk", label: "GBK" }, { value: "big5", label: "Big5" }, { value: "euc-kr", label: "EUC-KR" }, { value: "windows-1251", label: "Windows (Cyrillic)" }];
   const shapes: [string, number, number][] = [["16:9", 16, 9], ["9:16", 9, 16], ["1:1", 1, 1], ["4:3", 4, 3], ["4:5", 4, 5], ["21:9", 21, 9]];
-  const bitrates = [64, 96, 128, 160, 192, 256, 320].map((b) => ({ value: b, label: `${b} kbps` }));
+  const bitrates = $derived([64, 96, 128, 160, 192, 256, 320].filter((b) => bitrateFor(b) === b).map((b) => ({ value: b, label: `${b} kbps` })));
   const endSeconds = $derived(parseTime(end));
   const multi = $derived(files.length > 1);
   const hasPdf = $derived(files.some((f) => f.report.format === "pdf"));
@@ -898,7 +921,7 @@
         break;
       case "audio-split":
         splitOptions(o);
-        if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = audioQuality === "custom" ? bitrate : audioBitrates[audioQuality];
+        if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = bitrateFor(audioQuality === "custom" ? bitrate : audioBitrates[audioQuality]);
         break;
       case "audio-tags":
         o.tags = tagChanges();
@@ -957,7 +980,7 @@
         if (sampleRate !== "keep") o.sample_rate = Number(sampleRate);
         if (fadeIn) o.fade_in = fadeIn;
         if (fadeOut) o.fade_out = fadeOut;
-        if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = audioQuality === "custom" ? bitrate : audioBitrates[audioQuality];
+        if (["m4a", "aac", "mp3", "opus"].includes(to)) o.bitrate = bitrateFor(audioQuality === "custom" ? bitrate : audioBitrates[audioQuality]);
         if (tool === "audio-convert" && multi && combine) o.combine = true;
         if (!manyIntoOne) {
           if (engineReady && speed !== "1") o.speed = Number(speed);
@@ -1403,6 +1426,13 @@
     toTouched = false;
     to = usualFormat(tool, targets);
   }
+  /** The Reset button: a finished result makes way for the settings. */
+  function resetTool() {
+    resetSettings();
+    directory = outputDefault.folder ?? directory;
+    saved = null;
+    error = "";
+  }
   /** Save a QR code from typed text: there are no originals to save beside. */
   async function saveTypedQr() {
     if (!qrText.trim() || busy) return;
@@ -1721,7 +1751,7 @@
         </PreviewStage>
       {/snippet}
       {#snippet wsSettings()}
-        <SettingsPanel onreset={resetSettings} {busy}>
+        <SettingsPanel onreset={resetTool} {busy}>
         <div class="qr-options">
           <Segmented label="Save as" bind:value={to} disabled={busy} options={targets.map((f) => ({ value: f, label: formatLabel(f) }))} />
           <Segmented label={tool === "barcode-create" ? "Width" : "Size"} bind:value={qrSize} disabled={busy} options={[{ value: 512, label: "512 px" }, { value: 1024, label: "1024 px" }, { value: 2048, label: "2048 px", title: "For print" }]} />
@@ -1908,7 +1938,7 @@
         </PreviewStage>
       {/snippet}
       {#snippet wsSettings()}
-        <SettingsPanel title={saved ? "Result" : "Settings"} onreset={saved ? undefined : resetSettings} {busy}>
+        <SettingsPanel title={saved ? "Result" : "Settings"} onreset={resetTool} {busy}>
           <div hidden={!!saved} class="tw-form">
         <fieldset disabled={busy}>
           {#if targets.length && !["base64", "csv-split", "video-gif-edit", "archive-test", "qr-create", "barcode-create"].includes(tool)}
@@ -1928,7 +1958,7 @@
               <fieldset class="edit-group"><legend>Columns</legend>
                 {#each editColumns as c, i}
                   <div class="edit-col">
-                    <label class="check"><input type="checkbox" checked={!hiddenCols.includes(i)} onchange={(e) => (hiddenCols = e.currentTarget.checked ? hiddenCols.filter((x) => x !== i) : [...hiddenCols, i])} /><span class="sr-only">Keep </span>{c}</label>
+                    <label class="check"><input type="checkbox" checked={!hiddenCols.includes(i)} onchange={(e) => (hiddenCols = e.currentTarget.checked ? hiddenCols.filter((x) => x !== i) : [...hiddenCols, i])} /><span class="sr-only">Keep{" "}</span>{c}</label>
                     {#if header && !hiddenCols.includes(i)}<input aria-label={`New name for ${c}`} placeholder="Rename" bind:value={renames[i]} />{/if}
                   </div>
                 {/each}
@@ -2302,7 +2332,7 @@
                 {#each moreTags as key}<TextField label={tagNames[key]} bind:value={() => tags[key] ?? "", (v) => (tags[key] = v)} placeholder={multi ? "Keep" : ""} />{/each}
               {/if}
               {#if tool === "audio-split" && audioQuality === "custom" && ["m4a", "aac", "mp3", "opus"].includes(to)}
-                <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={bitrate} options={bitrates} /></div>
+                <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={() => bitrateFor(bitrate), (v) => (bitrate = v)} options={bitrates} /></div>
               {/if}
               {#if (tool === "audio-convert" || tool === "video-audio") && !manyIntoOne}
                 {#if engineReady}
@@ -2316,7 +2346,7 @@
               {/if}
               {#if tool === "audio-convert" || tool === "audio-merge" || tool === "video-audio"}
                 {#if ["m4a", "aac", "mp3", "opus"].includes(to) && audioQuality === "custom"}
-                  <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={bitrate} options={bitrates} /></div>
+                  <div class="input-row"><span aria-hidden="true">Bitrate</span><ChoiceSelect label="Bitrate" bind:value={() => bitrateFor(bitrate), (v) => (bitrate = v)} options={bitrates} /></div>
                 {/if}
                 {#if !manyIntoOne}
                   <Toggle label="Normalise loudest peak to -1 dB" bind:checked={normalize} disabledReason={loudness !== "off" ? "The loudness target sets the level." : ""} />

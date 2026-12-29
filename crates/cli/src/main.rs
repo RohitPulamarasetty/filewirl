@@ -146,6 +146,7 @@ struct ConvertArgs {
     /// resource-saver or maximum. Output quality is the same in every mode.
     #[arg(long, default_value = "automatic")]
     performance: PerformanceMode,
+    /// The format to save: jpg, png, webp, tiff, bmp, gif, ico, avif, jxl or heic.
     #[arg(long)]
     to: Format,
     /// Crop oriented input pixels before resizing: X,Y,WIDTH,HEIGHT.
@@ -164,29 +165,40 @@ struct ConvertArgs {
     /// Fill colour: RRGGBB.
     #[arg(long, default_value = "000000", value_parser = parse_background, requires = "redact")]
     redact_colour: [u8; 3],
+    /// Text to stamp on the picture, up to 512 characters on 8 lines.
     #[arg(long)]
     watermark_text: Option<String>,
     /// Image selected locally as the watermark (never modified).
     #[arg(long)]
     watermark_image: Option<PathBuf>,
+    /// Width of the picture watermark in percent of the picture, 1..100; 20 by default. It isn't enlarged past its own size without --watermark-image-upscale.
     #[arg(long, requires = "watermark_image")]
     watermark_image_width: Option<u8>,
+    /// Opacity of the picture watermark, 1..100; 80 by default.
     #[arg(long, requires = "watermark_image")]
     watermark_image_opacity: Option<u8>,
+    /// Where the picture watermark goes, such as center or top_left; bottom_right by default.
     #[arg(long, requires = "watermark_image")]
     watermark_image_anchor: Option<Anchor>,
+    /// Pixels between the picture watermark and the edge; 24 by default.
     #[arg(long, requires = "watermark_image")]
     watermark_image_margin: Option<u32>,
+    /// Let the picture watermark grow past its own size.
     #[arg(long, requires = "watermark_image")]
     watermark_image_upscale: bool,
+    /// Text size in pixels, 8..512; 32 by default.
     #[arg(long, requires = "watermark_text")]
     watermark_size: Option<u16>,
+    /// Opacity of the text, 1..100; 80 by default.
     #[arg(long, requires = "watermark_text")]
     watermark_opacity: Option<u8>,
+    /// Where the text goes, such as center or top_left; bottom_right by default.
     #[arg(long, requires = "watermark_text")]
     watermark_anchor: Option<Anchor>,
+    /// Pixels between the text and the edge; 24 by default.
     #[arg(long, requires = "watermark_text")]
     watermark_margin: Option<u32>,
+    /// Text colour: RRGGBB; white by default.
     #[arg(long, requires="watermark_text", value_parser=parse_background)]
     watermark_colour: Option<[u8; 3]>,
     /// Keep the original ICC profile, or explicitly convert to sRGB.
@@ -195,13 +207,16 @@ struct ConvertArgs {
     /// Resize the canvas: WIDTHxHEIGHT; smaller canvases clip edges.
     #[arg(long, value_parser=parse_dimensions)]
     canvas: Option<[u32; 2]>,
+    /// Where the picture sits on the new canvas, such as top_left; center by default.
     #[arg(long, requires = "canvas")]
     canvas_anchor: Option<Anchor>,
     /// RRGGBB, RRGGBBAA, or transparent.
     #[arg(long, requires="canvas", value_parser=parse_rgba)]
     canvas_background: Option<[u8; 4]>,
+    /// Border width in pixels.
     #[arg(long)]
     border: Option<u32>,
+    /// Border colour: RRGGBB, RRGGBBAA, or transparent; white by default.
     #[arg(long, requires="border", value_parser=parse_rgba)]
     border_colour: Option<[u8; 4]>,
     /// Convert to grayscale using linear-light luminance.
@@ -210,8 +225,10 @@ struct ConvertArgs {
     /// Exposure in EV, -5..5 in increments of 0.1.
     #[arg(long, default_value="0", value_parser=parse_exposure, allow_negative_numbers=true)]
     exposure: i16,
+    /// Contrast, -100..100.
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     contrast: i16,
+    /// Saturation, -100..100; -100 leaves no colour.
     #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
     saturation: i16,
     /// White balance, -100 (cooler) to 100 (warmer).
@@ -257,6 +274,7 @@ struct ConvertArgs {
     /// JPEG background in sRGB: RRGGBB or #RRGGBB.
     #[arg(long, default_value="ffffff", value_parser=parse_background)]
     background: [u8; 3],
+    /// Encoding quality, 1..100, for the formats that lose detail.
     #[arg(long)]
     quality: Option<u8>,
     /// Lossless PNG encoding effort: fast, balanced or high. PNG output only.
@@ -271,10 +289,13 @@ struct ConvertArgs {
     /// GIF alpha: preserve binary transparency, threshold, or matte background.
     #[arg(long)]
     gif_alpha: Option<GifTransparency>,
+    /// Opacity, 1..255, from which --gif-alpha threshold makes a pixel solid; 128 by default.
     #[arg(long, requires = "gif_alpha")]
     gif_cutoff: Option<u8>,
+    /// New width in pixels; the height follows unless it is given too.
     #[arg(long)]
     width: Option<u32>,
+    /// New height in pixels; the width follows unless it is given too.
     #[arg(long)]
     height: Option<u32>,
     /// Scale oriented/cropped dimensions; excludes --width/--height.
@@ -293,32 +314,43 @@ struct ConvertArgs {
     /// size. KB is 1,000 bytes and MB 1,000,000, as in Studio.
     #[arg(long, value_parser = parse_size, conflicts_with = "target_bytes")]
     target_size: Option<u64>,
+    /// The lowest quality a size limit may use, 1..100.
     #[arg(long, default_value_t = 40)]
     min_quality: u8,
+    /// Let a size limit make the picture smaller in pixels too.
     #[arg(long)]
     allow_downscale: bool,
+    /// Turn clockwise by 90, 180 or 270 degrees.
     #[arg(long, default_value_t = 0)]
     rotate: u16,
+    /// Mirror left to right.
     #[arg(long)]
     flip_horizontal: bool,
+    /// Mirror top to bottom.
     #[arg(long)]
     flip_vertical: bool,
+    /// An existing folder for the results; beside each original by default.
     #[arg(long)]
     output_dir: Option<PathBuf>,
     /// Filename stem using {name}, {width}, {height}, {format} and n in braces for the file number; extension is added.
     #[arg(long)]
     name_template: Option<String>,
+    /// Keep the author and copyright fields.
     #[arg(long)]
     keep_authorship: bool,
+    /// Keep the camera and lens fields.
     #[arg(long)]
     keep_camera: bool,
+    /// Keep when the picture was taken.
     #[arg(long)]
     keep_capture_time: bool,
     /// Retain GPS fields, including their timestamps.
     #[arg(long)]
     keep_gps: bool,
+    /// The first file number for --name-template.
     #[arg(long, default_value_t = 1)]
     start_number: u32,
+    /// Print one JSON object for each file.
     #[arg(long)]
     json: bool,
 }
@@ -1417,7 +1449,7 @@ fn file_inspect_worker(bytes: &[u8], cancel: &Cancellation) -> ExitCode {
         return fail("protocol_version", "Unsupported worker protocol version.");
     }
     let report = if request.brief {
-        filewirl_core::files::recognise_file(&request.path)
+        filewirl_core::files::recognise_file(&request.path, cancel)
     } else {
         filewirl_core::files::inspect_file(&request.path, cancel)
     };

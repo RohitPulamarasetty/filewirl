@@ -11,7 +11,7 @@ import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { chromium, webkit } from "../website/node_modules/playwright/index.mjs";
 import { toolDoubles } from "./tool-doubles.mjs";
-import { within } from "./ui-wait.mjs";
+import { still, within } from "./ui-wait.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const web = resolve(process.env.FILEWIRL_STUDIO_WEB ?? resolve(root, "apps/studio/dist"));
@@ -82,7 +82,8 @@ async function tryOne(page, slider, name, where) {
     if (!near(after, part)) { bad(`ignores a click on its track (asked for ${Math.round(part * 100)}%, shows ${Math.round(partOf(after) * 100)}%)`); break; }
   }
   // Taken by the handle and pulled along in small steps.
-  const from = await now(), goal = first.pair ? places[0] : 0.5;
+  // From where it rests: a panel that is still taking its place would leave the pull beside the mark.
+  const from = await still(now, 200), goal = first.pair ? places[0] : 0.5;
   const off = from.grip === null ? 0 : from.x + from.grip - at(partOf(from), from)[0];
   const pull = (part) => { const [x, y] = at(part, from); return [x + off, y]; };
   await page.mouse.move(...pull(partOf(from)));

@@ -93,6 +93,8 @@ The browser checks need Playwright once: `npm ci --prefix website --ignore-scrip
 
 To test the real window on a Mac, `scripts/test-studio-real.py` drives every tool through the interface and reads the results with other software. `scripts/test-studio-flows.py` covers cancelling, notices, folders, undo and restarts. Both need a build with the test driver in it; the scripts explain how.
 
+`scripts/check-reset.mjs` presses Reset with the mouse in every tool, before and after a run, a failure and a cancelled job, and compares the settings and the request sent to the engine with those the tool opened with.
+
 `scripts/docker-verify.sh` runs the engine suites inside Linux containers.
 
 ## Other scripts

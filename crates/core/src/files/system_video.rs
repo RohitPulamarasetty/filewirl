@@ -136,9 +136,11 @@ pub(crate) struct SystemFfmpeg {
     encoders: HashSet<String>,
 }
 
-/// Encoders to prefer, best first. Hardware encoders that need a device (VAAPI,
+/// Encoders to prefer, best first. x264 comes before Windows' encoder, which
+/// can't hold a low bitrate: 300 kbps asked at 720p came out at 900 to 4,900
+/// in the rate modes measured. Hardware encoders that need a device (VAAPI,
 /// NVENC) are left out: they fail on computers without that hardware.
-const H264_ENCODERS: [&str; 4] = ["h264_videotoolbox", "h264_mf", "libx264", "libopenh264"];
+const H264_ENCODERS: [&str; 4] = ["h264_videotoolbox", "libx264", "h264_mf", "libopenh264"];
 const AAC_ENCODERS: [&str; 3] = ["aac", "aac_at", "aac_mf"];
 
 pub(crate) fn pick_h264(encoders: &[String]) -> Option<&'static str> {
@@ -170,9 +172,76 @@ pub(crate) fn pick_aac(encoders: &[String]) -> Option<&'static str> {
         .find(|name| encoders.iter().any(|e| e == name))
 }
 
+/// The bitrate Windows' AAC encoder is given for the one asked: the nearest at
+/// which it makes plain AAC, which everything can read.
+pub(crate) fn windows_aac_kbps(asked: u32, (channels, rate): (u16, u32)) -> u32 {
+    nearest_aac(asked, &windows_aac_offered(channels, rate))
+}
+
+/// The channels and sample rate Windows' AAC encoder is given for a recording
+/// with these: its own where the encoder takes them, or else the nearest. The
+/// encoder takes one or two channels here, at 44.1 or 48 kHz.
+pub(crate) fn windows_aac_form(channels: u16, rate: u32) -> (u16, u32) {
+    let rate = if rate.is_multiple_of(11_025) {
+        44_100
+    } else {
+        48_000
+    };
+    (channels.clamp(1, 2), rate)
+}
+
+/// The bitrates Windows' AAC encoder has for one of those forms. Every version
+/// has the four used when it doesn't say.
+#[cfg_attr(not(windows), allow(unused_variables))]
+fn windows_aac_offered(channels: u16, rate: u32) -> Vec<u32> {
+    #[cfg(windows)]
+    {
+        static OFFERED: OnceLock<[Vec<u32>; 4]> = OnceLock::new();
+        let offered = OFFERED.get_or_init(|| {
+            WINDOWS_AAC_FORMS.map(|(c, r)| crate::mf::aac_bitrates(u32::from(c), r))
+        });
+        let form = WINDOWS_AAC_FORMS
+            .iter()
+            .position(|f| *f == (channels, rate));
+        if let Some(list) = form.map(|i| &offered[i]).filter(|l| !l.is_empty()) {
+            return list.clone();
+        }
+    }
+    vec![96, 128, 160, 192]
+}
+
+#[cfg(windows)]
+const WINDOWS_AAC_FORMS: [(u16, u32); 4] = [(1, 44_100), (1, 48_000), (2, 44_100), (2, 48_000)];
+
+/// The bitrates Windows' AAC encoder has in mono and in stereo, at either rate.
+pub(crate) fn windows_aac_lists() -> [Vec<u32>; 2] {
+    [1, 2].map(|channels| {
+        let at_48 = windows_aac_offered(channels, 48_000);
+        let mut both = windows_aac_offered(channels, 44_100);
+        both.retain(|kbps| at_48.contains(kbps));
+        both
+    })
+}
+
+/// The nearest offered bitrate, the higher of two equally near.
+fn nearest_aac(asked: u32, offered: &[u32]) -> u32 {
+    offered
+        .iter()
+        .copied()
+        .min_by_key(|kbps| (kbps.abs_diff(asked), std::cmp::Reverse(*kbps)))
+        .unwrap_or(asked)
+}
+
 impl SystemFfmpeg {
     pub(crate) fn can_decode(&self, codec: &str) -> bool {
         self.decoders.contains(codec)
+    }
+
+    /// Whether it can read `input`'s picture and, when it is kept, its sound.
+    pub(crate) fn opens(&self, input: &Path, sound: bool) -> bool {
+        let found = streams(&super::video::header(input).unwrap_or_default());
+        found.video.is_some_and(|c| self.can_decode(&c))
+            && (!sound || found.audio.is_none_or(|c| self.can_decode(&c)))
     }
 
     pub(crate) fn encoders(&self) -> Vec<String> {
@@ -478,6 +547,24 @@ pub(crate) fn bridge_with_system_decoder(
     span: Span,
     cancel: &Cancellation,
 ) -> Result<tempfile::TempPath, Error> {
+    let made = bridge_once(engine, input, header, span, cancel);
+    // macOS sometimes lets go of a sound file. A damaged one fails again.
+    #[cfg(target_os = "macos")]
+    if matches!(&made, Err(Error::CodecUnavailable(why)) if why.contains(crate::avf::LET_GO)) {
+        cancel.check()?;
+        return bridge_once(engine, input, header, span, cancel);
+    }
+    made
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn bridge_once(
+    engine: &Path,
+    input: &Path,
+    header: &str,
+    span: Span,
+    cancel: &Cancellation,
+) -> Result<tempfile::TempPath, Error> {
     #[cfg(target_os = "macos")]
     use crate::avf::{VideoReader, decode_audio};
     #[cfg(windows)]
@@ -548,7 +635,12 @@ pub(crate) fn bridge_with_system_decoder(
     if own_picture {
         return join_sound(engine, input, audio.as_ref(), cancel);
     }
-    let mut reader = VideoReader::open(source, span).map_err(unavailable)?;
+    #[cfg(target_os = "macos")]
+    let opened = VideoReader::open_when_free(source, span, &go_on);
+    #[cfg(windows)]
+    let opened = VideoReader::open(source, span);
+    cancel.check()?;
+    let mut reader = opened.map_err(unavailable)?;
     #[cfg(windows)]
     if let Some(size) = picture_size(header) {
         reader.trim_to(size);
@@ -916,11 +1008,21 @@ pub(crate) fn verify_with_system_decoder(path: &Path, cancel: &Cancellation) -> 
         .into_temp_path();
     std::fs::copy(path, &copy)?;
     let path: &Path = &copy;
-    let mut reader =
-        VideoReader::open(path, Span::default()).map_err(|why| said("opening the picture", why))?;
-    let frames = reader
-        .pump(&mut std::io::sink(), &mut || cancel.check().is_ok())
-        .map_err(fail("reading the picture"))?;
+    let pictures = || {
+        let mut reader = VideoReader::open(path, Span::default())
+            .map_err(|why| said("opening the picture", why))?;
+        reader
+            .pump(&mut std::io::sink(), &mut || cancel.check().is_ok())
+            .map_err(fail("reading the picture"))
+    };
+    let read = pictures();
+    // As in `bridge_with_system_decoder`: a sound file reads on another try.
+    #[cfg(target_os = "macos")]
+    let read = match read {
+        Err(Error::InvalidInput(why)) if why.contains(crate::avf::LET_GO) => pictures(),
+        other => other,
+    };
+    let frames = read?;
     if frames == 0 {
         return Err(said("reading the picture", "no pictures".into()));
     }
@@ -1236,9 +1338,23 @@ mod tests {
     }
 
     #[test]
+    fn windows_sound_keeps_its_channels_and_the_nearest_rate() {
+        for (asked, given) in [
+            ((1, 44_100), (1, 44_100)),
+            ((2, 48_000), (2, 48_000)),
+            ((1, 22_050), (1, 44_100)),
+            ((2, 32_000), (2, 48_000)),
+            ((6, 96_000), (2, 48_000)),
+        ] {
+            assert_eq!(windows_aac_form(asked.0, asked.1), given, "{asked:?}");
+        }
+        assert!(windows_aac_lists().iter().all(|list| list.contains(&192)));
+    }
+
+    #[test]
     fn picks_the_preferred_encoders() {
         let list = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
-        assert_eq!(pick_h264(&list(&["libx264", "h264_mf"])), Some("h264_mf"));
+        assert_eq!(pick_h264(&list(&["h264_mf", "libx264"])), Some("libx264"));
         assert_eq!(
             pick_h264(&list(&["libopenh264", "libx264"])),
             Some("libx264")
@@ -1246,6 +1362,20 @@ mod tests {
         assert_eq!(pick_h264(&list(&["mpeg4", "aac"])), None);
         assert_eq!(pick_aac(&list(&["aac_mf", "aac"])), Some("aac"));
         assert_eq!(pick_aac(&list(&["libmp3lame"])), None);
+        // Windows Server 2022, then 2025, as measured.
+        let older = [96, 128, 160, 192];
+        let newer = [96, 128, 160, 192, 256, 320];
+        for (asked, on_older, on_newer) in [
+            (32, 96, 96),
+            (64, 96, 96),
+            (96, 96, 96),
+            (112, 128, 128),
+            (256, 192, 256),
+            (320, 192, 320),
+        ] {
+            assert_eq!(nearest_aac(asked, &older), on_older, "{asked}");
+            assert_eq!(nearest_aac(asked, &newer), on_newer, "{asked}");
+        }
         assert_eq!(pick_hevc(&list(&["hevc_mf", "libx265"])), Some("libx265"));
         assert_eq!(pick_hevc(&list(&["libx264"])), None);
         #[cfg(not(windows))]

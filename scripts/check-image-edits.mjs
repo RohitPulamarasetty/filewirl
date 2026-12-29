@@ -34,7 +34,11 @@ try {
     await page.addInitScript(() => {
       window.__failPreviews = sessionStorage.getItem("fail-previews") === "yes";
       const native = window.__TAURI_INTERNALS__, real = native.invoke;
-      native.invoke = (command, ...rest) => (command === "preview_edits" && window.__failPreviews ? Promise.reject("The picture could not be read.") : real(command, ...rest));
+      native.invoke = (command, ...rest) => {
+        if (command !== "preview_edits" || !window.__failPreviews) return real(command, ...rest);
+        window.__failedAngle = rest[0].options.straighten;
+        return Promise.reject("The picture could not be read.");
+      };
     });
     const open = async (id, title, ready = ".tool-action-bar:visible") => {
       await page.goto(`http://127.0.0.1:${server.address().port}`);
@@ -138,6 +142,8 @@ try {
       const again = page.locator(".tool-action-bar:visible").getByRole("button", { name });
       if (shown) assert.equal(await again.count(), 0, "previews refresh by themselves until one fails");
       await set("Straighten", 2);
+      // The button may be there from the first preview; the change makes one more, and that has to fail too.
+      await page.waitForFunction(() => window.__failedAngle === 20);
       await again.waitFor();
       await page.evaluate(() => (window.__failPreviews = false));
       await again.click();

@@ -16,6 +16,17 @@ use std::path::Path;
 
 type Object = Retained<AnyObject>;
 type Failure = String;
+
+/// `AVErrorDecoderTemporarilyUnavailable`: other programs hold every decoder.
+const DECODER_BUSY: isize = -11839;
+const BUSY: &str =
+    "every video decoder is in use by other apps. Close a video that is playing, then try again";
+/// `AVErrorDecodeFailed`: a damaged picture, or the system's decoder let go of
+/// the file. A sound file then opens on another try; a damaged one never does.
+const DECODE_FAILED: isize = -11821;
+pub(crate) const LET_GO: &str = "macOS stopped decoding it. It may be damaged";
+/// How long a job waits for a busy decoder before it says so.
+const BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 type CFType = *const c_void;
 
 #[repr(C)]
@@ -300,7 +311,16 @@ unsafe fn described(error: *mut AnyObject) -> Failure {
         let Some(error) = error.as_ref() else {
             return plain();
         };
-        let text: Option<Object> = msg_send![error, localizedDescription];
+        let code: isize = msg_send![error, code];
+        if code == DECODER_BUSY {
+            return BUSY.into();
+        }
+        if code == DECODE_FAILED {
+            return LET_GO.into();
+        }
+        // The description is often only a title, such as "Cannot Decode".
+        let why: Option<Object> = msg_send![error, localizedFailureReason];
+        let text: Option<Object> = why.or_else(|| msg_send![error, localizedDescription]);
         let Some(text) = text else {
             return plain();
         };
@@ -344,6 +364,23 @@ pub(crate) struct VideoReader {
 }
 
 impl VideoReader {
+    /// Opens the file, waiting a while when other programs hold every decoder.
+    pub(crate) fn open_when_free(
+        path: &Path,
+        span: Span,
+        go: &dyn Fn() -> bool,
+    ) -> Result<Self, Failure> {
+        let end = std::time::Instant::now() + BUSY_WAIT;
+        loop {
+            match Self::open(path, span) {
+                Err(why) if why == BUSY && go() && std::time::Instant::now() < end => {
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                }
+                result => return result,
+            }
+        }
+    }
+
     pub(crate) fn open(path: &Path, span: Span) -> Result<Self, Failure> {
         autoreleasepool(|_| {
             // SAFETY: reading Apple's constants, then plain getters on the
@@ -604,5 +641,20 @@ mod tests {
         let path = dir.path().join("broken é.mp4");
         std::fs::write(&path, b"not a video").unwrap();
         assert!(VideoReader::open(&path, Span::default()).is_err());
+    }
+
+    #[test]
+    fn a_busy_decoder_is_told_from_a_missing_one() {
+        // SAFETY: a plain Foundation constructor with valid arguments.
+        let said = |code: isize| unsafe {
+            let domain: Object = msg_send![class!(NSString), stringWithUTF8String: c"AVFoundationErrorDomain".as_ptr()];
+            let none: *const AnyObject = std::ptr::null();
+            let error: Object =
+                msg_send![class!(NSError), errorWithDomain: &*domain, code: code, userInfo: none];
+            described(Object::as_ptr(&error).cast_mut())
+        };
+        assert_eq!(said(DECODER_BUSY), BUSY);
+        assert_eq!(said(DECODE_FAILED), LET_GO);
+        assert!(!said(-11833).is_empty() && said(-11833) != BUSY);
     }
 }

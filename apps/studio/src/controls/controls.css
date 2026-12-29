@@ -97,7 +97,7 @@
 .studio .stepper-box button { flex: none; width: 28px; min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
 .studio .stepper-box button:hover:not(:disabled) { background: var(--hover); }
 .studio .stepper-box button:disabled { opacity: 0.3; cursor: default; }
-.studio .stepper-box input[type="number"] { width: 5.5em; max-width: none; min-height: 32px; padding: 4px; border: 0; border-radius: 0; background: transparent; box-shadow: none; text-align: center; font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; }
+.studio .stepper-box input[type="number"] { width: 6.5em; max-width: none; min-height: 32px; padding: 4px; border: 0; border-radius: 0; background: transparent; box-shadow: none; text-align: center; font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; }
 /* Every number field has its own buttons or is typed into; no browser arrows. */
 .studio input[type="number"] { appearance: textfield; }
 .studio input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
@@ -128,7 +128,11 @@
 .studio .field-grid .field-control > input { box-sizing: border-box; width: 100%; min-width: 0; }
 .studio .combine-settings .input-row { justify-content: space-between; width: 100%; }
 
-/* Compact steppers keep their unit beside the box. */
+/* Compact steppers keep their unit beside the box, and their reset beside the
+   label: in the row it would take the room the number needs. */
+.studio .field-grid .field:has(> .field-control > .stepper) { position: relative; }
+.studio .field-grid .stepper > .field-reset { position: absolute; top: -4px; right: 0; }
+.studio .field-grid .field > .field-label { margin: 0; }
 .studio .field-grid .stepper { flex-wrap: nowrap; }
 .studio .field-grid .stepper-box { flex: 1 1 auto; min-width: 0; }
 .studio .field-grid .stepper-box input[type="number"] { flex: 1 1 0; width: 100%; min-width: 0; }

@@ -55,6 +55,7 @@ try {
         if (command === "video_outputs") return ["webm", "mkv", "mp4", "gif"];
         // As on macOS, where the system rather than the engine writes MP4.
         if (command === "system_video_outputs") return ["mp4"];
+        if (command === "aac_bitrates") return window.__aac ?? [];
         if (command === "video_codecs") return ["hevc", "prores"];
         if (command === "media_preview") return { seconds: window.__seconds ?? 90, details: [["Duration", "01:30"], ["Frame rate", "30 fps"]], frame: null, peaks: [10, 200, 90] };
         if (command === "clear_documents") return null;
@@ -248,6 +249,8 @@ try {
   await chooseOption(saveAs, "opus");
   assert.deepEqual(await offeredOptions(settings.getByLabel("Sample rate")), ["keep", "48000"]);
   assert.equal("sample_rate" in (await run()), false);
+  await chooseOption(saveAs, "m4a");
+  assert.deepEqual(await offeredOptions(settings.getByLabel("Sample rate")), ["keep", "22050", "44100", "48000"], "AAC holds at most 48 kHz");
 
   // Joining has no single recording to trim, fade or normalise, and a hidden
   // setting is not sent.
@@ -456,6 +459,26 @@ try {
     await page.waitForTimeout(200);
     assert.equal((await run()).to, format, `“${query}” with a slow engine`);
   }
+
+  // Windows' AAC encoder has a few bitrates only: just those are offered, and the cards name what will be used.
+  await context.addInitScript(() => { window.__slowEngine = 0; window.__aac = [[96, 128, 160, 192], [96, 128, 160, 192, 256]]; });
+  await page.reload();
+  await page.getByRole("heading", { name: "What would you like to do?" }).waitFor();
+  await open("Convert audio", "wav");
+  await page.getByText("High quality").locator("xpath=ancestor::label").getByText("256 kbps").waitFor();
+  await page.getByRole("radiogroup", { name: "Quality" }).getByText("Custom", { exact: true }).click();
+  assert.equal((await run()).bitrate, 256);
+  await page.getByRole("combobox", { name: "Bitrate" }).click();
+  assert.deepEqual((await page.getByRole("option").allTextContents()).map((t) => parseInt(t)), [96, 128, 160, 192, 256]);
+  await page.keyboard.press("Escape");
+  // It has two sample rates as well.
+  assert.deepEqual(await offeredOptions(settings.getByLabel("Sample rate")), ["keep", "44100", "48000"]);
+  // In mono it stops earlier.
+  await settings.getByRole("radiogroup", { name: "Channels" }).getByText("Mono", { exact: true }).click();
+  await page.getByRole("combobox", { name: "Bitrate" }).click();
+  assert.deepEqual((await page.getByRole("option").allTextContents()).map((t) => parseInt(t)), [96, 128, 160, 192]);
+  await page.keyboard.press("Escape");
+  assert.equal((await run()).bitrate, 192, "256 was asked for, 192 is the nearest there is in mono");
 
   assert.deepEqual(errors, []);
   console.log("File tool settings contracts passed.");
