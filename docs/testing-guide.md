@@ -10,7 +10,7 @@ You don't need to be technical, and it takes about 15 minutes. Filewirl collects
 4. Try a sound file and a video from your phone.
 5. Use a file with an accent or a space in its name.
 6. Switch between light and dark in Settings.
-7. Try Wirl. On Windows, right-click a file and choose Quick actions with Filewirl. On Linux, use the file manager menu. On a Mac, use the menu bar icon. Pick More tools and check that Studio opens with your files.
+7. Try Wirl. On Windows and Linux, hold Shift while you drag a file, and also try Quick actions with Filewirl in the file manager's menu. On a Mac, use the menu bar icon. Pick More tools and check that Studio opens with your files.
 8. Close and reopen the app. Did it keep your settings?
 9. Uninstall it. Did it go away cleanly?
 

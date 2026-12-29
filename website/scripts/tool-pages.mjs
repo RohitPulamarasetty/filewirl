@@ -50,7 +50,7 @@ function systems(tool) {
   const reads = (f) => tool.inputs.includes(f);
   const writes = (word) => new RegExp(`\\b${word}\\b`).test(tool.output);
   const notes = [];
-  if (tool.id === "ocr") notes.push(["macOS", "Uses the text recognition built into macOS."], ["Windows", "Uses Windows' own, for the languages you have added in Settings."], ["Linux", "Needs Tesseract from your distribution, with the languages you read."]);
+  if (tool.id === "ocr") notes.push(["macOS", "Uses the text recognition built into macOS."], ["Windows", "Uses Windows' own, for the languages you have added in Settings."], ["Linux", "English is included. Install Tesseract from your distribution for other languages."]);
   if (reads("heic")) {
     const also = writes("HEIC") ? "opens and saves" : "opens";
     notes.push(["HEIC on macOS", `${also[0].toUpperCase()}${also.slice(1)} without anything extra.`], ["HEIC on Windows", "Needs HEIF Image Extensions and HEVC Video Extensions from the Microsoft Store."], ["HEIC on Linux", `Needs libheif with its HEVC plugins, such as libheif-plugin-libde265${writes("HEIC") ? " (opening) and libheif-plugin-x265 (saving)" : ""} on Ubuntu and Debian.`]);

@@ -38,13 +38,13 @@ Converting a photo or merging two PDFs shouldn't mean handing a private file to 
 
 ## Install
 
-Filewirl 1.0.0 is available for macOS, Windows and Linux.
+Filewirl 1.1.0 is available for macOS, Windows and Linux.
 
 | System | Needs | File |
 | --- | --- | --- |
-| macOS | macOS 13 or later, Apple silicon or Intel | [Universal DMG](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.0.0/Filewirl-1.0.0-macos-universal.dmg) |
-| Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.0.0/Filewirl.Studio_1.0.0_x64-setup.exe) |
-| Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.0.0/Filewirl.Studio_1.0.0_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.0.0/Filewirl.Studio_1.0.0_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.0.0/Filewirl.Studio-1.0.0-1.x86_64.rpm) |
+| macOS | macOS 13 or later, Apple silicon or Intel | [Universal DMG](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.1.0/Filewirl-1.1.0-macos-universal.dmg) |
+| Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.1.0/Filewirl.Studio_1.1.0_x64-setup.exe) |
+| Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.1.0/Filewirl.Studio_1.1.0_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.1.0/Filewirl.Studio_1.1.0_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.1.0/Filewirl.Studio-1.1.0-1.x86_64.rpm) |
 
 The installers are not notarized by Apple or signed for Windows, so your system asks you to confirm the first launch. [Installation](docs/installation.md) has the steps, and `SHA256SUMS.txt` in each release has the checksums.
 
@@ -57,7 +57,7 @@ macOS:
 
 <!-- install:macos -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "95f938b973bdccee6b285972828cab833352f35d431f77bda6cde67d62851507  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "ba3cc2f5d613272b0c4de0ea751d78a38f8d25c26799e543c46d6b6ae9d6d891  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -65,7 +65,7 @@ Windows (PowerShell):
 
 <!-- install:windows -->
 ```powershell
-$f="$env:TEMP\Filewirl-1.0.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.0.0/Filewirl.Studio_1.0.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "8098b8f12c2c45a262bef7e05f6ce3b6eb8f8600cfab24862a4d3e75f5a2d169") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
+$f="$env:TEMP\Filewirl-1.1.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.1.0/Filewirl.Studio_1.1.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "aca8cb20ec5fa404c4572b6bf52c1763a182415895c8eafb7bfc149dcc39380f") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
 ```
 <!-- /install -->
 
@@ -73,7 +73,7 @@ Linux (x86-64):
 
 <!-- install:linux -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "95f938b973bdccee6b285972828cab833352f35d431f77bda6cde67d62851507  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "ba3cc2f5d613272b0c4de0ea751d78a38f8d25c26799e543c46d6b6ae9d6d891  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -132,7 +132,7 @@ Most tools take many files at once and show a preview before you save.
 </picture>
 </p>
 
-**Wirl** is a small wheel of quick actions for the files you have selected. On macOS it lives in the menu bar. On Windows and Linux it opens from the file manager. Actions that need settings open in Studio with the files already loaded.
+**Wirl** is a small wheel of quick actions for the files you have selected. On macOS it lives in the menu bar. On Windows and Linux, hold Shift while you drag files, or use the file manager's menu. Actions that need settings open in Studio with the files already loaded.
 
 <p align="center">
   <picture>
