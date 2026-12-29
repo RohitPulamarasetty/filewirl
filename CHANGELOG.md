@@ -6,6 +6,9 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 The published release is 1.1.0.
 
+### Fixed
+- Studio's Home page kept the processor busy while nothing was happening on computers without a graphics card. Its background no longer moves.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added
