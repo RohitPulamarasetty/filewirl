@@ -617,7 +617,12 @@ pub(crate) fn bridge_with_system_decoder(
     if own_picture {
         return join_sound(engine, input, audio.as_ref(), cancel);
     }
-    let mut reader = VideoReader::open(source, span).map_err(unavailable)?;
+    #[cfg(target_os = "macos")]
+    let opened = VideoReader::open_when_free(source, span, &go_on);
+    #[cfg(windows)]
+    let opened = VideoReader::open(source, span);
+    cancel.check()?;
+    let mut reader = opened.map_err(unavailable)?;
     #[cfg(windows)]
     if let Some(size) = picture_size(header) {
         reader.trim_to(size);
