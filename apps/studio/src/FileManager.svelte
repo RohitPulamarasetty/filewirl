@@ -123,7 +123,7 @@
       if (index * ROW < scroller.scrollTop) scroller.scrollTop = index * ROW;
       else if ((index + 1) * ROW > scroller.scrollTop + height) scroller.scrollTop = (index + 1) * ROW - height;
     }
-    requestAnimationFrame(() => (scroller?.querySelector(`[data-id="${CSS.escape(id)}"]`) as HTMLElement | null)?.focus());
+    requestAnimationFrame(() => (scroller?.querySelector(`[data-id="${CSS.escape(id)}"]`) as HTMLElement | null)?.focus({ preventScroll: windowed }));
   }
   function drop(index: number) {
     if (dragId && index >= 0) onmove(dragId, index);

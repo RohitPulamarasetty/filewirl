@@ -477,6 +477,8 @@ try {
         for (let i = 0; i < 12; i++) await page.keyboard.press(`${mod}+Minus`);
         assert.equal(await scale(), "0.75");
         await page.keyboard.press(`${mod}+Digit0`);
+        // The page is laid out anew: what is clicked next has moved.
+        await soon(scale, "1");
       }
       await page.getByRole("button", { name: /^Wirl/ }).first().click();
       await page.getByRole("button",{name:"Open Wirl settings",exact:true}).click();
