@@ -707,14 +707,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     formatLabel.frame = NSRect(x: 0, y: 160, width: 170, height: 20)
     view.addSubview(formatLabel); view.addSubview(format)
     var fields: [NSTextField] = []
-    for (index, entry) in [("Maximum KB", "100"), ("Maximum quality", "80"), ("Minimum quality", "40")].enumerated() {
+    for (index, entry) in [("Maximum KB", compressionDefaults.kilobytes), ("Maximum quality", compressionDefaults.maximum), ("Minimum quality", compressionDefaults.minimum)].enumerated() {
       let y = CGFloat(120 - index * 36)
       let label = NSTextField(labelWithString: entry.0); label.frame = NSRect(x: 0, y: y + 4, width: 170, height: 20)
       let field = NSTextField(string: entry.1); field.frame = NSRect(x: 180, y: y, width: 170, height: 26)
       field.setAccessibilityLabel(entry.0); fields.append(field); view.addSubview(label); view.addSubview(field)
     }
     let smaller = NSButton(checkboxWithTitle: "Allow smaller dimensions if needed", target: nil, action: nil)
-    smaller.frame = NSRect(x: 0, y: 4, width: 350, height: 24); smaller.state = .off
+    smaller.frame = NSRect(x: 0, y: 4, width: 350, height: 24); smaller.state = compressionDefaults.downscale ? .on : .off
     view.addSubview(smaller); alert.accessoryView = view
     alert.addButton(withTitle: "Create new copies"); alert.addButton(withTitle: "Cancel")
     NSApp.activate(ignoringOtherApps: true)

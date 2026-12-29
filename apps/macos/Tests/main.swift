@@ -286,6 +286,8 @@ for size in ["0", "nan", "inf", "0.0001", "134217.729"] {
 }
 check(compressionOptions(mode: 1, kilobytes: "0.001", maximum: "1", minimum: "1", downscale: false)?.options["target_bytes"] as? Int == 1, "One-byte targets are valid requests, even if no image can fit")
 check(compressionOptions(mode: 1, kilobytes: "1", maximum: "40", minimum: "80", downscale: false) == nil, "Impossible native quality ranges are rejected")
+let offered = compressionOptions(mode: 0, kilobytes: compressionDefaults.kilobytes, maximum: compressionDefaults.maximum, minimum: compressionDefaults.minimum, downscale: compressionDefaults.downscale)?.options
+check(offered?["target_bytes"] as? Int == 1_000_000 && offered?["allow_downscale"] as? Bool == true, "The size limit offered first fits a phone photo")
 for link in ["filewirl://settings", "filewirl://settings/"] {
   check(isWirlSettingsLink(URL(string:link)!), "Only a fixed preferences link opens native settings")
 }
