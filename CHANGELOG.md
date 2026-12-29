@@ -6,6 +6,9 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 The published release is 1.1.0.
 
+### Fixed
+- On the Mac, **Compress…** in Wirl could refuse an ordinary phone photo with the limit it offered first. It now offers 1 MB and may make the picture smaller to reach it.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added
