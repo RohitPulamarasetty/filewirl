@@ -2,12 +2,13 @@
 
 ## Filewirl 1.1.1
 
-Version 1.1.1 corrects three problems found when the published 1.1.0 was tested again on fresh computers. If you use Linux or Windows, please update.
+Version 1.1.1 corrects four problems found when the published 1.1.0 was tested again on fresh computers. Please update.
 
 ### Fixed
 
 - On Linux desktops that use Wayland, Wirl opened from the file menu could stay invisible.
 - On Windows 11, a silent uninstall while Filewirl was open for the first time could stop halfway and leave the app installed.
+- On the Mac, **Compress…** in Wirl could refuse an ordinary phone photo with the limit it offered first. It now offers 1 MB and may make the picture smaller to reach it.
 - Studio's Home page kept the processor busy while nothing was happening on computers without a graphics card. Its background no longer moves.
 
 The [changelog](https://github.com/RohitPulamarasetty/filewirl/blob/main/CHANGELOG.md) has the full list.

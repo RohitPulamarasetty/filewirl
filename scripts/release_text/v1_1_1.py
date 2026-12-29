@@ -16,6 +16,7 @@ EDITS = [
           "list": [
             "Wirl appears on Linux desktops that use Wayland.",
             "A silent uninstall on Windows 11 finishes while Filewirl is open.",
+            "Compress in Wirl on the Mac accepts ordinary phone photos.",
             "Studio's Home page rests when nothing is happening."
           ],
           "links": [
