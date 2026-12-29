@@ -35,4 +35,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add website/github-stats.json
           git commit -m "Update the website star and download counts"
-          git push origin HEAD:main
+          # Another job may have pushed since the checkout. Take its commit first; a
+          # conflict still stops here.
+          for try in 1 2 3 4 5; do
+            git push origin "HEAD:main" && break
+            [ "$try" -lt 5 ] || exit 1
+            git pull --rebase origin "main"
+          done
