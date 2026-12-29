@@ -264,10 +264,14 @@ fn wheel_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     let window = builder.build()?;
     // Starting WebKit's graphics path took 0.8 s before the first wheel was
     // drawn, on a computer without a graphics card; drawing it plainly, 20 ms.
+    // On Wayland a wheel drawn plainly stays invisible, and no drag waits for it.
     #[cfg(target_os = "linux")]
     let _ = window.with_webview(|view| {
+        use gtk::{glib::object::ObjectExt, prelude::WidgetExt};
         use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, WebViewExt};
-        if let Some(settings) = view.inner().settings() {
+        if view.inner().display().is::<gdkx11::X11Display>()
+            && let Some(settings) = WebViewExt::settings(&view.inner())
+        {
             settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
         }
     });

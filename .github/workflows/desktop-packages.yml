@@ -12,7 +12,7 @@ on:
         options: [extended, open]
         default: extended
   pull_request:
-    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "scripts/build-ocr-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "apps/studio/src-tauri/tauri.bundle.conf.json", "apps/studio/src-tauri/icons/**", "scripts/sign-windows.ps1", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/test-desktop-ui.py", "scripts/desktop_new_tools.py", "scripts/sweep-all-tools.py", "scripts/test-settings.py", "VERSION"]
+    paths: [".github/workflows/desktop-packages.yml", "apps/studio/src-tauri/tauri.conf.json", "apps/studio/src-tauri/Cargo.*", "scripts/build-media-engine.sh", "scripts/build-ocr-engine.sh", "crates/core/src/files/media.rs", "apps/studio/src-tauri/src/updat*.rs", "apps/studio/src-tauri/src/install.rs", "apps/studio/src-tauri/build.rs", "apps/studio/src-tauri/windows/**", "apps/studio/src-tauri/linux/**", "apps/studio/src-tauri/tauri.bundle.conf.json", "apps/studio/src-tauri/icons/**", "scripts/sign-windows.ps1", "scripts/check-update-upgrade.py", "scripts/test-installed-app.py", "scripts/test-desktop-ui.py", "scripts/desktop_new_tools.py", "scripts/sweep-all-tools.py", "scripts/test-settings.py", "scripts/test-silent-uninstall.ps1", "apps/studio/src-tauri/src/workspace/wirl.rs", "scripts/test-wayland-wheel.py", "VERSION"]
 permissions:
   contents: write # draft releases for internal installers
   actions: read # SignPath reads the unsigned installer this run uploaded
@@ -157,6 +157,14 @@ jobs:
           ls -l out
           test -n "$(ls out)"
           (cd out && sha256sum * > SHA256SUMS.txt)
+      - name: Keep the installer for the Windows 11 check
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-installer-to-check
+          path: out/*-setup.exe
+          if-no-files-found: error
+          retention-days: 3
       # Off until SignPath Foundation accepts the project and its settings
       # exist (docs/releasing.md). It signs the installer; every request waits
       # for approval on SignPath. Only runs started by hand ask.
@@ -342,6 +350,12 @@ jobs:
         run: |
           sudo apt-get install -y ./out/*.deb webkit2gtk-driver
           xvfb-run -a -s "-screen 0 1280x900x24" dbus-run-session -- "$RUNNER_TEMP/verify/bin/python" scripts/test-desktop-ui.py --app /usr/bin/filewirl-studio --shots screens-ui
+      - name: Open Wirl on a Wayland desktop
+        if: runner.os == 'Linux'
+        timeout-minutes: 6
+        run: |
+          bash scripts/ci-apt.sh sway swaybg grim wtype dbus-x11
+          "$RUNNER_TEMP/verify/bin/python" scripts/test-wayland-wheel.py --app /usr/bin/filewirl-studio --shots screens-ui/wayland
           sudo apt-get remove -y filewirl-studio
       - name: Click through the installed app (Windows)
         if: runner.os == 'Windows'
@@ -429,6 +443,25 @@ jobs:
             files+=(media-engine-sources.tar.gz)
           fi
           gh release upload "$tag" "${files[@]}" --clobber
+
+  # Windows Server, which the other jobs use, never held the app's file long
+  # enough to stop a silent uninstall. Fresh Windows 11 did every time.
+  windows-11:
+    name: Silent uninstall (Windows 11)
+    needs: package
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-installer-to-check
+          path: installer
+      - name: Install, update and uninstall silently while the app is open
+        shell: pwsh
+        run: ./scripts/test-silent-uninstall.ps1 -Installer (Get-ChildItem installer/*-setup.exe).FullName
 
   # Real packaged upgrades: an old and a new build made with the test-only
   # update-testing feature and a signing key that exists only for this job.

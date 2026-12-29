@@ -424,6 +424,10 @@ struct ImageCompressionSettings: Sendable {
   let options: [String: any Sendable]
 }
 
+/// What the Compress dialog offers first. A phone photo does not fit 100 KB
+/// without losing pixels, so that limit refused ordinary ones.
+let compressionDefaults = (kilobytes: "1000", maximum: "80", minimum: "40", downscale: true)
+
 func compressionOptions(
   mode: Int, kilobytes: String, maximum: String, minimum: String, downscale: Bool
 ) -> ImageCompressionSettings? {

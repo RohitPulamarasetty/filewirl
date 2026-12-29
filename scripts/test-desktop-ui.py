@@ -342,6 +342,12 @@ def welcome_stays_dismissed(window):
         raise RuntimeError("the welcome opened again")
 
 
+def still_at_rest(window):
+    """Without a graphics card, one endless animation keeps whole processor cores busy."""
+    ready(window)
+    window.until("the page to come to rest", "return !document.getAnimations().some(a => a.playState === 'running')", 15)
+
+
 def every_tool(window):
     ready(window)
     wrong = []
@@ -643,6 +649,7 @@ try:
     if any("session not created" in p or "could not attach" in p for p in problems):
         sys.exit("The app window cannot be driven; stopping before more time is spent.")
     check("welcome-once", welcome_stays_dismissed)
+    check("still-at-rest", still_at_rest)
     check("every-tool", every_tool)
     check("sidebar-drag", sidebar_drag)
     job("convert", ["photo one.png", "ünïcode photo.png"], "")

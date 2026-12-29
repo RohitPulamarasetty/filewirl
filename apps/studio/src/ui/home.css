@@ -163,9 +163,5 @@
   .hm-last { grid-template-columns: auto minmax(0, 1fr); }
   .hm-last-actions, .hm-last .hm-tag { grid-column: 1 / -1; justify-self: start; }
 }
-@media (prefers-reduced-motion: no-preference) {
-      .hm-aurora::before { animation: hm-drift 24s ease-in-out infinite alternate; }
-  @keyframes hm-drift { from { transform: translate3d(-3%, -2%, 0); } to { transform: translate3d(3%, 3%, 0) scale(1.04); } }
-}
 .home > .update-note { margin: 0 0 calc(var(--s-3) * -1); }
 .studio .hm-hero .search-input input:not(:hover, :focus-visible) { box-shadow: 0 0 0 1px var(--hairline-strong); }
