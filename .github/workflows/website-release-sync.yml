@@ -69,7 +69,13 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Download page and install commands for $TAG"
-          git push origin "HEAD:${BRANCH}"
+          # Another job may have pushed since the checkout. Take its commit first; a
+          # conflict still stops here.
+          for try in 1 2 3 4 5; do
+            git push origin "HEAD:${BRANCH}" && break
+            [ "$try" -lt 5 ] || exit 1
+            git pull --rebase origin "${BRANCH}"
+          done
           echo "changed=yes" >> "$GITHUB_OUTPUT"
       # Commits pushed with the workflow token do not start other workflows, so the
       # checks that should follow a release are started here, once the site is live.
