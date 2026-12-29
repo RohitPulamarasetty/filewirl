@@ -1,5 +1,3 @@
-> **Status:** not published.
-
 ## Filewirl 1.1.0
 
 Version 1.1.0 adds a page viewer to the PDF tools, a better search and a guide for every tool. It brings Wirl's drag gesture to Windows and Linux, and corrects what a check of every tool in 1.0.0 found. If you have 1.0.0, please update.

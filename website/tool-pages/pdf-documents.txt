@@ -260,7 +260,7 @@ U: Search an old contract by word | Copy a paragraph from a photo of a page | Ge
 S: Choose a scan or picture | Pick searchable PDF or a text format, and the language if needed | Save and check names and numbers
 O: Save as = a searchable PDF, plain text, Markdown, Word or JSON | Language of the text = automatic, or one of the languages your system can read | Combine into one file = joins several scans in order | Pages = all, or a range
 E: letter.png, a scanned page | Searchable PDF, English | A PDF that looks the same and lets you search, select and copy the words
-L: Languages and accuracy come from your system: Vision on macOS, Windows' own recogniser, and Tesseract on Linux, which you install from your distribution | Handwriting, stamps and faint copies are often read wrongly
+L: Languages and accuracy come from your system: Vision on macOS, Windows' own recogniser, and Tesseract on Linux, which reads English until you install more | Handwriting, stamps and faint copies are often read wrongly
 T: “No text was found in” = use a sharper, straighter scan, or choose the language. | “had text, which was kept” = those pages already have text you can select. | “This computer can't recognise text in” = add the language in Windows Settings, or install Tesseract's language pack on Linux. | “some of this text was hard to read” = check the words before relying on them.
 R: pdf-text | enhance | pdf-rotate
 Q: Does a searchable PDF look different? No, the words are added invisibly over the picture.

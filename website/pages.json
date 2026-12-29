@@ -74,7 +74,7 @@
           "heading": "Good to know",
           "list": [
             "Filewirl is a desktop app; there is no browser or phone version.",
-            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux it needs Tesseract installed.",
+            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux English is included and an installed Tesseract adds others.",
             "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
@@ -182,7 +182,7 @@
           "heading": "Good to know",
           "list": [
             "Filewirl is a desktop app; there is no browser or phone version.",
-            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux it needs Tesseract installed.",
+            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux English is included and an installed Tesseract adds others.",
             "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
@@ -280,7 +280,7 @@
           "heading": "Good to know",
           "list": [
             "Filewirl is a desktop app; there is no browser or phone version.",
-            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux it needs Tesseract installed.",
+            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux English is included and an installed Tesseract adds others.",
             "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
@@ -378,7 +378,7 @@
           "heading": "Good to know",
           "list": [
             "Filewirl is a desktop app; there is no browser or phone version.",
-            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux it needs Tesseract installed.",
+            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux English is included and an installed Tesseract adds others.",
             "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
@@ -476,7 +476,7 @@
           "heading": "Good to know",
           "list": [
             "Filewirl is a desktop app; there is no browser or phone version.",
-            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux it needs Tesseract installed.",
+            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux English is included and an installed Tesseract adds others.",
             "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
@@ -570,7 +570,7 @@
           "heading": "Good to know",
           "list": [
             "Filewirl is a desktop app; there is no browser or phone version.",
-            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux it needs Tesseract installed.",
+            "Read text in scans uses your system's recogniser, so its languages and accuracy depend on your computer; on Linux English is included and an installed Tesseract adds others.",
             "A signature added in Filewirl is a picture or typed name on the page, not a certificate-based e-signature. Files stay with you, so there are no sharing links or team features."
           ]
         },
@@ -1119,7 +1119,7 @@
           "faq": [
             [
               "Can it read scanned pages?",
-              "Yes. Read text in scans makes a searchable PDF, or saves the words as text or a Word document. It uses the recogniser of your system; on Linux, install Tesseract first."
+              "Yes. Read text in scans makes a searchable PDF, or saves the words as text or a Word document. It uses the recogniser of your system. The Linux packages include one for English; install Tesseract for other languages."
             ],
             [
               "Can it open RAR, .doc or .ppt files?",
@@ -1151,6 +1151,24 @@
       "lede": "See what changed in each release. The latest version is {version}.",
       "type": "WebPage",
       "sections": [
+        {
+          "heading": "Version 1.1.0, 29 December 2026",
+          "list": [
+            "PDF tools show every page of a document, with zoom and thumbnails.",
+            "Search understands misspelt words.",
+            "On Linux, text in scans is read without installing anything, for English.",
+            "On Windows and Linux, hold Shift while you drag files to open Wirl.",
+            "Compress PDF makes smaller files, and says when a PDF is already compact.",
+            "Cropping, Settings and More tools in Wirl work as they should.",
+            "Contact sheets show file names in every script."
+          ],
+          "links": [
+            [
+              "Release 1.1.0 on GitHub",
+              "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v1.1.0"
+            ]
+          ]
+        },
         {
           "heading": "Version 1.0.0, 25 December 2026",
           "list": [
