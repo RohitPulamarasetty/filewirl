@@ -302,7 +302,7 @@ RIGHT = [
     # The exact rate is asked of the tools that get steady sound, and of every tool in the settings matrix.
     ("audio-convert|video-audio", r"^(?:Bitrate = |Quality / [A-Z][a-z ]+)(\d+) kbps", "that bitrate at most, and a third of it for the pauses", lambda f, n, was: every([x["rate"] / 1000 for x in f.values() if "streams" in x], lambda r: 0.33 * n <= r <= 1.1 * n)),
     ("audio-merge|audio-split", r"^(?:Bitrate = |Quality / [A-Z][a-z ]+)(\d+) kbps", "that bitrate, within a tenth", lambda f, n, was: near([x["rate"] / 1000 for x in f.values() if "streams" in x], n, 0.1)),
-    (SOUND + "|video-convert", r"^Speed (?:= |/ )([\d.]+)×", "that much shorter or longer", lambda f, n, was: near(lengths(f), lengths(was)[0] / n, max(0.08, 0.1 * n / lengths(was)[0]))),  # sound ends on a whole frame, up to a tenth of a second later
+    (SOUND + "|video-convert", r"^Speed (?:= |/ )([\d.]+)×", "that much shorter or longer", lambda f, n, was: near(lengths(f), lengths(was)[0] / n, 0.08)),
     (SOUND + "|video-convert", r"^Start = 0:0(\d)", "that much shorter", lambda f, n, was: near(lengths(f), lengths(was)[0] - n, 0.08)),
     (SOUND + "|video-convert", r"^End = 0:0([\d.]+)", "that long", lambda f, n, was: near(lengths(f), n, 0.08)),
     (FILM, r"^Resolution = Up to (\d+)p", "no higher than that", lambda f, n, was: every([min(s["size"]) for s in streams(f, "video")] or [min(x["size"]) for x in f.values() if "frames" in x], lambda h: h <= n)),

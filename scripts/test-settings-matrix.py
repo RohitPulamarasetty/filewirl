@@ -2490,6 +2490,25 @@ def kbps_of(path):
     return Path(path).stat().st_size * 8 / probe(path)["seconds"] / 1000
 
 
+def lengths_at_speeds(source, to="mp4"):
+    """The picture lasts as long as the speed says, to within one picture."""
+    import av
+
+    def film(path):
+        with av.open(str(path)) as c:
+            s = c.streams.video[0]
+            times = sorted(float(f.time) for f in c.decode(s))
+            return times[-1] - times[0] + 1 / float(s.average_rate), float(s.average_rate)
+
+    whole, _ = film(source)
+    got = {}
+    for speed in (0.5, 1.25, 1.5, 2.0):
+        seconds, rate = film(one("video-convert", [source], to, speed=speed))
+        assert abs(seconds - whole / speed) <= 1 / rate + 0.005, (speed, seconds, whole / speed)
+        got[speed] = round(seconds, 3)
+    return got
+
+
 @row("video-convert", "MP4 quality, video-bitrate, fps, mute, crop, rotate, start / end with installed FFmpeg", "-", "each, on an H.264 MP4 source", needs_media=True)
 def _():
     ff = ffmpeg_rows_env()
@@ -2517,6 +2536,7 @@ def _():
         assert c == (1220, 680) and r == (720, 1280), (c, r)
         t = probe(one("video-convert", [v], "mp4", start=1.0, end=2.0))
         assert abs(t["seconds"] - 1.0) < 0.2, t["seconds"]
+        got["speed"] = lengths_at_speeds(v)
         got.update(fps_frames=f["frames"], crop=c, rotate=r, trim=round(t["seconds"], 2), mute="no audio")
     return str(got), "PyAV: file size, rate over decoded duration, frame count, size, audio streams"
 
@@ -2535,7 +2555,8 @@ def _():
         assert ("more than the" in done.stdout) == (rate > asked * 1.5), (asked, rate, done.stdout[-300:])
         got[asked] = round(rate)
     assert got[300] < got[3000], got
-    return f"kbps by rate asked {got}; a rate above one and a half times the one asked is reported", "PyAV: rate over decoded duration; engine notices"
+    long = lengths_at_speeds(make_mp4("mfspeed.mp4", seconds=2))
+    return f"seconds by speed {long}; kbps by rate asked {got}; a rate above one and a half times the one asked is reported", "PyAV: rate over decoded duration; engine notices"
 
 
 @row("video-split / video-merge", "MP4 split and merge with installed FFmpeg", "-", "3 s H.264 MP4 in 1 s parts; two MP4 files joined", needs_media=True)
