@@ -2123,6 +2123,25 @@ def _():
     return f"measured kbps {({k: round(v) for k, v in rates.items()})}; codecs {codecs}; 64 kbps AAC is written at {low} Hz (the encoder's choice, reported to the user)", "PyAV decode length and file size / codec names"
 
 
+@row("audio-convert", "channels / sample-rate / bitrate with Windows' own AAC encoder", "keep", "mono and stereo, 44.1 and 48 kHz, 96 and 192 kbps; 22.05 kHz", needs_media=True)
+def _():
+    if os.name != "nt":
+        raise Unverified("Windows only: its AAC encoder is used there")
+    w = noise_wav("noise.wav")
+    seen = {}
+    for channels in (1, 2):
+        for rate in (44100, 48000):
+            for kbps in (96, 192):
+                path = one("audio-convert", [w], "m4a", channels=channels, sample_rate=rate, bitrate=kbps)
+                a = probe(path)["audio"]
+                assert (a["channels"], a["rate"]) == (channels, rate), (channels, rate, a)
+                seen[channels, rate, kbps] = real_kbps(path)
+                assert abs(seen[channels, rate, kbps] - kbps) < kbps * 0.15, seen
+    done = engine("tool", "audio-convert", w, "--to", "m4a", "--options", json.dumps({"sample_rate": 22050}), "--output-dir", fresh())
+    assert done.returncode == 0 and "44.1 and 48 kHz only" in done.stdout, done.stdout + done.stderr
+    return f"measured kbps {({k: round(v) for k, v in seen.items()})}; 22.05 kHz is saved at 44.1 and the result says so", "PyAV"
+
+
 @row("audio-convert", "start / end / speed / channels / sample-rate / gain-db with m4a output", "keep", "1-2 s; 2x; mono; 22050; +6 dB", needs_system=True)
 def _():
     w = make_wav("long.wav", seconds=6)

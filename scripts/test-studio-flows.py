@@ -487,7 +487,7 @@ def _(desk):
     top = zoom()
     assert top <= 3200, f"no upper limit: {top}"
     s.press("Fit", "preview", exact=True)
-    assert abs(zoom() - fit) < 1.5
+    s.until(lambda: abs(zoom() - fit) < 1.5, lambda: f"Fit gave {zoom()}, not {fit}", 3)
     return f"fit {fit:g}%, in {closer:g}%, 1:1, 250%, highest {top:g}%"
 
 
@@ -506,7 +506,8 @@ def _(desk):
     t = desk.tool("video-convert")
     s = desk.s
     at = lambda: s.js("document.querySelector('.tw-stage video, .tw-pane video, main video')?.currentTime ?? -1")
-    s.until(lambda: s.js("(document.querySelector('main video')?.readyState ?? 0) >= 2"), "the video did not load", 15)
+    s.until(lambda: s.js("(document.querySelector('main video')?.readyState ?? 0) >= 2"), 
+            lambda: "the video did not load: " + str(s.js("(() => { const v = document.querySelector('main video'); return v ? [v.readyState, v.networkState, v.error?.code, v.error?.message, v.currentSrc.slice(0, 80), v.canPlayType('video/mp4; codecs=\"avc1.42E01E\"')] : 'no video' })()")), 15)
     s.press("Play", "preview", exact=True)
     s.until(lambda: at() > 0.3, lambda: f"it does not play: {at()}", 6)
     s.press("Pause", "preview")

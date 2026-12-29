@@ -206,10 +206,10 @@ pub(crate) fn can_decode(kind: Kind) -> bool {
 }
 
 /// The bitrates, in kbps, at which Windows' encoder makes plain AAC (AAC-LC)
-/// in stereo at 48 kHz. Older versions stop at 192. Newer ones go on to 320,
+/// for this many channels at this sample rate. Older versions stop at 192. Newer ones go on to 320,
 /// and below 96 kbps they switch to HE-AAC, which is left out here because
 /// many programs read only half of its sound. Empty when Windows doesn't say.
-pub(crate) fn aac_bitrates() -> Vec<u32> {
+pub(crate) fn aac_bitrates(channels: u32, rate: u32) -> Vec<u32> {
     let Ok(runtime) = Runtime::start() else {
         return Vec::new();
     };
@@ -239,8 +239,8 @@ pub(crate) fn aac_bitrates() -> Vec<u32> {
         let mut found: Vec<u32> = (0..types.GetElementCount().unwrap_or(0))
             .filter_map(|i| types.GetElement(i).ok()?.cast::<IMFMediaType>().ok())
             .filter(|t| {
-                t.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS) == Ok(2)
-                    && t.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND) == Ok(48_000)
+                t.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS) == Ok(channels)
+                    && t.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND) == Ok(rate)
             })
             .filter_map(|t| t.GetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND).ok())
             .map(|bytes| bytes * 8 / 1000)
@@ -803,7 +803,12 @@ mod tests {
                 lists_hevc_encoder(hardware)
             );
         }
-        println!("plain AAC bitrates: {:?}", aac_bitrates());
+        for (channels, rate) in [(1, 44_100), (1, 48_000), (2, 44_100), (2, 48_000)] {
+            println!(
+                "plain AAC bitrates, {channels} channel(s) at {rate} Hz: {:?}",
+                aac_bitrates(channels, rate)
+            );
+        }
         let Ok(runtime) = Runtime::start() else {
             println!("Media Foundation isn't here");
             return;

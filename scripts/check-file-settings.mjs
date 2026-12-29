@@ -471,6 +471,8 @@ try {
   await page.getByRole("combobox", { name: "Bitrate" }).click();
   assert.deepEqual((await page.getByRole("option").allTextContents()).map((t) => parseInt(t)), [96, 128, 160, 192]);
   await page.keyboard.press("Escape");
+  // It has two sample rates as well.
+  assert.deepEqual(await offeredOptions(settings.getByLabel("Sample rate")), ["keep", "44100", "48000"]);
 
   assert.deepEqual(errors, []);
   console.log("File tool settings contracts passed.");

@@ -174,22 +174,53 @@ pub(crate) fn pick_aac(encoders: &[String]) -> Option<&'static str> {
 
 /// The bitrate Windows' AAC encoder is given for the one asked: the nearest at
 /// which it makes plain AAC, which everything can read.
-pub(crate) fn windows_aac_kbps(asked: u32) -> u32 {
-    nearest_aac(asked, windows_aac_offered())
+pub(crate) fn windows_aac_kbps(asked: u32, (channels, rate): (u16, u32)) -> u32 {
+    nearest_aac(asked, &windows_aac_offered(channels, rate))
 }
 
-/// The bitrates Windows' AAC encoder has. Every version has the four used
-/// when it doesn't say.
-pub(crate) fn windows_aac_offered() -> &'static [u32] {
+/// The channels and sample rate Windows' AAC encoder is given for a recording
+/// with these: its own where the encoder takes them, or else the nearest. The
+/// encoder takes one or two channels here, at 44.1 or 48 kHz.
+pub(crate) fn windows_aac_form(channels: u16, rate: u32) -> (u16, u32) {
+    let rate = if rate.is_multiple_of(11_025) {
+        44_100
+    } else {
+        48_000
+    };
+    (channels.clamp(1, 2), rate)
+}
+
+/// The bitrates Windows' AAC encoder has for one of those forms. Every version
+/// has the four used when it doesn't say.
+#[cfg_attr(not(windows), allow(unused_variables))]
+fn windows_aac_offered(channels: u16, rate: u32) -> Vec<u32> {
     #[cfg(windows)]
     {
-        static OFFERED: OnceLock<Vec<u32>> = OnceLock::new();
-        let offered = OFFERED.get_or_init(crate::mf::aac_bitrates);
-        if !offered.is_empty() {
-            return offered;
+        static OFFERED: OnceLock<[Vec<u32>; 4]> = OnceLock::new();
+        let offered = OFFERED.get_or_init(|| {
+            WINDOWS_AAC_FORMS.map(|(c, r)| crate::mf::aac_bitrates(u32::from(c), r))
+        });
+        let form = WINDOWS_AAC_FORMS
+            .iter()
+            .position(|f| *f == (channels, rate));
+        if let Some(list) = form.map(|i| &offered[i]).filter(|l| !l.is_empty()) {
+            return list.clone();
         }
     }
-    &[96, 128, 160, 192]
+    vec![96, 128, 160, 192]
+}
+
+const WINDOWS_AAC_FORMS: [(u16, u32); 4] = [(1, 44_100), (1, 48_000), (2, 44_100), (2, 48_000)];
+
+/// The bitrates Windows' AAC encoder has whatever the channels and sample rate.
+pub(crate) fn windows_aac_always() -> Vec<u32> {
+    let mut all = WINDOWS_AAC_FORMS
+        .map(|(c, r)| windows_aac_offered(c, r))
+        .into_iter();
+    let first = all.next().unwrap_or_default();
+    all.fold(first, |kept, next| {
+        kept.into_iter().filter(|b| next.contains(b)).collect()
+    })
 }
 
 /// The nearest offered bitrate, the higher of two equally near.
@@ -1271,6 +1302,20 @@ mod tests {
         let found = streams(text);
         assert_eq!(found.video, None);
         assert_eq!(found.audio.as_deref(), Some("mp3"));
+    }
+
+    #[test]
+    fn windows_sound_keeps_its_channels_and_the_nearest_rate() {
+        for (asked, given) in [
+            ((1, 44_100), (1, 44_100)),
+            ((2, 48_000), (2, 48_000)),
+            ((1, 22_050), (1, 44_100)),
+            ((2, 32_000), (2, 48_000)),
+            ((6, 96_000), (2, 48_000)),
+        ] {
+            assert_eq!(windows_aac_form(asked.0, asked.1), given, "{asked:?}");
+        }
+        assert!(windows_aac_always().contains(&192));
     }
 
     #[test]

@@ -218,7 +218,7 @@ pub fn aac_bitrates_with(engine: Option<&Path>) -> Vec<u32> {
         return Vec::new();
     }
     match aac_encoder(engine) {
-        Some((_, "aac_mf")) => super::system_video::windows_aac_offered().to_vec(),
+        Some((_, "aac_mf")) => super::system_video::windows_aac_always(),
         _ => Vec::new(),
     }
 }
@@ -1312,8 +1312,13 @@ fn encode_audio(
         let (program, aac) = audio_encoder(to)?;
         let asked = ctx.options().bitrate;
         let windows = aac == Some("aac_mf");
+        let from = open_audio(wav.path()).map(|d| (d.channels as u16, d.rate))?;
+        let form = super::system_video::windows_aac_form(from.0, from.1);
         let bitrate = if windows {
-            Some(super::system_video::windows_aac_kbps(asked.unwrap_or(256)))
+            Some(super::system_video::windows_aac_kbps(
+                asked.unwrap_or(256),
+                form,
+            ))
         } else {
             asked
         };
@@ -1327,8 +1332,23 @@ fn encode_audio(
         }
         let mut codec = engine_args(to, bits, bitrate, aac.unwrap_or("aac"));
         if windows {
-            // Windows' AAC encoder takes 44.1 or 48 kHz in one or two channels.
-            codec.extend(["-ar", "48000", "-ac", "2"].map(String::from));
+            let (channels, rate) = form;
+            codec.extend(["-ar".into(), rate.to_string()]);
+            codec.extend(["-ac".into(), channels.to_string()]);
+            if rate != from.1 {
+                done.notices.push(format!(
+                    "{}: Windows' AAC encoder has 44.1 and 48 kHz only, so {} Hz was saved at {rate} Hz.",
+                    display_name(input),
+                    from.1
+                ));
+            }
+            if channels != from.0 {
+                done.notices.push(format!(
+                    "{}: Windows' AAC encoder has one or two channels here, so {} were saved as stereo.",
+                    display_name(input),
+                    from.0
+                ));
+            }
         }
         let plain = ["-map_metadata", "-1", "-f", container].map(String::from);
         let mut tagged = false;

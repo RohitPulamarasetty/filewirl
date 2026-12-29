@@ -39,6 +39,8 @@ def _base():
 
 
 base = _base()
+# macOS and Windows read a phone's H.264 themselves. Linux needs an installed FFmpeg for it, so it keeps the free formats.
+PHONE = sys.platform != "linux"
 IMAGE_TOOLS = ("convert compress resize crop rotate adjust enhance watermark canvas metadata redact palette icons").split()
 
 
@@ -329,7 +331,7 @@ class Fixtures:
 
     def film_with_pauses(self):
         def make(path):
-            silent = base.video(path.with_name("silent " + path.name), 18, (320, 180))
+            silent = base.video(path.with_name("silent " + path.name), 18, (320, 180), phone=PHONE)
             path.write_bytes(self.tool("video-add-audio", [silent, self.pauses()], options={})[0].read_bytes())
             silent.unlink()
         return self.file("long talk.mp4", make)
@@ -354,7 +356,7 @@ class Fixtures:
     def clip(self, name="holiday clip.mp4", seconds=4, size=(640, 360)):
         """A film with sound, so every audio setting has something to work on."""
         def make(path):
-            silent = base.video(path.with_name("silent " + path.name), seconds, size)
+            silent = base.video(path.with_name("silent " + path.name), seconds, size, phone=PHONE)
             made = self.tool("video-add-audio", [silent, self.sound()], options={})
             path.write_bytes(made[0].read_bytes())
             silent.unlink()

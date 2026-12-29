@@ -190,15 +190,16 @@ MOVIE = "webm" if OPEN_PROFILE else "mp4"
 SOUND = "opus" if OPEN_PROFILE else "m4a"
 
 
-def video(path, seconds=3, size=(640, 360), fps=24):
-    """A short clip made by PyAV rather than by Filewirl."""
-    path = path.with_suffix("." + MOVIE)
-    with av.open(extended(path), "w", format=MOVIE) as container:
-        picture_stream = container.add_stream("libvpx" if OPEN_PROFILE else "mpeg4", rate=fps)
+def video(path, seconds=3, size=(640, 360), fps=24, phone=False):
+    """A short clip made by PyAV rather than by Filewirl; `phone` makes H.264 and AAC in MP4, as phones do."""
+    kind = "mp4" if phone else MOVIE
+    path = path.with_suffix("." + kind)
+    with av.open(extended(path), "w", format=kind) as container:
+        picture_stream = container.add_stream("libx264" if phone else "libvpx" if OPEN_PROFILE else "mpeg4", rate=fps)
         picture_stream.width, picture_stream.height = size
         picture_stream.pix_fmt = "yuv420p"
         picture_stream.bit_rate = 4_000_000
-        sound = container.add_stream("libopus" if OPEN_PROFILE else "aac", rate=48000, layout="mono")
+        sound = container.add_stream("libopus" if OPEN_PROFILE and not phone else "aac", rate=48000, layout="mono")
         # Soft blotches drifting sideways: detail and motion an encoder can
         # trade for size, as in camera footage. Per-pixel noise stays large at
         # any quality.

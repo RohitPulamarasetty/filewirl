@@ -33,7 +33,7 @@ Version 1.1.0 adds a page viewer to the PDF tools, a better search and a guide f
 - Trimming reaches the very end of a recording, and screen recordings whose frame rate changes keep every frame when saved as WebM, or as MP4 on the Mac.
 - When only one of a video's sound tracks is kept, the result says so.
 - On Windows, an MP4 keeps to the quality or bitrate you choose if FFmpeg is installed. If it isn't, and Windows' own encoder can't go that low, the result says so.
-- On Windows, M4A at 64 kbps no longer fails. Windows' AAC encoder starts at 96 kbps, and only the bitrates it has are offered.
+- On Windows, M4A at 64 kbps no longer fails. Windows' AAC encoder starts at 96 kbps, and only the bitrates it has are offered. M4A and AAC files saved there were always 48 kHz stereo; mono and 44.1 kHz are kept now.
 - HE-AAC sound keeps its high tones and its stereo. Where nothing on the computer can read all of it, Filewirl says so instead of saving half.
 - In *Blur and redact*, *Redact PDF* and *Sign and add to PDF*, a new area or mark goes beside the last one instead of exactly on top of it.
 - The spreadsheet editor keeps renamed and hidden columns after the first save.

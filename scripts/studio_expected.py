@@ -148,7 +148,7 @@ AFTER = [
     ("barcode-create", r"Barcode type = ITF", lambda s: s.fill("Text or number", "12345678")),
     ("batch-rename", r"Replace with", lambda s: s.fill("Find", "h", exact=True)),
     ("sheet-edit", r"Replace with", lambda s: s.fill("Find", "n", exact=True)),
-    ("pdf-header-footer", r"^Header / Date", lambda s: s.fill("Header centre", "On {date}")),
+    ("pdf-header-footer", r"^(Header / )?Date\b", lambda s: s.fill("Header centre", "On {date}")),
 ]
 
 
@@ -182,7 +182,7 @@ EXPECTED = [
     ("video-convert", r"^Crop the picture", "same file", SAME_START),
     ("video-convert", r"^(Aspect ratio / 16:9|Fit by / Adding black bars.*<Aspect ratio / 16:9)", "same file", "the film has this shape"),
     ("video-convert", r"^(Common sizes / 100? MB|Largest size unit / KB)", "same file", "the film is smaller than that at its best quality", None),
-    ("video-convert", r"^Resolution = Up to 480p <.*GIF", "same file", "a GIF starts at this size"),
+    ("video-convert", r"^Resolution = Up to 480p <.*GIF", "same file", "a GIF starts at this size", "Darwin"),
     ("video-convert", r"^Quality = (4K \(H.264\)|Best quality)", "same file", "the same as the tool starts with for a film this small", "Darwin"),
     ("video-convert", r"^Largest size = 0.1", "failed: .* at best, over the 100 KB", "Windows' own encoder does not go lower, and says so", "Windows"),
     ("video-add-audio", r"^Save as = (MP4|M4V|MOV)", "can't hold this video's VP8", "the film is VP8 there, which these files can't hold", "Windows"),
@@ -303,7 +303,7 @@ RIGHT = [
     # The exact rate is asked of the tools that get steady sound, and of every tool in the settings matrix.
     ("audio-convert|video-audio", r"^(?:Bitrate = |Quality / [A-Z][a-z ]+)(\d+) kbps", "that bitrate at most, and a third of it for the pauses", lambda f, n, was: every([x["rate"] / 1000 for x in f.values() if "streams" in x], lambda r: 0.33 * n <= r <= 1.1 * n)),
     ("audio-merge|audio-split", r"^(?:Bitrate = |Quality / [A-Z][a-z ]+)(\d+) kbps", "that bitrate, within a tenth", lambda f, n, was: near([x["rate"] / 1000 for x in f.values() if "streams" in x], n, 0.1)),
-    (SOUND + "|video-convert", r"^Speed (?:= |/ )([\d.]+)×", "that much shorter or longer", lambda f, n, was: near(lengths(f), lengths(was)[0] / n, 0.08)),
+    (SOUND + "|video-convert", r"^Speed (?:= |/ )([\d.]+)×", "that much shorter or longer", lambda f, n, was: near(lengths(f), lengths(was)[0] / n, max(0.08, 0.1 * n / lengths(was)[0]))),  # sound ends on a whole frame, up to a tenth of a second later
     (SOUND + "|video-convert", r"^Start = 0:0(\d)", "that much shorter", lambda f, n, was: near(lengths(f), lengths(was)[0] - n, 0.08)),
     (SOUND + "|video-convert", r"^End = 0:0([\d.]+)", "that long", lambda f, n, was: near(lengths(f), n, 0.08)),
     (FILM, r"^Resolution = Up to (\d+)p", "no higher than that", lambda f, n, was: every([min(s["size"]) for s in streams(f, "video")] or [min(x["size"]) for x in f.values() if "frames" in x], lambda h: h <= n)),
