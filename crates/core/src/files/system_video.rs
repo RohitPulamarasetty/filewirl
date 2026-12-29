@@ -547,6 +547,24 @@ pub(crate) fn bridge_with_system_decoder(
     span: Span,
     cancel: &Cancellation,
 ) -> Result<tempfile::TempPath, Error> {
+    let made = bridge_once(engine, input, header, span, cancel);
+    // macOS sometimes lets go of a sound file. A damaged one fails again.
+    #[cfg(target_os = "macos")]
+    if matches!(&made, Err(Error::CodecUnavailable(why)) if why.contains(crate::avf::LET_GO)) {
+        cancel.check()?;
+        return bridge_once(engine, input, header, span, cancel);
+    }
+    made
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn bridge_once(
+    engine: &Path,
+    input: &Path,
+    header: &str,
+    span: Span,
+    cancel: &Cancellation,
+) -> Result<tempfile::TempPath, Error> {
     #[cfg(target_os = "macos")]
     use crate::avf::{VideoReader, decode_audio};
     #[cfg(windows)]
@@ -990,11 +1008,21 @@ pub(crate) fn verify_with_system_decoder(path: &Path, cancel: &Cancellation) -> 
         .into_temp_path();
     std::fs::copy(path, &copy)?;
     let path: &Path = &copy;
-    let mut reader =
-        VideoReader::open(path, Span::default()).map_err(|why| said("opening the picture", why))?;
-    let frames = reader
-        .pump(&mut std::io::sink(), &mut || cancel.check().is_ok())
-        .map_err(fail("reading the picture"))?;
+    let pictures = || {
+        let mut reader = VideoReader::open(path, Span::default())
+            .map_err(|why| said("opening the picture", why))?;
+        reader
+            .pump(&mut std::io::sink(), &mut || cancel.check().is_ok())
+            .map_err(fail("reading the picture"))
+    };
+    let read = pictures();
+    // As in `bridge_with_system_decoder`: a sound file reads on another try.
+    #[cfg(target_os = "macos")]
+    let read = match read {
+        Err(Error::InvalidInput(why)) if why.contains(crate::avf::LET_GO) => pictures(),
+        other => other,
+    };
+    let frames = read?;
     if frames == 0 {
         return Err(said("reading the picture", "no pictures".into()));
     }

@@ -21,6 +21,10 @@ type Failure = String;
 const DECODER_BUSY: isize = -11839;
 const BUSY: &str =
     "every video decoder is in use by other apps. Close a video that is playing, then try again";
+/// `AVErrorDecodeFailed`: a damaged picture, or the system's decoder let go of
+/// the file. A sound file then opens on another try; a damaged one never does.
+const DECODE_FAILED: isize = -11821;
+pub(crate) const LET_GO: &str = "macOS stopped decoding it. It may be damaged";
 /// How long a job waits for a busy decoder before it says so.
 const BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 type CFType = *const c_void;
@@ -310,6 +314,9 @@ unsafe fn described(error: *mut AnyObject) -> Failure {
         let code: isize = msg_send![error, code];
         if code == DECODER_BUSY {
             return BUSY.into();
+        }
+        if code == DECODE_FAILED {
+            return LET_GO.into();
         }
         // The description is often only a title, such as "Cannot Decode".
         let why: Option<Object> = msg_send![error, localizedFailureReason];
@@ -647,6 +654,7 @@ mod tests {
             described(Object::as_ptr(&error).cast_mut())
         };
         assert_eq!(said(DECODER_BUSY), BUSY);
+        assert_eq!(said(DECODE_FAILED), LET_GO);
         assert!(!said(-11833).is_empty() && said(-11833) != BUSY);
     }
 }
