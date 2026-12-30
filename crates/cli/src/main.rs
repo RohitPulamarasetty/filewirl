@@ -495,7 +495,14 @@ fn main() -> ExitCode {
             .expect("start the engine thread");
         return thread.join().unwrap_or(ExitCode::FAILURE);
     }
-    engine()
+    let code = engine();
+    // The usual way out would free what macOS's video system still holds.
+    #[cfg(target_os = "macos")]
+    if filewirl_core::video_system_stuck() {
+        // SAFETY: ends the process; every reply is flushed when written.
+        unsafe { libc::_exit(i32::from(code != ExitCode::SUCCESS)) }
+    }
+    code
 }
 
 fn engine() -> ExitCode {

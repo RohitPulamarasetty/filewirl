@@ -13,6 +13,7 @@ use std::ffi::c_void;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::time::{Duration, Instant};
 
@@ -227,6 +228,28 @@ struct Track {
     samples: Receiver<Result<Option<Owned>, Failure>>,
     /// Pictures a second, as the file says.
     rate: f32,
+    // After `samples`, whose end tells the thread to stop.
+    _thread: Ending,
+}
+
+/// Waits for a reading thread to put Apple's decoder away. A process that exits
+/// meanwhile takes the decoder's own memory from under it, and can crash.
+struct Ending(Receiver<()>);
+
+/// Whether a thread that macOS never answered is still there.
+static LEFT_BEHIND: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn left_behind() -> bool {
+    LEFT_BEHIND.load(Ordering::Relaxed)
+}
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        // Nothing is ever sent: the thread's end closes the channel.
+        if self.0.recv_timeout(Duration::from_secs(5)) == Err(RecvTimeoutError::Timeout) {
+            LEFT_BEHIND.store(true, Ordering::Relaxed);
+        }
+    }
 }
 
 impl Track {
@@ -238,10 +261,14 @@ impl Track {
         go: &mut dyn FnMut() -> bool,
     ) -> Result<Option<Self>, Stop> {
         let path = path.to_path_buf();
+        let (alive, ended) = sync_channel::<()>(0);
+        // Before the other two, so that it is dropped after them.
+        let thread = Ending(ended);
         // A piece or two ahead, no more: each holds one of the decoder's buffers.
         let (sample, samples) = sync_channel(1);
         let (opened, open) = sync_channel(1);
         std::thread::spawn(move || {
+            let _alive = alive;
             let track = autoreleasepool(|_| {
                 let (kind, wanted) = kind.asked();
                 let wanted = wanted.ok_or("macOS is out of memory.")?;
@@ -269,7 +296,11 @@ impl Track {
             }
         });
         let rate = answer(&open, SILENCE, go)?;
-        Ok(rate.map(|rate| Self { samples, rate }))
+        Ok(rate.map(|rate| Self {
+            samples,
+            rate,
+            _thread: thread,
+        }))
     }
 
     /// The next decoded piece, or `None` at the end.
@@ -774,5 +805,19 @@ mod tests {
         let said = answer(&hear, SILENCE, &mut || false);
         assert!(matches!(said, Err(Stop::Stopped)));
         assert!(began.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_job_waits_for_its_reading_thread() {
+        let (alive, ended) = sync_channel::<()>(0);
+        let thread = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(alive);
+        });
+        let began = Instant::now();
+        drop(Ending(ended));
+        assert!(began.elapsed() >= Duration::from_millis(250));
+        thread.join().unwrap();
+        assert!(!left_behind());
     }
 }

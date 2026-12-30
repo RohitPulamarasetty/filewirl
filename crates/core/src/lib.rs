@@ -31,6 +31,13 @@ mod isolate;
 mod label;
 pub mod memory;
 pub use isolate::isolate_decoders;
+
+/// Whether macOS's video system never answered a thread of this process.
+#[cfg(target_os = "macos")]
+pub fn video_system_stuck() -> bool {
+    avf::left_behind()
+}
+
 mod metadata;
 mod naming;
 mod ocr;
