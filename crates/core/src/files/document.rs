@@ -1,5 +1,5 @@
 //! Document, e-book and slide conversion through the shared document model.
-use super::doc::{self, Block, Doc, Span, tidy};
+use super::doc::{self, Block, Doc, LeftOut, Span, tidy};
 use super::pdf_text;
 use super::picture::Picture;
 use super::{
@@ -97,6 +97,7 @@ pub(crate) fn render_doc(
             "{count} {were} linked from elsewhere or in a form Filewirl can't draw, such as EMF or SVG."
         ));
     }
+    notices.extend(doc::left_out_notice(&doc.left_out));
     verify(&bytes, to)?;
     Ok(bytes)
 }
@@ -345,6 +346,8 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
         bold: bool,
         italic: bool,
         skip: bool,
+        /// In a header or footer, which are read only to say they are left out.
+        header: bool,
         uc: usize,
         /// Inside the font table, and the font being described or used.
         fonts: bool,
@@ -357,6 +360,8 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
         ..State::default()
     }];
     let mut spans: Vec<Span> = Vec::new();
+    let headers = std::cell::RefCell::new(String::new());
+    let mut comments = false;
     let mut pending_skip = 0usize;
     let mut page = encoding_rs::WINDOWS_1252;
     let mut fonts = std::collections::HashMap::new();
@@ -369,6 +374,10 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
     let mut i = 0;
     let push = |spans: &mut Vec<Span>, s: &State, text: &str| {
         if s.skip || s.pict || s.fonts || text.is_empty() {
+            return;
+        }
+        if s.header {
+            headers.borrow_mut().push_str(text);
             return;
         }
         spans.push(Span {
@@ -410,7 +419,7 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
                 if stack.len() > 1 {
                     stack.pop();
                 }
-                if state.pict && !stack.last().unwrap().pict && !state.skip {
+                if state.pict && !stack.last().unwrap().pict && !state.skip && !state.header {
                     let data = if raw.is_empty() {
                         hex.as_chunks::<2>()
                             .0
@@ -483,15 +492,21 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
                             }
                             i = end;
                         }
-                        "colortbl" | "stylesheet" | "info" | "object" | "nonshppict" | "header"
-                        | "footer" | "headerl" | "headerr" | "headerf" | "footerl" | "footerr"
-                        | "footerf" | "fldinst" | "themedata" | "colorschememapping"
+                        "header" | "footer" | "headerl" | "headerr" | "headerf" | "footerl"
+                        | "footerr" | "footerf" => top.header = true,
+                        // The text of a box sits among numbers that place it, and
+                        // an older copy of the box may follow.
+                        "shptxt" => top.skip = false,
+                        "annotation" => comments = true,
+                        "deleted" => top.skip = parent_skip || param != Some(0),
+                        "colortbl" | "stylesheet" | "info" | "object" | "nonshppict"
+                        | "shprslt" | "fldinst" | "themedata" | "colorschememapping"
                         | "datastore" | "latentstyles" | "listtable" | "listoverridetable"
                         | "rsidtbl" | "generator" | "xmlnstbl" | "filetbl" | "revtbl"
                         | "template" | "mmathPr" => top.skip = true,
                         "par" | "sect" => {
                             let s = *stack.last().unwrap();
-                            if !s.skip {
+                            if !s.skip && !s.header {
                                 flush(&mut doc, &mut spans);
                             }
                         }
@@ -552,7 +567,7 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
                         b'-' => {}
                         b'_' => push(&mut spans, &state, "-"),
                         b'*' => stack.last_mut().unwrap().skip = true,
-                        b'\n' | b'\r' if !state.skip => {
+                        b'\n' | b'\r' if !state.skip && !state.header => {
                             flush(&mut doc, &mut spans);
                         }
                         _ => {}
@@ -585,6 +600,10 @@ pub(crate) fn read_rtf(bytes: &[u8]) -> Doc {
     let (text, _) = page.decode_without_bom_handling(&waiting);
     push(&mut spans, &state, &text);
     flush(&mut doc, &mut spans);
+    doc.header(&headers.borrow());
+    if comments {
+        doc.left_out.insert(LeftOut::Comments);
+    }
     super::picture::resolve(&mut doc, |key| {
         pictures.get(key.parse::<usize>().ok()?).cloned()
     });
@@ -748,6 +767,26 @@ mod tests {
         let inside = all.find('東').unwrap() + 1;
         let (head, cut) = document_preview(&source, inside).unwrap();
         assert!(cut && all.starts_with(&head) && head.len() < inside);
+    }
+
+    /// Text outside the pages is named, never dropped in silence, and text that
+    /// was deleted with changes tracked does not come back.
+    #[test]
+    fn rtf_boxes_are_read_and_headers_and_comments_are_named() {
+        let doc = read_rtf(
+            br"{\rtf1{\header Company\par}{\footer 1}Body{\deleted Gone}{\*\annotation note}\par{\shp{\*\shpinst\shpleft0{\sp{\sn a}{\sv 1}}{\shptxt Box\par}}{\shprslt{\*\do Old}Box}}End\par}",
+        );
+        let text = doc::to_text(&doc);
+        assert_eq!(
+            text.split_whitespace().collect::<Vec<_>>(),
+            ["Body", "Box", "End"]
+        );
+        assert_eq!(
+            doc.left_out.iter().copied().collect::<Vec<_>>(),
+            [LeftOut::Headers, LeftOut::Comments]
+        );
+        let doc = read_rtf(br"{\rtf1{\footer 1}Body\par}");
+        assert!(doc.left_out.is_empty(), "a page number is not text");
     }
 
     #[test]

@@ -41,6 +41,8 @@ pub(crate) struct Doc {
     pub blocks: Vec<Block>,
     /// Pictures the source holds in a form that can't be carried over.
     pub lost_pictures: usize,
+    /// Parts of the source with text of their own that aren't carried over.
+    pub left_out: std::collections::BTreeSet<LeftOut>,
 }
 
 pub(crate) fn spans_text(spans: &[Span]) -> String {
@@ -84,6 +86,74 @@ impl Doc {
         }
         self.blocks.extend(other.blocks);
         self.lost_pictures += other.lost_pictures;
+        self.left_out.extend(other.left_out);
+    }
+}
+
+/// Text a document keeps outside its pages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum LeftOut {
+    Headers,
+    Comments,
+    Charts,
+    Diagrams,
+    Objects,
+    Pictures,
+}
+
+/// What an Office or OpenDocument package holds that no reader carries over,
+/// from the names of its parts. Pictures count only for spreadsheets.
+pub(crate) fn left_out_of(names: &[String]) -> std::collections::BTreeSet<LeftOut> {
+    let kind = |name: &String| {
+        let (folder, part) = name.split_once('/')?;
+        match folder {
+            "word" | "ppt" | "xl" => match part {
+                _ if part.ends_with(".rels") => None,
+                _ if part.starts_with("charts/chart") => Some(LeftOut::Charts),
+                _ if part.starts_with("diagrams/data") => Some(LeftOut::Diagrams),
+                _ if part.starts_with("embeddings/oleObject") => Some(LeftOut::Objects),
+                _ if folder == "xl" && part.starts_with("media/") => Some(LeftOut::Pictures),
+                _ if folder != "word"
+                    && (part.starts_with("comments") || part.starts_with("threadedComments")) =>
+                {
+                    Some(LeftOut::Comments)
+                }
+                _ => None,
+            },
+            _ if folder.starts_with("Object ") && part == "content.xml" => Some(LeftOut::Objects),
+            _ => None,
+        }
+    };
+    names.iter().filter_map(kind).collect()
+}
+
+/// The notice for what was left out, if anything was.
+pub(crate) fn left_out_notice(parts: &std::collections::BTreeSet<LeftOut>) -> Option<String> {
+    let names: Vec<&str> = parts
+        .iter()
+        .map(|part| match part {
+            LeftOut::Headers => "headers and footers",
+            LeftOut::Comments => "comments",
+            LeftOut::Charts => "charts",
+            LeftOut::Diagrams => "SmartArt",
+            LeftOut::Objects => "embedded objects",
+            LeftOut::Pictures => "pictures",
+        })
+        .collect();
+    (!names.is_empty()).then(|| {
+        format!(
+            "Not carried over, only in the original: {}.",
+            names.join(", ")
+        )
+    })
+}
+
+impl Doc {
+    /// Notes a header or footer, unless it only counts the pages.
+    pub fn header(&mut self, text: &str) {
+        if text.chars().any(char::is_alphabetic) {
+            self.left_out.insert(LeftOut::Headers);
+        }
     }
 }
 

@@ -33,6 +33,7 @@ The published release is 1.2.0. Builds of this source are 1.3.0 release candidat
 - JPGs longer than 65,500 pixels were written although almost no program opens them. The message names the limit and what to use instead.
 - Converting a document to PDF left out the colour profile of its pictures, so photos from recent phones looked dull.
 - Text in Telugu, Bengali and other joining scripts could fall apart in PDFs, PDF watermarks and SVGs, and Arabic beside Latin text in a watermark was drawn backwards. Copying such text from a PDF Filewirl made gave wrong letters.
+- Converting an Office document, presentation or workbook says which parts are left out, such as headers, comments and charts. RTF text boxes are kept, and text deleted with changes tracked no longer comes back.
 - A GIF with a frame partly outside its canvas, or without its last byte, was refused.
 - Damaged photo details no longer stop a picture from being converted. They are left out, and the result says so.
 - A CSV that starts with Excel's `sep=;` line is read with that separator, and the line is no longer a row of the table.

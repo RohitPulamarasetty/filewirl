@@ -38,7 +38,7 @@ Editing existing text, certificate signatures, PDF/A and PDF to Excel are not su
 
 Reads DOCX, DOCM, ODT, RTF, Markdown, HTML, text, EPUB, PPTX, PPTM, ODP and the text of PDFs. Writes PDF, DOCX, ODT, HTML, Markdown, RTF and text.
 
-- Conversions keep structure: headings, lists, tables, links and pictures. They don't reproduce the exact layout, fonts, headers, comments or tracked changes.
+- Conversions keep structure: headings, lists, tables, links and pictures. They don't reproduce the exact layout, fonts, headers, comments, charts or tracked changes. The result names what was left out.
 - Slides become text with their titles and notes, not pictures of the slides.
 - PDF text in other scripts uses fonts installed on your computer. A character without a font becomes "?" and the result says so.
 - E-books with DRM are refused.

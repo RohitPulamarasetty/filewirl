@@ -440,6 +440,17 @@ pub(crate) fn read_table(path: &Path, settings: &ReadSettings) -> Result<Table, 
                 }
                 sheets.push(Sheet { name, rows });
             }
+            if let Ok(package) = super::office::Package::open(bytes.clone()) {
+                let names = package.names();
+                let mut parts = super::doc::left_out_of(&names);
+                if names.iter().any(|name| name.starts_with("Pictures/")) {
+                    parts.insert(super::doc::LeftOut::Pictures);
+                }
+                notices.extend(
+                    super::doc::left_out_notice(&parts)
+                        .map(|notice| format!("{}: {notice}", display_name(path))),
+                );
+            }
             if formulas > 0 {
                 notices.push(if formulas == 1 {
                     format!(
@@ -822,6 +833,12 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 ctx.publish(done, &bytes, input, "xlsx", name.as_deref())?;
             }
             "json" => {
+                for sheet in sheets.iter().filter(|s| header && s.rows.len() == 1) {
+                    done.notices.push(format!(
+                        "“{}” has one row. It was read as the column names, so its list is empty.",
+                        sheet.name
+                    ));
+                }
                 let value = json(&sheets, header);
                 let bytes = serde_json::to_vec_pretty(&value).map_err(|_| Error::InvalidOutput)?;
                 ctx.publish(done, &bytes, input, "json", name.as_deref())?;

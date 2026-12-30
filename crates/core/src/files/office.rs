@@ -217,7 +217,29 @@ pub(crate) fn read_docx(bytes: Vec<u8>) -> Result<Doc, Error> {
         docx_block(node, &rels, &bullets, &styles, &lists, &mut doc);
     }
     docx_notes(&mut pkg, &mut doc)?;
+    for name in pkg.names() {
+        let part = name.strip_prefix("word/").unwrap_or_default();
+        let header = part.starts_with("header") || part.starts_with("footer");
+        if !part.ends_with(".xml") || !(header || part == "comments.xml") {
+            continue;
+        }
+        let Some(xml) = pkg.text(&name)? else {
+            continue;
+        };
+        let parsed = parse(&xml)?;
+        if header {
+            for p in parsed.descendants().filter(|n| n.tag_name().name() == "p") {
+                doc.header(&docx_text(p, &HashMap::new()));
+            }
+        } else if parsed
+            .descendants()
+            .any(|n| n.tag_name().name() == "comment")
+        {
+            doc.left_out.insert(super::doc::LeftOut::Comments);
+        }
+    }
     super::picture::resolve(&mut doc, |part| pkg.read(part).ok().flatten());
+    doc.left_out.extend(super::doc::left_out_of(&pkg.names()));
     Ok(doc)
 }
 
@@ -732,7 +754,23 @@ pub(crate) fn read_odt(bytes: Vec<u8>) -> Result<Doc, Error> {
     let mut styles = odf_styles(&doc_xml);
     let mut lists = HashMap::new();
     odf_lists(&doc_xml, &mut lists);
+    let mut headers = String::new();
     if let Ok(s) = parse(&styles_xml) {
+        for page in s
+            .descendants()
+            .filter(|n| {
+                n.tag_name().name().starts_with("header")
+                    || n.tag_name().name().starts_with("footer")
+            })
+            .filter(|n| {
+                n.parent()
+                    .is_some_and(|p| p.tag_name().name() == "master-page")
+            })
+        {
+            for text in page.descendants().filter(Node::is_text) {
+                headers.push_str(text.text().unwrap_or_default());
+            }
+        }
         odf_lists(&s, &mut lists);
         for (k, v) in odf_styles(&s) {
             styles.entry(k).or_insert(v);
@@ -747,7 +785,15 @@ pub(crate) fn read_odt(bytes: Vec<u8>) -> Result<Doc, Error> {
     }) {
         odf_blocks(text, &styles, &lists, &mut doc, 0, None);
         odf_notes(text, &styles, &mut doc);
+        doc.header(&headers);
+        if text
+            .descendants()
+            .any(|n| n.tag_name().name() == "annotation")
+        {
+            doc.left_out.insert(super::doc::LeftOut::Comments);
+        }
         super::picture::resolve(&mut doc, |part| pkg.read(part).ok().flatten());
+        doc.left_out.extend(super::doc::left_out_of(&pkg.names()));
     }
     Ok(doc)
 }
@@ -1158,6 +1204,7 @@ pub(crate) fn read_pptx(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
         ));
     }
     super::picture::resolve(&mut doc, |part| pkg.read(part).ok().flatten());
+    doc.left_out.extend(super::doc::left_out_of(&pkg.names()));
     Ok(doc)
 }
 
@@ -1307,6 +1354,7 @@ pub(crate) fn read_odp(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
         ));
     }
     super::picture::resolve(&mut doc, |part| pkg.read(part).ok().flatten());
+    doc.left_out.extend(super::doc::left_out_of(&pkg.names()));
     Ok(doc)
 }
 
@@ -2338,6 +2386,53 @@ mod tests {
         let body = pkg.text("word/document.xml").unwrap().unwrap();
         assert!(body.contains("<w:numId w:val=\"2\"/>"));
         assert!(body.contains("<w:numId w:val=\"3\"/>"));
+    }
+
+    #[test]
+    fn headers_and_comments_are_named_as_left_out() {
+        use crate::files::doc::LeftOut::{Comments, Headers};
+        let left = |doc: Doc| doc.left_out.into_iter().collect::<Vec<_>>();
+        let word = |name: &str, inner: &str| {
+            package(&[
+                (
+                    "word/document.xml",
+                    r#"<w:document xmlns:w="w"><w:body><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:body></w:document>"#,
+                ),
+                (name, &format!(r#"<w:x xmlns:w="w">{inner}</w:x>"#)),
+            ])
+        };
+        let text = |t: &str| format!("<w:p><w:r><w:t>{t}</w:t></w:r></w:p>");
+        let read = |name: &str, inner: &str| left(read_docx(word(name, inner)).unwrap());
+        assert_eq!(read("word/header1.xml", &text("Company")), [Headers]);
+        assert_eq!(read("word/footer2.xml", &text("12")), []);
+        let comment = format!("<w:comment>{}</w:comment>", text("Why?"));
+        assert_eq!(read("word/comments.xml", &comment), [Comments]);
+        assert_eq!(read("word/comments.xml", ""), []);
+        let odt = package(&[
+            (
+                "content.xml",
+                r#"<o:d xmlns:o="o" xmlns:t="t"><o:body><o:text><t:p>Body<o:annotation><t:p>Why?</t:p></o:annotation></t:p></o:text></o:body></o:d>"#,
+            ),
+            (
+                "styles.xml",
+                r#"<o:s xmlns:o="o" xmlns:s="s" xmlns:t="t"><s:master-page><s:header><t:p>Company</t:p></s:header></s:master-page></o:s>"#,
+            ),
+        ]);
+        assert_eq!(left(read_odt(odt).unwrap()), [Headers, Comments]);
+        let names = [
+            "ppt/charts/chart1.xml",
+            "ppt/charts/_rels/chart1.xml.rels",
+            "ppt/comments/comment1.xml",
+            "ppt/diagrams/data1.xml",
+            "ppt/media/image1.png",
+            "xl/media/image1.png",
+            "Object 1/content.xml",
+        ];
+        let parts = crate::files::doc::left_out_of(&names.map(String::from));
+        assert_eq!(
+            crate::files::doc::left_out_notice(&parts).unwrap(),
+            "Not carried over, only in the original: comments, charts, SmartArt, embedded objects, pictures."
+        );
     }
 
     #[test]

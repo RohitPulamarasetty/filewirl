@@ -36,6 +36,7 @@ Severity: Critical loses or exposes data, High stops ordinary work, Medium has a
 | [R26](#r26-a-large-picture-could-not-become-an-icon) | Image engine | Low | All | Fixed |
 | [R27](#r27-a-slow-first-paint-was-reported-as-a-lost-file) | Tests | Low | Linux | Fixed |
 | [R28](#r28-text-in-indian-scripts-and-arabic-fell-apart) | Core, CLI | High | All | Fixed |
+| [R29](#r29-parts-of-office-files-left-out-without-a-word) | Documents, sheets | High | All | Fixed |
 
 ### R1 The result card is cut off
 
@@ -174,6 +175,10 @@ Repro: a document with a line of Telugu saved as PDF, `DRAFT తెలుగు`
 - One shape can stand for different letters, but its text was recorded once per font, so copying or searching a PDF gave wrong letters in seven of ten scripts tried. Each use has its own record now. Fonts with CFF outlines can't have this and keep one text for each shape.
 
 This covers documents saved as PDF, PDF watermarks, headers, page numbers, form fields and text placed on pages, labels under pictures, and SVG. Picture watermarks refused every script Filewirl's own font lacks; they use the computer's fonts now. Tests write 11 scripts to PDF and read them back, and compare shapes alone and beside Latin text. All 11 must run on macOS; elsewhere a script without an installed font is named and left out. An SVG that places letters one by one and mixes scripts is still shaped by its first script. Reading a PDF, a line that mixes Arabic or Hebrew with other text can come out in another word order, because a PDF records where words are, not how the line reads.
+
+### R29 Parts of Office files left out without a word
+
+Repro: convert a Word file with a header, a footer and comments, a presentation with a chart, or a workbook with cell comments. The result lacked them and said nothing. Conversions keep the text and structure and never promised these parts, but a result has to say what it lacks. It now names headers and footers (unless they only count pages), comments, charts, SmartArt, embedded objects and, for sheets, pictures. A sheet with one row gives an empty list in JSON when the first row holds the names; the result says that too. In RTF, text boxes were dropped and text deleted with changes tracked came back; both are fixed. The old XLS format is not checked for charts or comments.
 
 ## Limits that stay
 
