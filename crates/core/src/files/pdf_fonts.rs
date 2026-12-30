@@ -880,7 +880,7 @@ mod tests {
             italic: false,
             mono: false,
         };
-        let mut checked = 0;
+        let (mut checked, mut wrong) = (0, Vec::new());
         for (name, text) in [
             ("hindi", "नमस्ते दुनिया, यह एक परीक्षा है। क्षत्रिय"),
             ("telugu", "తెలుగు పరీక్ష వాక్యం"),
@@ -923,10 +923,14 @@ mod tests {
             };
             let pdf = convert("document-convert", source, "pdf");
             let back = std::fs::read_to_string(convert("pdf-text", pdf, "txt")).unwrap();
-            assert!(back.contains(text), "{name}: {back:?}");
+            if !back.contains(text) {
+                wrong.push(format!("{name}: {back:?}"));
+            }
             checked += 1;
         }
-        if cfg!(target_os = "macos") {
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        // The checks on GitHub have the fonts, so there none may be left out.
+        if cfg!(target_os = "macos") || std::env::var_os("FILEWIRL_REQUIRE_FONTS").is_some() {
             assert_eq!(checked, 11);
         }
     }

@@ -740,11 +740,20 @@ mod tests {
     #[test]
     fn impossible_sheets_are_refused_before_decoding() {
         assert!(combine_layout(&[(10, 10)], &CombineOptions::default()).is_err());
-        let huge = CombineOptions {
-            size: 16_000,
+        // Longer than any picture may be.
+        let long = CombineOptions {
+            size: 40_000,
             ..Default::default()
         };
-        assert!(combine_layout(&[(10, 10); 3], &huge).is_err());
+        assert!(combine_layout(&[(10, 10); 3], &long).is_err());
+        // Short enough on each side, but over the most pixels any computer takes.
+        let many = CombineOptions {
+            layout: CombineLayout::Grid,
+            size: 32_000,
+            columns: 2,
+            ..Default::default()
+        };
+        assert!(combine_layout(&[(10, 10); 4], &many).is_err());
         let gif = CombineOptions {
             format: Format::Gif,
             ..Default::default()
@@ -886,8 +895,8 @@ mod tests {
 
     #[test]
     fn automatic_sizes_shrink_instead_of_refusing_large_selections() {
-        // 600 large photos exceed the canvas at their natural size.
-        let dims = vec![(4000, 3000); 600];
+        // Too many large photos for one sheet on any computer.
+        let dims = vec![(4000, 3000); 6000];
         let sheet = combine_layout(
             &dims,
             &CombineOptions {
