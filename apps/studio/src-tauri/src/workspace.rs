@@ -2186,6 +2186,9 @@ fn compatible_image_tools(
             has_icc_profile: f.info.icc,
             colour_editable: f.info.editable,
             orientation_normalized: false,
+            // A moving picture is taken as its first frame, so neither decides a tool.
+            animated: false,
+            pictures: 1,
         })
         .collect::<Vec<_>>();
     Ok(filewirl_core::compatible_tools(&infos)
