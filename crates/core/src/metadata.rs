@@ -348,6 +348,8 @@ pub(crate) fn report(
 pub(crate) struct Packet {
     pub bytes: Vec<u8>,
     pub retained: Vec<String>,
+    /// Some chosen details could not be written.
+    pub partial: bool,
 }
 pub(crate) fn selected(
     bytes: &[u8],
@@ -363,6 +365,7 @@ pub(crate) fn selected(
     };
     let fields = fields(raw, cancel)?;
     let mut keep = Vec::new();
+    let mut partial = false;
     for field in fields.into_iter().filter(|field| {
         field.ifd_num == In::PRIMARY && group(field.tag).is_some_and(|g| enabled(g, policy))
     }) {
@@ -378,11 +381,12 @@ pub(crate) fn selected(
             _ => false,
         };
         if !valid {
-            return Err(Error::InvalidOptions("A selected metadata field is too large or has an unsupported value. Turn off that retention group.".into()));
+            partial = true;
+            continue;
         }
         keep.push(field);
     }
-    if keep.is_empty() {
+    if keep.is_empty() && !partial {
         return Ok(None);
     }
     keep.sort_by_key(|field| field.tag);
@@ -403,6 +407,7 @@ pub(crate) fn selected(
     Ok(Some(Packet {
         bytes: buffer.into_inner(),
         retained,
+        partial,
     }))
 }
 pub(crate) fn write_tiff(

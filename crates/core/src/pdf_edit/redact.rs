@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 const MAX_AREAS: usize = 2000;
 /// Most pages turned into pictures at once.
-const MAX_PICTURE_PAGES: usize = 500;
+const MAX_PICTURE_PAGES: usize = 5000;
 const MAX_PICTURE_PIXELS: u64 = 40_000_000;
 const MAX_DEPTH: usize = 32;
 /// Page entries an unmarked page keeps.

@@ -10,7 +10,7 @@ use lopdf::{Document, Object, ObjectId, Stream};
 use std::collections::HashSet;
 
 /// One decoded picture can't exceed this many pixels.
-const MAX_PIXELS: u64 = 150_000_000;
+const MAX_PIXELS: u64 = crate::MAX_PIXELS;
 
 /// A picture found in a PDF: its suggested file extension and bytes.
 pub(crate) struct Picture {

@@ -1,6 +1,4 @@
-use crate::{
-    Cancellation, Error, GifTransparency, MAX_DECODE_BYTES, MAX_DIMENSION, MAX_GIF_PIXELS,
-};
+use crate::{Cancellation, Error, GifTransparency, MAX_DIMENSION, MAX_GIF_PIXELS};
 use image::{DynamicImage, GenericImageView};
 
 fn invalid() -> Error {
@@ -36,12 +34,18 @@ fn blocks(bytes: &[u8], at: &mut usize) -> Result<(), Error> {
     }
 }
 
-// Validate all framing before a decoder can allocate from logical dimensions.
-// Static operations deliberately reject animation, text graphics and ICC data.
-pub(crate) fn check(bytes: &[u8]) -> Result<(), Error> {
-    scan(bytes, false).map(|_| ())
+/// Frames an index can number. Frames are read one at a time, so their count
+/// costs time and not memory.
+const MAX_FRAMES: usize = u16::MAX as usize;
+
+/// Whether the GIF moves.
+pub(crate) fn check(bytes: &[u8]) -> Result<bool, Error> {
+    scan(bytes).map(|info| info.frames.len() > 1)
 }
-pub(crate) fn scan(bytes: &[u8], animated: bool) -> Result<crate::AnimationInfo, Error> {
+/// Reads all framing before a decoder can allocate from logical dimensions.
+/// Settings no viewer honours (pixel shape, reserved bits, text drawn over the
+/// picture, a colour profile) are passed over, as viewers do.
+pub(crate) fn scan(bytes: &[u8]) -> Result<crate::AnimationInfo, Error> {
     if bytes.len() < 13 || !matches!(&bytes[..6], b"GIF87a" | b"GIF89a") {
         return Err(invalid());
     }
@@ -53,10 +57,10 @@ pub(crate) fn scan(bytes: &[u8], animated: bool) -> Result<crate::AnimationInfo,
         || height > MAX_DIMENSION
         || u64::from(width) * u64::from(height) > MAX_GIF_PIXELS
     {
-        return Err(Error::TooLarge);
-    }
-    if !matches!(bytes[12], 0 | 49) {
-        return Err(invalid());
+        return Err(Error::OverLimit(format!(
+            "This GIF is {width} × {height} pixels. Filewirl works with GIFs of up to {} million pixels.",
+            MAX_GIF_PIXELS / 1_000_000
+        )));
     }
     let mut at = 13;
     let global = if bytes[10] & 0x80 != 0 {
@@ -72,7 +76,12 @@ pub(crate) fn scan(bytes: &[u8], animated: bool) -> Result<crate::AnimationInfo,
     let mut disposal = 0;
     let mut transparency = None;
     loop {
-        let marker = take(bytes, &mut at, 1)?[0];
+        // A file that ends right after a whole frame only lacks its end marker.
+        let marker = if at == bytes.len() && !frames.is_empty() {
+            0x3b
+        } else {
+            take(bytes, &mut at, 1)?[0]
+        };
         match marker {
             // Anything after the end marker is padding no viewer reads.
             0x3b => {
@@ -90,25 +99,12 @@ pub(crate) fn scan(bytes: &[u8], animated: bool) -> Result<crate::AnimationInfo,
                 };
             }
             0x2c => {
-                if !animated && !frames.is_empty() {
-                    return Err(Error::Animation);
-                }
                 let descriptor = take(bytes, &mut at, 9)?;
                 let left = u16_at(descriptor, 0)?;
                 let top = u16_at(descriptor, 2)?;
                 let frame_width = u16_at(descriptor, 4)?;
                 let frame_height = u16_at(descriptor, 6)?;
-                if frame_width == 0
-                    || frame_height == 0
-                    || left + frame_width > width
-                    || top + frame_height > height
-                    || descriptor[8] & 0x18 != 0
-                    || (!animated
-                        && (left != 0
-                            || top != 0
-                            || frame_width != width
-                            || frame_height != height))
-                {
+                if frame_width == 0 || frame_height == 0 {
                     return Err(invalid());
                 }
                 let colours = if descriptor[8] & 0x80 != 0 {
@@ -118,20 +114,14 @@ pub(crate) fn scan(bytes: &[u8], animated: bool) -> Result<crate::AnimationInfo,
                 } else {
                     global
                 };
-                if colours == 0
-                    || transparency.is_some_and(|index: u8| usize::from(index) >= colours)
-                {
-                    return Err(invalid());
-                }
-                if !(2..=8).contains(&take(bytes, &mut at, 1)?[0]) {
+                if colours == 0 || !(2..=8).contains(&take(bytes, &mut at, 1)?[0]) {
                     return Err(invalid());
                 }
                 blocks(bytes, &mut at)?;
-                if frames.len() >= 200
-                    || u64::from(width) * u64::from(height) * (frames.len() as u64 + 1)
-                        > 100_000_000
-                {
-                    return Err(Error::TooLarge);
+                if frames.len() >= MAX_FRAMES {
+                    return Err(Error::OverLimit(format!(
+                        "This GIF has more than {MAX_FRAMES} frames, the most Filewirl can number."
+                    )));
                 }
                 frames.push(crate::AnimationFrameInfo {
                     index: frames.len() as u16,
@@ -152,126 +142,128 @@ pub(crate) fn scan(bytes: &[u8], animated: bool) -> Result<crate::AnimationInfo,
             0x21 => match take(bytes, &mut at, 1)?[0] {
                 0xf9 => {
                     let control = take(bytes, &mut at, 6)?;
-                    if control[0] != 4
-                        || control[5] != 0
-                        || control[1] & 0xe2 != 0
-                        || ((control[1] >> 2) & 7) > 3
-                    {
+                    if control[0] != 4 || control[5] != 0 {
                         return Err(invalid());
                     }
                     delay_ms = u16_at(control, 2)? * 10;
-                    disposal = (control[1] >> 2) & 7;
+                    // Values above 3 were never given a meaning.
+                    disposal = Some((control[1] >> 2) & 7).filter(|v| *v <= 3).unwrap_or(0);
                     transparency = if control[1] & 1 != 0 {
                         Some(control[4])
                     } else {
                         None
                     };
                 }
-                0xfe => blocks(bytes, &mut at)?,
                 0xff => {
                     if take(bytes, &mut at, 1)?[0] != 11 {
                         return Err(invalid());
                     }
                     let identifier = take(bytes, &mut at, 11)?;
-                    if identifier == b"ICCRGBG1012" {
-                        return Err(Error::Colour);
+                    if matches!(identifier, b"NETSCAPE2.0" | b"ANIMEXTS1.0")
+                        && loop_count.is_none()
+                        && bytes.get(at..at + 2) == Some(&[3, 1])
+                    {
+                        loop_count = Some(u16_at(bytes, at + 2)? as u16);
                     }
-                    if animated && matches!(identifier, b"NETSCAPE2.0" | b"ANIMEXTS1.0") {
-                        let data = take(bytes, &mut at, 5)?;
-                        if data[0] != 3 || data[1] != 1 || data[4] != 0 || loop_count.is_some() {
-                            return Err(invalid());
-                        }
-                        loop_count = Some(u16::from_le_bytes([data[2], data[3]]));
-                    } else {
-                        blocks(bytes, &mut at)?;
-                    }
+                    blocks(bytes, &mut at)?;
                 }
-                // Plain text is a visual graphic, not removable metadata.
-                _ => return Err(invalid()),
+                _ => blocks(bytes, &mut at)?,
             },
             _ => return Err(invalid()),
         }
     }
 }
 
-// Decode indices as one bounded buffer before placing interlaced rows. Small
-// row-sized LZW buffers in gif 0.14.2 can incorrectly report truncation.
-struct StaticDecoder<'a> {
-    reader: ::gif::Decoder<std::io::Cursor<&'a [u8]>>,
-    width: u32,
-    height: u32,
+/// Decodes the next frame onto the canvas. Indices are read into one bounded
+/// buffer before interlaced rows are placed: small row-sized LZW buffers in gif
+/// 0.14.2 can incorrectly report truncation. Parts outside the canvas are cut
+/// off, as browsers do.
+pub(crate) fn draw_next(
+    reader: &mut ::gif::Decoder<std::io::Cursor<&[u8]>>,
+    canvas: &mut image::RgbaImage,
+    cancel: &Cancellation,
+) -> Result<Placed, Error> {
+    let broken = |error: &dyn std::fmt::Display| {
+        Error::InvalidInput(format!("The GIF could not be decoded: {error}"))
+    };
+    let frame = reader
+        .next_frame_info()
+        .map_err(|e| broken(&e))?
+        .ok_or_else(|| broken(&"Missing GIF frame."))?;
+    let placed = Placed {
+        left: u32::from(frame.left),
+        top: u32::from(frame.top),
+        width: u32::from(frame.width),
+        height: u32::from(frame.height),
+        disposal: frame.dispose,
+    };
+    let (transparent, interlaced) = (frame.transparent, frame.interlaced);
+    let palette = reader.palette().map_err(|e| broken(&e))?.to_vec();
+    let width = placed.width as usize;
+    let pixels = width as u64 * u64::from(placed.height);
+    if pixels > MAX_GIF_PIXELS {
+        return Err(Error::TooLarge);
+    }
+    let mut indices = vec![0; pixels as usize];
+    if !reader.fill_buffer(&mut indices).map_err(|e| broken(&e))? {
+        return Err(broken(&"Truncated GIF frame."));
+    }
+    let passes: &[(u32, usize)] = if interlaced {
+        &[(0, 8), (4, 8), (2, 4), (1, 2)]
+    } else {
+        &[(0, 1)]
+    };
+    let rows = passes
+        .iter()
+        .flat_map(|&(start, step)| (start..placed.height).step_by(step));
+    let shown = canvas.width().saturating_sub(placed.left).min(placed.width);
+    for (row, y) in indices.chunks_exact(width).zip(rows) {
+        cancel.check()?;
+        let y = placed.top + y;
+        if y >= canvas.height() {
+            continue;
+        }
+        for (x, &index) in (0..shown).zip(row) {
+            if Some(index) == transparent {
+                continue;
+            }
+            let at = usize::from(index) * 3;
+            // Browsers show an index past the palette as black.
+            let rgb = palette.get(at..at + 3).unwrap_or(&[0; 3]);
+            canvas.put_pixel(
+                placed.left + x,
+                y,
+                image::Rgba([rgb[0], rgb[1], rgb[2], 255]),
+            );
+        }
+    }
+    Ok(placed)
 }
-fn image_error(error: impl std::fmt::Display) -> image::ImageError {
-    image::ImageError::Decoding(image::error::DecodingError::new(
-        image::ImageFormat::Gif.into(),
-        error.to_string(),
-    ))
+/// Where a frame was drawn, and what happens to it before the next one.
+pub(crate) struct Placed {
+    pub left: u32,
+    pub top: u32,
+    pub width: u32,
+    pub height: u32,
+    pub disposal: ::gif::DisposalMethod,
 }
+
+/// The first frame on its canvas.
 pub(crate) fn decoder(bytes: &[u8]) -> Result<Box<dyn image::ImageDecoder + '_>, Error> {
     check(bytes)?;
-    let reader = ::gif::DecodeOptions::new()
+    let mut reader = ::gif::DecodeOptions::new()
         .read_info(std::io::Cursor::new(bytes))
         .map_err(|e| Error::InvalidInput(e.to_string()))?;
-    let width = u32::from(reader.width());
-    let height = u32::from(reader.height());
-    Ok(Box::new(StaticDecoder {
-        reader,
+    let (width, height) = (u32::from(reader.width()), u32::from(reader.height()));
+    Ok(Box::new(crate::modern::LazyDecoder::with_alpha(
         width,
         height,
-    }))
-}
-impl image::ImageDecoder for StaticDecoder<'_> {
-    fn dimensions(&self) -> (u32, u32) {
-        (self.width, self.height)
-    }
-    fn color_type(&self) -> image::ColorType {
-        image::ColorType::Rgba8
-    }
-    fn read_image(mut self, buf: &mut [u8]) -> image::ImageResult<()> {
-        let frame = self
-            .reader
-            .next_frame_info()
-            .map_err(image_error)?
-            .ok_or_else(|| image_error("Missing GIF image."))?;
-        let interlaced = frame.interlaced;
-        let transparent = frame.transparent;
-        let palette = self.reader.palette().map_err(image_error)?.to_vec();
-        let pixels = self.width as usize * self.height as usize;
-        if buf.len() != pixels * 4 {
-            return Err(image_error("Incorrect GIF output buffer."));
-        }
-        let mut indices = vec![0; pixels];
-        if !self.reader.fill_buffer(&mut indices).map_err(image_error)? {
-            return Err(image_error("Truncated GIF image."));
-        }
-        let width = self.width as usize;
-        let height = self.height as usize;
-        let passes: &[(usize, usize)] = if interlaced {
-            &[(0, 8), (4, 8), (2, 4), (1, 2)]
-        } else {
-            &[(0, 1)]
-        };
-        let mut source_row = 0;
-        for &(start, step) in passes {
-            for y in (start..height).step_by(step) {
-                let input = &indices[source_row * width..(source_row + 1) * width];
-                let output = &mut buf[y * width * 4..(y + 1) * width * 4];
-                for (&index, pixel) in input.iter().zip(output.as_chunks_mut::<4>().0) {
-                    let offset = usize::from(index) * 3;
-                    let rgb = palette
-                        .get(offset..offset + 3)
-                        .ok_or_else(|| image_error("GIF colour index exceeds its palette."))?;
-                    pixel[..3].copy_from_slice(rgb);
-                    pixel[3] = if Some(index) == transparent { 0 } else { 255 };
-                }
-                source_row += 1;
-            }
-        }
-        Ok(())
-    }
-    fn read_image_boxed(self: Box<Self>, buf: &mut [u8]) -> image::ImageResult<()> {
-        (*self).read_image(buf)
-    }
+        move || {
+            let mut canvas = image::RgbaImage::new(width, height);
+            draw_next(&mut reader, &mut canvas, &Cancellation::default())?;
+            Ok(DynamicImage::ImageRgba8(canvas))
+        },
+    )))
 }
 
 pub(crate) fn prepare(
@@ -281,8 +273,12 @@ pub(crate) fn prepare(
     cancel: &Cancellation,
 ) -> Result<DynamicImage, Error> {
     let pixels = u64::from(image.width()) * u64::from(image.height());
-    if pixels > MAX_GIF_PIXELS || pixels * 9 > MAX_DECODE_BYTES {
-        return Err(Error::TooLarge);
+    if pixels > MAX_GIF_PIXELS {
+        return Err(Error::OverLimit(format!(
+            "A GIF of {} million pixels is more than Filewirl can make. Resize it to {} million or fewer, or save it as PNG.",
+            pixels / 1_000_000,
+            MAX_GIF_PIXELS / 1_000_000
+        )));
     }
     match mode.unwrap_or(GifTransparency::Preserve {}) {
         GifTransparency::Matte {} => crate::codec::flatten(image, background, None, cancel),
@@ -316,8 +312,12 @@ pub(crate) fn prepare(
 
 pub(crate) fn encode(image: &DynamicImage, cancel: &Cancellation) -> Result<Vec<u8>, Error> {
     let pixels = u64::from(image.width()) * u64::from(image.height());
-    if pixels > MAX_GIF_PIXELS || pixels * 9 > MAX_DECODE_BYTES {
-        return Err(Error::TooLarge);
+    if pixels > MAX_GIF_PIXELS {
+        return Err(Error::OverLimit(format!(
+            "A GIF of {} million pixels is more than Filewirl can make. Resize it to {} million or fewer, or save it as PNG.",
+            pixels / 1_000_000,
+            MAX_GIF_PIXELS / 1_000_000
+        )));
     }
     cancel.check()?;
     let mut rgba = image.to_rgba8();

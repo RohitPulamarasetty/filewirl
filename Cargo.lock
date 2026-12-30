@@ -1078,6 +1078,7 @@ dependencies = [
  "tar",
  "tempfile",
  "thiserror",
+ "tiff",
  "toml",
  "unicode-bidi",
  "unicode-normalization",
@@ -1086,6 +1087,7 @@ dependencies = [
  "xmlparser",
  "zip",
  "zune-core",
+ "zune-jpeg",
  "zune-jpegxl",
 ]
 

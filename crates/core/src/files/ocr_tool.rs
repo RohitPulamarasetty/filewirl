@@ -25,7 +25,7 @@ pub(crate) const WRITES: &[&str] = &["pdf", "txt", "docx", "md", "json"];
 /// Pages are drawn at 300 pixels per inch, less when they are very large.
 const DPI: f32 = 300.0;
 const MAX_EDGE: f32 = 5000.0;
-const MAX_PAGES: usize = 1000;
+const MAX_PAGES: usize = crate::pdf_tools::MAX_PDF_PAGES;
 
 /// What was read on one page or picture.
 struct Page {

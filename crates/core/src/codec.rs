@@ -1,4 +1,4 @@
-use crate::colour::{RgbTransfer, encoded, linear};
+use crate::colour::{RgbTransfer, SourceColour, linear};
 use crate::{
     Cancellation, ColourPolicy, Completed, Error, Format, ImageInfo, MAX_DECODE_BYTES,
     MAX_DIMENSION, MAX_INPUT_BYTES, MAX_PIXELS, PngCompression, Request, Stage, output,
@@ -19,7 +19,15 @@ struct Input {
     path: PathBuf,
     bytes: Vec<u8>,
     format: Format,
+    contents: Contents,
     metadata: Metadata,
+}
+/// What a file holds besides one still picture.
+#[derive(Default)]
+struct Contents {
+    animated: bool,
+    /// Pictures in the file, when it can hold several.
+    pictures: Option<u32>,
 }
 fn load(path: &Path, cancel: &Cancellation) -> Result<Input, Error> {
     cancel.check()?;
@@ -29,16 +37,35 @@ fn load(path: &Path, cancel: &Cancellation) -> Result<Input, Error> {
     if !metadata.is_file() {
         return Err(Error::InvalidInput("Choose a regular image file.".into()));
     }
+    let too_big = || {
+        Error::OverLimit(format!(
+            "This picture file is {} MB. Filewirl reads pictures of up to {} MB.",
+            metadata.len() / 1_000_000,
+            MAX_INPUT_BYTES / 1_000_000
+        ))
+    };
     if metadata.len() > MAX_INPUT_BYTES {
-        return Err(Error::TooLarge);
+        return Err(too_big());
     }
     let mut bytes = Vec::new();
     file.take(MAX_INPUT_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_INPUT_BYTES {
-        return Err(Error::TooLarge);
+        return Err(too_big());
     }
     cancel.check()?;
-    let format = match image::guess_format(&bytes) {
+    // The contents decide the format, whatever the file is called.
+    let format = sniff(&bytes)?;
+    let contents = check_container(&bytes, format)?;
+    Ok(Input {
+        path,
+        bytes,
+        format,
+        contents,
+        metadata,
+    })
+}
+fn sniff(bytes: &[u8]) -> Result<Format, Error> {
+    Ok(match image::guess_format(bytes) {
         Ok(image::ImageFormat::Jpeg) => Format::Jpeg,
         Ok(image::ImageFormat::Png) => Format::Png,
         Ok(image::ImageFormat::WebP) => Format::Webp,
@@ -46,23 +73,8 @@ fn load(path: &Path, cancel: &Cancellation) -> Result<Input, Error> {
         Ok(image::ImageFormat::Bmp) => Format::Bmp,
         Ok(image::ImageFormat::Ico) => Format::Ico,
         Ok(image::ImageFormat::Gif) => Format::Gif,
-        _ if crate::svg::looks_like_xml(&bytes) => Format::Svg,
-        _ => crate::modern::sniff(&bytes).ok_or(Error::Unsupported)?,
-    };
-    if let Some(extension) = path
-        .extension()
-        .and_then(|x| x.to_str())
-        .and_then(|x| x.parse::<Format>().ok())
-        && extension != format
-    {
-        return Err(Error::ExtensionMismatch);
-    }
-    check_container(&bytes, format)?;
-    Ok(Input {
-        path,
-        bytes,
-        format,
-        metadata,
+        _ if crate::svg::looks_like_xml(bytes) => Format::Svg,
+        _ => crate::modern::sniff(bytes).ok_or(Error::Unsupported)?,
     })
 }
 fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
@@ -84,6 +96,12 @@ fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
         Box::new(crate::modern::contained(|| crate::modern::jp2(bytes))?)
     } else if format == Format::Heif {
         Box::new(crate::modern::contained(|| crate::modern::heif(bytes))?)
+    } else if format == Format::Jpeg && jpeg_components(bytes) == Some(4) {
+        Box::new(print_jpeg(bytes)?)
+    } else if format == Format::Tiff
+        && let Some(decoder) = crate::tiff_in::decoder(bytes)?
+    {
+        Box::new(decoder)
     } else {
         let mut reader = ImageReader::with_format(Cursor::new(bytes), format.image_format()?);
         reader.limits(limits);
@@ -92,63 +110,203 @@ fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
     let (w, h) = decoder.dimensions();
     if w == 0
         || h == 0
+        || w > MAX_DIMENSION
+        || h > MAX_DIMENSION
         || u64::from(w) * u64::from(h) > MAX_PIXELS
         || decoder.total_bytes() > MAX_DECODE_BYTES
     {
-        return Err(Error::TooLarge);
-    }
-    if !matches!(
-        decoder.color_type(),
-        ColorType::L8 | ColorType::La8 | ColorType::Rgb8 | ColorType::Rgba8
-    ) && !is_deep(decoder.color_type())
-    {
-        return Err(too_deep());
+        return Err(Error::picture_size(w, h));
     }
     Ok(decoder)
 }
-/// 16-bit pictures are read, and saved only to formats that are 8-bit anyway.
+/// Whether the picture stores more than 8 bits for each colour.
 fn is_deep(colour: ColorType) -> bool {
-    matches!(
-        colour,
-        ColorType::L16 | ColorType::La16 | ColorType::Rgb16 | ColorType::Rgba16
-    )
+    colour.bytes_per_pixel() > colour.channel_count()
 }
-fn too_deep() -> Error {
-    Error::InvalidInput(
-        "This image stores more than 8 bits per colour, which Filewirl can't keep. Save it as JPG, WebP, AVIF or HEIC, which hold 8 bits."
-            .into(),
-    )
+
+/// How many colour channels a JPEG has, from its frame header.
+fn jpeg_components(bytes: &[u8]) -> Option<u8> {
+    let mut at = 2usize;
+    while *bytes.get(at)? == 0xff {
+        let marker = *bytes.get(at + 1)?;
+        match marker {
+            0xff => at += 1,
+            0xc0..=0xcf if !matches!(marker, 0xc4 | 0xc8 | 0xcc) => {
+                return bytes.get(at + 9).copied();
+            }
+            0xda | 0xd9 => return None,
+            _ => {
+                let len = u16::from_be_bytes([*bytes.get(at + 2)?, *bytes.get(at + 3)?]);
+                at += 2 + usize::from(len);
+            }
+        }
+    }
+    None
 }
-/// Decode to 8 bits per colour, keeping the channels.
-fn raster(source: Decoder<'_>) -> Result<DynamicImage, Error> {
-    let image = DynamicImage::from_decoder(source)?;
-    Ok(match image.color() {
-        ColorType::L16 => DynamicImage::ImageLuma8(image.to_luma8()),
-        ColorType::La16 => DynamicImage::ImageLumaA8(image.to_luma_alpha8()),
-        ColorType::Rgb16 => DynamicImage::ImageRgb8(image.to_rgb8()),
-        ColorType::Rgba16 => DynamicImage::ImageRgba8(image.to_rgba8()),
-        _ => image,
-    })
+
+/// A JPEG in print colours. The shared decoder would mix the inks before the
+/// file's own profile could be used, so they are read here as stored.
+fn print_jpeg(bytes: &[u8]) -> Result<crate::modern::LazyDecoder<'_>, Error> {
+    use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+    let mut plain = image::codecs::jpeg::JpegDecoder::new(Cursor::new(bytes))?;
+    let (width, height) = plain.dimensions();
+    let turn = plain.orientation()?;
+    let icc = plain.icc_profile()?;
+    drop(plain);
+    Ok(crate::modern::LazyDecoder::new(
+        width,
+        height,
+        turn,
+        move || {
+            let damaged =
+                |_| Error::InvalidInput("This image is damaged and can't be read.".into());
+            let options = DecoderOptions::default()
+                .set_strict_mode(false)
+                .set_max_width(usize::MAX)
+                .set_max_height(usize::MAX);
+            let mut decoder =
+                zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(bytes), options);
+            decoder.decode_headers().map_err(damaged)?;
+            let stored = decoder.input_colorspace().ok_or(Error::Colour)?;
+            decoder.set_options(options.jpeg_set_out_colorspace(stored));
+            let mut inks = decoder.decode().map_err(damaged)?;
+            for p in inks.as_chunks_mut::<4>().0 {
+                if stored == ColorSpace::YCCK {
+                    let (y, cb, cr) = (
+                        f32::from(p[0]),
+                        f32::from(p[1]) - 128.,
+                        f32::from(p[2]) - 128.,
+                    );
+                    p[0] = (y + 1.402 * cr).round() as u8;
+                    p[1] = (y - 0.344_136 * cb - 0.714_136 * cr).round() as u8;
+                    p[2] = (y + 1.772 * cb).round() as u8;
+                } else {
+                    // Stored as light rather than ink, as Photoshop started.
+                    p[..3].iter_mut().for_each(|v| *v = 255 - *v);
+                }
+                p[3] = 255 - p[3];
+            }
+            image::RgbImage::from_raw(
+                width,
+                height,
+                crate::colour::inks_to_screen(&inks, icc.as_deref())?,
+            )
+            .map(DynamicImage::ImageRgb8)
+            .ok_or(Error::InvalidOutput)
+        },
+    ))
 }
-fn profile(
+
+/// A decoded picture with 8 bits per colour.
+struct Raster {
+    image: DynamicImage,
+    colour: SourceColour,
+}
+fn raster(
+    source: Decoder<'_>,
+    colour: SourceColour,
+    cancel: &Cancellation,
+) -> Result<Raster, Error> {
+    let image = colour.settle(DynamicImage::from_decoder(source)?, cancel)?;
+    Ok(Raster { image, colour })
+}
+impl Raster {
+    fn into_srgb(self, cancel: &Cancellation) -> Result<DynamicImage, Error> {
+        match self.colour.icc() {
+            Some(icc) => crate::colour::to_srgb(self.image, icc, cancel),
+            None => Ok(self.image),
+        }
+    }
+}
+
+/// The profile stored in the file, exactly as it is.
+fn embedded(
     decoder: &mut Decoder<'_>,
     bytes: &[u8],
     format: Format,
 ) -> Result<Option<Vec<u8>>, Error> {
-    let icc = if format == Format::Tiff {
-        tiff_rgb_profile(bytes)?
-    } else {
-        decoder.icc_profile()?
-    };
-    if let Some(ref bytes) = icc
-        && (bytes.len() < 128
-            || bytes.len() > 4 * 1024 * 1024
-            || &bytes[16..20] != b"RGB "
-            || &bytes[36..40] != b"acsp")
-    {
-        return Err(Error::Colour);
+    Ok(match format {
+        Format::Tiff => crate::tiff_in::facts(bytes)?.icc.map(<[u8]>::to_vec),
+        Format::Bmp => bmp_profile(bytes).map(<[u8]>::to_vec),
+        _ => decoder.icc_profile()?,
+    })
+}
+fn colour(decoder: &mut Decoder<'_>, bytes: &[u8], format: Format) -> Result<SourceColour, Error> {
+    match format {
+        Format::Avif => Ok(crate::modern::item_properties(bytes)?.colour()),
+        Format::Heif => Ok(crate::modern::heif_colour(&crate::modern::item_properties(
+            bytes,
+        )?)),
+        Format::Png => {
+            let icc = decoder.icc_profile()?;
+            Ok(png_colour(bytes, icc))
+        }
+        _ => Ok(SourceColour::from_icc(embedded(decoder, bytes, format)?)),
     }
-    Ok(icc)
+}
+
+/// PNG states its colour in up to four ways, the most exact one winning.
+fn png_colour(bytes: &[u8], icc: Option<Vec<u8>>) -> SourceColour {
+    let mut at = 8usize;
+    let (mut numbers, mut srgb, mut gamma, mut primaries) = (None, false, None, None);
+    while at + 12 <= bytes.len() {
+        let length = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+        let Some(data) = bytes.get(at + 8..at + 8 + length) else {
+            break;
+        };
+        let word = |n: usize| u32::from_be_bytes(data[n * 4..n * 4 + 4].try_into().unwrap());
+        match &bytes[at + 4..at + 8] {
+            b"cICP" if length == 4 => numbers = Some((data[0], data[1])),
+            b"sRGB" => srgb = true,
+            b"gAMA" if length == 4 => gamma = Some(word(0)),
+            b"cHRM" if length == 32 => primaries = Some(std::array::from_fn(word)),
+            b"IDAT" | b"IEND" => break,
+            _ => {}
+        }
+        at += 12 + length;
+    }
+    match (numbers, icc, gamma) {
+        (Some((primaries, transfer)), _, _) => SourceColour::from_cicp(primaries, transfer),
+        (None, Some(icc), _) => SourceColour::from_icc(Some(icc)),
+        (None, None, Some(gamma)) if !srgb => SourceColour::from_gamma(gamma, primaries),
+        _ => SourceColour::Screen,
+    }
+}
+
+/// The profile inside a version 5 BMP. A linked one is a path to another file,
+/// which is never opened.
+fn bmp_profile(bytes: &[u8]) -> Option<&[u8]> {
+    let word = |at: usize| {
+        bytes
+            .get(at..at + 4)
+            .map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize)
+    };
+    if word(14)? < 124 || word(70)? != 0x4d42_4544 {
+        return None;
+    }
+    let start = 14usize.checked_add(word(126)?)?;
+    bytes.get(start..start.checked_add(word(130)?)?)
+}
+
+/// What a still picture made from this file leaves out or changes.
+fn notices(contents: &Contents, colour: &SourceColour, print: bool, reduced: bool) -> Vec<String> {
+    let mut notes = Vec::new();
+    notes.extend(crate::types::left_out(
+        contents.animated,
+        contents.pictures.unwrap_or(1),
+    ));
+    if matches!(colour, SourceColour::Hdr { .. }) {
+        notes.push("This is an HDR picture. It was fitted to a standard screen.".into());
+    } else if reduced {
+        notes.push(
+            "This picture stores 16 bits for each colour. The saved copy has 8, which looks the same but leaves less room for editing."
+                .into(),
+        );
+    }
+    if print {
+        notes.push("Its print colours (CMYK) were converted to screen colours (sRGB).".into());
+    }
+    notes
 }
 fn swaps(orientation: Orientation) -> bool {
     matches!(
@@ -164,11 +322,8 @@ pub fn inspect(path: &Path, cancel: &Cancellation) -> Result<ImageInfo, Error> {
     let mut decoder = decoder(&input.bytes, input.format)?;
     let (w, h) = decoder.dimensions();
     let orientation = decoder.orientation()?;
-    let icc = profile(&mut decoder, &input.bytes, input.format)?;
-    let colour_editable = icc
-        .as_deref()
-        .is_none_or(|bytes| RgbTransfer::new(bytes).is_ok());
-    let has_icc_profile = icc.is_some();
+    let has_icc_profile = colour(&mut decoder, &input.bytes, input.format)?.is_tagged()
+        || embedded(&mut decoder, &input.bytes, input.format)?.is_some();
     Ok(ImageInfo {
         icon_images: if input.format == Format::Ico {
             crate::ico::directory(&input.bytes)?
@@ -185,9 +340,20 @@ pub fn inspect(path: &Path, cancel: &Cancellation) -> Result<ImageInfo, Error> {
         bytes: input.bytes.len() as u64,
         has_alpha: decoder.color_type().has_alpha(),
         has_icc_profile,
-        colour_editable,
+        // Every colour that can be read can be edited.
+        colour_editable: true,
         orientation_normalized: orientation != Orientation::NoTransforms,
+        animated: input.contents.animated,
+        pictures: input.contents.pictures.unwrap_or(1),
     })
+}
+
+/// The profile's own arithmetic, for the kind that has one.
+fn transfer(colour: &SourceColour) -> Result<Option<RgbTransfer>, Error> {
+    match colour {
+        SourceColour::Matrix(icc) => RgbTransfer::new(icc).map(Some),
+        _ => Ok(None),
+    }
 }
 
 /// The actual pixels of a picture from a point on, up to `width` by `height`, for
@@ -208,8 +374,8 @@ pub fn make_detail(
     let input = load(path, cancel)?;
     let mut source = decoder(&input.bytes, input.format)?;
     let orientation = source.orientation()?;
-    let icc = profile(&mut source, &input.bytes, input.format)?;
-    let image = raster(source)?;
+    let colour = colour(&mut source, &input.bytes, input.format)?;
+    let Raster { image, colour } = raster(source, colour, cancel)?;
     drop(input.bytes);
     cancel.check()?;
     let swaps = matches!(
@@ -251,7 +417,7 @@ pub fn make_detail(
     let mut part = image.crop_imm(x, y, w, h);
     drop(image);
     part.apply_orientation(orientation);
-    if let Some(profile) = &icc {
+    if let Some(profile) = colour.icc() {
         part = crate::colour::to_srgb(part, profile, cancel)?;
     }
     let mut bytes = BoundedBytes::with_limit(20 * 1024 * 1024);
@@ -267,7 +433,7 @@ pub fn make_detail(
         height,
         source_width: full_width,
         source_height: full_height,
-        has_icc_profile: icc.is_some(),
+        has_icc_profile: colour.is_tagged(),
     })
 }
 
@@ -286,9 +452,9 @@ pub fn make_preview(
     let input = load(path, cancel)?;
     let mut source = decoder(&input.bytes, input.format)?;
     let orientation = source.orientation()?;
-    let icc = profile(&mut source, &input.bytes, input.format)?;
-    let colour = icc.as_deref().map(RgbTransfer::new).transpose()?;
-    let mut image = raster(source)?;
+    let colour = colour(&mut source, &input.bytes, input.format)?;
+    let Raster { mut image, colour } = raster(source, colour, cancel)?;
+    let transfer = transfer(&colour)?;
     drop(input.bytes);
     cancel.check()?;
     // Filtering commutes with right-angle orientation. Rotate only the bounded
@@ -321,10 +487,15 @@ pub fn make_preview(
     } else {
         (width, height)
     };
-    image =
-        crate::preview::thumbnail(&image, raster_width, raster_height, colour.as_ref(), cancel)?;
+    image = crate::preview::thumbnail(
+        &image,
+        raster_width,
+        raster_height,
+        transfer.as_ref(),
+        cancel,
+    )?;
     image.apply_orientation(orientation);
-    if let Some(profile) = &icc {
+    if let Some(profile) = colour.icc() {
         image = crate::colour::to_srgb(image, profile, cancel)?;
     }
     let mut bytes = BoundedBytes::with_limit(20 * 1024 * 1024);
@@ -347,7 +518,7 @@ pub fn make_preview(
         height,
         source_width,
         source_height,
-        has_icc_profile: icc.is_some(),
+        has_icc_profile: colour.is_tagged(),
     })
 }
 
@@ -357,7 +528,7 @@ pub fn inspect_metadata(
 ) -> Result<crate::MetadataReport, Error> {
     let input = load(path, cancel)?;
     let mut source = decoder(&input.bytes, input.format)?;
-    let icc = profile(&mut source, &input.bytes, input.format)?.is_some();
+    let icc = embedded(&mut source, &input.bytes, input.format)?.is_some();
     drop(source);
     let result = crate::metadata::report(&input.bytes, input.format, icc, cancel)?;
     cancel.check()?;
@@ -379,12 +550,10 @@ pub fn palette(path: &Path, colours: u8, cancel: &Cancellation) -> Result<crate:
     }
     let input = load(path, cancel)?;
     let mut source = decoder(&input.bytes, input.format)?;
-    let icc = profile(&mut source, &input.bytes, input.format)?;
-    let mut image = raster(source)?;
+    let colour = colour(&mut source, &input.bytes, input.format)?;
+    let image = raster(source, colour, cancel)?;
     drop(input.bytes);
-    if let Some(icc) = icc {
-        image = crate::colour::to_srgb(image, &icc, cancel)?;
-    }
+    let image = image.into_srgb(cancel)?;
     let result = crate::palette::extract(&image, colours, cancel)?;
     cancel.check()?;
     let current = fs::metadata(&input.path)?;
@@ -406,19 +575,31 @@ pub(crate) fn read_srgb(path: &Path, cancel: &Cancellation) -> Result<RasterSour
     let input = load(path, cancel)?;
     let mut source = decoder(&input.bytes, input.format)?;
     let orientation = source.orientation()?;
-    let icc = profile(&mut source, &input.bytes, input.format)?;
-    let mut image = raster(source)?;
+    let colour = colour(&mut source, &input.bytes, input.format)?;
+    let mut raster = raster(source, colour, cancel)?;
     drop(input.bytes);
-    image.apply_orientation(orientation);
+    raster.image.apply_orientation(orientation);
     cancel.check()?;
-    if let Some(icc) = icc {
-        image = crate::colour::to_srgb(image, &icc, cancel)?;
-    }
+    let image = raster.into_srgb(cancel)?;
     Ok(RasterSource {
         path: input.path,
         image,
         before: input.metadata,
     })
+}
+/// The same for a picture that is part of another file.
+pub(crate) fn srgb_from_bytes(
+    bytes: &[u8],
+    cancel: &Cancellation,
+) -> Result<(DynamicImage, Format), Error> {
+    let format = sniff(bytes)?;
+    check_container(bytes, format)?;
+    let mut source = decoder(bytes, format)?;
+    let orientation = source.orientation()?;
+    let colour = colour(&mut source, bytes, format)?;
+    let mut raster = raster(source, colour, cancel)?;
+    raster.image.apply_orientation(orientation);
+    Ok((raster.into_srgb(cancel)?, format))
 }
 pub(crate) fn unchanged(path: &Path, before: &Metadata) -> Result<(), Error> {
     let current = fs::metadata(path)?;
@@ -455,50 +636,61 @@ pub fn convert(
     cancel.check()?;
     progress(Stage::Reading);
     let input = load(&request.input, cancel)?;
-    let metadata = crate::metadata::selected(
+    // Damaged details are no reason to refuse the picture they came with.
+    let mut detail_note = None;
+    let metadata = match crate::metadata::selected(
         &input.bytes,
         input.format,
         &request.options.metadata,
         cancel,
-    )?;
+    ) {
+        Ok(packet) => {
+            if packet.as_ref().is_some_and(|p| p.partial) {
+                detail_note = Some("Some of the photo details could not be kept.".to_string());
+            }
+            packet.filter(|p| !p.retained.is_empty())
+        }
+        Err(Error::Cancelled) => return Err(Error::Cancelled),
+        Err(_) => {
+            detail_note = Some(
+                "The photo details in this file are damaged or too large, so they were left out."
+                    .to_string(),
+            );
+            None
+        }
+    };
     let exif = metadata.as_ref().map(|packet| packet.bytes.as_slice());
     progress(Stage::Decoding);
     let input_bytes = input.bytes.len() as u64;
     let (bytes, from, to) = (input.bytes, input.format, request.to);
-    let (mut img, source_icc, has_alpha) = aside(from != Format::Heif, cancel, move || {
-        let mut source = decoder(&bytes, from)?;
-        let orientation = source.orientation()?;
-        let source_icc = profile(&mut source, &bytes, from)?;
-        let has_alpha = source.color_type().has_alpha();
-        if is_deep(source.color_type()) && matches!(to, Format::Png | Format::Tiff | Format::Jxl) {
-            return Err(too_deep());
-        }
-        let mut img = raster(source)?;
-        drop(bytes);
-        img.apply_orientation(orientation);
-        Ok((img, source_icc, has_alpha))
-    })?;
-    let mut icc = source_icc.clone();
-    let options = &request.options;
-    let colour_converted = icc.is_some() && options.colour_policy == ColourPolicy::Srgb;
-    if colour_converted {
-        img = crate::colour::to_srgb(img, icc.as_deref().unwrap(), cancel)?;
-        icc = if request.to.supports_icc() {
-            Some(
-                moxcms::ColorProfile::new_srgb()
-                    .encode()
-                    .map_err(|_| Error::Colour)?,
-            )
-        } else {
-            None
-        };
-    } else if icc.is_some() && !request.to.supports_icc() {
-        return Err(Error::InvalidOptions(
-            "This output format cannot retain an ICC profile. Choose Convert to sRGB or another output format."
-                .into(),
-        ));
+    // A moving GIF saved as a GIF would silently lose its movement, and there is
+    // a tool that keeps it.
+    if input.contents.animated && from == Format::Gif && to == Format::Gif {
+        return Err(Error::Animation);
     }
-
+    let contents = input.contents;
+    let (mut img, source_icc, source_colour, has_alpha, notes) =
+        aside(from != Format::Heif, cancel, move || {
+            let mut source = decoder(&bytes, from)?;
+            let orientation = source.orientation()?;
+            let source_icc = embedded(&mut source, &bytes, from)?;
+            let colour = colour(&mut source, &bytes, from)?;
+            let has_alpha = source.color_type().has_alpha();
+            let reduced = is_deep(source.color_type())
+                && matches!(to, Format::Png | Format::Tiff | Format::Jxl);
+            let print = match from {
+                Format::Jpeg => jpeg_components(&bytes) == Some(4),
+                Format::Tiff => crate::tiff_in::facts(&bytes)?.is_print(),
+                _ => false,
+            };
+            let mut notes = notices(&contents, &colour, print, reduced);
+            notes.extend(detail_note);
+            let Raster { mut image, colour } = raster(source, colour, &Cancellation::default())?;
+            drop(bytes);
+            image.apply_orientation(orientation);
+            Ok((image, source_icc, colour, has_alpha, notes))
+        })?;
+    let options = &request.options;
     let needs_colour = options.width.is_some()
         || options.height.is_some()
         || options.resize_percent.is_some()
@@ -514,6 +706,27 @@ pub fn convert(
             .as_ref()
             .is_some_and(|v| v.background[3] != 0)
         || options.border.as_ref().is_some_and(|v| v.colour[3] != 0);
+    let mut icc = source_colour.icc().map(<[u8]>::to_vec);
+    // Formats without room for a profile show every picture as sRGB, and a
+    // profile made of tables can't be edited in.
+    let convert_colour = icc.is_some()
+        && (options.colour_policy == ColourPolicy::Srgb
+            || !request.to.supports_icc()
+            || (needs_colour && matches!(source_colour, SourceColour::Table(_))));
+    let colour_converted =
+        convert_colour || (source_colour.is_tagged() && source_colour.icc().is_none());
+    if convert_colour {
+        img = crate::colour::to_srgb(img, icc.as_deref().unwrap(), cancel)?;
+        icc = if request.to.supports_icc() {
+            Some(
+                moxcms::ColorProfile::new_srgb()
+                    .encode()
+                    .map_err(|_| Error::Colour)?,
+            )
+        } else {
+            None
+        };
+    }
     let colour = if needs_colour {
         icc.as_deref().map(RgbTransfer::new).transpose()?
     } else {
@@ -571,7 +784,10 @@ pub fn convert(
             )
         };
         if nw > u64::from(MAX_DIMENSION) || nh > u64::from(MAX_DIMENSION) || nw * nh > MAX_PIXELS {
-            return Err(Error::TooLarge);
+            return Err(Error::OverLimit(format!(
+                "The result would be {nw} × {nh} pixels. Choose a size of up to {} million pixels and {MAX_DIMENSION} pixels a side.",
+                MAX_PIXELS / 1_000_000
+            )));
         }
         if (nw as u32, nh as u32) != img.dimensions() {
             img = resize(&img, nw as u32, nh as u32, colour.as_ref(), cancel)?;
@@ -604,17 +820,15 @@ pub fn convert(
         let mut source = decoder(&attachment.bytes, attachment.format)?;
         let (ow, oh) = source.dimensions();
         let base_pixels = u64::from(img.width()) * u64::from(img.height());
-        if base_pixels * 12 + u64::from(ow) * u64::from(oh) * 32 > MAX_DECODE_BYTES {
+        if (base_pixels + u64::from(ow) * u64::from(oh)) * 8 > MAX_DECODE_BYTES * 2 {
             return Err(Error::TooLarge);
         }
         let orientation = source.orientation()?;
-        let profile = profile(&mut source, &attachment.bytes, attachment.format)?;
-        let mut overlay = raster(source)?;
+        let mark = self::colour(&mut source, &attachment.bytes, attachment.format)?;
+        let mut mark = raster(source, mark, cancel)?;
         drop(attachment.bytes);
-        overlay.apply_orientation(orientation);
-        if let Some(profile) = profile {
-            overlay = crate::colour::to_srgb(overlay, &profile, cancel)?;
-        }
+        mark.image.apply_orientation(orientation);
+        let overlay = mark.into_srgb(cancel)?;
         img = crate::overlay::apply(img, overlay, settings, colour.as_ref(), cancel)?;
         watermark_source = Some((attachment.path, attachment.metadata));
     }
@@ -721,7 +935,7 @@ pub fn convert(
     let (to, expected_icc) = (request.to, icc.clone());
     let bytes = aside(to != Format::Heif, cancel, move || {
         let mut output_decoder = decoder(&bytes, to)?;
-        if profile(&mut output_decoder, &bytes, to).map_err(|_| Error::InvalidOutput)?
+        if embedded(&mut output_decoder, &bytes, to).map_err(|_| Error::InvalidOutput)?
             != expected_icc
         {
             return Err(Error::InvalidOutput);
@@ -815,6 +1029,7 @@ pub fn convert(
         metadata_retained: metadata.map(|packet| packet.retained).unwrap_or_default(),
         icc_preserved: source_icc.is_some() && source_icc == icc,
         colour_converted,
+        notices: notes,
     })
 }
 
@@ -1305,21 +1520,21 @@ pub(crate) fn flatten(
         return Err(Error::TooLarge);
     }
     let rgba = img.into_rgba8();
-    let mut bg = background.map(|v| linear(v as f32 / 255.0));
+    // Mixed as stored, not as light: that is how browsers, editors and the
+    // previews here show see-through parts, so the result looks as it did.
+    let mut ground = background;
     if let Some(colour) = colour {
-        bg = colour.background(bg);
+        let light = colour.background(background.map(|v| linear(f32::from(v) / 255.)));
+        ground = std::array::from_fn(|i| colour.encoded(i, light[i]));
     }
     let mut rgb = image::RgbImage::new(rgba.width(), rgba.height());
-    for (y, row) in rgb.enumerate_rows_mut() {
+    for (from, to) in rgba.rows().zip(rgb.rows_mut()) {
         cancel.check()?;
-        for (x, _, target) in row {
-            let p = rgba.get_pixel(x, y).0;
-            let alpha = p[3] as f32 / 255.0;
-            *target = image::Rgb(std::array::from_fn(|i| {
-                let v = colour.map_or_else(|| linear(p[i] as f32 / 255.), |c| c.linear(i, p[i]));
-                let mixed = v * alpha + bg[i] * (1. - alpha);
-                colour.map_or_else(|| encoded(mixed), |c| c.encoded(i, mixed))
-            }));
+        for (p, target) in from.zip(to) {
+            let alpha = u32::from(p[3]);
+            target.0 = std::array::from_fn(|i| {
+                ((u32::from(p[i]) * alpha + u32::from(ground[i]) * (255 - alpha) + 127) / 255) as u8
+            });
         }
     }
     Ok(DynamicImage::ImageRgb8(rgb))
@@ -1339,12 +1554,15 @@ pub(crate) fn resize(
 }
 
 // Parse bounded chunk boundaries, not arbitrary byte matches inside compressed pixels.
-fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
+fn check_container(bytes: &[u8], format: Format) -> Result<Contents, Error> {
+    let mut contents = Contents::default();
     match format {
-        Format::Svg => return crate::svg::check(bytes),
-        Format::Gif => return crate::gif::check(bytes),
+        Format::Svg => contents.animated = crate::svg::check(bytes)?,
+        Format::Gif => contents.animated = crate::gif::check(bytes)?,
         // Their decoders validate headers and limits before any pixels are read.
-        Format::Avif | Format::Jxl | Format::Jp2 | Format::Heif => return Ok(()),
+        Format::Avif | Format::Heif => contents.animated = crate::modern::is_sequence(bytes),
+        Format::Jxl => contents.animated = crate::modern::jxl_is_animated(bytes),
+        Format::Jp2 => {}
         Format::Ico => {
             let directory = crate::ico::directory(bytes)?;
             for entry in directory.entries {
@@ -1352,9 +1570,8 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
                     check_container(entry.data, Format::Png)?;
                 }
             }
-            return Ok(());
         }
-        Format::Tiff => return check_tiff(bytes).map(|_| ()),
+        Format::Tiff => contents.pictures = Some(crate::tiff_in::facts(bytes)?.pictures),
         Format::Bmp => {
             if bytes.len() < 26 {
                 return Err(Error::InvalidInput("Truncated BMP header.".into()));
@@ -1363,25 +1580,10 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
             if bytes.len() < 14usize.saturating_add(size) {
                 return Err(Error::InvalidInput("Truncated BMP colour header.".into()));
             }
-            // "sRGB" or "Win ", the two names for ordinary screen colour.
-            if size >= 108
-                && !matches!(
-                    u32::from_le_bytes(bytes[70..74].try_into().unwrap()),
-                    0x7352_4742 | 0x5769_6E20
-                )
-            {
-                return Err(Error::Colour);
-            }
-            if size >= 124 && bytes[126..134].iter().any(|v| *v != 0) {
-                return Err(Error::Colour);
-            }
         }
 
         Format::Png => {
             let mut at = 8usize;
-            // An embedded profile or sRGB tag overrides gamma and primaries.
-            let mut tagged = false;
-            let mut unusual = false;
             while at + 12 <= bytes.len() {
                 let length = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
                 let end = at
@@ -1390,35 +1592,10 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
                     .filter(|&n| n <= bytes.len())
                     .ok_or_else(|| Error::InvalidInput("Truncated PNG chunk.".into()))?;
                 let kind = &bytes[at + 4..at + 8];
-                let data = &bytes[at + 8..at + 8 + length];
-                if kind == b"acTL" {
-                    return Err(Error::Animation);
-                }
-                if kind == b"cICP" {
-                    return Err(Error::Colour);
-                }
-                tagged |= kind == b"iCCP" || kind == b"sRGB";
-                if kind == b"gAMA"
-                    && (data.len() != 4 || u32::from_be_bytes(data.try_into().unwrap()) != 45455)
-                {
-                    unusual = true;
-                }
-                if kind == b"cHRM"
-                    && data
-                        != [
-                            0, 0, 122, 38, 0, 0, 128, 132, 0, 0, 250, 0, 0, 0, 128, 232, 0, 0, 117,
-                            48, 0, 0, 234, 96, 0, 0, 58, 152, 0, 0, 23, 112,
-                        ]
-                {
-                    unusual = true;
-                }
+                contents.animated |= kind == b"acTL";
                 at = end;
                 if kind == b"IEND" {
-                    return if unusual && !tagged {
-                        Err(Error::Colour)
-                    } else {
-                        Ok(())
-                    };
+                    return Ok(contents);
                 }
             }
             return Err(Error::InvalidInput(
@@ -1430,11 +1607,13 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
                 return Err(Error::Unsupported);
             }
             let total = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize + 8;
-            if total != bytes.len() {
+            // Bytes after the picture are ignored, as they are in a JPEG.
+            if total < 12 || total > bytes.len() {
                 return Err(Error::InvalidInput(
                     "The WebP container size is invalid.".into(),
                 ));
             }
+            let bytes = &bytes[..total];
             let mut at = 12usize;
             while at + 8 <= bytes.len() {
                 let length = u32::from_le_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
@@ -1445,12 +1624,8 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
                     .filter(|&n| n <= bytes.len())
                     .ok_or_else(|| Error::InvalidInput("Truncated WebP chunk.".into()))?;
                 let kind = &bytes[at..at + 4];
-                if kind == b"ANIM" || kind == b"ANMF" {
-                    return Err(Error::Animation);
-                }
-                if kind == b"VP8X" && length > 0 && bytes[at + 8] & 2 != 0 {
-                    return Err(Error::Animation);
-                }
+                contents.animated |=
+                    kind == b"ANMF" || (kind == b"VP8X" && length > 0 && bytes[at + 8] & 2 != 0);
                 at = end;
             }
         }
@@ -1484,100 +1659,16 @@ fn check_container(bytes: &[u8], format: Format) -> Result<(), Error> {
             }
         }
     }
-    Ok(())
+    Ok(contents)
 }
 
-fn check_tiff(bytes: &[u8]) -> Result<Option<&[u8]>, Error> {
-    let little = match bytes.get(..4) {
-        Some(b"II*\0") => true,
-        Some(b"MM\0*") => false,
-        _ => return Err(Error::Unsupported),
-    };
-    let u16_at = |at: usize| -> Result<u16, Error> {
-        let b: [u8; 2] = bytes
-            .get(at..at.checked_add(2).ok_or(Error::TooLarge)?)
-            .ok_or_else(|| Error::InvalidInput("Truncated TIFF directory.".into()))?
-            .try_into()
-            .unwrap();
-        Ok(if little {
-            u16::from_le_bytes(b)
-        } else {
-            u16::from_be_bytes(b)
-        })
-    };
-    let u32_at = |at: usize| -> Result<u32, Error> {
-        let b: [u8; 4] = bytes
-            .get(at..at.checked_add(4).ok_or(Error::TooLarge)?)
-            .ok_or_else(|| Error::InvalidInput("Truncated TIFF directory.".into()))?
-            .try_into()
-            .unwrap();
-        Ok(if little {
-            u32::from_le_bytes(b)
-        } else {
-            u32::from_be_bytes(b)
-        })
-    };
-    let at = u32_at(4)? as usize;
-    let entries = usize::from(u16_at(at)?);
-    if entries > 4096 {
-        return Err(Error::TooLarge);
-    }
-    let end = at
-        .checked_add(2)
-        .and_then(|v| v.checked_add(entries * 12))
-        .ok_or(Error::TooLarge)?;
-    if u32_at(end)? != 0 {
-        return Err(Error::Animation);
-    }
-    let mut profiles = 0;
-    let mut embedded = None;
-    let mut custom_colour = false;
-    for entry in 0..entries {
-        let p = at + 2 + entry * 12;
-        let tag = u16_at(p)?;
-        let kind = u16_at(p + 2)?;
-        let count = u32_at(p + 4)? as usize;
-        if tag == 50706 {
-            return Err(Error::Unsupported);
-        }
-        if matches!(tag, 301 | 318 | 319 | 529) && count > 0 {
-            custom_colour = true;
-        }
-        if tag == 262 && (kind != 3 || count != 1 || !matches!(u16_at(p + 8)?, 0 | 1 | 2 | 3 | 6)) {
-            return Err(Error::Colour);
-        }
-        if tag == 330 && count > 0 {
-            return Err(Error::Animation);
-        }
-        if tag == 34675 {
-            profiles += 1;
-            if profiles > 1 || !matches!(kind, 1 | 7) || !(128..=4 * 1024 * 1024).contains(&count) {
-                return Err(Error::Colour);
-            }
-            let offset = u32_at(p + 8)? as usize;
-            let profile = offset
-                .checked_add(count)
-                .and_then(|end| bytes.get(offset..end))
-                .ok_or(Error::Colour)?;
-            embedded = Some(profile);
-            if &profile[16..20] != b"RGB " || &profile[36..40] != b"acsp" {
-                return Err(Error::Colour);
-            }
-        }
-    }
-    if custom_colour && embedded.is_none() {
-        return Err(Error::Colour);
-    }
-    Ok(embedded)
-}
-
-/// Read bounded embedded RGB ICC data from a validated classic TIFF directory.
+/// The colour profile embedded in a classic TIFF, read from its directory.
 /// This avoids the decoder's pixel-buffer limit swallowing metadata in tiny images.
 pub fn tiff_rgb_profile(bytes: &[u8]) -> Result<Option<Vec<u8>>, Error> {
     if bytes.len() as u64 > MAX_INPUT_BYTES {
         return Err(Error::TooLarge);
     }
-    check_tiff(bytes).map(|profile| profile.map(ToOwned::to_owned))
+    Ok(crate::tiff_in::facts(bytes)?.icc.map(ToOwned::to_owned))
 }
 
 #[cfg(test)]
@@ -1634,7 +1725,7 @@ mod writer_tests {
         );
         check_container(&bytes, Format::Tiff).unwrap();
         let mut output = decoder(&bytes, Format::Tiff).unwrap();
-        let icc = profile(&mut output, &bytes, Format::Tiff).unwrap();
+        let icc = embedded(&mut output, &bytes, Format::Tiff).unwrap();
         assert_eq!(icc.as_ref().map(Vec::len), Some(profile_bytes.len()));
         assert_eq!(icc.unwrap(), profile_bytes);
         let decoded = DynamicImage::from_decoder(output).unwrap();

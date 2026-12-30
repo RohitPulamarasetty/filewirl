@@ -284,7 +284,7 @@ fn metadata_row_and_text_limits_are_reported_without_unbounded_response_values()
     assert!(artist.value.len() <= 259);
 }
 #[test]
-fn damaged_exif_crc_is_not_inspected_or_retained_and_does_not_create_outputs() {
+fn damaged_exif_is_left_out_with_a_notice() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("source.png");
     let mut bytes = fixture(&input);
@@ -305,9 +305,13 @@ fn damaged_exif_crc_is_not_inspected_or_retained_and_does_not_create_outputs() {
         &Cancellation::default(),
         &|_| {},
     );
-    assert!(result.is_err());
+    // The picture itself is fine: it is saved without the damaged details.
+    let done = result.unwrap();
+    assert!(done.metadata_retained.is_empty());
+    assert!(done.notices.iter().any(|n| n.contains("damaged")));
+    let saved = fs::read(&done.output).unwrap();
+    assert!(!saved.windows(4).any(|value| value == b"eXIf"));
     assert_eq!(fs::read(input).unwrap(), bytes);
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
 #[test]

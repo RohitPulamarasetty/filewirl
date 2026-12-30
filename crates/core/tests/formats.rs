@@ -1,6 +1,4 @@
-use filewirl_core::{
-    Cancellation, ColourPolicy, Error, Format, Options, Request, convert, inspect,
-};
+use filewirl_core::{Cancellation, Error, Format, Options, Request, convert, inspect};
 use image::{DynamicImage, ImageEncoder, LumaA, Rgba, RgbaImage};
 use std::{fs, io::Cursor, path::Path};
 fn run(path: &Path, to: Format, options: Options) -> Result<filewirl_core::Completed, Error> {
@@ -90,30 +88,43 @@ fn tiff_orientation_is_applied_once_and_rgb_alpha_pixels_are_lossless() {
     assert_eq!(fs::read(path).unwrap(), bytes);
 }
 #[test]
-fn multipage_subimage_and_unmanaged_tiff_colour_are_not_silently_flattened() {
+fn a_tiff_with_several_pages_converts_its_first_and_says_so() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("input.tiff");
-    let mut multi = tiff_bytes();
-    let (at, count) = ifd(&multi);
-    multi[at + 2 + count * 12..at + 6 + count * 12].copy_from_slice(&(at as u32).to_le_bytes());
-    for (bytes, animation) in [
-        (multi, true),
-        (add_tag(tiff_bytes(), 330, 8), true),
-        (add_tag(tiff_bytes(), 301, 1), false),
-    ] {
-        fs::write(&path, &bytes).unwrap();
-        let error = run(&path, Format::Png, Options::default()).unwrap_err();
-        if animation {
-            assert!(matches!(error, Error::Animation));
-        } else {
-            assert!(matches!(error, Error::Colour));
-        }
-        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
-        assert_eq!(fs::read(&path).unwrap(), bytes);
-    }
+    // A second page after the first, reusing its pixels.
+    let mut pages = tiff_bytes();
+    let (at, count) = ifd(&pages);
+    let second = pages.len() as u32;
+    let mut copy = pages[at..at + 6 + count * 12].to_vec();
+    let end = copy.len() - 4;
+    copy[end..].fill(0);
+    pages[at + 2 + count * 12..at + 6 + count * 12].copy_from_slice(&second.to_le_bytes());
+    pages.extend(copy);
+    fs::write(&path, &pages).unwrap();
+    assert_eq!(
+        filewirl_core::inspect(&path, &filewirl_core::Cancellation::default())
+            .unwrap()
+            .pictures,
+        2
+    );
+    let done = run(&path, Format::Png, Options::default()).unwrap();
+    assert!(
+        done.notices.iter().any(|n| n.contains("page")),
+        "{:?}",
+        done.notices
+    );
+    assert_eq!(fs::read(&path).unwrap(), pages);
+    // A page list that leads back to itself must end.
+    let mut circle = tiff_bytes();
+    circle[at + 2 + count * 12..at + 6 + count * 12].copy_from_slice(&(at as u32).to_le_bytes());
+    fs::write(&path, &circle).unwrap();
+    let _ = run(&path, Format::Png, Options::default());
+    // A transfer table no program reads any more does not stop the picture.
+    fs::write(&path, add_tag(tiff_bytes(), 301, 1)).unwrap();
+    run(&path, Format::Png, Options::default()).unwrap();
 }
 #[test]
-fn bmp_requires_explicit_srgb_conversion_for_icc_images_and_preserves_alpha() {
+fn bmp_converts_icc_images_to_srgb_and_preserves_alpha() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("profiled.png");
     let profile = moxcms::ColorProfile::new_display_p3().encode().unwrap();
@@ -125,20 +136,7 @@ fn bmp_requires_explicit_srgb_conversion_for_icc_images_and_preserves_alpha() {
         .write_image(source.as_raw(), 3, 2, image::ExtendedColorType::Rgba8)
         .unwrap();
     fs::write(&path, &bytes).unwrap();
-    assert!(matches!(
-        run(&path, Format::Bmp, Options::default()),
-        Err(Error::InvalidOptions(_))
-    ));
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
-    let output = run(
-        &path,
-        Format::Bmp,
-        Options {
-            colour_policy: ColourPolicy::Srgb,
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    let output = run(&path, Format::Bmp, Options::default()).unwrap();
     assert!(output.colour_converted && !output.icc_preserved);
     let image = image::open(output.output).unwrap().into_rgba8();
     for p in image.pixels() {
@@ -167,7 +165,7 @@ fn gray_alpha_png_survives_all_lossless_format_routes() {
     }
 }
 #[test]
-fn linked_or_custom_bmp_profiles_are_rejected_without_touching_a_profile_file() {
+fn a_linked_bmp_profile_is_never_opened() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("custom.bmp");
     let sentinel = dir.path().join("must-not-open.icc");
@@ -178,12 +176,16 @@ fn linked_or_custom_bmp_profiles_are_rejected_without_touching_a_profile_file() 
         .unwrap();
     bytes[70..74].copy_from_slice(&0x4c494e4bu32.to_le_bytes());
     fs::write(&path, &bytes).unwrap();
-    assert!(matches!(
-        run(&path, Format::Png, Options::default()),
-        Err(Error::Colour)
-    ));
+    let output = run(&path, Format::Png, Options::default()).unwrap();
+    assert_eq!(
+        image::open(output.output)
+            .unwrap()
+            .into_rgba8()
+            .get_pixel(0, 0)
+            .0,
+        [1, 2, 3, 4]
+    );
     assert_eq!(fs::read(sentinel).unwrap(), b"untouched");
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
 }
 #[test]
 fn big_endian_classic_tiff_has_the_same_rgb_samples() {

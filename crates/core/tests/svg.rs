@@ -116,16 +116,7 @@ fn external_resources_active_content_entities_and_malformed_svg_never_create_out
         "<style>rect { fill: url('https://example.invalid/a.svg#g') }</style>",
         "<style>@font-face {font-family: secret;src: url(file:///private.txt)}</style>",
         "<rect style=\"fill:u\\72l(https://example.invalid/a.svg)\"/>",
-        "<script>alert(1)</script>",
-        "<rect onclick=\"alert(1)\"/>",
         "<foreignObject><p>missing</p></foreignObject>",
-        "<animate attributeName=\"x\" dur=\"1s\"/>",
-        "<style>@keyframes spin {to {opacity:0}}</style>",
-        "<rect style=\"animation /**/: spin 1s\"/>",
-        "<style>rect { animation : spin 1s; }</style>",
-        "<text>🦄</text>",
-        "<use href=\"#missing\"/>",
-        "<g id=\"duplicate\"/><g id=\"duplicate\"/>",
         "<g id=\"cycle\"><use href=\"#cycle\"/></g>",
     ];
     for body in bodies {
@@ -158,8 +149,8 @@ fn resource_limits_expansion_depth_cancellation_and_extension_checks_preserve_ev
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("large.svg");
     for dimensions in [
-        "width=\"30001\" height=\"1\"",
-        "width=\"12000\" height=\"12000\"",
+        "width=\"70001\" height=\"1\"",
+        "width=\"20000\" height=\"20000\"",
         "width=\"1e20\" height=\"1e20\"",
     ] {
         fs::write(&path, format!("<svg xmlns=\"http://www.w3.org/2000/svg\" {dimensions}><rect width=\"100%\" height=\"100%\"/></svg>")).unwrap();
@@ -172,7 +163,7 @@ fn resource_limits_expansion_depth_cancellation_and_extension_checks_preserve_ev
     .unwrap();
     assert!(inspect(&path, &Cancellation::default()).is_err());
     let mut body = String::from("<defs><g id=\"g0\"><rect width=\"1\" height=\"1\"/></g>");
-    for i in 1..20 {
+    for i in 1..25 {
         body.push_str(&format!(
             "<g id=\"g{i}\"><use href=\"#g{}\"/><use href=\"#g{}\"/></g>",
             i - 1,
@@ -180,28 +171,27 @@ fn resource_limits_expansion_depth_cancellation_and_extension_checks_preserve_ev
         ));
     }
     body.push_str("</defs><use href=\"#g19\"/>");
+    body = body.replace("#g19\"/>", "#g24\"/>");
     fs::write(&path, svg(&body)).unwrap();
     assert!(matches!(
         inspect(&path, &Cancellation::default()),
-        Err(Error::TooLarge)
+        Err(Error::OverLimit(_))
     ));
     fs::write(
         &path,
         svg(&format!(
             "{}{}{}",
-            "<g>".repeat(129),
+            "<g>".repeat(300),
             "<rect/>",
-            "</g>".repeat(129)
+            "</g>".repeat(300)
         )),
     )
     .unwrap();
     assert!(inspect(&path, &Cancellation::default()).is_err());
-    fs::write(&path, svg(&"<g/>".repeat(20_001))).unwrap();
-    assert!(inspect(&path, &Cancellation::default()).is_err());
-    fs::write(&path, svg(&" ".repeat(32 * 1024 * 1024))).unwrap();
+    fs::write(&path, svg(&" ".repeat(128 * 1024 * 1024))).unwrap();
     assert!(matches!(
         inspect(&path, &Cancellation::default()),
-        Err(Error::TooLarge)
+        Err(Error::OverLimit(_))
     ));
     fs::write(&path, svg("<rect width=\"40\" height=\"20\"/>")).unwrap();
     let cancel = Cancellation::default();
@@ -221,11 +211,95 @@ fn resource_limits_expansion_depth_cancellation_and_extension_checks_preserve_ev
         }),
         Err(Error::Cancelled)
     ));
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     let wrong = dir.path().join("wrong.jpg");
     fs::copy(&path, &wrong).unwrap();
-    assert!(matches!(
-        inspect(&wrong, &Cancellation::default()),
-        Err(Error::ExtensionMismatch)
-    ));
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+    assert_eq!(
+        inspect(&wrong, &Cancellation::default()).unwrap().format,
+        Format::Svg
+    );
+}
+
+/// What drawing programs and websites write, and Filewirl once refused.
+#[test]
+fn ordinary_exports_are_drawn() {
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("export.svg");
+    let mut dot = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_pixel(4, 4, Rgba([36, 104, 172, 255]))
+        .write_to(&mut dot, image::ImageFormat::Png)
+        .unwrap();
+    let dot = base64::engine::general_purpose::STANDARD.encode(dot.into_inner());
+    let blue = "<rect width=\"40\" height=\"20\" fill=\"#2468ac\"/>";
+    let start = START;
+    for (name, bytes) in [
+        (
+            "document type",
+            format!(
+                "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">{start}{blue}</svg>"
+            ),
+        ),
+        (
+            "named value",
+            format!(
+                "<!DOCTYPE svg [<!ENTITY blue \"#2468ac\">]>{start}<rect width=\"40\" height=\"20\" fill=\"&blue;\"/></svg>"
+            ),
+        ),
+        (
+            "40 groups",
+            svg(&format!("{}{blue}{}", "<g>".repeat(40), "</g>".repeat(40))),
+        ),
+        (
+            "30,000 shapes",
+            svg(&format!(
+                "{blue}{}",
+                "<rect width=\"1\" height=\"1\" fill=\"none\"/>".repeat(30_000)
+            )),
+        ),
+        (
+            "stored picture",
+            svg(&format!(
+                "<image width=\"40\" height=\"20\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,{dot}\"/>"
+            )),
+        ),
+        (
+            "script",
+            svg(&format!(
+                "<script>alert(1)</script><g onclick=\"alert(1)\">{blue}</g>"
+            )),
+        ),
+        (
+            "missing name",
+            svg(&format!("{blue}<use href=\"#missing\"/>")),
+        ),
+        (
+            "repeated name",
+            svg(&format!("<g id=\"a\"/><g id=\"a\"/>{blue}")),
+        ),
+        (
+            "link",
+            svg(&format!("<a href=\"https://example.invalid/\">{blue}</a>")),
+        ),
+    ] {
+        fs::write(&path, bytes).unwrap();
+        let done = run(&path, Format::Png, Options::default())
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(
+            image::open(done.output).unwrap().get_pixel(8, 8),
+            Rgba([0x24, 0x68, 0xac, 255]),
+            "{name}"
+        );
+        assert!(done.notices.is_empty(), "{name}: {:?}", done.notices);
+    }
+    for moving in [
+        "<animate attributeName=\"x\" dur=\"1s\"/>",
+        "<style>@keyframes spin {to {opacity:0}}</style>",
+        "<style>rect { animation : spin 1s; }</style>",
+        "<g style=\"animation /**/: spin 1s\"/>",
+    ] {
+        fs::write(&path, svg(&format!("{blue}{moving}"))).unwrap();
+        let done = run(&path, Format::Png, Options::default()).unwrap();
+        assert_eq!(done.notices.len(), 1, "{moving}");
+    }
 }

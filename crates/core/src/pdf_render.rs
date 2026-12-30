@@ -143,11 +143,12 @@ fn open(bytes: Vec<u8>, request: &PdfToolRequest) -> Result<Pdf, Error> {
 }
 
 /// Longest side of one exported page picture.
-pub const MAX_EXPORT_EDGE: u32 = 12_000;
-/// Most pixels in one exported page picture (about 100 megapixels).
-pub const MAX_EXPORT_PIXELS: u64 = 100_000_000;
+pub const MAX_EXPORT_EDGE: u32 = 30_000;
+/// Most pixels in one exported page picture: an A0 poster at 300 pixels per
+/// inch has 140 million.
+pub const MAX_EXPORT_PIXELS: u64 = 200_000_000;
 /// Most pages exported in one task.
-pub const MAX_EXPORT_PAGES: usize = 1000;
+pub const MAX_EXPORT_PAGES: usize = crate::pdf_tools::MAX_PDF_PAGES;
 
 /// Saves the chosen pages of one PDF as PNG or JPEG images at a resolution in
 /// pixels per inch. One page becomes one file beside the PDF; several pages

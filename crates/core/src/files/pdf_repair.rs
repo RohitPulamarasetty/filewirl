@@ -12,9 +12,10 @@ use std::io::Read;
 use std::sync::Arc;
 
 /// Damaged files are read several times over; this bounds the memory used.
-const MAX_BYTES: usize = 512 * 1024 * 1024;
-const MAX_OBJECTS: usize = 500_000;
-const MAX_PAGES: usize = 20_000;
+/// The same as every other PDF tool.
+const MAX_BYTES: usize = crate::pdf_tools::MAX_PDF_BYTES as usize;
+const MAX_OBJECTS: usize = 2_000_000;
+const MAX_PAGES: usize = crate::pdf_tools::MAX_PDF_PAGES;
 /// The number given to a stand-in catalog; the library ignores larger ones.
 const MAX_NUMBER: u32 = 999_999;
 /// A page may inherit these from the page tree above it.
@@ -521,7 +522,7 @@ pub(crate) fn run(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Err
         ctx.step("Repairing", i, ctx.inputs().len());
         if std::fs::metadata(input)?.len() > MAX_BYTES as u64 {
             return Err(Error::InvalidInput(format!(
-                "{} is larger than 512 MB, the limit for repair.",
+                "{} is larger than 1 GB, the limit for repair.",
                 display_name(input)
             )));
         }

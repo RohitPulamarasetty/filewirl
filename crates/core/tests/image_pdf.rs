@@ -256,3 +256,55 @@ fn photos_are_embedded_as_they_are_upright_and_without_their_details() {
     assert!(top[0] > 150 && top[2] < 80, "{top:?}");
     assert!(bottom[2] > 150 && bottom[0] < 80, "{bottom:?}");
 }
+
+/// Tools for one still picture each say what they left out of a file.
+#[test]
+fn a_file_with_several_pages_is_named_when_only_its_first_is_used() {
+    use filewirl_core::{
+        CombineOperation, CombineOptions, CombineRequest, SplitOperation, SplitOptions,
+        SplitRequest, combine_images, split_image,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let plain = fixture(root.path(), "plain.png", [10, 20, 30, 255]);
+    let pages = root.path().join("scan.tiff");
+    let mut file = fs::File::create(&pages).unwrap();
+    let mut writer = tiff::encoder::TiffEncoder::new(&mut file).unwrap();
+    for shade in [40u8, 200] {
+        writer
+            .write_image::<tiff::encoder::colortype::Gray8>(8, 8, &[shade; 64])
+            .unwrap();
+    }
+    drop(writer);
+    let none = Cancellation::default();
+    let inputs = vec![plain, pages.clone()];
+    let pdf = images_to_pdf(&request(&inputs), &none, &|_| {}).unwrap();
+    let sheet = combine_images(
+        &CombineRequest {
+            protocol: 1,
+            operation: CombineOperation::CombineImages,
+            inputs,
+            options: CombineOptions::default(),
+            output_dir: None,
+        },
+        &none,
+        &|_| {},
+    )
+    .unwrap();
+    for notices in [pdf.notices, sheet.notices] {
+        assert_eq!(notices.len(), 1, "{notices:?}");
+        assert!(notices[0].starts_with("scan.tiff: ") && notices[0].contains("2 pages"));
+    }
+    let tiles = split_image(
+        &SplitRequest {
+            protocol: 1,
+            operation: SplitOperation::SplitImage,
+            input: pages,
+            options: SplitOptions::default(),
+            output_dir: None,
+        },
+        &none,
+        &|_| {},
+    )
+    .unwrap();
+    assert!(tiles.notices[0].contains("2 pages"));
+}

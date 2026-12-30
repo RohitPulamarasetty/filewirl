@@ -23,7 +23,9 @@ pub(crate) fn looks_like_xml(bytes: &[u8]) -> bool {
             .starts_with('<')
     })
 }
-fn references(value: &str) -> Result<(), Error> {
+/// Checks that a style or attribute asks for nothing outside the file, and says
+/// whether it describes movement.
+fn references(value: &str) -> Result<bool, Error> {
     // CSS escapes could obscure a URL or import from this admission check.
     // Resource resolvers are disabled independently below.
     let mut plain = String::with_capacity(value.len());
@@ -47,10 +49,9 @@ fn references(value: &str) -> Result<(), Error> {
             "SVG stylesheet imports, embedded fonts and CSS escapes are unsupported. Use inline styles and outlined text.",
         ));
     }
-    if lower.contains("@keyframes") || lower.contains("animation:") || lower.contains("animation-")
-    {
-        return Err(Error::Animation);
-    }
+    let moves = lower.contains("@keyframes")
+        || lower.contains("animation:")
+        || lower.contains("animation-");
     let mut tail = lower.as_str();
     while let Some(start) = tail.find("url(") {
         tail = &tail[start + 4..];
@@ -65,11 +66,27 @@ fn references(value: &str) -> Result<(), Error> {
         }
         tail = &tail[end + 1..];
     }
-    Ok(())
+    Ok(moves)
 }
-fn document(bytes: &[u8]) -> Result<roxmltree::Document<'_>, Error> {
+fn too_complex(what: &str) -> Error {
+    Error::OverLimit(format!(
+        "This SVG has {what} than Filewirl can draw safely. Simplify it, or export it as PNG from the program that made it."
+    ))
+}
+/// A checked SVG, whether it moves, and whether it has characters the bundled
+/// font lacks.
+struct Checked<'a> {
+    doc: roxmltree::Document<'a>,
+    animated: bool,
+    other_script: bool,
+}
+fn document(bytes: &[u8]) -> Result<Checked<'_>, Error> {
     if bytes.len() as u64 > MAX_SVG_INPUT_BYTES {
-        return Err(Error::TooLarge);
+        return Err(Error::OverLimit(format!(
+            "This SVG is {} MB. Filewirl reads SVGs of up to {} MB.",
+            bytes.len() / 1_000_000,
+            MAX_SVG_INPUT_BYTES / 1_000_000
+        )));
     }
     let text = std::str::from_utf8(bytes).map_err(|_| invalid("Choose a UTF-8 SVG file."))?;
     // Tokenize before recursive DOM construction. Reject deep inputs without
@@ -80,7 +97,7 @@ fn document(bytes: &[u8]) -> Result<roxmltree::Document<'_>, Error> {
             xmlparser::Token::ElementStart { .. } => {
                 depth += 1;
                 if depth > MAX_SVG_DEPTH {
-                    return Err(Error::TooLarge);
+                    return Err(too_complex("more nested groups"));
                 }
             }
             xmlparser::Token::ElementEnd {
@@ -91,24 +108,23 @@ fn document(bytes: &[u8]) -> Result<roxmltree::Document<'_>, Error> {
                     .checked_sub(1)
                     .ok_or_else(|| invalid("The SVG XML is malformed."))?;
             }
-            xmlparser::Token::DtdStart { .. }
-            | xmlparser::Token::EmptyDtd { .. }
-            | xmlparser::Token::EntityDeclaration { .. } => {
-                return Err(invalid("SVG document types and entities are unsupported."));
-            }
             _ => {}
         }
     }
     let doc = roxmltree::Document::parse_with_options(
         text,
         roxmltree::ParsingOptions {
-            allow_dtd: false,
+            // Illustrator and Inkscape write a document type, often with a few
+            // short names in it. The parser never opens another file and
+            // bounds how far such names may expand.
+            allow_dtd: true,
             nodes_limit: MAX_SVG_NODES,
             ..Default::default()
         },
     )
-    .map_err(|_| {
-        invalid("The SVG is malformed, contains a document type, or exceeds the XML node limit.")
+    .map_err(|error| match error {
+        roxmltree::Error::NodesLimitReached => too_complex("more shapes"),
+        _ => invalid("The SVG XML is malformed."),
     })?;
     let root = doc.root_element();
     if root.tag_name().name() != "svg"
@@ -118,9 +134,11 @@ fn document(bytes: &[u8]) -> Result<roxmltree::Document<'_>, Error> {
     }
     let face = rustybuzz::Face::from_slice(FONT, 0)
         .ok_or_else(|| invalid("The bundled SVG font is unavailable."))?;
+    let (mut animated, mut other_script) = (false, false);
     for node in doc.descendants() {
-        if node.ancestors().take(34).count() > (MAX_SVG_DEPTH + 1) as usize {
-            return Err(Error::TooLarge);
+        // Names in the document type can hold elements of their own.
+        if node.ancestors().take(MAX_SVG_DEPTH as usize + 2).count() > MAX_SVG_DEPTH as usize + 1 {
+            return Err(too_complex("more nested groups"));
         }
         if node.pi().is_some_and(|pi| pi.target == "xml-stylesheet") {
             return Err(invalid(
@@ -135,31 +153,40 @@ fn document(bytes: &[u8]) -> Result<roxmltree::Document<'_>, Error> {
             name,
             "animate" | "animateMotion" | "animateTransform" | "set" | "discard"
         ) {
-            return Err(Error::Animation);
+            animated = true;
+            continue;
         }
-        if matches!(name, "script" | "foreignObject" | "image" | "feImage") {
+        // Scripts are never run. HTML inside an SVG can't be drawn, except where
+        // it is private data for one program with an ordinary drawing beside it.
+        if name == "foreignObject" && node.attribute("requiredExtensions").is_none() {
             return Err(invalid(
-                "This SVG contains scripts, embedded/linked images or HTML. Use a self-contained static vector SVG.",
+                "This SVG contains HTML, which only a browser can draw. Export it as PNG from the program that made it.",
             ));
         }
         for attribute in node.attributes() {
             let value = attribute.value();
+            // A clickable link loads nothing, and a picture may be stored in the
+            // file itself. Anything else must stay inside the file.
+            let inside = value.starts_with('#')
+                || name == "a"
+                || name == "script"
+                || (matches!(name, "image" | "feImage") && value.trim_start().starts_with("data:"));
             if (attribute.name() == "base"
                 && attribute.namespace() == Some("http://www.w3.org/XML/1998/namespace"))
-                || attribute.name().starts_with("on")
-                // A clickable link loads nothing; other references must stay
-                // inside the file.
-                || (attribute.name() == "href" && name != "a" && !value.starts_with('#'))
+                || (attribute.name() == "href" && !inside)
             {
                 return Err(invalid(
-                    "SVG events and external links are unsupported. Use a self-contained static vector SVG.",
+                    "This SVG links to other files, which Filewirl doesn't load. Embed the pictures in the program that made it.",
                 ));
             }
-            references(value)?;
+            // Long picture data is not a style, and is checked when it is drawn.
+            if attribute.name() != "href" && !attribute.name().starts_with("on") {
+                animated |= references(value)?;
+            }
         }
         if name == "style" {
             for child in node.children().filter(|n| n.is_text()) {
-                references(child.text().unwrap_or_default())?;
+                animated |= references(child.text().unwrap_or_default())?;
             }
         }
         if name == "text" || name == "tspan" || name == "textPath" {
@@ -170,34 +197,36 @@ fn document(bytes: &[u8]) -> Result<roxmltree::Document<'_>, Error> {
                     .chars()
                     .any(|c| !c.is_whitespace() && face.glyph_index(c).is_none())
                 {
-                    return Err(invalid(
-                        "The bundled SVG font does not contain some characters. Convert text to outlines before importing.",
-                    ));
+                    other_script = true;
                 }
             }
         }
     }
     // Bound repeated <use> expansion before handing the tree to usvg.
-    let mut ids = HashMap::new();
+    let mut ids: Ids = HashMap::new();
     for node in doc.descendants().filter(|n| n.is_element()) {
-        if let Some(id) = node.attribute("id")
-            && ids.insert(id, node).is_some()
-        {
-            return Err(invalid("The SVG contains duplicate element IDs."));
+        if let Some(id) = node.attribute("id") {
+            ids.entry(id).or_default().push(node);
         }
     }
     projected_cost(root, &ids, &mut HashMap::new(), &mut HashSet::new(), 0)?;
-    Ok(doc)
+    Ok(Checked {
+        doc,
+        animated,
+        other_script,
+    })
 }
+/// Elements by name. Programs do repeat names, so all of them are counted.
+type Ids<'a> = HashMap<&'a str, Vec<roxmltree::Node<'a, 'a>>>;
 fn projected_cost<'a>(
     node: roxmltree::Node<'a, 'a>,
-    ids: &HashMap<&'a str, roxmltree::Node<'a, 'a>>,
+    ids: &Ids<'a>,
     memo: &mut HashMap<roxmltree::NodeId, u64>,
     active: &mut HashSet<roxmltree::NodeId>,
     depth: u32,
 ) -> Result<u64, Error> {
-    if depth > MAX_SVG_DEPTH {
-        return Err(Error::TooLarge);
+    if depth > MAX_SVG_DEPTH * 2 {
+        return Err(too_complex("more nested groups"));
     }
     if let Some(cost) = memo.get(&node.id()) {
         return Ok(*cost);
@@ -209,30 +238,55 @@ fn projected_cost<'a>(
     for child in node.children().filter(|n| n.is_element()) {
         cost = cost.saturating_add(projected_cost(child, ids, memo, active, depth + 1)?);
         if cost > MAX_SVG_EXPANDED_NODES {
-            return Err(Error::TooLarge);
+            return Err(too_complex("more repeated shapes"));
         }
     }
     if node.tag_name().name() == "use" {
-        let reference = node
+        // A name that leads nowhere draws nothing.
+        let targets = node
             .attributes()
             .find(|a| a.name() == "href")
-            .map(|a| a.value())
-            .ok_or_else(|| invalid("An SVG use element has no local reference."))?;
-        let target = reference
-            .strip_prefix('#')
-            .and_then(|id| ids.get(id))
-            .ok_or_else(|| invalid("The SVG references a missing element."))?;
-        cost = cost.saturating_add(projected_cost(*target, ids, memo, active, depth + 1)?);
+            .and_then(|a| a.value().strip_prefix('#'))
+            .and_then(|id| ids.get(id));
+        for target in targets.into_iter().flatten() {
+            cost = cost.saturating_add(projected_cost(*target, ids, memo, active, depth + 1)?);
+        }
     }
     if cost > MAX_SVG_EXPANDED_NODES {
-        return Err(Error::TooLarge);
+        return Err(too_complex("more repeated shapes"));
     }
     active.remove(&node.id());
     memo.insert(node.id(), cost);
     Ok(cost)
 }
-pub(crate) fn check(bytes: &[u8]) -> Result<(), Error> {
-    document(bytes).map(|_| ())
+/// Whether the SVG moves; an error when it can't be drawn.
+pub(crate) fn check(bytes: &[u8]) -> Result<bool, Error> {
+    deep(|| document(bytes).map(|checked| checked.animated))
+}
+/// Runs work that calls itself once for every nested group with room for the
+/// deepest drawing accepted, whichever thread asked for it.
+fn deep<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn_scoped(scope, work)
+            .expect("a thread can be started")
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
+/// A picture stored inside the SVG, once its size is known to be reasonable.
+/// Another SVG inside is not opened.
+fn stored_picture(data: &[u8], budget: &std::sync::Mutex<u64>) -> Option<image::ImageFormat> {
+    let format = image::guess_format(data).ok()?;
+    let (width, height) = image::ImageReader::with_format(std::io::Cursor::new(data), format)
+        .into_dimensions()
+        .ok()?;
+    let cost = u64::from(width) * u64::from(height) * 4;
+    let mut left = budget.lock().ok()?;
+    *left = left.checked_sub(cost)?;
+    Some(format)
 }
 
 pub(crate) struct SvgDecoder {
@@ -242,27 +296,49 @@ pub(crate) struct SvgDecoder {
 }
 impl SvgDecoder {
     pub(crate) fn new(bytes: &[u8]) -> Result<Self, Error> {
-        let doc = document(bytes)?;
-        static FONTS: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
-        let fonts = FONTS.get_or_init(|| {
+        deep(|| Self::read(bytes))
+    }
+    fn read(bytes: &[u8]) -> Result<Self, Error> {
+        let Checked {
+            doc, other_script, ..
+        } = document(bytes)?;
+        static BUNDLED: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
+        static WITH_SYSTEM: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
+        // The bundled font draws the same everywhere. Only scripts it lacks are
+        // drawn with the computer's own fonts.
+        let fonts = if other_script { &WITH_SYSTEM } else { &BUNDLED };
+        let fonts = fonts.get_or_init(|| {
             let mut db = usvg::fontdb::Database::new();
             db.load_font_data(FONT.to_vec());
             db.set_sans_serif_family("Filewirl Sans");
             db.set_serif_family("Filewirl Sans");
             db.set_monospace_family("Filewirl Sans");
+            if other_script {
+                db.load_system_fonts();
+            }
             Arc::new(db)
         });
         let denied = Arc::new(AtomicBool::new(false));
         let string_denied = denied.clone();
         let data_denied = denied.clone();
+        let budget = std::sync::Mutex::new(crate::MAX_DECODE_BYTES / 2);
         let options = usvg::Options {
             resources_dir: None,
             font_family: "Filewirl Sans".into(),
             fontdb: fonts.clone(),
             image_href_resolver: usvg::ImageHrefResolver {
-                resolve_data: Box::new(move |_, _, _| {
-                    data_denied.store(true, Ordering::Relaxed);
-                    None
+                resolve_data: Box::new(move |_, data, _| {
+                    let kind = match stored_picture(&data, &budget) {
+                        Some(image::ImageFormat::Png) => Some(usvg::ImageKind::PNG(data)),
+                        Some(image::ImageFormat::Jpeg) => Some(usvg::ImageKind::JPEG(data)),
+                        Some(image::ImageFormat::Gif) => Some(usvg::ImageKind::GIF(data)),
+                        Some(image::ImageFormat::WebP) => Some(usvg::ImageKind::WEBP(data)),
+                        _ => None,
+                    };
+                    if kind.is_none() {
+                        data_denied.store(true, Ordering::Relaxed);
+                    }
+                    kind
                 }),
                 resolve_string: Box::new(move |_, _| {
                     string_denied.store(true, Ordering::Relaxed);
@@ -274,7 +350,9 @@ impl SvgDecoder {
         let tree = usvg::Tree::from_xmltree(&doc, &options)
             .map_err(|_| invalid("This SVG could not be rendered."))?;
         if denied.load(Ordering::Relaxed) {
-            return Err(invalid("The SVG references an unsupported image resource."));
+            return Err(invalid(
+                "This SVG holds a picture that Filewirl can't read or that is too large to draw.",
+            ));
         }
         let size = tree.size().to_int_size();
         let (width, height) = (size.width(), size.height());
@@ -282,7 +360,10 @@ impl SvgDecoder {
             || height > MAX_DIMENSION
             || u64::from(width) * u64::from(height) > MAX_SVG_PIXELS
         {
-            return Err(Error::TooLarge);
+            return Err(Error::OverLimit(format!(
+                "This SVG asks to be drawn at {width} × {height} pixels. Filewirl draws SVGs of up to {} million pixels. Give it a smaller width and height.",
+                MAX_SVG_PIXELS / 1_000_000
+            )));
         }
         let mut budget = u64::from(width) * u64::from(height) * 8;
         render_budget(tree.root(), &mut budget, 0)?;
@@ -355,6 +436,14 @@ impl ImageDecoder for SvgDecoder {
         ColorType::Rgba8
     }
     fn read_image(self, buf: &mut [u8]) -> ImageResult<()> {
+        deep(move || self.draw(buf))
+    }
+    fn read_image_boxed(self: Box<Self>, buf: &mut [u8]) -> ImageResult<()> {
+        (*self).read_image(buf)
+    }
+}
+impl SvgDecoder {
+    fn draw(self, buf: &mut [u8]) -> ImageResult<()> {
         if buf.len() != self.width as usize * self.height as usize * 4 {
             return Err(image_error("Invalid SVG raster buffer."));
         }
@@ -370,8 +459,5 @@ impl ImageDecoder for SvgDecoder {
             target.copy_from_slice(&[p.red(), p.green(), p.blue(), p.alpha()]);
         }
         Ok(())
-    }
-    fn read_image_boxed(self: Box<Self>, buf: &mut [u8]) -> ImageResult<()> {
-        (*self).read_image(buf)
     }
 }

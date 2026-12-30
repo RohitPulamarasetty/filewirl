@@ -9,10 +9,12 @@ use std::{
     path::Path,
 };
 
+/// The widest a new GIF can be asked to be.
 const MAX_SIDE: u32 = 4096;
-const MAX_FRAMES: usize = 5000;
-/// Canvas pixels times frames; about 20 seconds of 1080p at 12 frames a second.
-const MAX_WORK: u64 = 600_000_000;
+/// Canvas pixels times frames: about ten minutes of 1080p at 15 frames a
+/// second. Memory doesn't grow with it; it only stops work that would run for
+/// hours from a file made for that.
+const MAX_WORK: u64 = 20_000_000_000;
 /// Players slow down frames shorter than this many milliseconds.
 const MIN_DELAY: f64 = 20.0;
 
@@ -29,8 +31,11 @@ fn frames(input: &Path) -> Result<(u32, u32, Frames<'static>), Error> {
     let file = BufReader::new(crate::open_regular(input)?);
     let decoder = GifDecoder::new(file).map_err(|_| invalid(input))?;
     let (width, height) = decoder.dimensions();
-    if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
-        return Err(Error::TooLarge);
+    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > crate::MAX_GIF_PIXELS {
+        return Err(Error::OverLimit(format!(
+            "This GIF is {width} × {height} pixels. Filewirl edits GIFs of up to {} million pixels.",
+            crate::MAX_GIF_PIXELS / 1_000_000
+        )));
     }
     Ok((width, height, decoder.into_frames()))
 }
@@ -151,8 +156,10 @@ fn edit(ctx: &Context, input: &Path, out: &Path, settings: &Settings) -> Result<
         ctx.cancel.check()?;
         let frame = frame.map_err(|_| invalid(input))?;
         count += 1;
-        if count > MAX_FRAMES || u64::from(width) * u64::from(height) * count as u64 > MAX_WORK {
-            return Err(Error::TooLarge);
+        if u64::from(width) * u64::from(height) * count as u64 > MAX_WORK {
+            return Err(Error::OverLimit(format!(
+                "This GIF is too long to edit at {width} × {height} pixels. Cut it into shorter parts first."
+            )));
         }
         transparent |= frame.buffer().pixels().any(|p| p[3] < 128);
     }

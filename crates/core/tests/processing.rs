@@ -151,15 +151,22 @@ fn missing_input_has_a_typed_error() {
     ));
 }
 #[test]
-fn extension_mismatch_is_not_silently_trusted() {
+fn a_wrong_file_name_ending_does_not_stop_the_picture() {
     let d = tempfile::tempdir().unwrap();
     let src = fixture(d.path(), "real.png", 10, 10);
     let renamed = d.path().join("fake.jpg");
     fs::rename(src, &renamed).unwrap();
-    assert!(matches!(
-        inspect(&renamed, &Cancellation::default()),
-        Err(Error::ExtensionMismatch)
-    ));
+    assert_eq!(
+        inspect(&renamed, &Cancellation::default()).unwrap().format,
+        Format::Png
+    );
+    let done = convert(
+        &request(&renamed, Format::Webp),
+        &Cancellation::default(),
+        &|_| {},
+    )
+    .unwrap();
+    assert_eq!((done.width, done.height), (10, 10));
 }
 #[test]
 fn cancellation_before_work_creates_nothing() {
@@ -453,7 +460,7 @@ fn oversized_sparse_input_is_rejected_before_reading() {
     f.set_len(filewirl_core::MAX_INPUT_BYTES + 1).unwrap();
     assert!(matches!(
         inspect(&p, &Cancellation::default()),
-        Err(Error::TooLarge)
+        Err(Error::OverLimit(_))
     ));
 }
 fn crc(bytes: &[u8]) -> u32 {
@@ -472,17 +479,17 @@ fn hostile_dimensions_are_rejected_before_raster_allocation() {
     let p = fixture(d.path(), "huge-header.png", 2, 2);
     let mut bytes = fs::read(&p).unwrap();
     bytes[16..20].copy_from_slice(&20_000u32.to_be_bytes());
-    bytes[20..24].copy_from_slice(&20_000u32.to_be_bytes());
+    bytes[20..24].copy_from_slice(&30_000u32.to_be_bytes());
     let checksum = crc(&bytes[12..29]);
     bytes[29..33].copy_from_slice(&checksum.to_be_bytes());
     fs::write(&p, bytes).unwrap();
     assert!(matches!(
         inspect(&p, &Cancellation::default()),
-        Err(Error::TooLarge)
+        Err(Error::OverLimit(_))
     ));
 }
 #[test]
-fn an_animation_control_chunk_requires_an_animation_engine() {
+fn an_animated_png_is_recognised_as_moving() {
     let d = tempfile::tempdir().unwrap();
     let p = fixture(d.path(), "animation.png", 2, 2);
     let mut bytes = fs::read(&p).unwrap();
@@ -496,7 +503,7 @@ fn an_animation_control_chunk_requires_an_animation_engine() {
     fs::write(&p, bytes).unwrap();
     assert!(matches!(
         inspect(&p, &Cancellation::default()),
-        Err(Error::Animation)
+        Ok(info) if info.animated
     ));
 }
 #[test]
@@ -817,15 +824,15 @@ fn enlargement_is_explicit_and_output_resource_bounds_are_checked() {
     req.options.resize_percent = Some(u16::MAX);
     assert!(matches!(
         convert(&req, &Cancellation::default(), &|_| {}),
-        Err(Error::TooLarge)
+        Err(Error::OverLimit(_))
     ));
     req.options.resize_percent = None;
     req.options.keep_aspect = false;
     req.options.width = Some(16384);
-    req.options.height = Some(16384);
+    req.options.height = Some(16385);
     assert!(matches!(
         convert(&req, &Cancellation::default(), &|_| {}),
-        Err(Error::TooLarge)
+        Err(Error::OverLimit(_))
     ));
     assert_eq!(fs::read(src).unwrap(), before);
     assert_eq!(
@@ -941,13 +948,12 @@ fn phone_photos_and_deep_pictures_open() {
         [255, 128, 0]
     );
     assert!(inspect(&deep, &Cancellation::default()).is_ok());
+    // Formats that could hold 16 bits get 8, and the result says so.
+    let out = run(&request(&deep, Format::Tiff));
     assert!(
-        convert(
-            &request(&deep, Format::Tiff),
-            &Cancellation::default(),
-            &|_| {}
-        )
-        .is_err()
+        out.notices.iter().any(|n| n.contains("8")),
+        "{:?}",
+        out.notices
     );
 }
 

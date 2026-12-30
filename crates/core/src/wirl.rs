@@ -8,8 +8,8 @@ use serde::Serialize;
 
 pub const SLOTS: usize = 6;
 /// Larger selections are for Studio, which pages through them.
-pub const MAX_FILES: usize = 1000;
-const MAX_PDF_MERGE: usize = 100;
+pub const MAX_FILES: usize = 10_000;
+const MAX_PDF_MERGE: usize = crate::pdf_tools::MAX_PDF_INPUTS;
 const MAX_SUBTITLE_FILES: usize = 16;
 const PART: &str = "part";
 
@@ -190,7 +190,11 @@ pub fn wirl_slots(files: &[WirlFile], capabilities: &WirlCapabilities) -> [WirlS
             zip(&mut ranked, files);
         } else {
             match family {
-                FileFamily::Image if files.iter().any(|f| f.animated) => {
+                // A moving GIF has tools that keep it moving. Anywhere else a
+                // moving picture is used as its first frame.
+                FileFamily::Image
+                    if files.len() == 1 && files[0].animated && files[0].format == "gif" =>
+                {
                     moving(&mut ranked, files, capabilities)
                 }
                 FileFamily::Image => images(&mut ranked, files),
@@ -1180,7 +1184,7 @@ mod tests {
     }
 
     #[test]
-    fn a_moving_picture_is_offered_only_what_can_open_it() {
+    fn a_moving_gif_alone_is_offered_what_keeps_it_moving() {
         let mut gif = files(&["gif"]);
         gif[0].animated = true;
         let shown = |files: &[WirlFile], can: &WirlCapabilities| {
@@ -1190,12 +1194,18 @@ mod tests {
         assert_eq!(shown(&gif, &everything()), "gif.edit gif.frames files.zip");
         let none = WirlCapabilities::default();
         assert_eq!(shown(&gif, &none), "gif.frames files.zip");
-        // Beside other pictures it would stop every picture action.
+        // Beside other pictures it counts as one of them.
         gif.push(WirlFile::new("jpeg"));
-        assert_eq!(shown(&gif, &everything()), "files.zip");
+        assert_eq!(
+            shown(&gif, &everything()),
+            shown(&files(&["gif", "jpeg"]), &everything())
+        );
         let mut webp = files(&["webp"]);
         webp[0].animated = true;
-        assert_eq!(shown(&webp, &everything()), "files.zip");
+        assert_eq!(
+            shown(&webp, &everything()),
+            shown(&files(&["webp"]), &everything())
+        );
     }
 
     #[test]

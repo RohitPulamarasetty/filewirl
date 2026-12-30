@@ -57,7 +57,7 @@ pub(crate) fn turned(
         side(w * cos.abs() + h * sin.abs()),
         side(w * sin.abs() + h * cos.abs()),
     );
-    if nw * nh * 32. > MAX_DECODE_BYTES as f64 {
+    if nw * nh * 8. > MAX_DECODE_BYTES as f64 {
         return Err(Error::TooLarge);
     }
     let source = premultiplied(image);

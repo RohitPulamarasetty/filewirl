@@ -1,6 +1,4 @@
-use crate::{
-    AnimationInfo, Cancellation, Error, ExtractedFrame, Format, ImagePreview, MAX_INPUT_BYTES,
-};
+use crate::{AnimationInfo, Cancellation, Error, ExtractedFrame, ImagePreview, MAX_INPUT_BYTES};
 use image::{DynamicImage, ImageEncoder, Rgba, RgbaImage};
 use std::{
     ffi::OsString,
@@ -20,24 +18,23 @@ fn load(path: &Path, cancel: &Cancellation) -> Result<Input, Error> {
     let path = path.canonicalize()?;
     let file = crate::open_regular(&path)?;
     let before = file.metadata()?;
+    let too_big = || {
+        Error::OverLimit(format!(
+            "This GIF is {} MB. Filewirl reads GIFs of up to {} MB.",
+            before.len() / 1_000_000,
+            MAX_INPUT_BYTES / 1_000_000
+        ))
+    };
     if before.len() > MAX_INPUT_BYTES {
-        return Err(Error::TooLarge);
-    }
-    if path
-        .extension()
-        .and_then(|s| s.to_str())
-        .and_then(|s| s.parse::<Format>().ok())
-        .is_some_and(|f| f != Format::Gif)
-    {
-        return Err(Error::ExtensionMismatch);
+        return Err(too_big());
     }
     let mut bytes = Vec::new();
     file.take(MAX_INPUT_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_INPUT_BYTES {
-        return Err(Error::TooLarge);
+        return Err(too_big());
     }
     cancel.check()?;
-    let info = crate::gif::scan(&bytes, true)?;
+    let info = crate::gif::scan(&bytes)?;
     let input = Input {
         path,
         bytes,
@@ -83,83 +80,34 @@ fn composite(
         ));
     }
     let mut reader = ::gif::DecodeOptions::new()
-        .read_info(Cursor::new(&input.bytes))
+        .read_info(Cursor::new(input.bytes.as_slice()))
         .map_err(invalid)?;
     // Web-style playback uses a transparent canvas and clears disposal-2
     // rectangles to transparency. The legacy logical background is ignored.
     let mut canvas = RgbaImage::new(input.info.width, input.info.height);
     for n in 0..=index {
         cancel.check()?;
-        let frame = reader
-            .next_frame_info()
-            .map_err(invalid)?
-            .ok_or_else(|| invalid("Missing GIF frame."))?;
-        let (left, top, width, height) = (
-            u32::from(frame.left),
-            u32::from(frame.top),
-            u32::from(frame.width),
-            u32::from(frame.height),
-        );
-        let transparent = frame.transparent;
-        let interlaced = frame.interlaced;
-        let disposal = frame.dispose;
-        let expected = &input.info.frames[usize::from(n)];
-        if (left, top, width, height)
-            != (expected.left, expected.top, expected.width, expected.height)
-        {
-            return Err(Error::InvalidInput(
-                "Inconsistent GIF frame geometry.".into(),
-            ));
-        }
-        let palette = reader.palette().map_err(invalid)?.to_vec();
-        let mut indices = vec![0; width as usize * height as usize];
-        if !reader.fill_buffer(&mut indices).map_err(invalid)? {
-            return Err(invalid("Truncated GIF frame."));
-        }
-        let previous = if disposal == ::gif::DisposalMethod::Previous {
-            Some(canvas.clone())
-        } else {
-            None
-        };
-        let passes: &[(u32, u32)] = if interlaced {
-            &[(0, 8), (4, 8), (2, 4), (1, 2)]
-        } else {
-            &[(0, 1)]
-        };
-        let mut source_row = 0usize;
-        for &(start, step) in passes {
-            for y in (start..height).step_by(step as usize) {
-                cancel.check()?;
-                for x in 0..width {
-                    let colour = indices[source_row * width as usize + x as usize];
-                    let offset = usize::from(colour) * 3;
-                    let rgb = palette
-                        .get(offset..offset + 3)
-                        .ok_or_else(|| invalid("GIF colour index exceeds its palette."))?;
-                    if Some(colour) != transparent {
-                        canvas.put_pixel(left + x, top + y, Rgba([rgb[0], rgb[1], rgb[2], 255]));
-                    }
-                }
-                source_row += 1;
-            }
-        }
+        let restore = (input.info.frames[usize::from(n)].disposal == 3).then(|| canvas.clone());
+        let placed = crate::gif::draw_next(&mut reader, &mut canvas, cancel)?;
         visit(n, &canvas)?;
         if n == index {
             input.unchanged()?;
             cancel.check()?;
             return Ok(canvas);
         }
-        match disposal {
-            ::gif::DisposalMethod::Background => {
-                let colour = Rgba([0, 0, 0, 0]);
-                for y in top..top + height {
-                    cancel.check()?;
-                    for x in left..left + width {
-                        canvas.put_pixel(x, y, colour);
+        match (placed.disposal, restore) {
+            (::gif::DisposalMethod::Background, _) => {
+                let (right, bottom) = (
+                    (placed.left + placed.width).min(canvas.width()),
+                    (placed.top + placed.height).min(canvas.height()),
+                );
+                for y in placed.top..bottom {
+                    for x in placed.left..right {
+                        canvas.put_pixel(x, y, Rgba([0; 4]));
                     }
                 }
             }
-            ::gif::DisposalMethod::Previous => canvas = previous.ok_or(Error::InvalidOutput)?,
+            (::gif::DisposalMethod::Previous, Some(before)) => canvas = before,
             _ => {}
         }
     }
@@ -344,6 +292,13 @@ pub fn extract_animation_frames_with_progress(
     let mut records = Vec::with_capacity(input.info.frames.len());
     let mut total = 0u64;
     let last = (input.info.frames.len() - 1) as u16;
+    let digits = input.info.frames.len().to_string().len().max(3);
+    let too_much = || {
+        Error::OverLimit(format!(
+            "The frames would take more than {} GB. Make the GIF smaller first with Edit a GIF.",
+            crate::MAX_FRAME_EXPORT_BYTES >> 30
+        ))
+    };
     drop(composite(&input, last, cancel, |index, frame| {
         cancel.check()?;
         let bytes = png(frame, MAX_INPUT_BYTES)?;
@@ -357,8 +312,9 @@ pub fn extract_animation_frames_with_progress(
         total = total
             .checked_add(bytes.len() as u64)
             .filter(|sum| *sum <= crate::MAX_FRAME_EXPORT_BYTES)
-            .ok_or(Error::TooLarge)?;
-        let name = format!("frame-{:03}.png", u32::from(index) + 1);
+            .ok_or_else(too_much)?;
+        // Wide enough for the last number, so the files sort in order.
+        let name = format!("frame-{:0digits$}.png", u32::from(index) + 1);
         write_stage(&stage.path().join(&name), &bytes, cancel)?;
         records.push(ExportFrame {
             file: name,
@@ -381,13 +337,10 @@ pub fn extract_animation_frames_with_progress(
         frames: records,
     };
     let json = serde_json::to_vec_pretty(&manifest).map_err(|_| Error::InvalidOutput)?;
-    if json.len() > 128 * 1024 {
-        return Err(Error::TooLarge);
-    }
     total = total
         .checked_add(json.len() as u64)
         .filter(|sum| *sum <= crate::MAX_FRAME_EXPORT_BYTES)
-        .ok_or(Error::TooLarge)?;
+        .ok_or_else(too_much)?;
     write_stage(&stage.path().join("frames.json"), &json, cancel)?;
     input.unchanged()?;
     cancel.check()?;

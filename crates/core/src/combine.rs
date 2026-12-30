@@ -174,6 +174,9 @@ pub struct CombineCompleted {
     pub height: u32,
     pub images: u32,
     pub bytes: u64,
+    /// Frames and pages that were left out, in sentences for the person.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CombineProgress {
@@ -468,10 +471,11 @@ pub fn combine_images(
     }
     // Dimensions first, so an impossible sheet fails before any decoding.
     let mut dimensions = Vec::with_capacity(total);
+    let mut notices = Vec::new();
     for input in &request.inputs {
         cancel.check()?;
-        // Animated inputs are refused by the decoder itself.
         let info = codec::inspect(input, cancel)?;
+        notices.extend(info.left_out_of(input));
         dimensions.push((info.width, info.height));
     }
     let sheet = combine_layout(&dimensions, options)?;
@@ -582,6 +586,7 @@ pub fn combine_images(
         height: sheet.height,
         images: total as u32,
         bytes: bytes.len() as u64,
+        notices,
     })
 }
 

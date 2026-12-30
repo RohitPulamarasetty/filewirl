@@ -123,8 +123,8 @@ enum Command {
     /// Save an explicitly selected GIF frame as a new composited PNG.
     ExtractFrame {
         input: PathBuf,
-        /// One-based frame number, 1–200.
-        #[arg(long, value_parser=clap::value_parser!(u16).range(1..=200))]
+        /// One-based frame number.
+        #[arg(long, value_parser=clap::value_parser!(u16).range(1..))]
         frame: u16,
         #[arg(long)]
         output_dir: Option<PathBuf>,
@@ -766,7 +766,7 @@ fn engine() -> ExitCode {
         }
         Command::Capabilities => {
             emit(
-                &json!({"protocol":1,"tools":filewirl_core::tool_capabilities(),"system_media":filewirl_core::files::system_media_available(),"ocr_languages":filewirl_core::ocr_languages(),"svg_input":{"input_only":true,"rasterization":"natural_dimensions_96_dpi_before_pixel_edits","max_input_bytes":filewirl_core::MAX_SVG_INPUT_BYTES,"max_pixels":filewirl_core::MAX_SVG_PIXELS,"max_xml_nodes":filewirl_core::MAX_SVG_NODES,"max_depth":filewirl_core::MAX_SVG_DEPTH,"max_expanded_nodes":filewirl_core::MAX_SVG_EXPANDED_NODES,"font":"Filewirl Sans","external_resources":false,"embedded_images":false,"animation":false},"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.extract_frames","output_format":"png","timing_manifest":true,"max_output_bytes":filewirl_core::MAX_FRAME_EXPORT_BYTES,"exclusive_folder_commit":true,"platforms":["macos","windows","linux"]},{"id":"gif.inspect","max_frames":200,"max_canvas_pixels":12000000,"max_composited_pixels":100000000,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::inputs(),"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::inputs(),"writes_files":false,"field_limit":256}]}),
+                &json!({"protocol":1,"tools":filewirl_core::tool_capabilities(),"system_media":filewirl_core::files::system_media_available(),"ocr_languages":filewirl_core::ocr_languages(),"svg_input":{"input_only":true,"rasterization":"natural_dimensions_96_dpi_before_pixel_edits","max_input_bytes":filewirl_core::MAX_SVG_INPUT_BYTES,"max_pixels":filewirl_core::MAX_SVG_PIXELS,"max_xml_nodes":filewirl_core::MAX_SVG_NODES,"max_depth":filewirl_core::MAX_SVG_DEPTH,"max_expanded_nodes":filewirl_core::MAX_SVG_EXPANDED_NODES,"font":"Filewirl Sans","external_resources":false,"embedded_images":true,"animation":false},"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.extract_frames","output_format":"png","timing_manifest":true,"max_output_bytes":filewirl_core::MAX_FRAME_EXPORT_BYTES,"exclusive_folder_commit":true,"platforms":["macos","windows","linux"]},{"id":"gif.inspect","max_frames":65535,"max_canvas_pixels":filewirl_core::MAX_GIF_PIXELS,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::inputs(),"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::inputs(),"writes_files":false,"field_limit":256}]}),
             );
             ExitCode::SUCCESS
         }
@@ -1074,11 +1074,21 @@ fn engine() -> ExitCode {
                 match convert(&request, &cancel, &|_| {}) {
                     Ok(result) => Slot {
                         ok: true,
-                        line: Some(format!(
-                            "Saved {} ({} bytes)",
-                            safe_message(result.output.display()),
-                            result.output_bytes
-                        )),
+                        line: Some(
+                            std::iter::once(format!(
+                                "Saved {} ({} bytes)",
+                                safe_message(result.output.display()),
+                                result.output_bytes
+                            ))
+                            .chain(
+                                result
+                                    .notices
+                                    .iter()
+                                    .map(|n| format!("  {}", safe_message(n))),
+                            )
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                        ),
                         json: json!({"ok":true,"result":result}),
                     },
                     Err(error) => Slot {

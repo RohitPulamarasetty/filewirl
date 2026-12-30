@@ -154,6 +154,9 @@ pub struct ImagePdfCompleted {
     pub bytes: u64,
     pub files: u32,
     pub directory: bool,
+    /// Frames and pages that were left out, in sentences for the person.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfPlacement {
@@ -605,6 +608,7 @@ fn create_one(
         })
     };
     let mut dimensions = Vec::new();
+    let mut notices = Vec::new();
     for input in inputs {
         cancel.check()?;
         if ![0, 90, 180, 270].contains(&input.rotate) {
@@ -613,9 +617,7 @@ fn create_one(
             ));
         }
         let info = crate::inspect(&input.input, cancel)?;
-        if !info.colour_editable {
-            return Err(Error::Colour);
-        }
+        notices.extend(info.left_out_of(&input.input));
         dimensions.push(if input.rotate % 180 == 0 {
             (info.width, info.height)
         } else {
@@ -772,6 +774,7 @@ fn create_one(
         bytes,
         files: 1,
         directory: false,
+        notices,
     })
 }
 fn validate(
@@ -935,6 +938,7 @@ pub fn images_to_pdf(
         .tempdir_in(&directory)?;
     let total = request.inputs.len();
     let mut bytes = 0;
+    let mut notices = Vec::new();
     let mut guards = Vec::new();
     let mut options = request.options.clone();
     options.separate = false;
@@ -959,6 +963,7 @@ pub fn images_to_pdf(
             },
         )?;
         bytes += result.bytes;
+        notices.extend(result.notices);
         progress(ImagePdfProgress {
             stage: "encoding".into(),
             completed: index + 1,
@@ -987,5 +992,6 @@ pub fn images_to_pdf(
         bytes,
         files: total as u32,
         directory: true,
+        notices,
     })
 }

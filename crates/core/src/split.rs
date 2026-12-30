@@ -205,6 +205,9 @@ pub struct SplitCompleted {
     pub height: u32,
     /// Total tile bytes; filesystem overhead is excluded.
     pub bytes: u64,
+    /// Frames and pages that were left out, in sentences for the person.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SplitProgress {
@@ -336,6 +339,7 @@ pub fn split_image(
         width,
         height,
         bytes: bytes_total,
+        notices: info.left_out().into_iter().collect(),
     })
 }
 

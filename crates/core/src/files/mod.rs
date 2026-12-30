@@ -669,7 +669,7 @@ pub fn recognise_file(path: &Path, cancel: &Cancellation) -> Result<FileReport, 
     match report.family {
         FileFamily::Video => report.silent = silent(path),
         FileFamily::Image => {
-            report.animated = matches!(crate::inspect(path, cancel), Err(Error::Animation));
+            report.animated = crate::inspect(path, cancel).is_ok_and(|info| info.animated);
         }
         _ => {}
     }

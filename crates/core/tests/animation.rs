@@ -43,7 +43,7 @@ fn explicit_frame_extraction_composites_offsets_previous_and_background_disposal
     let bytes = fixture();
     fs::write(&input, &bytes).unwrap();
     let cancel = Cancellation::default();
-    assert!(matches!(inspect(&input, &cancel), Err(Error::Animation)));
+    assert!(inspect(&input, &cancel).unwrap().animated);
     let info = inspect_animation(&input, &cancel).unwrap();
     assert_eq!(
         (
@@ -121,13 +121,25 @@ fn invalid_frame_cancel_malformed_and_resource_limits_leave_no_outputs() {
         extract_animation_frame(&input, 0, None, &stopped),
         Err(Error::Cancelled)
     ));
-    let mut broken = bytes.clone();
-    broken.pop();
-    fs::write(&input, broken).unwrap();
+    // Whole frames without the end marker still play; a cut frame does not.
+    let mut unmarked = bytes.clone();
+    unmarked.pop();
+    fs::write(&input, &unmarked).unwrap();
+    assert_eq!(inspect_animation(&input, &cancel).unwrap().frames.len(), 4);
+    unmarked.truncate(unmarked.len() - 2);
+    fs::write(&input, unmarked).unwrap();
     assert!(inspect_animation(&input, &cancel).is_err());
-    let mut excessive = Vec::new();
-    let mut encoder = gif::Encoder::new(&mut excessive, 1, 1, &[0, 0, 0, 255, 255, 255]).unwrap();
-    for _ in 0..201 {
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn a_long_recording_is_read_and_every_frame_is_numbered_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("long.gif");
+    let cancel = Cancellation::default();
+    let mut long = Vec::new();
+    let mut encoder = gif::Encoder::new(&mut long, 1, 1, &[0, 0, 0, 255, 255, 255]).unwrap();
+    for _ in 0..1001 {
         encoder
             .write_frame(&gif::Frame {
                 width: 1,
@@ -138,16 +150,25 @@ fn invalid_frame_cancel_malformed_and_resource_limits_leave_no_outputs() {
             .unwrap();
     }
     encoder.into_inner().unwrap();
-    fs::write(&input, excessive).unwrap();
-    assert!(matches!(
-        inspect_animation(&input, &cancel),
-        Err(Error::TooLarge)
-    ));
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    fs::write(&input, long).unwrap();
+    assert_eq!(
+        inspect_animation(&input, &cancel).unwrap().frames.len(),
+        1001
+    );
+    let done = filewirl_core::extract_animation_frames(&input, None, &cancel).unwrap();
+    assert_eq!(done.frames, 1001);
+    let mut names: Vec<_> = fs::read_dir(&done.output)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.ends_with(".png"))
+        .collect();
+    names.sort();
+    assert_eq!(names[0], "frame-0001.png");
+    assert_eq!(names[1000], "frame-1001.png");
 }
 
 #[test]
-fn raw_repeat_absence_finite_counts_and_total_canvas_work_are_bounded() {
+fn repeat_counts_are_read_and_a_large_canvas_with_many_frames_is_accepted() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("timing.gif");
     let cancel = Cancellation::default();
@@ -187,11 +208,7 @@ fn raw_repeat_absence_finite_counts_and_total_canvas_work_are_bounded() {
     }
     encoder.into_inner().unwrap();
     fs::write(&path, bytes).unwrap();
-    assert!(matches!(
-        inspect_animation(&path, &cancel),
-        Err(Error::TooLarge)
-    ));
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    assert_eq!(inspect_animation(&path, &cancel).unwrap().frames.len(), 101);
 }
 
 #[test]

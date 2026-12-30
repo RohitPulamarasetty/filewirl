@@ -160,6 +160,32 @@ fn pictures_land_where_marked_on_rotated_cropped_pages() {
 }
 
 #[test]
+fn a_picture_longer_than_a_page_needs_is_made_to_fit() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut wide = Vec::new();
+    image::RgbImage::from_pixel(12_000, 300, image::Rgb([200, 30, 30]))
+        .write_to(&mut Cursor::new(&mut wide), image::ImageFormat::Bmp)
+        .unwrap();
+    let input = sample(&[""], 0, None).save(dir.path(), "wide.pdf");
+    let done = run(
+        &input,
+        PdfEditAction::Place {
+            items: vec![picture(rect(0.1, 0.2, 0.8, 0.2), data(wide))],
+        },
+    )
+    .unwrap();
+    let shown = draw(&done.output, 1, 400);
+    assert!(close(at(&shown, 0.5, 0.3), [200, 30, 30]));
+    let doc = lopdf::Document::load(&done.output).unwrap();
+    let widths: Vec<i64> = doc
+        .objects
+        .values()
+        .filter_map(|o| o.as_stream().ok()?.dict.get(b"Width").ok()?.as_i64().ok())
+        .collect();
+    assert_eq!(widths, [8192]);
+}
+
+#[test]
 fn white_paper_is_removed_and_ink_recoloured() {
     let dir = tempfile::tempdir().unwrap();
     let input = sample(&["0 1 0 rg 0 0 400 300 re f"], 0, None).save(dir.path(), "a.pdf");

@@ -226,7 +226,7 @@ fn modern_inputs_work_with_other_operations() {
 }
 
 #[test]
-fn animated_avif_and_compressed_jxl_metadata_are_refused_not_guessed() {
+fn avif_sequences_count_as_moving_and_compressed_jxl_metadata_is_not_guessed() {
     let dir = tempfile::tempdir().unwrap();
     // The same still image, declared as an image sequence.
     let mut bytes = fs::read(fixture("apple-alpha.avif")).unwrap();
@@ -235,10 +235,7 @@ fn animated_avif_and_compressed_jxl_metadata_are_refused_not_guessed() {
     bytes[at..at + 4].copy_from_slice(b"avis");
     let path = dir.path().join("sequence.avif");
     fs::write(&path, &bytes).unwrap();
-    assert!(matches!(
-        inspect(&path, &Cancellation::default()),
-        Err(Error::Animation)
-    ));
+    assert!(inspect(&path, &Cancellation::default()).unwrap().animated);
     // A JPEG XL container whose EXIF is Brotli-compressed.
     let codestream = fs::read(fixture("tiny.jxl")).unwrap();
     let boxed = |kind: &[u8], body: &[u8]| {
@@ -360,7 +357,7 @@ fn heic_explains_that_the_platform_codec_is_missing() {
 }
 
 #[test]
-fn heic_sequences_are_refused_not_reduced_to_a_still() {
+fn heic_sequences_count_as_moving() {
     let dir = tempfile::tempdir().unwrap();
     let mut bytes = fs::read(fixture("alpha.heic")).unwrap();
     let ftyp = u32::from_be_bytes(bytes[..4].try_into().unwrap()) as usize;
@@ -370,10 +367,11 @@ fn heic_sequences_are_refused_not_reduced_to_a_still() {
     }
     let path = dir.path().join("sequence.heic");
     fs::write(&path, &bytes).unwrap();
-    assert!(matches!(
-        inspect(&path, &Cancellation::default()),
-        Err(Error::Animation)
-    ));
+    match inspect(&path, &Cancellation::default()) {
+        Ok(info) => assert!(info.animated),
+        Err(Error::CodecUnavailable(_)) => {}
+        Err(other) => panic!("unexpected: {other}"),
+    }
 }
 
 #[test]
@@ -702,14 +700,9 @@ fn heic_output_refuses_what_it_cannot_keep() {
             Err(Error::InvalidOptions(_))
         ));
     }
-    // A profiled source needs an explicit conversion to sRGB first.
+    // HEIC is written as sRGB, so a profiled source is converted.
     let profiled = copy(dir.path(), "alpha.jp2");
-    assert!(run(&profiled, Format::Heif).is_err());
-    let srgb = Options {
-        colour_policy: filewirl_core::ColourPolicy::Srgb,
-        ..Options::default()
-    };
-    let done = run_with(&profiled, Format::Heif, srgb).unwrap();
+    let done = run(&profiled, Format::Heif).unwrap();
     assert!(!done.icc_preserved && done.colour_converted);
 }
 

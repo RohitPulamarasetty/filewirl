@@ -57,6 +57,7 @@ pub use pdf_tools::*;
 mod preview;
 mod streamed_resize;
 mod svg;
+mod tiff_in;
 mod tools;
 mod types;
 pub use tools::{CATEGORIES, ToolCapability, compatible_tools, tool_capabilities};

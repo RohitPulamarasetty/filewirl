@@ -6,21 +6,17 @@ use crate::PdfStampPosition;
 use crate::files::pdf_fonts::{Fonts, Style};
 use crate::{Cancellation, Error};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+use image::DynamicImage;
 use lopdf::content::Operation;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::BTreeMap,
-    fs::Metadata,
-    io::{Cursor, Read},
-    path::PathBuf,
-};
+use std::{collections::BTreeMap, fs::Metadata, io::Read, path::PathBuf};
 
 const MAX_ITEMS: usize = 500;
-const MAX_IMAGE_BYTES: u64 = 30 * 1024 * 1024;
+const MAX_IMAGE_BYTES: u64 = crate::MAX_INPUT_BYTES;
+/// Longer pictures are made to fit this.
 const MAX_IMAGE_EDGE: u32 = 8192;
-const MAX_IMAGE_PIXELS_TOTAL: u64 = 100_000_000;
+const MAX_IMAGE_PIXELS_TOTAL: u64 = 400_000_000;
 const MAX_TEXT: usize = 2000;
 const MAX_LINES: usize = 60;
 const MAX_INK_POINTS: usize = 20_000;
@@ -48,9 +44,9 @@ fn turned([x, y, w, h]: [f32; 4], angle: f32) -> Option<[f32; 6]> {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum PdfImageSource {
-    /// A PNG or JPEG file.
+    /// A picture file.
     Path(PathBuf),
-    /// Base64 of a PNG or JPEG, for pictures drawn in the app.
+    /// Base64 of a picture file, for pictures drawn in the app.
     Data(String),
 }
 
@@ -358,10 +354,6 @@ impl Cleanup {
     }
 }
 
-fn picture_error() -> Error {
-    Error::InvalidInput("Choose a readable PNG or JPEG picture up to 8192 pixels a side.".into())
-}
-
 struct Picture {
     id: ObjectId,
     width: u32,
@@ -376,48 +368,53 @@ fn embed_picture(
     cleanup: Cleanup,
     budget: &mut u64,
     read: &mut Vec<(PathBuf, Metadata)>,
+    cancel: &Cancellation,
 ) -> Result<Picture, Error> {
-    let bytes = match source {
+    let decoded = match source {
         PdfImageSource::Path(path) => {
             let path = path.canonicalize()?;
+            let mut bytes = Vec::new();
             let file = crate::open_regular(&path)?;
             let before = file.metadata()?;
-            if before.len() > MAX_IMAGE_BYTES {
-                return Err(picture_error());
-            }
-            let mut bytes = Vec::new();
             file.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes)?;
+            if bytes.len() as u64 > MAX_IMAGE_BYTES {
+                return Err(Error::OverLimit(format!(
+                    "This picture is over {} MB. Choose a smaller one.",
+                    MAX_IMAGE_BYTES / 1_000_000
+                )));
+            }
             read.push((path, before));
-            bytes
+            crate::codec::srgb_from_bytes(&bytes, cancel)
         }
         PdfImageSource::Data(data) => {
-            if data.len() as u64 > MAX_IMAGE_BYTES * 4 / 3 + 4 {
-                return Err(picture_error());
-            }
-            STANDARD.decode(data).map_err(|_| picture_error())?
+            let bytes = STANDARD
+                .decode(data)
+                .map_err(|_| Error::InvalidInput("This picture can't be read.".into()))?;
+            crate::codec::srgb_from_bytes(&bytes, cancel)
         }
     };
-    let mut reader = ImageReader::new(Cursor::new(&bytes)).with_guessed_format()?;
-    let format = reader.format();
-    if !matches!(format, Some(ImageFormat::Png | ImageFormat::Jpeg)) {
-        return Err(picture_error());
+    let (mut image, format) = decoded?;
+    // Finer than any printer needs on one page, so the PDF stays small.
+    let longest = image.width().max(image.height());
+    if longest > MAX_IMAGE_EDGE {
+        let fit = |side: u32| {
+            (u64::from(side) * u64::from(MAX_IMAGE_EDGE) / u64::from(longest)).max(1) as u32
+        };
+        let (width, height) = (fit(image.width()), fit(image.height()));
+        image = crate::codec::resize(&image, width, height, None, cancel)?;
     }
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(MAX_IMAGE_EDGE);
-    limits.max_image_height = Some(MAX_IMAGE_EDGE);
-    reader.limits(limits);
-    let mut decoder = reader.into_decoder().map_err(|_| picture_error())?;
-    let orientation = decoder.orientation().map_err(|_| picture_error())?;
-    let mut image = DynamicImage::from_decoder(decoder).map_err(|_| picture_error())?;
-    image.apply_orientation(orientation);
-    let mut lossy = format == Some(ImageFormat::Jpeg);
+    let mut lossy = format == crate::Format::Jpeg;
     if cleanup != Cleanup::default() {
         image = cleanup.apply(image);
         lossy = false;
     }
     let (width, height) = (image.width(), image.height());
     let pixels = u64::from(width) * u64::from(height);
-    *budget = budget.checked_sub(pixels).ok_or(Error::TooLarge)?;
+    *budget = budget.checked_sub(pixels).ok_or_else(|| {
+        Error::OverLimit(
+            "These pictures are too large to add together. Add fewer at a time.".into(),
+        )
+    })?;
     let mut dict = dictionary! {
         "Type" => "XObject",
         "Subtype" => "Image",
@@ -564,7 +561,8 @@ pub(super) fn apply(
                 let at = match found {
                     Some(at) => at,
                     None => {
-                        let picture = embed_picture(doc, source, cleanup, &mut budget, &mut read)?;
+                        let picture =
+                            embed_picture(doc, source, cleanup, &mut budget, &mut read, cancel)?;
                         pictures.push((source, cleanup, picture));
                         pictures.len() - 1
                     }
@@ -700,7 +698,7 @@ pub(super) fn watermark(
         remove_white: mark.remove_white,
         ink: None,
     };
-    let picture = embed_picture(doc, &mark.source, cleanup, &mut budget, &mut read)?;
+    let picture = embed_picture(doc, &mark.source, cleanup, &mut budget, &mut read, cancel)?;
     let state = opacity_state(doc, mark.opacity);
     for (index, &id) in pages.iter().enumerate() {
         cancel.check()?;

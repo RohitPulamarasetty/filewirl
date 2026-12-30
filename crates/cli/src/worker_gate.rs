@@ -10,7 +10,7 @@ use std::{
     io,
     path::{Path, PathBuf},
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 pub struct Lease {
@@ -104,7 +104,8 @@ fn acquire_line(
     let files = (0..slots.clamp(1, MAX_SLOTS))
         .map(|slot| open_lock(directory, line, slot))
         .collect::<Result<Vec<_>, _>>()?;
-    let start = Instant::now();
+    // No time limit: a long film ahead in the line is no reason to fail. The
+    // system frees the lock if its owner dies, and the wait can be cancelled.
     loop {
         cancel.check()?;
         let mut files = files.iter().map(File::try_clone);
@@ -115,11 +116,6 @@ fn acquire_line(
                 Err(fs::TryLockError::WouldBlock) => {}
                 Err(fs::TryLockError::Error(error)) => return Err(error.into()),
             }
-        }
-        if start.elapsed() > Duration::from_secs(300) {
-            return Err(Error::InvalidInput(
-                "Another job is still running. Try again when it finishes.".into(),
-            ));
         }
         thread::sleep(Duration::from_millis(40));
     }

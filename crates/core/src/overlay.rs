@@ -41,10 +41,10 @@ pub(crate) fn apply(
         .round()
         .max(1.)
         .min(f64::from(height)) as u32;
-    if u64::from(base.width()) * u64::from(base.height()) * 12
+    if u64::from(base.width()) * u64::from(base.height()) * 8
         + (u64::from(overlay.width()) * u64::from(overlay.height()) + u64::from(w) * u64::from(h))
-            * 32
-        > MAX_DECODE_BYTES
+            * 8
+        > MAX_DECODE_BYTES * 2
     {
         return Err(Error::TooLarge);
     }
