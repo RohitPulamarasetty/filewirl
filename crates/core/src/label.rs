@@ -26,19 +26,6 @@ fn fonts(text: &str) -> Arc<fontdb::Database> {
     if own { bundled() } else { pdf_fonts::system() }.clone()
 }
 
-/// The first other font with a letter for `c`. macOS has one that draws a
-/// placeholder box for everything, which is no help.
-fn fallback(c: char, tried: &[fontdb::ID], db: &fontdb::Database) -> Option<fontdb::ID> {
-    db.faces()
-        .filter(|face| !tried.contains(&face.id) && !face.post_script_name.contains("LastResort"))
-        .find(|face| {
-            db.with_face_data(face.id, |data, index| {
-                ttf_parser::Face::parse(data, index).is_ok_and(|f| f.glyph_index(c).is_some())
-            }) == Some(true)
-        })
-        .map(|face| face.id)
-}
-
 fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -62,14 +49,14 @@ impl Line {
             width as f32 / 2.,
             self.baseline,
             self.em,
-            escape(text),
+            escape(&pdf_fonts::set_apart(text).unwrap_or_else(|| text.into())),
         );
         let options = usvg::Options {
             font_family: FAMILY.into(),
             fontdb: self.db.clone(),
             font_resolver: usvg::FontResolver {
                 select_font: usvg::FontResolver::default_font_selector(),
-                select_fallback: Box::new(|c, tried, db| fallback(c, tried, db)),
+                select_fallback: Box::new(|c, tried, db| pdf_fonts::fallback(c, tried, db)),
             },
             ..Default::default()
         };
@@ -179,7 +166,7 @@ mod tests {
     #[test]
     fn arabic_letters_join_where_a_font_has_them() {
         // "beh" three times: joined, they are narrower than three alone.
-        if fallback('\u{628}', &[], pdf_fonts::system()).is_none() {
+        if pdf_fonts::fallback('\u{628}', &[], pdf_fonts::system()).is_none() {
             eprintln!("no Arabic font on this computer");
             return;
         }

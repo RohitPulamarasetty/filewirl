@@ -15,6 +15,7 @@ use hayro::hayro_interpret::{
 };
 use hayro::kurbo::{BezPath, Point, Rect};
 use std::fmt::Write as _;
+use unicode_normalization::UnicodeNormalization;
 
 pub(crate) const WRITES: &[&str] = &["txt", "md", "json"];
 
@@ -177,6 +178,17 @@ fn right_to_left(c: char) -> bool {
     matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}')
 }
 
+/// Some Indian and South-East Asian vowels are drawn in two parts, one on each
+/// side of their letter, and a PDF names each part. Join them again.
+fn joined(text: String) -> String {
+    let parts = |c| matches!(c, '\u{0900}'..='\u{0DFF}' | '\u{1000}'..='\u{109F}');
+    if text.chars().any(parts) {
+        text.nfc().collect()
+    } else {
+        text
+    }
+}
+
 /// PDFs place right-to-left text as it looks, left to right across the line.
 /// Put the pieces of a line back into reading order.
 fn reading_order(mut pieces: Vec<String>) -> String {
@@ -245,7 +257,7 @@ fn lines(glyphs: &[Placed]) -> Vec<(String, f64, f64)> {
         previous = Some(g);
     }
     out.into_iter()
-        .map(|(pieces, y, size)| (reading_order(pieces), y, size))
+        .map(|(pieces, y, size)| (joined(reading_order(pieces)), y, size))
         .collect()
 }
 
@@ -303,7 +315,7 @@ pub(crate) fn page_words(pdf: &Pdf, page_number: u32) -> Vec<Word> {
             let (top, bottom) = (fraction(ay.min(by), height), fraction(ay.max(by), height));
             if right > left && bottom > top {
                 words.push(Word {
-                    text,
+                    text: joined(text),
                     area: [left, top, right - left, bottom - top].map(|v| v as f32),
                     line,
                 });

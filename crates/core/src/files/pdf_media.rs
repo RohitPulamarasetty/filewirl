@@ -9,8 +9,6 @@ use image::{DynamicImage, GrayAlphaImage, GrayImage, RgbImage, RgbaImage};
 use lopdf::{Document, Object, ObjectId, Stream};
 use std::collections::HashSet;
 
-/// One decoded picture can't exceed this many pixels.
-
 /// A picture found in a PDF: its suggested file extension and bytes.
 pub(crate) struct Picture {
     pub ext: &'static str,

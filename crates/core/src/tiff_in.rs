@@ -460,7 +460,7 @@ impl<D: ImageDecoder> ImageDecoder for Divided<D> {
                 }
             }
             ColorType::Rgba32F => {
-                for pixel in buf.chunks_exact_mut(16) {
+                for pixel in buf.as_chunks_mut::<16>().0 {
                     let (colours, alpha) = pixel.split_at_mut(12);
                     let a = f32::from_ne_bytes([alpha[0], alpha[1], alpha[2], alpha[3]]);
                     if a > 0. {

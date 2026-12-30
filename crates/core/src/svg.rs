@@ -1,4 +1,5 @@
 //! Static, self-contained SVG input. No filesystem/font/network resource loading.
+use crate::files::pdf_fonts;
 use crate::{
     Error, MAX_DIMENSION, MAX_SVG_DEPTH, MAX_SVG_EXPANDED_NODES, MAX_SVG_INPUT_BYTES,
     MAX_SVG_NODES, MAX_SVG_PIXELS,
@@ -289,6 +290,41 @@ fn stored_picture(data: &[u8], budget: &std::sync::Mutex<u64>) -> Option<image::
     Some(format)
 }
 
+/// The SVG with the joining scripts in its text set apart, if it mixes them
+/// with others. Text that places its letters one by one is left alone.
+fn scripts_apart(bytes: &[u8]) -> Option<Vec<u8>> {
+    let doc = document(bytes).ok().filter(|d| d.other_script)?.doc;
+    let source = doc.input_text();
+    let placed = |n: roxmltree::Node| {
+        ["x", "y", "dx", "dy", "rotate"].iter().any(|name| {
+            n.attribute(*name)
+                .is_some_and(|v| v.trim().contains([' ', ',', '\n', '\t']))
+        })
+    };
+    let mut out = String::with_capacity(source.len() + 64);
+    let mut done = 0;
+    for node in doc.descendants().filter(|n| n.is_text()) {
+        let range = node.range();
+        let drawn = node
+            .ancestors()
+            .any(|n| n.tag_name().name() == "text" && n.is_element());
+        // Names in the document type put text where the name is.
+        if !drawn || range.start < done || node.ancestors().any(placed) {
+            continue;
+        }
+        if let Some(text) = pdf_fonts::set_apart(&source[range.clone()]) {
+            out.push_str(&source[done..range.start]);
+            out.push_str(&text);
+            done = range.end;
+        }
+    }
+    if done == 0 {
+        return None;
+    }
+    out.push_str(&source[done..]);
+    Some(out.into_bytes())
+}
+
 pub(crate) struct SvgDecoder {
     tree: usvg::Tree,
     width: u32,
@@ -299,6 +335,8 @@ impl SvgDecoder {
         deep(|| Self::read(bytes))
     }
     fn read(bytes: &[u8]) -> Result<Self, Error> {
+        let apart = scripts_apart(bytes);
+        let bytes = apart.as_deref().unwrap_or(bytes);
         let Checked {
             doc, other_script, ..
         } = document(bytes)?;
@@ -322,10 +360,21 @@ impl SvgDecoder {
         let string_denied = denied.clone();
         let data_denied = denied.clone();
         let budget = std::sync::Mutex::new(crate::decode_bytes() / 2);
+        let usual = usvg::FontResolver::default_fallback_selector();
         let options = usvg::Options {
             resources_dir: None,
             font_family: "Filewirl Sans".into(),
             fontdb: fonts.clone(),
+            font_resolver: usvg::FontResolver {
+                select_font: usvg::FontResolver::default_font_selector(),
+                // The usual choice may have the letters without the rules
+                // that join them.
+                select_fallback: Box::new(move |c, tried, db| {
+                    usual(c, tried, db)
+                        .filter(|id| pdf_fonts::joins(db, *id, c.encode_utf8(&mut [0; 4])))
+                        .or_else(|| pdf_fonts::fallback(c, tried, db))
+                }),
+            },
             image_href_resolver: usvg::ImageHrefResolver {
                 resolve_data: Box::new(move |_, data, _| {
                     let kind = match stored_picture(&data, &budget) {
@@ -459,5 +508,28 @@ impl SvgDecoder {
             target.copy_from_slice(&[p.red(), p.green(), p.blue(), p.alpha()]);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mixed_scripts_are_set_apart_unless_letters_are_placed() {
+        let svg = |attributes: &str, text: &str| {
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><title>A తె</title><text {attributes}>{text}</text></svg>"#
+            )
+            .into_bytes()
+        };
+        let apart = scripts_apart(&svg(r#"x="1""#, "Draft తెలుగు &amp; ok")).unwrap();
+        assert_eq!(
+            String::from_utf8(apart).unwrap(),
+            String::from_utf8(svg(r#"x="1""#, "Draft \u{2066}తెలుగు\u{2069} &amp; ok")).unwrap()
+        );
+        assert!(scripts_apart(&svg(r#"x="1 2 3""#, "Draft తెలుగు")).is_none());
+        assert!(scripts_apart(&svg(r#"x="1""#, "Draft")).is_none());
+        assert!(scripts_apart(&svg(r#"x="1""#, "తెలుగు")).is_none());
     }
 }

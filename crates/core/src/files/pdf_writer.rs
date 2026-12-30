@@ -10,7 +10,7 @@ use crate::Error;
 use lopdf::{
     Document, Object, Stream, StringFormat, content::Content, content::Operation, dictionary,
 };
-use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+use unicode_normalization::UnicodeNormalization;
 
 // Advance widths in 1/1000 em for characters 32–126 (Adobe core font metrics).
 const HELVETICA: [u16; 95] = [
@@ -145,6 +145,8 @@ struct Glyph {
     width: f32,
     /// Advance in points the PDF's width table gives the glyph.
     nominal: f32,
+    /// How far from its place on the line it is drawn, in points.
+    shift: (f32, f32),
 }
 
 fn std_glyph(font: Font, byte: u8, size: f32) -> Glyph {
@@ -154,6 +156,7 @@ fn std_glyph(font: Font, byte: u8, size: f32) -> Glyph {
         code: u16::from(byte),
         width,
         nominal: width,
+        shift: (0., 0.),
     }
 }
 
@@ -163,10 +166,6 @@ fn style(font: Font) -> pdf_fonts::Style {
         italic: matches!(font, Font::Italic | Font::BoldItalic),
         mono: font == Font::Mono,
     }
-}
-
-fn is_rtl(c: char) -> bool {
-    matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}' | '\u{10800}'..='\u{10FFF}' | '\u{1E800}'..='\u{1EFFF}')
 }
 
 /// Display order of words with these bidi levels (rule L2 of UAX #9).
@@ -326,9 +325,10 @@ impl Writer<'_> {
             .into_iter()
             .map(|g| Glyph {
                 face: Face::Embedded(font),
-                code: g.gid,
+                code: g.code,
                 width: g.advance * size / 1000.0,
                 nominal: g.nominal * size / 1000.0,
+                shift: (g.shift.0 * size / 1000.0, g.shift.1 * size / 1000.0),
             })
             .collect()
     }
@@ -347,18 +347,7 @@ impl Writer<'_> {
             .nfc()
             .filter(|c| !matches!(c, '\u{200B}' | '\u{FEFF}' | '\u{00AD}'))
             .collect();
-        // A base character with its combining marks stays together.
-        let mut clusters: Vec<&str> = Vec::new();
-        let mut start = 0;
-        for (i, c) in text.char_indices() {
-            if i > 0 && !is_combining_mark(c) && !pdf_fonts::ignorable(c) {
-                clusters.push(&text[start..i]);
-                start = i;
-            }
-        }
-        if start < text.len() {
-            clusters.push(&text[start..]);
-        }
+        let clusters = pdf_fonts::clusters(&text);
         let standard = |cluster: &str| cluster.chars().all(|c| win_ansi(c).is_some());
         let plain = |cluster: &str, out: &mut Vec<Glyph>| {
             out.extend(
@@ -480,7 +469,7 @@ impl Writer<'_> {
                 }
             }
         }
-        if words.iter().any(|w| w.text.chars().any(is_rtl)) {
+        if words.iter().any(|w| w.text.chars().any(pdf_fonts::is_rtl)) {
             let mut joined = String::new();
             let mut starts = Vec::new();
             for w in &words {
@@ -681,33 +670,24 @@ impl Writer<'_> {
         ops.push(Operation::new("Td", vec![x.into(), y.into()]));
         for run in glyphs.chunk_by(|a, b| a.face == b.face) {
             let face = run[0].face;
-            let format = match face {
-                Face::Std(_) => StringFormat::Literal,
-                Face::Embedded(_) => StringFormat::Hexadecimal,
-            };
             ops.push(Operation::new(
                 "Tf",
                 vec![Object::Name(face.name()), size.into()],
             ));
-            let mut array = Vec::new();
-            let mut bytes = Vec::new();
-            for g in run {
-                match face {
-                    Face::Std(_) => bytes.push(g.code as u8),
-                    Face::Embedded(_) => bytes.extend(g.code.to_be_bytes()),
-                }
-                // Shaping can change an advance (kerning, joining forms);
-                // TJ moves the next glyph to where shaping put it.
-                let adjust = (g.nominal - g.width) * 1000.0 / size;
-                if adjust.abs() > 0.01 {
-                    array.push(Object::String(std::mem::take(&mut bytes), format));
-                    array.push(Object::Real(f64::from(adjust)));
-                }
+            if let Face::Std(_) = face {
+                let bytes = run.iter().map(|g| g.code as u8).collect();
+                let text = Object::String(bytes, StringFormat::Literal);
+                ops.push(Operation::new("TJ", vec![Object::Array(vec![text])]));
+                continue;
             }
-            if !bytes.is_empty() {
-                array.push(Object::String(bytes, format));
-            }
-            ops.push(Operation::new("TJ", vec![Object::Array(array)]));
+            let em = 1000.0 / size;
+            let glyphs = run.iter().map(|g| pdf_fonts::Shaped {
+                code: g.code,
+                advance: g.width * em,
+                nominal: g.nominal * em,
+                shift: (g.shift.0 * em, g.shift.1 * em),
+            });
+            pdf_fonts::show(glyphs, size, ops);
         }
         ops.push(Operation::new("ET", vec![]));
         if colour.is_some() {

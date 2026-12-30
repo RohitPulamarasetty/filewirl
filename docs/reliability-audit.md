@@ -35,6 +35,7 @@ Severity: Critical loses or exposes data, High stops ordinary work, Medium has a
 | [R25](#r25-compressing-to-a-size-took-fifty-attempts) | Image engine | Low | All | Fixed |
 | [R26](#r26-a-large-picture-could-not-become-an-icon) | Image engine | Low | All | Fixed |
 | [R27](#r27-a-slow-first-paint-was-reported-as-a-lost-file) | Tests | Low | Linux | Fixed |
+| [R28](#r28-text-in-indian-scripts-and-arabic-fell-apart) | Core, CLI | High | All | Fixed |
 
 ### R1 The result card is cut off
 
@@ -162,6 +163,17 @@ Without chosen sizes, a picture over 256 pixels was refused by the command line.
 ### R27 A slow first paint was reported as a lost file
 
 The GitHub check "Tool screens (normal)" failed on `c3871a3` with "dropped files do not appear" for Crop PDF. In about 200 timed drops on the same system the file was in the page within 212 ms each time. WebKit on Linux then sometimes blocked the page for over 2 seconds to paint, and the test's question from outside the page timed out. The time is measured inside the page now, with the same 2-second limit, and a drop that really is lost still fails.
+
+### R28 Text in Indian scripts and Arabic fell apart
+
+Repro: a document with a line of Telugu saved as PDF, `DRAFT తెలుగు` as a PDF watermark, or the same in an SVG. Four causes:
+
+- The font was chosen by its letters alone. Arial Unicode has the letters of Telugu and Bengali but not the rules that join them, and was often found first. A font must now have the rules too; one without them is used only if there is no other.
+- A line in two scripts was shaped by the rules of the first, and Arabic after Latin was drawn backwards. Lines are now split by direction and script.
+- Marks were drawn on the line instead of where the font places them.
+- One shape can stand for different letters, but its text was recorded once per font, so copying or searching a PDF gave wrong letters in seven of ten scripts tried. Each use has its own record now. Fonts with CFF outlines can't have this and keep one text for each shape.
+
+This covers documents saved as PDF, PDF watermarks, headers, page numbers, form fields and text placed on pages, labels under pictures, and SVG. Picture watermarks refused every script Filewirl's own font lacks; they use the computer's fonts now. Tests write 11 scripts to PDF and read them back, and compare shapes alone and beside Latin text. All 11 must run on macOS; elsewhere a script without an installed font is named and left out. An SVG that places letters one by one and mixes scripts is still shaped by its first script. Reading a PDF, a line that mixes Arabic or Hebrew with other text can come out in another word order, because a PDF records where words are, not how the line reads.
 
 ## Limits that stay
 

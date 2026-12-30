@@ -14,7 +14,7 @@ Reads JPEG, PNG, WebP, TIFF, BMP, ICO, GIF, SVG, AVIF, JPEG XL, JPEG 2000 and HE
 - Pictures are processed as 8-bit. HDR pictures are fitted to a standard screen, and print (CMYK) and Lab pictures become sRGB.
 - GIF output has at most 256 colours and no partial transparency. JPEG has no transparency, so you pick a background.
 - JPEG XL is written without loss.
-- SVG scripts never run, and an SVG that needs other files is refused. Characters missing from the bundled fonts use fonts installed on your computer.
+- SVG scripts never run, and an SVG that needs other files is refused. Characters missing from the bundled fonts use fonts installed on your computer. Text watermarks do the same, so they can look slightly different on another computer.
 - Limits follow the computer's memory: 268 megapixels and 2 GB per file with 4 GB of memory, 536 megapixels and 4 GB with 8 GB, and more above that. 65,535 pixels on a side. An SVG is drawn at up to 100 megapixels, and a GIF's canvas can have 200.
 
 Camera RAW, background removal and upscaling are not supported.
@@ -26,7 +26,7 @@ Merge, organise, split, extract, rotate, crop, resize, compress, sign, fill, red
 - A signature is a picture or typed name. It is not a certificate and doesn't prove who signed.
 - Redaction turns each marked page into a picture. Check the saved file before you share it.
 - Crop hides the margins without deleting what is in them.
-- Extracted text follows the order in the file, so columns and tables may come out mixed.
+- Extracted text follows the order in the file, so columns and tables may come out mixed. A line that mixes Arabic or Hebrew with other text may come out in another word order.
 - Read text in scans uses your system's recogniser and its languages. It is good with clean print and poor with handwriting. The Linux packages include Tesseract for English; install your distribution's for more languages.
 - Pages per sheet doesn't carry over links, bookmarks or form fields.
 - Repair saves the pages that can still be read. It can't bring back lost data.

@@ -8,11 +8,12 @@
 //! with Filewirl; a font whose licence forbids embedding or subsetting is never
 //! used. Text is shaped with rustybuzz, so joining scripts and combining marks
 //! are drawn correctly.
-use lopdf::{Document, Object, ObjectId, Stream, dictionary};
+use lopdf::{Document, Object, ObjectId, Stream, StringFormat, content::Operation, dictionary};
 use rustybuzz::ttf_parser;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 use subsetter::GlyphRemapper;
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 /// Look for a font in these families first, in this order, before searching
 /// every installed font. Covers the common fonts of macOS, Windows and Linux.
@@ -45,7 +46,23 @@ const SANS: &[&str] = &[
     "Noto Sans Devanagari",
     "Nirmala UI",
     "Kohinoor Bangla",
+    "Noto Sans Bengali",
     "Tamil Sangam MN",
+    "Noto Sans Tamil",
+    "Kohinoor Telugu",
+    "Noto Sans Telugu",
+    "Kohinoor Gujarati",
+    "Noto Sans Gujarati",
+    "Kannada Sangam MN",
+    "Noto Sans Kannada",
+    "Malayalam Sangam MN",
+    "Noto Sans Malayalam",
+    "Gurmukhi Sangam MN",
+    "Noto Sans Gurmukhi",
+    "Oriya Sangam MN",
+    "Noto Sans Oriya",
+    "Sinhala Sangam MN",
+    "Noto Sans Sinhala",
     "Thonburi",
     "Noto Sans Thai",
     "Tahoma",
@@ -77,13 +94,89 @@ pub(crate) struct Style {
     pub mono: bool,
 }
 
+/// Scripts whose letters change shape or place beside each other, with the
+/// names fonts give their rules. A font may list the letters without the
+/// rules, as Arial Unicode does for Telugu; its text falls apart.
+const JOINING: &[(std::ops::RangeInclusive<char>, &[&[u8; 4]])] = &[
+    ('\u{0600}'..='\u{06FF}', &[b"arab"]),
+    ('\u{0700}'..='\u{074F}', &[b"syrc"]),
+    ('\u{0750}'..='\u{077F}', &[b"arab"]),
+    ('\u{0900}'..='\u{097F}', &[b"deva", b"dev2"]),
+    ('\u{0980}'..='\u{09FF}', &[b"beng", b"bng2"]),
+    ('\u{0A00}'..='\u{0A7F}', &[b"guru", b"gur2"]),
+    ('\u{0A80}'..='\u{0AFF}', &[b"gujr", b"gjr2"]),
+    ('\u{0B00}'..='\u{0B7F}', &[b"orya", b"ory2"]),
+    ('\u{0B80}'..='\u{0BFF}', &[b"taml", b"tml2"]),
+    ('\u{0C00}'..='\u{0C7F}', &[b"telu", b"tel2"]),
+    ('\u{0C80}'..='\u{0CFF}', &[b"knda", b"knd2"]),
+    ('\u{0D00}'..='\u{0D7F}', &[b"mlym", b"mlm2"]),
+    ('\u{0D80}'..='\u{0DFF}', &[b"sinh"]),
+    ('\u{0F00}'..='\u{0FFF}', &[b"tibt"]),
+    ('\u{1000}'..='\u{109F}', &[b"mymr", b"mym2"]),
+    ('\u{1780}'..='\u{17FF}', &[b"khmr"]),
+];
+
 /// A shaped glyph in an embedded font.
+#[derive(Clone, Copy)]
 pub(crate) struct Shaped {
-    pub gid: u16,
+    /// What the page writes for it.
+    pub code: u16,
     /// The advance after shaping, in 1/1000 em.
     pub advance: f32,
     /// The advance the PDF's width table gives this glyph, in 1/1000 em.
     pub nominal: f32,
+    /// How far from its place on the line it is drawn, in 1/1000 em. Marks sit
+    /// above, below or before their letter this way.
+    pub shift: (f32, f32),
+}
+
+/// The operations that draw glyphs of the current font at `size`, each where
+/// shaping put it.
+pub(crate) fn show(glyphs: impl IntoIterator<Item = Shaped>, size: f32, ops: &mut Vec<Operation>) {
+    let mut array = Vec::new();
+    let mut bytes = Vec::new();
+    let mut rise = 0.;
+    let hex = |bytes: &mut Vec<u8>, array: &mut Vec<Object>| {
+        if !bytes.is_empty() {
+            array.push(Object::String(
+                std::mem::take(bytes),
+                StringFormat::Hexadecimal,
+            ));
+        }
+    };
+    let mut draw = |array: &mut Vec<Object>, rise: Option<f32>| {
+        if !array.is_empty() {
+            ops.push(Operation::new(
+                "TJ",
+                vec![Object::Array(std::mem::take(array))],
+            ));
+        }
+        if let Some(rise) = rise {
+            ops.push(Operation::new("Ts", vec![(rise * size / 1000.).into()]));
+        }
+    };
+    for g in glyphs {
+        let (dx, dy) = g.shift;
+        if (dy - rise).abs() > 0.01 {
+            hex(&mut bytes, &mut array);
+            draw(&mut array, Some(dy));
+            rise = dy;
+        }
+        if dx.abs() > 0.01 {
+            hex(&mut bytes, &mut array);
+            array.push(Object::Real(f64::from(-dx)));
+        }
+        bytes.extend(g.code.to_be_bytes());
+        // Shaping can change an advance (kerning, joining forms); the number
+        // moves the next glyph to where it belongs.
+        let adjust = g.nominal - g.advance + dx;
+        if adjust.abs() > 0.01 {
+            hex(&mut bytes, &mut array);
+            array.push(Object::Real(f64::from(adjust)));
+        }
+    }
+    hex(&mut bytes, &mut array);
+    draw(&mut array, (rise != 0.).then_some(0.));
 }
 
 struct Embedded {
@@ -91,8 +184,63 @@ struct Embedded {
     index: u32,
     postscript: String,
     remapper: GlyphRemapper,
-    widths: BTreeMap<u16, f32>,
+    /// Whether one glyph may have several codes. Fonts with CFF outlines name
+    /// their glyphs themselves, so there a code is the glyph.
+    aliases: bool,
+    /// The code for a glyph that stands for these letters. The same shape can
+    /// stand for different letters, and a reader copies text by the code.
+    codes: HashMap<(u16, String), u16>,
+    /// Glyph and width by code.
+    used: Vec<(u16, f32)>,
     unicode: BTreeMap<u16, String>,
+}
+
+impl Embedded {
+    fn code(&mut self, glyph: u16, text: String, width: f32) -> u16 {
+        if !self.aliases {
+            let code = self.remapper.remap(glyph);
+            if self.used.len() <= usize::from(code) {
+                self.used.resize(usize::from(code) + 1, (0, 0.));
+            }
+            self.used[usize::from(code)] = (code, width);
+            if !text.is_empty() {
+                self.unicode.entry(code).or_insert(text);
+            }
+            return code;
+        }
+        let gid = self.remapper.remap(glyph);
+        if let Some(code) = self.codes.get(&(gid, text.clone())) {
+            return *code;
+        }
+        let Ok(code) = u16::try_from(self.used.len()) else {
+            // Every code is taken: draw it right, whatever a copy then says.
+            let same = self.used.iter().position(|(g, _)| *g == gid);
+            return same.unwrap_or(0) as u16;
+        };
+        self.used.push((gid, width));
+        if !text.is_empty() {
+            self.unicode.insert(code, text.clone());
+        }
+        self.codes.insert((gid, text), code);
+        code
+    }
+}
+
+/// The letters each of `count` glyphs of one group stands for, so that reading
+/// them in order gives the text back. A glyph left without letters looks like
+/// a gap to a reader, so a vowel drawn in two parts is given as two.
+fn share(text: &str, count: usize) -> Vec<String> {
+    let mut letters: Vec<char> = text.chars().collect();
+    if letters.len() < count {
+        letters = text.nfd().collect();
+    }
+    // Joined letters are one shape, drawn before the marks that follow them.
+    let first = (letters.len() + 1).saturating_sub(count).max(1);
+    let first: String = letters.drain(..first.min(letters.len())).collect();
+    let mut shares = vec![first];
+    shares.extend(letters.into_iter().map(String::from));
+    shares.resize(count, String::new());
+    shares
 }
 
 /// Filewirl's own font, always available so Latin text can be stamped and
@@ -137,6 +285,148 @@ fn hidden(info: &fontdb::FaceInfo) -> bool {
         .any(|(name, _)| name.trim_start_matches('.').replace(' ', "") == "LastResort")
 }
 
+/// Which of `JOINING` a letter belongs to; `None` for all other characters.
+fn joining(c: char) -> Option<usize> {
+    JOINING.iter().position(|(letters, _)| letters.contains(&c))
+}
+
+pub(crate) fn joins(db: &fontdb::Database, id: fontdb::ID, text: &str) -> bool {
+    let mut needed: Vec<usize> = text.chars().filter_map(joining).collect();
+    needed.sort_unstable();
+    needed.dedup();
+    needed.is_empty()
+        || db
+            .with_face_data(id, |data, index| {
+                ttf_parser::Face::parse(data, index).is_ok_and(|face| {
+                    let tables = face.tables();
+                    let has = |name: &[u8; 4]| {
+                        tables.gsub.is_some_and(|rules| {
+                            let name = ttf_parser::Tag::from_bytes(name);
+                            rules.scripts.index(name).is_some()
+                        })
+                    };
+                    tables.morx.is_some()
+                        || needed.iter().all(|n| JOINING[*n].1.iter().any(|t| has(t)))
+                })
+            })
+            .unwrap_or(false)
+}
+
+/// The first other font with a letter for `c`, and with the rules for joining
+/// it to its neighbours if there is one.
+pub(crate) fn fallback(c: char, tried: &[fontdb::ID], db: &fontdb::Database) -> Option<fontdb::ID> {
+    let has = |face: &&fontdb::FaceInfo| {
+        !tried.contains(&face.id)
+            && !hidden(face)
+            && db.with_face_data(face.id, |data, index| {
+                ttf_parser::Face::parse(data, index).is_ok_and(|f| f.glyph_index(c).is_some())
+            }) == Some(true)
+    };
+    let mut first = None;
+    for face in db.faces().filter(has) {
+        if joins(db, face.id, c.encode_utf8(&mut [0; 4])) {
+            return Some(face.id);
+        }
+        first = first.or(Some(face.id));
+    }
+    first
+}
+
+/// A base character with its combining marks stays together.
+pub(crate) fn clusters(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (i, c) in text.char_indices() {
+        if i > 0 && !is_combining_mark(c) && !ignorable(c) {
+            out.push(&text[start..i]);
+            start = i;
+        }
+    }
+    if start < text.len() {
+        out.push(&text[start..]);
+    }
+    out
+}
+
+/// The stretches of `text` that read one way, in the order they are drawn
+/// from left to right, and whether each reads right to left.
+pub(crate) fn visual_runs(text: &str) -> Vec<(bool, &str)> {
+    let info = unicode_bidi::BidiInfo::new(text, None);
+    if !info.has_rtl() {
+        return vec![(false, text)];
+    }
+    let mut out = Vec::new();
+    for paragraph in &info.paragraphs {
+        let (levels, runs) = info.visual_runs(paragraph, paragraph.range.clone());
+        out.extend(
+            runs.into_iter()
+                .map(|run| (levels[run.start].is_rtl(), &text[run])),
+        );
+    }
+    out
+}
+
+/// `text` cut where one joining script gives way to another script. A font's
+/// rules are chosen by script, so each piece is shaped by itself.
+fn by_script(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let (mut start, mut current) = (0, None);
+    for (i, c) in text.char_indices() {
+        // Spaces, digits and marks belong to whatever is before them.
+        if !c.is_alphabetic() || is_combining_mark(c) || ignorable(c) {
+            continue;
+        }
+        let script = joining(c);
+        if current.is_some_and(|before| before != script) {
+            out.push(&text[start..i]);
+            start = i;
+        }
+        current = Some(script);
+    }
+    out.push(&text[start..]);
+    out
+}
+
+/// `text` with each stretch in a joining script set apart by invisible marks,
+/// if it also holds letters of another script. The SVG library shapes a line
+/// by its first script and starts again only where the direction may change.
+pub(crate) fn set_apart(text: &str) -> Option<String> {
+    let script = |c: char| joining(c).filter(|_| !is_rtl(c));
+    let mut kinds = text.chars().filter(|c| c.is_alphabetic()).map(script);
+    let first = kinds.next()?;
+    if kinds.all(|kind| kind == first) {
+        return None;
+    }
+    let mut out = String::with_capacity(text.len() + 24);
+    let mut done = 0;
+    while let Some((at, kind)) = text[done..]
+        .char_indices()
+        .find_map(|(i, c)| script(c).map(|kind| (done + i, kind)))
+    {
+        // Up to the last letter before another script or a character that
+        // may belong to the markup.
+        let mut end = at;
+        for (i, c) in text[at..].char_indices() {
+            if script(c) == Some(kind) || ignorable(c) {
+                end = at + i + c.len_utf8();
+            } else if c != ' ' {
+                break;
+            }
+        }
+        out.push_str(&text[done..at]);
+        out.push('\u{2066}');
+        out.push_str(&text[at..end]);
+        out.push('\u{2069}');
+        done = end;
+    }
+    out.push_str(&text[done..]);
+    Some(out)
+}
+
+pub(crate) fn is_rtl(c: char) -> bool {
+    matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}' | '\u{10800}'..='\u{10FFF}' | '\u{1E800}'..='\u{1EFFF}')
+}
+
 #[derive(Default)]
 pub(crate) struct Fonts {
     embedded: Vec<Embedded>,
@@ -146,6 +436,8 @@ pub(crate) struct Fonts {
     /// Faces the subsetter can't read.
     broken: std::collections::HashSet<fontdb::ID>,
     family: HashMap<(&'static str, Style), Option<fontdb::ID>>,
+    /// Filewirl's own font, once `own` has used it.
+    own: Option<usize>,
 }
 
 impl Fonts {
@@ -188,6 +480,37 @@ impl Fonts {
         .unwrap_or(false)
     }
 
+    /// Whether a face has the rules for joining the letters of `text`.
+    fn joins(id: fontdb::ID, text: &str) -> bool {
+        joins(system(), id, text)
+    }
+
+    /// `text` shaped with Filewirl's own font, if that has all its letters.
+    pub fn own(&mut self, text: &str) -> Option<crate::pdf_stamp::Line> {
+        let face = ttf_parser::Face::parse(BUNDLED, 0).ok()?;
+        if !text.chars().all(|c| face.glyph_index(c).is_some()) {
+            return None;
+        }
+        let font = match self.own {
+            Some(font) => font,
+            None => self.open(BUNDLED.to_vec(), 0)?,
+        };
+        self.own = Some(font);
+        let glyphs = self.shape(font, text);
+        Some(crate::pdf_stamp::Line {
+            width: glyphs.iter().map(|g| g.advance).sum(),
+            runs: vec![(font, glyphs)],
+        })
+    }
+
+    /// An embedded font's file, the face in it, and the glyph a code draws.
+    pub fn outline(&self, font: usize, code: u16) -> Option<(&[u8], u32, u16)> {
+        let e = &self.embedded[font];
+        let (gid, _) = *e.used.get(usize::from(code))?;
+        let glyph = e.remapper.remapped_gids().nth(usize::from(gid))?;
+        Some((&e.data, e.index, glyph))
+    }
+
     /// The installed face that draws all of `text` in `style`, preferring
     /// `current`, then fonts already embedded, then the usual fonts for each
     /// platform, then any installed font.
@@ -195,6 +518,7 @@ impl Fonts {
         if let Some(i) = current
             && let Some((&id, _)) = self.by_face.iter().find(|(_, v)| **v == i)
             && Self::covers(id, text)
+            && Self::joins(id, text)
         {
             return Some(i);
         }
@@ -214,32 +538,31 @@ impl Fonts {
             }
         }
         candidates.extend(embedded.iter().map(|(id, _)| *id));
+        let mut faces: Vec<&fontdb::FaceInfo> = system().faces().collect();
+        // Upright faces of the right weight first, so a stray italic isn't picked.
+        faces.sort_by_key(|f| {
+            (
+                f.style != fontdb::Style::Normal,
+                f.weight.0.abs_diff(if style.bold { 700 } else { 400 }),
+            )
+        });
+        candidates.extend(faces.into_iter().map(|f| f.id));
         let mut found = None;
+        // Letters that don't join are still better than none.
+        let mut apart = None;
         for id in candidates {
-            if Self::covers(id, text)
-                && let Some(i) = self.load(id)
-            {
+            if !Self::covers(id, text) {
+                continue;
+            }
+            if !Self::joins(id, text) {
+                apart = apart.or(Some(id));
+            } else if let Some(i) = self.load(id) {
                 found = Some((id, i));
                 break;
             }
         }
-        if found.is_none() {
-            let mut faces: Vec<&fontdb::FaceInfo> = system().faces().collect();
-            // Upright faces of the right weight first, so a stray italic isn't picked.
-            faces.sort_by_key(|f| {
-                (
-                    f.style != fontdb::Style::Normal,
-                    f.weight.0.abs_diff(if style.bold { 700 } else { 400 }),
-                )
-            });
-            for id in faces.into_iter().map(|f| f.id) {
-                if Self::covers(id, text)
-                    && let Some(i) = self.load(id)
-                {
-                    found = Some((id, i));
-                    break;
-                }
-            }
+        if let (None, Some(id)) = (found, apart) {
+            found = self.load(id).map(|i| (id, i));
         }
         self.covering.insert(key, found.map(|(id, _)| id));
         found.map(|(_, i)| i)
@@ -253,45 +576,75 @@ impl Fonts {
             return None;
         }
         let (data, index) = system().with_face_data(id, |data, index| (data.to_vec(), index))?;
-        // Text drawn with a font that then fails to embed would vanish.
-        if subsetter::subset(&data, index, &GlyphRemapper::new()).is_err() {
+        let Some(i) = self.open(data, index) else {
             self.broken.insert(id);
             return None;
-        }
-        let postscript = {
+        };
+        self.by_face.insert(id, i);
+        Some(i)
+    }
+
+    fn open(&mut self, data: Vec<u8>, index: u32) -> Option<usize> {
+        // Text drawn with a font that then fails to embed would vanish.
+        subsetter::subset(&data, index, &GlyphRemapper::new()).ok()?;
+        let (postscript, aliases) = {
             let face = ttf_parser::Face::parse(&data, index).ok()?;
-            face.names()
+            let name = face
+                .names()
                 .into_iter()
                 .find(|n| n.name_id == ttf_parser::name_id::POST_SCRIPT_NAME)
                 .and_then(|n| n.to_string())
                 .unwrap_or_else(|| "Font".into())
                 .chars()
                 .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
-                .collect::<String>()
+                .collect::<String>();
+            (name, face.tables().glyf.is_some())
         };
         self.embedded.push(Embedded {
             data,
             index,
             postscript,
             remapper: GlyphRemapper::new(),
-            widths: BTreeMap::new(),
+            aliases,
+            codes: HashMap::new(),
+            // Code 0 is the "no such letter" box.
+            used: vec![(0, 0.)],
             unicode: BTreeMap::new(),
         });
-        let i = self.embedded.len() - 1;
-        self.by_face.insert(id, i);
-        Some(i)
+        Some(self.embedded.len() - 1)
     }
 
     /// Shape `text` with embedded font `font`, recording the glyphs it uses.
     /// Glyphs come back in visual order (right to left scripts reversed).
     pub fn shape(&mut self, font: usize, text: &str) -> Vec<Shaped> {
         let e = &mut self.embedded[font];
-        let Some(face) = rustybuzz::Face::from_slice(&e.data, e.index) else {
+        let data = std::mem::take(&mut e.data);
+        let mut glyphs = Vec::new();
+        for (backward, run) in visual_runs(text) {
+            let mut pieces = by_script(run);
+            if backward {
+                pieces.reverse();
+            }
+            for piece in pieces {
+                glyphs.extend(Self::shape_with(e, &data, piece, backward));
+            }
+        }
+        e.data = data;
+        glyphs
+    }
+
+    fn shape_with(e: &mut Embedded, data: &[u8], text: &str, backward: bool) -> Vec<Shaped> {
+        let Some(face) = rustybuzz::Face::from_slice(data, e.index) else {
             return Vec::new();
         };
         let upem = face.units_per_em().max(1) as f32;
         let mut buffer = rustybuzz::UnicodeBuffer::new();
         buffer.push_str(text);
+        buffer.set_direction(if backward {
+            rustybuzz::Direction::RightToLeft
+        } else {
+            rustybuzz::Direction::LeftToRight
+        });
         buffer.guess_segment_properties();
         let output = rustybuzz::shape(&face, &[], buffer);
         let infos = output.glyph_infos();
@@ -307,30 +660,37 @@ impl Fonts {
                 .unwrap_or(text.len());
             text.get(start..end).unwrap_or_default().to_owned()
         };
-        let mut seen_cluster = std::collections::HashSet::new();
-        let mut glyphs = Vec::with_capacity(infos.len());
-        for (info, pos) in infos.iter().zip(output.glyph_positions()) {
-            let old = info.glyph_id as u16;
-            let gid = e.remapper.remap(old);
-            let nominal = f32::from(
-                face.glyph_hor_advance(ttf_parser::GlyphId(old))
-                    .unwrap_or(0),
-            ) * 1000.0
-                / upem;
-            e.widths.insert(gid, nominal);
-            if seen_cluster.insert(info.cluster) {
-                let text = cluster_text(info.cluster as usize);
-                if !text.is_empty() {
-                    e.unicode.entry(gid).or_insert(text);
-                }
+        let mut letters: Vec<String> = Vec::with_capacity(infos.len());
+        for group in infos.chunk_by(|a, b| a.cluster == b.cluster) {
+            let text = cluster_text(group[0].cluster as usize);
+            if backward {
+                // Readers turn right-to-left text round themselves; within one
+                // letter and its marks they are not asked to.
+                letters.push(text);
+                letters.resize(letters.len() + group.len() - 1, String::new());
+            } else {
+                letters.extend(share(&text, group.len()));
             }
-            glyphs.push(Shaped {
-                gid,
-                advance: pos.x_advance as f32 * 1000.0 / upem,
-                nominal,
-            });
         }
-        glyphs
+        let scale = 1000.0 / upem;
+        infos
+            .iter()
+            .zip(output.glyph_positions())
+            .zip(letters)
+            .map(|((info, pos), text)| {
+                let old = info.glyph_id as u16;
+                let nominal = f32::from(
+                    face.glyph_hor_advance(ttf_parser::GlyphId(old))
+                        .unwrap_or(0),
+                ) * scale;
+                Shaped {
+                    code: e.code(old, text, nominal),
+                    advance: pos.x_advance as f32 * scale,
+                    nominal,
+                    shift: (pos.x_offset as f32 * scale, pos.y_offset as f32 * scale),
+                }
+            })
+            .collect()
     }
 
     /// The resource name of embedded font `i`.
@@ -422,8 +782,8 @@ fn embed(pdf: &mut Document, e: &Embedded) -> Option<ObjectId> {
         if cff { "FontFile3" } else { "FontFile2" } => file,
     });
     let mut widths = Vec::new();
-    for (gid, w) in &e.widths {
-        widths.push(Object::Integer(i64::from(*gid)));
+    for (code, (_, w)) in e.used.iter().enumerate() {
+        widths.push(Object::Integer(code as i64));
         widths.push(Object::Array(vec![Object::Real(f64::from(w.round()))]));
     }
     let mut cid = dictionary! {
@@ -440,7 +800,10 @@ fn embed(pdf: &mut Document, e: &Embedded) -> Option<ObjectId> {
         "W" => widths,
     };
     if !cff {
-        cid.set("CIDToGIDMap", "Identity");
+        let glyphs = e.used.iter().flat_map(|(gid, _)| gid.to_be_bytes());
+        let mut map = Stream::new(dictionary! {}, glyphs.collect());
+        let _ = map.compress();
+        cid.set("CIDToGIDMap", pdf.add_object(map));
     }
     let cid = pdf.add_object(cid);
     let mut cmap = Stream::new(dictionary! {}, to_unicode(e));
@@ -491,5 +854,136 @@ mod tests {
                 .faces()
                 .any(|f| { f.families.iter().any(|(n, _)| n.contains("Filewirl")) })
         );
+    }
+
+    #[test]
+    fn every_glyph_of_a_group_is_given_letters() {
+        assert_eq!(share("ab", 1), ["ab"]);
+        assert_eq!(share("ab", 2), ["a", "b"]);
+        // Joined letters go with the first shape, the marks with the rest.
+        assert_eq!(share("abc", 2), ["ab", "c"]);
+        assert_eq!(share("a", 3), ["a", "", ""]);
+        // Tamil "o" is drawn on both sides of its letter.
+        assert_eq!(
+            share("\u{0B95}\u{0BCA}", 3),
+            ["\u{0B95}", "\u{0BC6}", "\u{0BBE}"]
+        );
+    }
+
+    /// Text in joining scripts must be drawn with a font that has the rules
+    /// for them, and must read back from the PDF as it was written.
+    #[test]
+    fn joining_scripts_keep_their_letters() {
+        let dir = tempfile::tempdir().unwrap();
+        let style = Style {
+            bold: false,
+            italic: false,
+            mono: false,
+        };
+        let mut checked = 0;
+        for (name, text) in [
+            ("hindi", "नमस्ते दुनिया, यह एक परीक्षा है। क्षत्रिय"),
+            ("telugu", "తెలుగు పరీక్ష వాక్యం"),
+            ("tamil", "தமிழ் சோதனை வாக்கியம்"),
+            ("bengali", "বাংলা পরীক্ষা বাক্য"),
+            ("gujarati", "ગુજરાતી પરીક્ષા વાક્ય"),
+            ("kannada", "ಕನ್ನಡ ಪರೀಕ್ಷೆ ವಾಕ್ಯ"),
+            ("malayalam", "മലയാളം പരീക്ഷ വാക്യം"),
+            ("punjabi", "ਪੰਜਾਬੀ ਪ੍ਰੀਖਿਆ ਵਾਕ"),
+            ("thai", "สวัสดีชาวโลก"),
+            ("arabic", "مرحبا بالعالم هذا اختبار"),
+            ("hebrew", "שלום עולם"),
+        ] {
+            let words: Vec<&str> = text.split(' ').collect();
+            let able = system().faces().any(|f| {
+                words
+                    .iter()
+                    .all(|w| Fonts::covers(f.id, w) && Fonts::joins(f.id, w))
+            });
+            if !able {
+                eprintln!("{name}: no installed font has its rules");
+                continue;
+            }
+            for word in &words {
+                let mut fonts = Fonts::default();
+                let font = fonts.find(word, style, None).unwrap();
+                let (id, _) = fonts.by_face.iter().find(|(_, v)| **v == font).unwrap();
+                assert!(Fonts::joins(*id, word), "{name}: {word}");
+            }
+            let source = dir.path().join(format!("{name}.txt"));
+            std::fs::write(&source, text).unwrap();
+            let convert = |tool: &str, input: std::path::PathBuf, to: &str| {
+                let options = crate::files::FileToolOptions {
+                    to: Some(to.into()),
+                    ..Default::default()
+                };
+                let request = crate::files::tests_support::request(tool, vec![input], options);
+                let done = crate::files::tests_support::run(&request).unwrap();
+                done.outputs[0].path.clone()
+            };
+            let pdf = convert("document-convert", source, "pdf");
+            let back = std::fs::read_to_string(convert("pdf-text", pdf, "txt")).unwrap();
+            assert!(back.contains(text), "{name}: {back:?}");
+            checked += 1;
+        }
+        if cfg!(target_os = "macos") {
+            assert_eq!(checked, 11);
+        }
+    }
+
+    #[test]
+    fn a_line_in_two_scripts_is_shaped_in_pieces() {
+        assert_eq!(by_script("DRAFT 1"), ["DRAFT 1"]);
+        assert_eq!(
+            by_script("DRAFT తెలుగు 12 ok"),
+            ["DRAFT ", "తెలుగు 12 ", "ok"]
+        );
+        assert_eq!(visual_runs("DRAFT తెలుగు"), [(false, "DRAFT తెలుగు")]);
+        assert_eq!(
+            visual_runs("Draft مرحبا بك 12"),
+            [(false, "Draft "), (false, "12"), (true, "مرحبا بك ")]
+        );
+    }
+
+    #[test]
+    fn scripts_are_set_apart_without_touching_the_markup() {
+        assert_eq!(set_apart("DRAFT 1"), None);
+        assert_eq!(set_apart("తెలుగు 12 పరీక్ష"), None);
+        assert_eq!(set_apart("Draft مرحبا"), None);
+        assert_eq!(
+            set_apart("A తెలుగు పరీక్ష &amp; హ b").as_deref(),
+            Some("A \u{2066}తెలుగు పరీక్ష\u{2069} &amp; \u{2066}హ\u{2069} b")
+        );
+    }
+
+    /// The same words must get the same shapes beside another script.
+    #[test]
+    fn mixed_lines_keep_their_shapes() {
+        for (word, before) in [("తెలుగు", "DRAFT "), ("क्षत्रिय", "No. "), ("مرحبا", "Draft ")]
+        {
+            let text = format!("{before}{word}");
+            let glyphs = |text: &str| -> Option<Vec<u16>> {
+                let mut fonts = Fonts::default();
+                let mut found = None;
+                let font = system().faces().find_map(|f| {
+                    (Fonts::covers(f.id, before.trim())
+                        && Fonts::covers(f.id, word)
+                        && Fonts::joins(f.id, word))
+                    .then(|| fonts.load(f.id))
+                    .flatten()
+                })?;
+                for g in fonts.shape(font, text) {
+                    found
+                        .get_or_insert_with(Vec::new)
+                        .push(fonts.outline(font, g.code)?.2);
+                }
+                found
+            };
+            let (Some(alone), Some(mixed)) = (glyphs(word), glyphs(&text)) else {
+                assert_ne!(std::env::consts::OS, "macos", "{word}");
+                continue;
+            };
+            assert!(mixed.ends_with(&alone), "{text}: {mixed:?} {alone:?}");
+        }
     }
 }

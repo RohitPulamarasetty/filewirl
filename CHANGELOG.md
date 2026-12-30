@@ -19,6 +19,7 @@ The published release is 1.2.0. Builds of this source are 1.3.0 release candidat
 - A large picture saved as ICO from the command line becomes an icon of 16, 32, 48 and 256 pixels. It was refused.
 - GIFs can have up to 65,535 frames. It was 200.
 - PDF pages can be saved as pictures of up to 200 million pixels, enough for an A0 poster at 300 ppi, and all pages of a PDF at once.
+- A picture watermark can be in any script the computer has a font for, such as Telugu, Arabic or Chinese.
 - A picture of any size and format the image tools read can be placed in a PDF. A very long one is made to fit.
 - A selection can hold 10,000 files instead of 1,000, and Verify a file takes as many instead of 100.
 - A file is read by its contents, so a picture with the wrong extension opens.
@@ -31,6 +32,7 @@ The published release is 1.2.0. Builds of this source are 1.3.0 release candidat
 - BigTIFF files were refused, and transparency in CMYK and Lab TIFFs was lost. TIFFs saved with transparency now say so, which some programs need.
 - JPGs longer than 65,500 pixels were written although almost no program opens them. The message names the limit and what to use instead.
 - Converting a document to PDF left out the colour profile of its pictures, so photos from recent phones looked dull.
+- Text in Telugu, Bengali and other joining scripts could fall apart in PDFs, PDF watermarks and SVGs, and Arabic beside Latin text in a watermark was drawn backwards. Copying such text from a PDF Filewirl made gave wrong letters.
 - A GIF with a frame partly outside its canvas, or without its last byte, was refused.
 - Damaged photo details no longer stop a picture from being converted. They are left out, and the result says so.
 - A CSV that starts with Excel's `sep=;` line is read with that separator, and the line is no longer a row of the table.
