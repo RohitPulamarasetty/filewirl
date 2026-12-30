@@ -518,7 +518,7 @@ impl VideoReader {
                 _ if width.min(height) >= 720 => "bt709",
                 _ => "bt601",
             };
-            // Only planes straight from the decoder keep the file's range.
+            // For packed rows the caller goes by what the file says.
             let full_range = layout != Layout::Yuy2 && told(&MF_MT_VIDEO_NOMINAL_RANGE) == Some(1);
             // The stride may be negative (bottom-up); YUV pictures are top-down.
             let stride = current
