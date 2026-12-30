@@ -611,7 +611,10 @@ fn heic_output_keeps_flat_colours() {
             let (x, y) = (i as u32 % 4 * 64 + 16, i as u32 / 4 * 64 + 16);
             let patch = back.view(x, y, 32, 32).to_image();
             let shift = [0, 1, 2].map(|c| {
-                patch.pixels().map(|p| f64::from(p.0[c]) - f64::from(colour[c])).sum::<f64>()
+                patch
+                    .pixels()
+                    .map(|p| f64::from(p.0[c]) - f64::from(colour[c]))
+                    .sum::<f64>()
                     / 1024.0
             });
             println!("HEIC quality {quality}, {colour:?}: {shift:.2?}");
