@@ -708,11 +708,12 @@
   if (left) comeBack(left);
   onDestroy(() => {
     clearTimeout(timer);
-    if (startOver) memory.delete(place);
-    else memory.set(place, leave());
+    if (!startOver) memory.set(place, leave());
   });
   function reset() {
     startOver = true;
+    // Now, not when this editor closes: the new one opens before that and would find it.
+    memory.delete(place);
     onreset();
   }
   const rangeProblem = (text: string) => typeof parseRanges(text, count) === "string";
