@@ -43,6 +43,12 @@ CI runs `cargo audit` and `cargo deny` on both lockfiles, and `npm audit`, on de
 - **How it was checked:** a small test program sent one message with an unknown header field, and one with an unknown flag, to a service built with each version. With 5.19.0 the service answered nothing more. With 5.19.1 it answered every call.
 - **Scanners:** the advisory database lists 5.19.1 as patched since [advisory-db#3841](https://github.com/rustsec/advisory-db/pull/3841). Nothing is ignored for it, and `deny.toml` refuses older versions.
 
+### zbus and zvariant on Linux: RUSTSEC-2026-0740 and 0741
+
+- **What it is:** a program on the same computer that may send Filewirl D-Bus messages could cut it off from the session bus or make it use a lot of memory. The advisories name no access to files. Both are rated medium, 5.5.
+- **Who has it:** Filewirl for Linux up to 1.1.1. macOS and Windows don't contain these libraries.
+- **The fix:** `zbus` 5.19.2 and 6.10.0, and `zvariant` 5.15.2. The next release has them. Filewirl itself was not tried with such messages; this rests on the advisories.
+
 Inline styles are allowed in the content policies of Studio and the website. Scripts are not.
 
 ## Fuzzing
