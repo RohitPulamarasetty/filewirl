@@ -18,13 +18,15 @@
     settings: Record<string, unknown> | null;
   };
   export type HistoryView = { enabled: boolean; retention_days: number; available: boolean; set_aside?: number; entries: HistoryEntry[] };
+  /** What was searched, filtered and opened, kept while other pages are shown. Nothing is written to disk. */
+  const kept = { query: "", operation: "all", category: "all", period: "all", status: "all", selectedId: null as string | null };
 </script>
 
 <script lang="ts">
   import { noSaving } from "./savings";
   import { explain } from "./errors";
   import { invoke } from "@tauri-apps/api/core";
-  import { tick } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import toolRegistry from "./toolRegistry.json";
@@ -44,13 +46,14 @@
   let view = $state<HistoryView | null>(null);
   /** Why a change was refused stays until the next one; reading the list again does not clear it. */
   let error = $state(""), loadError = $state("");
-  let query = $state("");
-  let operation = $state("all");
+  let query = $state(kept.query);
+  let operation = $state(kept.operation);
   let confirmClear = $state(false);
-  let category = $state("all");
-  let period = $state("all");
-  let status = $state("all");
-  let selectedId = $state<string | null>(null);
+  let category = $state(kept.category);
+  let period = $state(kept.period);
+  let status = $state(kept.status);
+  let selectedId = $state<string | null>(kept.selectedId);
+  onDestroy(() => Object.assign(kept, { query, operation, category, period, status, selectedId }));
   const uid = $props.id();
 
   async function load() {

@@ -14,6 +14,7 @@ The published release is 1.1.1. Builds of this source are 1.2.0 release candidat
 ### Fixed
 - Every tool keeps its settings while you look at another page or tool. Opening Settings, History, Home or another tool and coming back reset them in 78 of the 89 tools. Passwords are still forgotten when you leave for another tool.
 - About: scrolling to the end no longer moves the page behind it.
+- History keeps its search and filters while you look at another page.
 - A problem reported by an image tool no longer shows on the History page.
 
 ### Security

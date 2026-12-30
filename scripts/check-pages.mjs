@@ -67,6 +67,13 @@ try {
         return [...document.querySelectorAll("main article, main li, main [role=alert], main section[aria-label]")].filter((e) => e.checkVisibility() && !e.contains(tiles) && e.getBoundingClientRect().top < top).map((e) => e.textContent.trim().slice(0, 60));
       });
       assert.deepEqual(first, [], `${where}: shown above the totals`);
+      // What was searched for is still there after a look at another page.
+      const search = page.getByPlaceholder("Search by tool, format or file name");
+      await search.fill("kept");
+      await sidebar(page, "Settings");
+      await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+      await sidebar(page, "History");
+      await soon(() => search.inputValue(), "kept", `${where}: the search was forgotten`);
     } else {
       await made.waitFor();
       await made.getByRole("button", { name: /^Show .+ in folder$/ }).first().click();
