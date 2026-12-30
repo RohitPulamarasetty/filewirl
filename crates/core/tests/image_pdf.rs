@@ -274,7 +274,6 @@ fn a_file_with_several_pages_is_named_when_only_its_first_is_used() {
             .write_image::<tiff::encoder::colortype::Gray8>(8, 8, &[shade; 64])
             .unwrap();
     }
-    drop(writer);
     let none = Cancellation::default();
     let inputs = vec![plain, pages.clone()];
     let pdf = images_to_pdf(&request(&inputs), &none, &|_| {}).unwrap();
