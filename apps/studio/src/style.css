@@ -955,7 +955,11 @@ input[type="checkbox"],input[type="radio"] { accent-color:var(--accent);width:15
 .about-creator a { color: var(--fw-accent); font-weight: 700; }
 .about-notes { margin-top: 10px; font-size: 13px; }
 .about-notes summary { cursor: pointer; font-weight: 600; }
-.about-notes pre { max-height: 180px; overflow: auto; margin: 8px 0 0; white-space: pre-wrap; font-family: inherit; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.notes-body { max-height: 220px; overflow: auto; overscroll-behavior: contain; margin: 8px 0 0; padding-right: 8px; font-size: 13px; line-height: 1.5; color: var(--muted); text-align: left; }
+.notes-body h4 { margin: 12px 0 4px; font-size: 13px; color: var(--ink); }
+.notes-body p { margin: 0 0 6px; }
+.notes-body ul { margin: 0; padding-left: 18px; list-style: disc; }
+.notes-body li { margin: 0 0 4px; }
 .about-points { font-size: 13px; }
 .about-points li::before { color: var(--fw-accent); font-weight: 700; }
 .link-button { border: 0; background: none; padding: 0; color: var(--fw-accent); font: inherit; font-weight: 600; cursor: pointer; }

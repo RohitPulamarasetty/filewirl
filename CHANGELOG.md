@@ -19,6 +19,7 @@ The published release is 1.1.1. Builds of this source are 1.2.0 release candidat
 - Verify a file and Extract GIF frames ignored files dropped on them.
 - One damaged picture no longer refuses the whole group. The others open and the damaged one is named.
 - Files added on the Archives page stay there, ready to pack.
+- What's new, under Updates, shows headings and lists instead of raw text.
 - About: scrolling to the end no longer moves the page behind it.
 - History keeps its search and filters while you look at another page.
 - A problem reported by an image tool no longer shows on the History page.
