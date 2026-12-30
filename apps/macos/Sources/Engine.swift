@@ -8,6 +8,7 @@ struct ImageInfo: Decodable, Sendable {
   let hasAlpha: Bool
   let hasIccProfile: Bool
   let colourEditable: Bool
+  var animated: Bool? = nil
 }
 struct ConvertedFile: Decodable, Sendable {
   let input: String
@@ -273,7 +274,14 @@ struct Engine {
     _ request: Data, inputs: [URL], active: ActiveProcess,
     onEvent: @escaping @Sendable (WorkerEvent) -> Void
   ) async throws -> ConvertedFile {
-    struct Completed: Decodable { let output: String; let bytes: UInt64; let sourceBytes: UInt64? }
+    struct Completed: Decodable {
+      let output: String
+      let bytes: UInt64
+      let sourceBytes: UInt64?
+      /// Pictures call them notices, PDF tools notes.
+      let notices: [String]?
+      let notes: [String]?
+    }
     struct Event: Decodable { let event: String?; let result: Completed? }
     let data = try await run(arguments: ["worker"], input: request, active: active, onEvent: onEvent)
     for line in data.split(separator: 10).reversed() {
@@ -286,7 +294,7 @@ struct Engine {
         return ConvertedFile(
           input: inputs.first?.path ?? "", output: result.output,
           inputBytes: result.sourceBytes.flatMap { $0 > 0 ? $0 : nil } ?? measured,
-          outputBytes: result.bytes, width: 0, height: 0)
+          outputBytes: result.bytes, width: 0, height: 0, notices: result.notices ?? result.notes)
       }
     }
     throw EngineFailure.message("The document could not be verified.")
