@@ -33,7 +33,14 @@ const history = (enabled) => {
     : command === "reveal_result" ? Promise.reject("The file is no longer there.")
     : real(command, args);
 };
-const sidebar = (page, name) => page.locator("nav, aside").getByRole("button", { name }).first().click();
+/** A plain click with the mouse. The test tool's own click first scrolls the page to the button. */
+const sidebar = async (page, name) => {
+  const button = page.locator("nav, aside").getByRole("button", { name }).first();
+  // On a low window the list in the sidebar scrolls by itself.
+  await button.evaluate((b) => { const list = b.closest(".rail-nav"); if (list) list.scrollTop = b.offsetTop; });
+  const box = await button.boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+};
 
 try {
   await Promise.all([[1160, 752], [1440, 900], [860, 620]].flatMap((size) => [true, false].map(async (enabled) => {
