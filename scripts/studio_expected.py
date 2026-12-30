@@ -181,7 +181,7 @@ EXPECTED = [
     ("video-frames", r"^Size = Up to (720p|1080p)", "same file", "never enlarged: the film is 540 lines high; 480 and below shrink it"),
     ("video-convert|video-merge", r"^Frame rate = 24", "same file", "the film has this rate; the system encoder's size can differ by a few bytes between runs", None),
     ("video-convert", r"^Crop the picture", "same file", SAME_START + "; macOS' encoder may write other bytes for it", None),
-    ("video-convert", r"^(Aspect ratio / 16:9|Fit by / Adding black bars.*<Aspect ratio / 16:9)", "same file", "the film has this shape"),
+    ("video-convert", r"^(Aspect ratio / 16:9|Fit by / Adding black bars.*<Aspect ratio / 16:9)", "same file", "the film has this shape; macOS' encoder wrote other bytes in 1 of 60 runs, with the same pictures (49.5 dB)", None),
     ("video-convert", r"^(Common sizes / 100? MB|Largest size unit / KB)", "same file", "the film is smaller than that at its best quality", None),
     ("video-convert", r"^Resolution = Up to 480p <.*GIF", "same file", "a GIF starts at this size", "Darwin"),
     ("video-convert", r"^Quality = (720p|540p) \(H.264\)", "same file", "the film is 540 lines high: it is not enlarged, and 540 is its own size", "Darwin"),

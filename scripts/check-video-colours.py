@@ -144,8 +144,8 @@ def check(item):
         if run.returncode or not made:
             said = (run.stdout + run.stderr).strip().splitlines()[-1:]
             said = said[0] if said else "nothing was made"
-            # No decoder or encoder on this system, or a GIF where a tool takes films only.
-            fits = "codec_unavailable" in said or "Install FFmpeg" in said or name.startswith("gif")
+            # No decoder or encoder on this system.
+            fits = "codec_unavailable" in said or "Install FFmpeg" in said
             return "skipped" if fits else "FAIL", label, said[-230:]
         try:
             kind, found = patches(made[0])
