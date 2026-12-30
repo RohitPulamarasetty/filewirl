@@ -193,14 +193,16 @@ The file check counted any refusal of MPEG-4 as a codec the system lacks, so it 
 
 ### R31 Videos changed colour
 
-54 of 176 combinations of film and tool changed strong colours by about 30 of 255, such as a green of 191 to 160 or 224.
+A film stores its colours by one of two rules, and a label says which. Filewirl didn't say which rule it read or wrote, so strong colours moved by 20 to 50 of 255: a green of 191 became 160 or 224.
 
-- On a Mac without FFmpeg: every MP4, MOV and M4V that was cropped, turned, flipped, reshaped or joined, or made from WebM, MKV or a GIF. Apple's converter takes the movie Filewirl hands it for BT.709, whatever its label says, and it held BT.601.
-- Everywhere: JPG frames of HD films in BT.709; GIFs, frames and smaller sizes of HD films without a colour label; and HD GIFs saved as WebM.
+- macOS without FFmpeg: every MP4, MOV and M4V that was cropped, turned, flipped, reshaped or joined, or made from WebM, MKV or a GIF. Apple's converter was handed BT.601 and took it for BT.709. macOS 15 and 26 also shift the colours of a film whose label isn't complete.
+- Windows: MP4 and MOV files had no label, because Windows' encoder writes none, and some held the full brightness range that players don't expect there. H.264 films recorded in full range came out too bright in every tool.
+- Every system: JPG frames of HD films in BT.709; GIFs, frames and smaller sizes of HD films without a label; and HD GIFs saved as WebM.
+- With an older FFmpeg installed: joined films and films without a label, because its `scale` filter doesn't label what it makes.
 
-No step said which colour rules a film came with or left with. One module (`video_colour.rs`) now says both for conversions, joins, splits, frames and previews. A film without a label is read as players read it: BT.709 for HD, BT.601 for the rest.
+One module (`video_colour.rs`) now says both rules for conversions, joins, splits, frames and previews. A film without a label is read as players read it: BT.709 for HD, BT.601 for the rest.
 
-`scripts/check-video-colours.py` writes 16 films and GIFs with known colours, runs them through the video tools and reads each result by the rules it declares. The largest difference is now 7. It runs on all three systems, with and without FFmpeg.
+`scripts/check-video-colours.py` writes 16 films and GIFs with known colours, runs them through the video tools in 176 combinations and reads each result by the rules it declares. A difference over 10 of 255 fails. It runs on all three systems, with and without FFmpeg.
 
 ### R32 A sound video called damaged, or never finished, on a Mac
 

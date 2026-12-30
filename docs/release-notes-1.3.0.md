@@ -17,7 +17,7 @@ Version 1.3.0 opens files that earlier versions refused for their size, colours 
 
 - **Unpacking a `.gz` or `.tar.gz` made of several joined parts kept only the first part** and reported success. If you unpacked rotated logs with an earlier version, unpack them again.
 - Text in Indian scripts and Arabic could fall apart in PDFs, watermarks and SVGs, and copy as wrong letters. Picture watermarks now take these scripts too.
-- Videos keep their colours. On a Mac without FFmpeg, cropped, turned, reshaped and joined MP4 and MOV files had greens and purples visibly off, and so did JPG frames of HD videos on every system.
+- Videos keep their colours. On a Mac without FFmpeg and on Windows, many MP4 and MOV files had greens and purples visibly off or were too bright, and so were JPG frames of some HD videos on every system.
 - ZIP archives from Windows with files over 2 GB were called damaged. Archives over 64 GB were refused.
 - When a tool uses only the first page or frame of a file, the result says so.
 - CSV files with Excel's `sep=;` line, YAML with labels such as `!Ref`, and XML with a `<!DOCTYPE` line are read.
