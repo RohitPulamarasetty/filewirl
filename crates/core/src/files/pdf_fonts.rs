@@ -189,40 +189,49 @@ struct Embedded {
     aliases: bool,
     /// The code for a glyph that stands for these letters. The same shape can
     /// stand for different letters, and a reader copies text by the code.
-    codes: HashMap<(u16, String), u16>,
+    codes: HashMap<(u16, String, u32), u16>,
     /// Glyph and width by code.
     used: Vec<(u16, f32)>,
     unicode: BTreeMap<u16, String>,
 }
 
 impl Embedded {
-    fn code(&mut self, glyph: u16, text: String, width: f32) -> u16 {
-        if !self.aliases {
-            let code = self.remapper.remap(glyph);
-            if self.used.len() <= usize::from(code) {
-                self.used.resize(usize::from(code) + 1, (0, 0.));
-            }
-            self.used[usize::from(code)] = (code, width);
-            if !text.is_empty() {
-                self.unicode.entry(code).or_insert(text);
-            }
-            return code;
-        }
+    /// The code for a glyph and the width the PDF gives it. `width` is the
+    /// font's own and `advance` the room it takes here.
+    fn code(&mut self, glyph: u16, text: String, width: f32, advance: f32) -> (u16, f32) {
         let gid = self.remapper.remap(glyph);
-        if let Some(code) = self.codes.get(&(gid, text.clone())) {
-            return *code;
+        if !self.aliases {
+            if self.used.len() <= usize::from(gid) {
+                self.used.resize(usize::from(gid) + 1, (0, 0.));
+            }
+            self.used[usize::from(gid)] = (gid, width);
+            if !text.is_empty() {
+                self.unicode.entry(gid).or_insert(text);
+            }
+            return (gid, width);
+        }
+        // Some fonts call a mark 0 wide and give it room when it is used. With
+        // the font's width, readers take that room for a space.
+        let width = if advance - width > 100. {
+            advance
+        } else {
+            width
+        };
+        let key = (gid, text, width.to_bits());
+        if let Some(code) = self.codes.get(&key) {
+            return (*code, width);
         }
         let Ok(code) = u16::try_from(self.used.len()) else {
             // Every code is taken: draw it right, whatever a copy then says.
-            let same = self.used.iter().position(|(g, _)| *g == gid);
-            return same.unwrap_or(0) as u16;
+            let same = self.used.iter().position(|(g, _)| *g == gid).unwrap_or(0);
+            return (same as u16, self.used[same].1);
         };
         self.used.push((gid, width));
-        if !text.is_empty() {
-            self.unicode.insert(code, text.clone());
+        if !key.1.is_empty() {
+            self.unicode.insert(code, key.1.clone());
         }
-        self.codes.insert((gid, text), code);
-        code
+        self.codes.insert(key, code);
+        (code, width)
     }
 }
 
@@ -683,9 +692,11 @@ impl Fonts {
                     face.glyph_hor_advance(ttf_parser::GlyphId(old))
                         .unwrap_or(0),
                 ) * scale;
+                let advance = pos.x_advance as f32 * scale;
+                let (code, nominal) = e.code(old, text, nominal, advance);
                 Shaped {
-                    code: e.code(old, text, nominal),
-                    advance: pos.x_advance as f32 * scale,
+                    code,
+                    advance,
                     nominal,
                     shift: (pos.x_offset as f32 * scale, pos.y_offset as f32 * scale),
                 }
@@ -933,6 +944,22 @@ mod tests {
         if cfg!(target_os = "macos") || std::env::var_os("FILEWIRL_REQUIRE_FONTS").is_some() {
             assert_eq!(checked, 11);
         }
+    }
+
+    /// Nirmala UI on Windows calls the lower part of "క్య" 0 wide and gives it
+    /// 446 units; a PDF that says 0 reads as "క్య ం".
+    #[test]
+    fn room_given_to_a_mark_is_its_width_in_the_pdf() {
+        let mut fonts = Fonts::default();
+        let font = fonts.open(BUNDLED.to_vec(), 0).unwrap();
+        let e = &mut fonts.embedded[font];
+        let roomy = e.code(5, "a".into(), 0., 446.);
+        let usual = e.code(5, "a".into(), 0., 0.);
+        let kerned = e.code(5, "a".into(), 0., -20.);
+        assert_eq!((roomy.1, usual.1), (446., 0.));
+        assert_ne!(roomy.0, usual.0);
+        assert_eq!(usual, kerned);
+        assert_eq!(e.used[usize::from(roomy.0)].1, 446.);
     }
 
     #[test]
