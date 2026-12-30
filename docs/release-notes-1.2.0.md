@@ -6,6 +6,8 @@ Version 1.2.0 keeps your settings when you move around the app, gives every syst
 
 ### Changed
 
+- **Chosen files are at the top of every section page**, with a list, Clear and Add, as Images already had.
+- **Drop anything anywhere.** Files that belong to the open page are added; other types, folders and mixed groups go to the tools that open them.
 - **Wirl looks the same on macOS, Windows and Linux.** The numbers under the actions are gone; the keys 1 to 6 still work.
 - **The centre of the Mac's Wirl is new.** It shows the name of what you chose and explains the action under the pointer, and long text stays inside the circle.
 - **History starts with its totals**, and files from the current session appear once.
@@ -13,6 +15,8 @@ Version 1.2.0 keeps your settings when you move around the app, gives every syst
 ### Fixed
 
 - **Tools keep their settings.** Opening Settings, History or another tool and coming back reset the settings of most tools. Passwords are still forgotten when you leave for another tool.
+- Verify a file and Extract GIF frames ignored dropped files.
+- One damaged picture no longer stops a whole group from opening.
 - Scrolling to the end of About no longer moves the page behind it.
 - A problem reported by an image tool no longer shows on the History page.
 

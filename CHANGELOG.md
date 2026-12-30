@@ -7,12 +7,18 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 The published release is 1.1.1. Builds of this source are 1.2.0 release candidates until it is published.
 
 ### Changed
+- Every section page shows the chosen files at the top, as Images did: how many there are, a list to look through or take one off, **Clear** and **Add**.
+- Files dropped on a section page go to the tools that open them. Those that belong to the page are added; anything else, a folder or a mixed group is sorted as on Home. Dropping more images adds to the ones already open.
+- Verify a file has the same files bar as the other tools, so files can be added or removed one by one.
 - Wirl looks the same on macOS, Windows and Linux. The wheel on Windows and Linux takes the Mac's look and no longer draws a number under each action; the keys 1 to 6 still choose one.
 - The centre of the Mac's wheel is rebuilt. It keeps the name of what you chose, explains the action under the pointer below it, and measures its lines, so long names and explanations stay inside the circle.
 - History starts with its totals. Files made in the current session appear once, under Today; if History is off, they are listed on their own.
 
 ### Fixed
 - Every tool keeps its settings while you look at another page or tool. Opening Settings, History, Home or another tool and coming back reset them in 78 of the 89 tools. Passwords are still forgotten when you leave for another tool.
+- Verify a file and Extract GIF frames ignored files dropped on them.
+- One damaged picture no longer refuses the whole group. The others open and the damaged one is named.
+- Files added on the Archives page stay there, ready to pack.
 - About: scrolling to the end no longer moves the page behind it.
 - History keeps its search and filters while you look at another page.
 - A problem reported by an image tool no longer shows on the History page.
