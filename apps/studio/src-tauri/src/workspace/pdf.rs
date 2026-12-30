@@ -524,7 +524,14 @@ pub(super) fn subscribe_pdf_drop(state: State<'_, Workspace>, updates: Channel<P
     *state.pdf_drop_updates.lock().unwrap() = Some(updates);
 }
 #[tauri::command]
-pub(super) fn enable_pdf_drop(window: tauri::Window, state: State<'_, Workspace>, enabled: bool) {
+pub(super) fn enable_pdf_drop(
+    window: tauri::Window,
+    state: State<'_, Workspace>,
+    enabled: bool,
+    landing: Option<bool>,
+) {
+    // Files already sorted and waiting for this page are not sorted again.
+    state.pdf_drop_landing.store(false, Ordering::Release);
     state.pdf_drop_enabled.store(enabled, Ordering::Release);
     // PDFs dropped on Home arrive here once the PDF workspace is ready for them.
     let pending = take_waiting(enabled, &state.pdf_drop_updates, &state.pending_pdf_paths);
@@ -537,6 +544,9 @@ pub(super) fn enable_pdf_drop(window: tauri::Window, state: State<'_, Workspace>
             },
         );
     }
+    state
+        .pdf_drop_landing
+        .store(landing.unwrap_or(false), Ordering::Release);
 }
 
 /// Handles files dropped onto the window while the PDF workspace is open.
@@ -565,6 +575,14 @@ pub(super) fn pdf_drop(window: &tauri::Window, event: &tauri::DragDropEvent) -> 
             if state.inner.lock().unwrap().active.is_some()
                 || state.choosing.swap(true, Ordering::AcqRel)
             {
+                return true;
+            }
+            if state.pdf_drop_landing.load(Ordering::Acquire)
+                && !super::all_belong(paths, &["pdf".to_owned()])
+            {
+                state.choosing.store(false, Ordering::Release);
+                let _ = updates.send(PdfDropUpdate::Leave);
+                super::open_catalog(window.app_handle(), paths.clone());
                 return true;
             }
             if updates.send(PdfDropUpdate::Loading).is_err() {

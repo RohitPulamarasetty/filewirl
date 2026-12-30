@@ -145,7 +145,8 @@ async function payloads() {
     "base64",
   );
   const logo = { name: "logo.png", mimeType: "image/png", buffer: picture };
-  const advanced = () => settings().locator("summary", { hasText: "Advanced" }).click();
+  // A tool keeps Advanced as it was left, so it is only opened when it is closed.
+  const advanced = async () => { const part = settings().locator("summary", { hasText: "Advanced" }); if (!(await part.evaluate((s) => s.parentElement.open))) await part.click(); };
 
   // Sign and add: every kind of mark, drawn, typed and uploaded signatures.
   const signEditor = () => open("Sign and add to PDF");

@@ -7,7 +7,7 @@
 # (check-tool-screens.mjs); the website and release checks run on their
 # own, and the two decoder checks need fixtures as arguments. A check that
 # covers three browsers runs as three parts, and the
-# long image workspace and Reset checks as four each. FILEWIRL_CHECK_JOBS sets how many run at once
+# long image workspace and Reset checks as four each, and the one that leaves every tool as three. FILEWIRL_CHECK_JOBS sets how many run at once
 # (default 3, which suits a computer with 8 GB); FILEWIRL_CHECK_PART=1/2 runs every
 # second one. The app draws with WebKit on
 # macOS and Linux: run it again with FILEWIRL_TEST_BROWSER=webkit. Exits 1 when any check fails.
@@ -30,6 +30,7 @@ if [[ -n "${FILEWIRL_ANSWER_DELAY:-}" ]]; then export NODE_OPTIONS="${NODE_OPTIO
 for c in "$@"; do
   if [[ $c == check-image-workspace ]]; then printf '%s\n' "$c@1160@light" "$c@1160@dark" "$c@1050@light" "$c@1050@dark"
   elif [[ $c == check-reset ]]; then printf '%s\n' "$c%1-4" "$c%2-4" "$c%3-4" "$c%4-4"
+  elif [[ $c == check-visits ]]; then printf '%s\n' "$c%1-3" "$c%2-3" "$c%3-3"
   elif [[ -z "${FILEWIRL_TEST_BROWSER:-}" ]] && grep -q '\["chromium", "firefox", "webkit"\]' "scripts/$c.mjs"; then printf '%s\n' "$c:chromium" "$c:firefox" "$c:webkit"
   else echo "$c"; fi
 done | awk -v part="${FILEWIRL_CHECK_PART:-1/1}" 'BEGIN { split(part, p, "/") } NR % p[2] == p[1] % p[2]' | xargs -n 1 -P "${FILEWIRL_CHECK_JOBS:-3}" bash -c '

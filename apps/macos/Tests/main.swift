@@ -550,4 +550,43 @@ sleepers.forEach { $0.waitUntilExit() }
 check(sleepers.allSatisfy { $0.terminationReason == .uncaughtSignal }, "Cancelling stops every running check")
 check((try? several.install(Process())) == nil, "Nothing starts after cancelling")
 
+// The centre of the wheel keeps every word inside its circle, whatever was chosen.
+let pictures = ProcessInfo.processInfo.environment["FILEWIRL_SHOTS"]
+let chosenKinds: [(String, [ImageInfo], [PdfInfo], [FileInfo])] = [
+  ("photo", [info("jpeg")], [], []), ("mixed", [info("png"), info("jpeg"), info("svg")], [], []), ("svg", [info("svg")], [], []),
+  ("icon", [info("ico")], [], []), ("pdf", [], [PdfInfo(pages: 3, bytes: 9000)], []), ("pdfs", [], [PdfInfo(pages: 3, bytes: 1), PdfInfo(pages: 1, bytes: 1)], []),
+  ("damaged", [], [PdfInfo(pages: 0, bytes: 1, damaged: true)], []), ("document", [], [], [file("document", "docx")]), ("slides", [], [], [file("presentation", "pptx")]),
+  ("table", [], [], [file("spreadsheet", "csv")]), ("data", [], [], [file("data", "json")]), ("archive", [], [], [file("archive", "7z")]),
+  ("audio", [], [], [file("audio", "mp3")]), ("video", [], [], [file("video", "mov")]), ("subtitles", [], [], [file("document", "srt")]),
+]
+let longest = String(repeating: "Quarterly report for the harbour project ", count: 5) + "final.docx"
+var explained = 0
+for quality in WirlQuality.allCases {
+  for (label, images, documents, others) in chosenKinds {
+    let actions = WirlAction.wheel(
+      WirlAction.forSelection(images, pdfs: documents, files: others, studio: true, preferences: .init(quality: quality), mediaEngine: true), studio: true)
+    for (name, dragging) in [("a.png", false), (longest, false), ("Überraschung 日本語のファイル名 👩‍👩‍👧 long enough.jpeg", true)] {
+      let panel = WirlPanel(files: [URL(fileURLWithPath: "/tmp/\(name)")], actions: actions, dragging: true, requireShift: false, closable: !dragging) { _, _ in }
+      defer { panel.close() }
+      for index in [nil] + actions.indices.map(Optional.some) {
+        guard let (picture, hub) = panel.pictureForTesting(over: index) else { check(false, "The wheel is drawn"); continue }
+        let middle = NSPoint(x: hub.bounds.midX, y: hub.bounds.midY), radius = hub.bounds.width / 2
+        for part in hub.partsForTesting {
+          let corners = [(part.frame.minX, part.frame.minY), (part.frame.maxX, part.frame.minY), (part.frame.minX, part.frame.maxY), (part.frame.maxX, part.frame.maxY)]
+          let out = corners.map { hypot($0.0 - middle.x, $0.1 - middle.y) }.max()!
+          if out > radius { check(false, "\(label): \(part.name) “\(part.text.prefix(40))” reaches \(out) of \(radius)") }
+        }
+        if !hub.detailFitsForTesting { check(false, "\(label): “\(index.map { actions[$0].detail } ?? "")” is cut off") }
+        let stack = hub.partsForTesting.map(\.frame)
+        for (above, below) in zip(stack, stack.dropFirst()) where below.maxY > above.minY + 0.5 { check(false, "\(label): lines of the centre overlap") }
+        explained += 1
+        if let pictures, quality == .balanced, index == 1 || index == nil {
+          try picture.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(pictures)/mac-\(label)-\(name.count)-\(index ?? 9).png"))
+        }
+      }
+    }
+  }
+}
+check(explained > 1000, "Every explanation was measured in the centre (\(explained))")
+
 print("\(checks) native appearance, geometry, availability, gesture, cancellation, shortcuts and target-size checks passed")

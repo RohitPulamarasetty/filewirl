@@ -18,13 +18,15 @@
     settings: Record<string, unknown> | null;
   };
   export type HistoryView = { enabled: boolean; retention_days: number; available: boolean; set_aside?: number; entries: HistoryEntry[] };
+  /** What was searched, filtered and opened, kept while other pages are shown. Nothing is written to disk. */
+  const kept = { query: "", operation: "all", category: "all", period: "all", status: "all", selectedId: null as string | null };
 </script>
 
 <script lang="ts">
   import { noSaving } from "./savings";
   import { explain } from "./errors";
   import { invoke } from "@tauri-apps/api/core";
-  import { tick } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import OperationIcon from "./OperationIcon.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
   import toolRegistry from "./toolRegistry.json";
@@ -32,18 +34,26 @@
     version = 0,
     onrepeat,
     disabled = false,
-  } = $props<{ version?: number; onrepeat: (entry: HistoryEntry) => void; disabled?: boolean }>();
+    session = [],
+  } = $props<{
+    version?: number;
+    onrepeat: (entry: HistoryEntry) => void;
+    disabled?: boolean;
+    /** Copies made since Filewirl opened. Listed only while nothing is kept: kept work is under Today. */
+    session?: { id: string; name: string; bytes: number; width: number; height: number }[];
+  }>();
 
   let view = $state<HistoryView | null>(null);
   /** Why a change was refused stays until the next one; reading the list again does not clear it. */
   let error = $state(""), loadError = $state("");
-  let query = $state("");
-  let operation = $state("all");
+  let query = $state(kept.query);
+  let operation = $state(kept.operation);
   let confirmClear = $state(false);
-  let category = $state("all");
-  let period = $state("all");
-  let status = $state("all");
-  let selectedId = $state<string | null>(null);
+  let category = $state(kept.category);
+  let period = $state(kept.period);
+  let status = $state(kept.status);
+  let selectedId = $state<string | null>(kept.selectedId);
+  onDestroy(() => Object.assign(kept, { query, operation, category, period, status, selectedId }));
   const uid = $props.id();
 
   async function load() {
@@ -256,6 +266,22 @@
     </div>
   {/if}
   {#if error || loadError}<p class="error" role="alert">{error || loadError}</p>{/if}
+  {#if session.length && (loadError || (view && (!view.enabled || !view.available)))}
+    <section class="history-session" aria-label="Completed files">
+      <h2 class="history-day">This session</h2>
+      <ul class="history-list">
+        {#each session as result (result.id)}
+          <li class="history-entry">
+            <div class="history-row">
+              <OperationIcon kind="convert" size={32} />
+              <span class="history-main"><strong>{result.name}</strong><span class="history-meta">{result.width} × {result.height} · {size(result.bytes)} · separate copy</span></span>
+            </div>
+            <div class="history-quick"><button onclick={() => act("reveal_result", { id: result.id })} aria-label={`Show ${result.name} in folder`}>Show in folder</button></div>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
   {#if view && !view.entries.length}
     <div class="history-empty">
       <svg viewBox="0 0 20 20" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.4 10a6.6 6.6 0 1 0 1.9-4.7" /><path d="M3.2 3.6v3.2h3.2M10 6.6V10l2.4 1.6" /></svg>

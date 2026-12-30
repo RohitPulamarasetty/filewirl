@@ -110,7 +110,8 @@ try {
     return options;
   };
 
-  const advanced = () => settings.locator("summary", { hasText: "Advanced" }).click();
+  // A tool keeps Advanced as it was left, so it is only opened when it is closed.
+  const advanced = async () => { const part = settings.locator("summary", { hasText: "Advanced" }); if (!(await part.evaluate((s) => s.parentElement.open))) await part.click(); };
 
   // Merge and clean send the chosen format; the engine picks each delimiter.
   await open("Clean CSV", "csv");

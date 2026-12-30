@@ -31,17 +31,21 @@ const axe = async (page, where) => {
 };
 const noOverflow = async (page, where) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${where} overflows`);
 
+/** The newest real release notes: what people see under What’s new. */
+const VERSION = (await readFile(resolve(import.meta.dirname, "../VERSION"), "utf8")).trim();
+const NOTES = await readFile(resolve(import.meta.dirname, `../docs/release-notes-${VERSION}.md`), "utf8");
+
 /** One page with the native side answering as `scenario` says. */
 async function open(browser, { welcomed, mode, scenario = {}, width = 1280 }) {
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 820 : 900 }, reducedMotion: "reduce" });
-  await context.addInitScript(({ welcomed, mode, scenario }) => {
+  await context.addInitScript(({ welcomed, mode, scenario, NOTES }) => {
     // Only the first load of a page seeds storage; reloads keep what the app saved.
     if (!sessionStorage.getItem("seeded")) {
       sessionStorage.setItem("seeded", "1");
       if (welcomed) localStorage.setItem("filewirl-welcomed-v1", "yes");
       if (mode) localStorage.setItem("filewirl-update-mode", mode);
     }
-    const release = { tag: "v0.2.0", name: "Filewirl 0.2.0", published: "2026-12-20", prerelease: false, notes: "Faster PDF merging.\nFixes a crash on huge TIFFs.", installer: { name: "Filewirl-0.2.0.dmg", bytes: 41_200_000 } };
+    const release = { tag: "v0.2.0", name: "Filewirl 0.2.0", published: "2026-12-20", prerelease: false, notes: NOTES, installer: { name: "Filewirl-0.2.0.dmg", bytes: 41_200_000 } };
     let staged = scenario.staged ?? null;
     window.__calls = [];
     window.__TAURI_INTERNALS__ = {
@@ -75,7 +79,7 @@ async function open(browser, { welcomed, mode, scenario = {}, width = 1280 }) {
         return null;
       },
     };
-  }, { welcomed, mode, scenario });
+  }, { welcomed, mode, scenario, NOTES });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -174,7 +178,14 @@ try {
     assert.equal((await calls(page, "check_for_updates")).length, 0, "nothing is requested while updates are off");
     await pane(page).getByRole("button", { name: "Check for updates", exact: true }).click();
     await pane(page).getByText("Filewirl 0.2.0 is available").waitFor();
-    await pane(page).getByText("Faster PDF merging.").waitFor({ state: "attached" });
+    const notes = pane(page).locator(".about-notes");
+    await notes.locator("summary").click();
+    await notes.getByRole("heading", { name: "Fixed", exact: true }).waitFor();
+    assert.ok((await notes.getByRole("listitem").count()) > 3, "the notes have no list");
+    const shown = await notes.innerText();
+    assert.ok(!/\*\*|##|<!--|\]\(|\||Download|sha256/i.test(shown), `raw text in the notes: ${shown}`);
+    if (process.env.SHOT) await notes.screenshot({ path: process.env.SHOT });
+    await notes.locator("summary").click();
     await pane(page).getByRole("button", { name: "Download update", exact: true }).click();
     await pane(page).getByText("Version 0.2.0 is downloaded and verified.").waitFor();
     await soon(() => calls(page, "download_update"), [{ installOnQuit: false }]);

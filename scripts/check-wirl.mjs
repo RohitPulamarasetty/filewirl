@@ -125,9 +125,9 @@ try {
     assert.ok(labels.every((w) => w < 118), `a label is too wide: ${labels}`);
     assert.equal(await page.locator(".disc").evaluate((e) => getComputedStyle(e).animationName), "none", "reduced motion");
     await axe(page, `wirl ${theme}`);
-    // The packaged-app test (test-desktop-ui.py) opens Studio with the last number shown.
-    const keys = await page.locator(".seg .key").allTextContents();
-    assert.deepEqual(keys.map((k) => k.trim()), keys.map((_, i) => String(i + 1)));
+    // The number keys work without numbers on the wheel, as on a Mac; assistive tools are told of them.
+    assert.deepEqual(await page.locator(".seg text").allTextContents(), ["WebP", "Compress…", "JPEG", "More tools"]);
+    assert.deepEqual(await items.evaluateAll((l) => l.map((e) => e.getAttribute("aria-keyshortcuts"))), ["1", "2", "3", "4"]);
     await page.keyboard.press("5");
     assert.equal(await page.evaluate(() => window.__calls.some(([c]) => c === "wirl_run" || c === "wirl_open_studio")), false, "no fifth position");
     await page.keyboard.press("2");
@@ -174,7 +174,14 @@ try {
       const spans = await page.locator(".seg .shape").evaluateAll((list) => list.map((p) => p.getBBox().width * p.getBBox().height));
       assert.ok(spans.every((a) => a > 1000), "every wedge has area");
       if (n > 1) {
-        const dir = await page.locator(".seg .label").evaluateAll((list) => list.map((t) => { const b = t.getBBox(); return Math.atan2(b.x + b.width / 2 - 210, 210 - (b.y + b.height / 2)) * 180 / Math.PI; }));
+        // Icon and label are centred together, so their shared box is what is measured.
+        const dir = await page.locator(".seg:has(.label)").evaluateAll((list) => list.map((seg) => {
+          const svg = seg.ownerSVGElement.getBoundingClientRect(), k = 420 / svg.width;
+          const parts = [seg.querySelector(".glyph"), seg.querySelector(".label")].map((e) => e.getBoundingClientRect());
+          const left = Math.min(...parts.map((r) => r.left)), right = Math.max(...parts.map((r) => r.right));
+          const top = Math.min(...parts.map((r) => r.top)), bottom = Math.max(...parts.map((r) => r.bottom));
+          return Math.atan2(((left + right) / 2 - svg.left) * k - 210, 210 - ((top + bottom) / 2 - svg.top) * k) * 180 / Math.PI;
+        }));
         dir.forEach((deg, j) => {
           const want = (j * 360) / n, diff = Math.abs((((deg - want) % 360) + 540) % 360 - 180);
           assert.ok(diff < 4, `label ${j} of ${n} sits in the middle of its wedge (${deg.toFixed(1)} vs ${want})`);
@@ -427,7 +434,10 @@ try {
       await page.getByRole("button", { name: "View PDF tools" }).click();
     }
     const categoryName = handoff.pdfs ? "Selected PDFs" : handoff.others ? "Selected files" : "";
-    if (categoryName) await page.getByRole("list", { name: categoryName }).getByText(handoff.pdfs ? pdf.name : sheet.name, { exact: true }).waitFor();
+    if (categoryName) {
+      await page.locator(".selection-summary:visible").click();
+      await page.getByRole("list", { name: categoryName }).getByText(handoff.pdfs ? pdf.name : sheet.name, { exact: true }).waitFor();
+    }
     const catalog = page.getByRole("region", { name: "Available tools" });
     await catalog.getByRole("button", { name: tool, exact: true }).first().click();
     await page.getByRole("heading", { name: tool, exact: true, level: 1 }).waitFor();
@@ -448,7 +458,7 @@ try {
         window.__channels.handoff.onmessage(null);
       }, pdfHandoff);
       await page.getByRole("heading", { name: "PDF tools", exact: true, level: 1 }).waitFor();
-      await page.getByRole("list", { name: "Selected PDFs" }).getByText(pdf.name, { exact: true }).waitFor();
+      await page.locator(".selection-summary:visible").getByText(pdf.name, { exact: true }).waitFor();
       assert.equal(await page.getByText(photo.name, { exact: true }).filter({ visible: true }).count(), 0);
     }
     assert.deepEqual(errors, []);

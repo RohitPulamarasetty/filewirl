@@ -49,7 +49,9 @@
   import TopBar, { type Crumb } from "./shell/TopBar.svelte";
   import { applyScale, clampScale, isMac, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
-  import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
+  import PdfToolsWorkspace, { nothingChosen, type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
+  import SelectionBar, { type SelectedItem } from "./SelectionBar.svelte";
+  import SelectionList from "./SelectionList.svelte";
   import FilesWorkspace, { type FileSaveRecord } from "./FilesWorkspace.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ShowResult from "./workspace/ShowResult.svelte";
@@ -60,6 +62,7 @@
   import type { ManagerItem } from "./FileManager.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
   import { fileFamilies, familyForCategory, familyForIndex, imageInputs, percentSmaller } from "./files";
+  import { ToolMemory } from "./toolMemory";
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
   import { type Destination } from "./ToolSearch.svelte";
   import CommandPalette from "./CommandPalette.svelte";
@@ -159,7 +162,9 @@
   /** Documents, sheets, audio and other files chosen alongside images or PDFs. */
   let waitingFiles = $state(0);
   let filesArriving = $state(false);
-  let filesSelection = $state<{ name: string; format: string }[]>([]);
+  let filesSelection = $state<(SelectedItem & { format: string })[]>([]);
+  let filesPage = $state<{ problems: string[]; choosing: boolean }>({ problems: [], choosing: false });
+  let pdfWorkspace = $state<ReturnType<typeof PdfToolsWorkspace>>();
   let filesWorkspace = $state<ReturnType<typeof FilesWorkspace>>();
   /** Opens the file tools for files that came from Home or the file manager. */
   function openFiles() {
@@ -559,7 +564,7 @@
         new Set(iconSizeValues).size === iconSizeValues.length),
   );
   let targetEnabled = $state(false);
-  let targetKB = $state(100);
+  let targetKB = $state(100), targetUnit = $state<string>();
   let minQuality = $state(40);
   const targetSupported = $derived(
     format === "jpeg" || format === "avif" || (format === "webp" && webpCompression === "lossy"),
@@ -641,6 +646,7 @@
   }
   /** The expanded list on the Images page. The editor's Files panel lists the same files. */
   let selectionOpen = $state(false);
+  const chosenImages = $derived<SelectedItem[]>(files.map((f) => ({ id: f.id, name: f.name, kind: f.info.format.toUpperCase(), meta: `${f.info.format.toUpperCase()} · ${f.info.width} × ${f.info.height}${f.info.bytes ? ` · ${sizes(f.info.bytes)}` : ""}` })));
   function reorderFile(source: string, id: string) {
     if (busy || choosing || !source || source === id) return;
     const from = files.findIndex((f) => f.id === source),
@@ -668,8 +674,7 @@
     {const entry=toolRegistry.find(t=>t.id===id);const family=(filesView&&entry?.categories.includes(filesFamily.category)?filesFamily:undefined)??familyForCategory(entry?.category??"");if(family){waitingFiles=0;filesPreset=params?.format||params?.preset||params?.start!==undefined?{format:params?.format,preset:params?.preset,start:params?.start}:undefined;navigateTool(family.index, record);filesTool=id;return;}}
     if(pdfToolIds.includes(id)){pdfPagesPreset=params?.pages;pdfFormatPreset=params?.format;waitingPdfs=0;navigateTool(6, record);pdfMode=id;return;}
     if(!toolRegistry.some(t=>t.id===id))return;
-    if(record)remember();navigateTool(0,false);imageToolId=id;needsTool=false;
-    applyToolDefaults(id);
+    if(record)remember();navigateTool(0,false);openImageTool(id);needsTool=false;
     // Settings understood from a search are shown, never run automatically.
     const understood:string[]=[];
     if(params?.format&&["webp","png","jpeg","avif","jxl",...(heic.save?["heic"]:[]),"tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
@@ -694,6 +699,20 @@
     }
   });
   $effect(() => { if (!allowUpscale && resize && resizeMode === "percent" && percent > 100) resizeAdvanced = true; });
+  const imageMemory = new ToolMemory<ReturnType<typeof captureSettings>>();
+  /** The pictures the open image tool was last seen with. */
+  let toolPictures = "";
+  /** Opens an image tool as it was left with these pictures, or with its own defaults. */
+  function openImageTool(id: string, otherwise = () => applyToolDefaults(id)) {
+    const now = pictureIds();
+    if (id === imageToolId && now === toolPictures) return;
+    imageMemory.keep(imageToolId, toolPictures, captureSettings());
+    const left = imageMemory.recall(id, now);
+    imageToolId = id;
+    toolPictures = now;
+    if (left) restoreSettings(left);
+    else otherwise();
+  }
   /** How a tool opens: other tools' edits are switched off. */
   function applyToolDefaults(id: string) {
     resize=false;cropping=false;redacting=false;redactSelected=null;rotate=0;straighten=0;flipH=false;flipV=false;
@@ -792,6 +811,8 @@
   /** Settings a search understood for a file tool (“mp4 to m4a”), shown for review. */
   let filesPreset = $state<{ format?: string; preset?: string; start?: number } | undefined>();
   $effect(() => { if (filesView) filesOpened = true; });
+  const imagesOpen = $derived(!imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools && !filesView && !activity && !needsTool);
+  $effect.pre(() => { if (imagesOpen) toolPictures = pictureIds(); });
   const filesFamily = $derived(familyForIndex(filesIndex) ?? fileFamilies[0]);
   function recordFiles(record: FileSaveRecord) {
     void recordHistory({
@@ -828,7 +849,7 @@
   /** About is a pane beside the navigation, not a modal: the rail stays usable and closes it. */
   function openAbout() {
     if (!aboutDialog) return;
-    if (!aboutDialog.open) aboutDialog.show();
+    if (!aboutDialog.open) { aboutDialog.show(); aboutDialog.scrollTop = 0; }
     aboutOpen = true;
     // On narrow windows the navigation is a drawer over the page: get it out of the way.
     if (matchMedia("(max-width: 850px)").matches) sidebarCollapsed = true;
@@ -1300,7 +1321,7 @@
     if (!dropReady) return;
     void invoke("enable_image_drop", {
       enabled: !settings && !animations && !utilities && !pdfTools && !filesView && !activity && !busy && !utilityBusy,
-      append: combineImages && files.length > 0,
+      append: !splitImage && files.length > 0,
       catalog: home || allTools,
     }).catch(() => {
       error = "Native image drops could not start. Use Choose images.";
@@ -1310,8 +1331,9 @@
     choosing = true;
     error = "";
     try {
-      const picked = await invoke<FileItem[]>("choose_images", { append });
-      acceptImages(picked);
+      const picked = await invoke<{ files: FileItem[]; skipped: string[] }>("choose_images", { append });
+      acceptImages(picked.files);
+      noteSkipped(picked.skipped);
     } catch (e) {
       error = message(e);
     } finally {
@@ -1342,7 +1364,7 @@
   let receivedHandoff = $state<Handoff>();
   let handedInputs = $state<HandoffInput[]>([]);
   let mixedHandoff = $state(false);
-  let pdfCatalogSelection = $state<{ names: string[]; problems: string[]; status: string }>({ names: [], problems: [], status: "" });
+  let pdfCatalogSelection = $state(nothingChosen());
   const handoffGroups = $derived.by(() => {
     const groups = new Map<HandoffCategory, HandoffInput[]>();
     for (const input of handedInputs) {
@@ -1403,7 +1425,7 @@
       navigateTool(4, false);
       await tick();
       handoffRevision++;
-      pdfCatalogSelection = { names: [], problems: [], status: "" };
+      pdfCatalogSelection = nothingChosen();
       // The next page shows the note itself unless it is a tool or the Images page.
       const announce = !!handed.tool || (handed.inputs.length > 0 && handed.inputs.every((file) => file.category === "images"));
       noteSkipped(handed.skipped, announce);
@@ -1482,7 +1504,7 @@
     const root: Crumb = { label: "Images", title: "All image tools", disabled: busy || utilityBusy || choosing, onclick: () => { if (!needsTool || special) { remember(); navigateTool(0, false); needsTool = true; } } };
     if (needsTool && !special) return [{ label: "Images" }];
     if (files.length && !special) {
-      return [root, { label: "", switcher: { label: "Image tool", value: imageToolId, searchable: true, disabled: busy || choosing, options: toolSwitchOptions, onchange: (id) => { if (id === "all") { remember(); imageToolId = "all"; } else activateImageTool(id); } } }];
+      return [root, { label: "", switcher: { label: "Image tool", value: imageToolId, searchable: true, disabled: busy || choosing, options: toolSwitchOptions, onchange: (id) => { if (id === "all") { remember(); openImageTool("all", () => {}); } else activateImageTool(id); } } }];
     }
     return [root, { label: imagePdf ? "Images to PDF" : combineImages ? "Combine images" : splitImage ? "Split image" : animations ? "Extract GIF frames" : selectedTool?.title ?? "Image editor" }];
   });
@@ -1857,7 +1879,7 @@
     if (entry.operation === "all") {
       remember();
       navigateTool(0, false);
-      imageToolId = "all";
+      openImageTool("all", () => {});
       needsTool = false;
     } else activateImageTool(entry.operation);
     const saved = entry.settings as ReturnType<typeof captureSettings> | null;
@@ -2003,6 +2025,7 @@
       flipV,
       moreEditsOpen,
       exportOptionsOpen,
+      redacting, redactStyle, redactStrength, targetUnit,
     });
   }
   function restoreSettings(v: ReturnType<typeof captureSettings>) {
@@ -2083,6 +2106,10 @@
     flipV = v.flipV;
     moreEditsOpen = v.moreEditsOpen;
     exportOptionsOpen = v.exportOptionsOpen;
+    redacting = v.redacting ?? redacting;
+    redactStyle = v.redactStyle ?? redactStyle;
+    redactStrength = v.redactStrength ?? redactStrength;
+    targetUnit = v.targetUnit;
   }
   type Route = {
     index: number;
@@ -2133,11 +2160,13 @@
     navigateTool(r.index, false);
     if (r.index === 6) pdfMode = r.tool;
     else if (familyForIndex(r.index)) filesTool = r.tool;
-    else imageToolId = r.tool;
+    // Only an image tool's own page brings its settings back; other pages leave them alone.
+    else if (r.index === 0 && !r.catalog) openImageTool(r.tool, () => {
+      restoreSettings(r.options);
+      // A crop is pixels of the pictures it was drawn on, so it never moves to others.
+      if (cropping && files.length && r.pictures !== pictureIds()) resetCrop();
+    });
     needsTool = r.catalog;
-    restoreSettings(r.options);
-    // A crop is pixels of the pictures it was drawn on, so it never moves to others.
-    if (cropping && files.length && r.pictures !== pictureIds()) resetCrop();
   }
   const pictureIds = () => files.map((f) => f.id).join();
   /** Settings and History can be read while files are worked on, and only the way back to that work is open. */
@@ -2697,11 +2726,12 @@
     </TopBar>
     {#if utilities || utilityOpened}
       <div hidden={!utilities}>
-        <ChecksumWorkspace bind:busy={utilityBusy} smoke={checksumSmoke} />
+        <ChecksumWorkspace active={utilities} bind:busy={utilityBusy} smoke={checksumSmoke} />
       </div>
     {/if}
     {#if animations || animationOpened}<div hidden={!animations}>
         <AnimationWorkspace
+          active={animations}
           bind:busy={utilityBusy}
           smoke={animationSmoke}
           {allFramesSmoke}
@@ -2792,10 +2822,9 @@
     {/snippet}
     {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
       {#if !pdfMode}
-        <section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">PDF tools</h1><p>{pdfCatalogSelection.names.length ? "Choose what to do with your selection." : "Arrange, compress and protect documents."}</p></div></section>
-        {#if pdfCatalogSelection.names.length}
-          <ul class="opened-file-list" aria-label="Selected PDFs">{#each pdfCatalogSelection.names as name}<li title={name}>{name}</li>{/each}</ul>
-        {/if}
+        <section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">PDF tools</h1><p>{pdfCatalogSelection.items.length ? "Choose what to do with your selection." : "Arrange, compress and protect documents."}</p></div>
+          <SelectionBar items={pdfCatalogSelection.items} one="PDF" many="PDFs" bind:open={selectionOpen} busy={utilityBusy} choosing={pdfCatalogSelection.choosing} confirming={pdfCatalogSelection.confirming} onadd={() => pdfWorkspace?.choose(true)} onclear={() => pdfWorkspace?.clearAll()} /></section>
+        {#if selectionOpen && pdfCatalogSelection.items.length}<SelectionList items={pdfCatalogSelection.items} label="Selected PDFs" busy={utilityBusy || pdfCatalogSelection.choosing} onremove={(id) => pdfWorkspace?.removeOne(id)} />{/if}
         {#if skippedNote}<p class="catalog-notice" role="status">{skippedNote}</p>{/if}
         {#if waitingFiles}<div class="selection-groups" role="status">{@render otherFiles()}</div>{/if}
         {#if pdfCatalogSelection.problems.length || pdfCatalogSelection.status}
@@ -2804,25 +2833,25 @@
             {#each pdfCatalogSelection.problems as problem}<p>{problem}</p>{/each}
           </div>
         {/if}
-        <ToolCatalog category="pdf" allowed={pdfCatalogSelection.names.length ? toolsForFiles(["pdf"]) : undefined} disabled={utilityBusy} onselect={activateImageTool}/>
+        <ToolCatalog category="pdf" allowed={pdfCatalogSelection.items.length ? toolsForFiles(["pdf"]) : undefined} disabled={utilityBusy} onselect={activateImageTool}/>
       {/if}
       {#key handoffRevision}
-        <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} pages={pdfPagesPreset} format={pdfFormatPreset} active={pdfTools && !!pdfMode} browsing={pdfTools && !pdfMode} bind:catalogSelection={pdfCatalogSelection} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
+        <div hidden={!pdfMode}><PdfToolsWorkspace bind:this={pdfWorkspace} mode={pdfWorkspaceMode} pages={pdfPagesPreset} format={pdfFormatPreset} active={pdfTools && !!pdfMode} browsing={pdfTools && !pdfMode} bind:catalogSelection={pdfCatalogSelection} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
       {/key}
     </div>{/if}
     {#if filesView || filesOpened}<div hidden={!filesView}>
       {#if !filesTool}<section class="heading"><div><span class="heading-icon"><OperationIcon kind={filesFamily.icon} size={36} /></span><h1 tabindex="-1">{filesFamily.title}</h1><p>{displayedFiles.length ? "Choose what to do with your selection." : filesFamily.description}</p></div>
-          {#if displayedFiles.length}<div class="selection-bar"><span class="selection-count" title={displayedFiles.map((f) => f.name).join(", ")}>{displayedFiles.length === 1 ? displayedFiles[0].name : `${displayedFiles.length} files`} selected</span><button class="text-link" onclick={() => filesWorkspace?.clearAll()} disabled={utilityBusy}>Clear</button></div>{/if}</section>
+          <SelectionBar items={displayedFiles} one="file" many="files" bind:open={selectionOpen} busy={utilityBusy} choosing={filesPage.choosing} onadd={() => filesWorkspace?.choose(true)} onaddfolder={filesFamily.category === "archives" || filesFamily.category === "utilities" ? () => filesWorkspace?.chooseFolder(true) : undefined} onclear={() => filesWorkspace?.clearAll()} /></section>
+        {#if selectionOpen && displayedFiles.length}<SelectionList items={displayedFiles} label="Selected files" busy={utilityBusy || filesPage.choosing} onremove={(id) => filesWorkspace?.remove(id)} />{/if}
         {#if skippedNote}<p class="catalog-notice" role="status">{skippedNote}</p>{/if}
-        {#if displayedFiles.length}
-          <ul class="opened-file-list" aria-label="Selected files">{#each displayedFiles as file}<li title={file.name}>{file.name}</li>{/each}</ul>
-        {/if}
+        {#if filesPage.problems.length}<div class="catalog-notice" role="status">{#each filesPage.problems as problem}<p>{problem}</p>{/each}</div>{/if}
         <ToolCatalog category={filesFamily.category} formats={displayedFiles.map((f) => f.format)} allowed={handedInputs.length && displayedFiles.length ? toolsForFiles(displayedFiles.map((f) => f.format)) : undefined} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
       {#key handoffRevision}
-        <div hidden={!filesTool}><FilesWorkspace bind:this={filesWorkspace} bind:selection={filesSelection} family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={isMac} bind:arriving={filesArriving} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
+        <div hidden={!filesTool}><FilesWorkspace bind:this={filesWorkspace} bind:selection={filesSelection} bind:landing={filesPage} family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={isMac} bind:arriving={filesArriving} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
       {/key}
     </div>{/if}
     {#if !imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools && !filesView}
+      {#snippet picture(id: string)}<ImageThumbnail {id}/>{/snippet}
       {#snippet imgNotices()}
       {#if error && !(imageToolId === "palette" && !needsTool && files.length && !activity)}<div role="alert" use:intoView class="error">{error}</div>{/if}
       {#if !activity&&(waitingPdfs||waitingFiles||skippedNote)&&!home}<div class="selection-groups" role="status">
@@ -2845,50 +2874,15 @@
               : needsTool?(files.length?"Choose what to do with your selection.":"Convert, refine and create. All on your computer."):selectedTool?.description??"Edit, compare, and save new copies."}
           </p>
         </div>
-        {#if files.length&&!activity&&needsTool}<div class="selection-bar">
-          {#if needsTool}<button class="selection-summary" aria-expanded={selectionOpen} aria-controls="selection-details" onclick={()=>selectionOpen=!selectionOpen}>
-            <span class="selection-stack" aria-hidden="true">{#each files.slice(0,3) as file (file.id)}<ImageThumbnail id={file.id}/>{/each}</span>
-            <span>{files.length} {files.length===1?"image":"images"} selected</span><span class="chevron" aria-hidden="true">{selectionOpen?"▴":"▾"}</span>
-          </button>{:else}<span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{/if}
-          <button class="text-link" onclick={clear} disabled={busy || choosing}>Clear</button>
-          <button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>
-            {choosing ? "Opening chooser…" : "+ Add images"}
-          </button>
-        </div>{/if}
+        {#if !activity&&needsTool}<SelectionBar items={chosenImages} one="image" many="images" bind:open={selectionOpen} {busy} {choosing} {picture} onadd={()=>choose(true)} onclear={clear}/>{/if}
       </section>
       {/if}
-      {#if files.length&&!activity&&needsTool&&selectionOpen}<ul id="selection-details" class="selection-details" aria-label="Selected images">
-        {#each files as file (file.id)}<li>
-          <ImageThumbnail id={file.id}/>
-          <span class="selection-name" title={file.name}>{file.name}</span>
-          <span class="selection-meta">{file.info.format.toUpperCase()} · {file.info.width} × {file.info.height}{file.info.bytes?` · ${sizes(file.info.bytes)}`:""}</span>
-          <button class="selection-remove" aria-label={`Remove ${file.name} from the selection`} title="Remove from selection (the file stays on your computer)" onclick={()=>removeFile(file.id)} disabled={busy||choosing}>×</button>
-        </li>{/each}
-      </ul>{/if}
-      {#if !imageWorkspace}{@render imgNotices()}{/if}
+      {#if files.length&&!activity&&needsTool&&selectionOpen}<SelectionList items={chosenImages} label="Selected images" busy={busy||choosing} {picture} onremove={removeFile}/>{/if}
+      {#if !imageWorkspace && !activity}{@render imgNotices()}{/if}
       {#if needsTool&&!activity&&suggestedTools.length}<section class="suggested-tools" aria-labelledby="suggested-heading"><h2 id="suggested-heading">Suggested for {files.length === 1 ? "this image" : `these ${files.length} images`}</h2><div class="home-chips">{#each suggestedTools as tool (tool.id)}<button class="recent-chip" disabled={busy||utilityBusy||choosing||checkingTools} onclick={()=>{noteUse(tool.id);activateImageTool(tool.id);}}><OperationIcon kind={tool.icon} size={20} />{tool.title}</button>{/each}</div></section>{/if}
-      {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();needsTool=false;imageToolId="all";if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} category="images" allowed={allowedTools} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
+      {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();openImageTool("all",()=>{});needsTool=false;if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} category="images" allowed={allowedTools} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
       {:else if activity}
-        {#if results.length}<section class="session" aria-label="Completed files">
-          <h2 class="session-title">This session</h2>
-          {#each results as result}<article>
-              <span class="file-glyph" aria-hidden="true">↗</span>
-              <div>
-                <h2>{result.name}</h2>
-                <p>
-                  {result.width} × {result.height} · {sizes(result.bytes)} · separate
-                  copy
-                </p>
-              </div>
-              <button
-                onclick={() => reveal(result.id)}
-                aria-label={`Show ${result.name} in folder`}
-              >
-                Show in folder
-              </button>
-            </article>{/each}
-        </section>{/if}
-        <HistoryWorkspace version={historyVersion} onrepeat={repeatFromHistory} disabled={busy || utilityBusy || choosing} />
+        <HistoryWorkspace version={historyVersion} onrepeat={repeatFromHistory} disabled={busy || utilityBusy || choosing} session={results} />
       {:else if !files.length}
         <DropStart icon={selectedTool?.icon ?? "convert"} title="Drop images here" label="Choose images" hovering={dropState === "hover"} note={imageInputs(heic.open).join(" · ")}>
           {#snippet actions()}<button class="choose" onclick={() => choose()} disabled={choosing}>{choosing ? "Reading…" : "Choose images"}</button>{/snippet}
@@ -3225,7 +3219,7 @@
                 {#if targetEnabled}
                   <Segmented label="Common limits" bind:value={targetKB} options={[{ value: 100, label: "100 KB" }, { value: 200, label: "200 KB" }, { value: 500, label: "500 KB" }, { value: 1000, label: "1 MB" }]} />
                   {#if format === "avif"}<p class="help">AVIF is slow to encode, and a size limit takes several tries.</p>{/if}
-                  {#key imageResets}<SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={0.001} max={134217.728} help="1 KB is 1,000 bytes." />{/key}
+                  {#key imageResets}<SizeField label="Maximum size" bind:unit={targetUnit} bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={0.001} max={134217.728} help="1 KB is 1,000 bytes." />{/key}
                   <Toggle label="Allow smaller dimensions" bind:checked={allowDownscale} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
                   <p class="help">
                     The chosen quality is the maximum; the search keeps the best

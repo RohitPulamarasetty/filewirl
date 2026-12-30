@@ -38,6 +38,37 @@
   } catch {}
   const available = (platform) => platform.artifacts.filter((a) => release.verifiedInstaller(platform, a));
 
+  // Earlier full releases for the chosen system, from the same release records.
+  const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  function showOlder(platform) {
+    const versions = (Array.isArray(data.older) ? data.older : [])
+      .map((r) => ({ ...r, files: (r.platforms?.[platform.id] ?? []).filter((a) => release.verifiedInstaller(platform, a)) }))
+      .filter((r) => r.files.length);
+    document.querySelector("#older-list").replaceChildren(
+      ...(versions.length
+        ? versions.map((r) => {
+            const row = el("div", "older-row");
+            const about = el("div");
+            about.append(el("b", "", `Filewirl ${r.version}`), el("span", "", day.format(new Date(`${r.published}T00:00:00Z`))));
+            const links = el("div", "older-links");
+            for (const file of r.files) {
+              const link = el("a", "text-link", `${file.format.replace(/ \(.*/, "")} · ${release.megabytes(file.bytes)}`);
+              link.href = file.url;
+              link.setAttribute("download", "");
+              link.setAttribute("aria-label", `Download Filewirl ${r.version} for ${platform.name}, ${file.format}, ${release.megabytes(file.bytes)}`);
+              links.append(link);
+            }
+            const notes = el("a", "text-link", "Notes");
+            Object.assign(notes, { href: `${releases}/tag/v${r.version}`, target: "_blank", rel: "noopener noreferrer" });
+            notes.setAttribute("aria-label", `Release notes of Filewirl ${r.version}`);
+            links.append(notes);
+            row.append(about, links);
+            return row;
+          })
+        : [el("p", "muted", `There is no older version for ${platform.name}.`)]),
+    );
+  }
+
   function choose(id) {
     const platform = data.platforms.find((p) => p.id === id) ?? data.platforms[0];
     const list = available(platform);
@@ -105,6 +136,7 @@
       quick.lastChild.append(code, copy);
       builds.append(quick);
     }
+    showOlder(platform);
     const guide = ordered.length ? (platform.install ?? []) : [];
     install.hidden = !guide.length;
     document.querySelector("#install-heading").textContent = `Install on ${platform.name}`;

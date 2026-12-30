@@ -88,7 +88,7 @@
   // divides the whole ring between them, so two actions get half a ring each.
   // `slot` stays the position the worker knows the action by. Angles are
   // degrees from twelve o'clock.
-  const C = 210, OUTER = 192, INNER = 90, LABEL = 143;
+  const C = 210, OUTER = 200, INNER = 88, LABEL = 144;
   const polar = (r: number, deg: number) => {
     const a = (deg * Math.PI) / 180;
     return [C + r * Math.sin(a), C - r * Math.cos(a)];
@@ -109,10 +109,9 @@
   // A lone action fills the whole ring, so its label sits at the top of the
   // band, outside the hub. (At the centre it was hidden behind the hub.)
   const anchor = (j: number, n: number) => polar(LABEL, n === 1 ? 0 : (j * 360) / n);
-  const ticks = Array.from({ length: 72 }, (_, n) => {
-    const major = n % 6 === 0;
-    const [x0, y0] = polar(major ? 199 : 201, n * 5), [x1, y1] = polar(206, n * 5);
-    return { x0, y0, x1, y1, major };
+  const ticks = Array.from({ length: 60 }, (_, n) => {
+    const [x0, y0] = polar(202, n * 6), [x1, y1] = polar(n % 5 === 0 ? 206 : 204, n * 6);
+    return { x0, y0, x1, y1 };
   });
   function activate(event: KeyboardEvent, i: number) {
     if (event.key === "Enter" || event.key === " ") {
@@ -276,9 +275,9 @@
   {#if view !== "rest"}
   <div class="disc" class:held class:swift class:wide={view === "running" || view === "done"}>
     <svg class="ring" viewBox="0 0 420 420" aria-hidden={view === "running" || view === "done" ? "true" : undefined}>
-      <circle class="panel" cx="210" cy="210" r="205" />
-      <circle class="rim" cx="210" cy="210" r="197" />
-      {#each ticks as t}<line class:major={t.major} class="tk" x1={t.x0} y1={t.y0} x2={t.x1} y2={t.y1} />{/each}
+      <defs><linearGradient id="wirl-disc" x1="0.3" y1="0" x2="0.6" y2="1"><stop offset="0" class="lit" /><stop offset="1" class="deep" /></linearGradient></defs>
+      <circle class="panel" cx="210" cy="210" r="207" />
+      {#each ticks as t}<line class="tk" x1={t.x0} y1={t.y0} x2={t.x1} y2={t.y1} />{/each}
       {#if view === "loading" || view === "ready"}
         <g role="menu" aria-label="Quick actions" aria-busy={view === "loading"}>
           {#each items as { slot, slotIndex: i }, j (i)}
@@ -291,7 +290,8 @@
               class:over={held && hovered === i}
               style={`--i:${i}`}
               tabindex={focused === i ? 0 : -1}
-                            aria-label={slot.title}
+              aria-label={slot.title}
+              aria-keyshortcuts={String(j + 1)}
               aria-describedby={focused === i ? "wirl-detail" : undefined}
               onclick={() => choose(i)}
               onkeydown={(e) => activate(e, i)}
@@ -301,9 +301,8 @@
             >
               <path class="shape" d={wedge(j, items.length)} />
               {#if slot.operation}
-                <g class="glyph" transform={`translate(${x - 13} ${y - 36}) scale(1.0833)`} fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html look(slot).glyph}</g>
-                <text class="label" x={x} y={y + 10} text-anchor="middle">{slot.title}</text>
-                <text class="key" x={x} y={y + 28} text-anchor="middle" aria-hidden="true">{j + 1}</text>
+                <g class="glyph" transform={`translate(${x - 13} ${y - 29}) scale(1.0833)`} fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html look(slot).glyph}</g>
+                <text class="label" x={x} y={y + 19} text-anchor="middle">{slot.title}</text>
               {/if}
             </g>
           {/each}
@@ -349,42 +348,40 @@
 
 <style>
   :global(html), :global(body) { margin: 0; overflow: hidden; background: transparent !important; }
-  :global(html) { --panel: #f3f5fa; --hubbg: #ffffff; --seg: #e9ecf5; --ink: #1c2434; --muted: #56627a; --accent: #4a5ae8; --on: #ffffff; --line: #c9d0e0; --ok: #1f8a5b; --tickc: #9aa5bd; }
-  :global(html[data-theme="dark"]) { --panel: #131419; --hubbg: #15161b; --seg: #1b1d23; --ink: #d6dae4; --muted: #9ea7ba; --accent: #a8b4fb; --on: #11142a; --line: #34363f; --ok: #5fd3a0; --tickc: #565a66; }
+  :global(html) { --lit: #edf0f5; --panel: #f6f7fa; --hubbg: #f6f7fa; --seg: #e7ebf3; --ink: #202838; --muted: #536078; --accent: #355885; --on: #ffffff; --line: #c9d0e0; --ok: #1f7a50; --tickc: #536078; }
+  :global(html[data-theme="dark"]) { --lit: #202938; --panel: #10141b; --hubbg: #10141b; --seg: #202938; --ink: #edf1f7; --muted: #a8b5c9; --accent: #b9cdf4; --on: #182030; --line: #343e4f; --ok: #5fd3a0; --tickc: #a8b5c9; }
   /* One unit is 1/420 of the window, whatever the monitor allows it to be. */
   main { --u: calc(100vmin / 420); width: 100vmin; height: 100vmin; color: var(--ink); font: 13px/1.35 system-ui, "Segoe UI", "Noto Sans", sans-serif; user-select: none; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .disc { position: relative; width: 100%; height: 100%; animation: appear 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
   @keyframes appear { from { opacity: 0; transform: scale(0.92); } }
   .ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  .panel { fill: var(--panel); filter: drop-shadow(0 6px 18px rgb(0 0 0 / 0.28)); }
-  .rim { fill: none; stroke: var(--line); stroke-width: 1.2; }
-  .tk { stroke: var(--tickc); stroke-width: 0.8; opacity: 0.55; }
-  .tk.major { stroke-width: 1.2; opacity: 0.9; }
+  .lit { stop-color: var(--lit); }
+  .deep { stop-color: var(--panel); }
+  .panel { fill: url(#wirl-disc); stroke: var(--line); stroke-width: 0.6; filter: drop-shadow(0 6px 18px rgb(0 0 0 / 0.28)); }
+  .tk { stroke: var(--tickc); stroke-width: 0.5; opacity: 0.4; }
   .seg { outline: none; cursor: pointer; transform-origin: 210px 210px; animation: seg-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; animation-delay: calc(var(--i) * 30ms); }
   @keyframes seg-in { from { opacity: 0; transform: scale(0.82); } }
-  .shape { fill-rule: evenodd; fill: var(--seg); stroke: var(--panel); stroke-width: 7; stroke-linejoin: round; transition: fill 0.14s; }
-  .glyph { stroke: var(--ink); transition: stroke 0.14s; }
-  .label { fill: var(--ink); font-size: 13.5px; font-weight: 500; transition: fill 0.14s; }
-  .key { fill: var(--muted); font: 10.5px ui-monospace, "Cascadia Mono", monospace; transition: fill 0.14s; }
+  .shape { fill-rule: evenodd; fill: color-mix(in srgb, var(--ink) 2.5%, transparent); stroke: color-mix(in srgb, var(--muted) 22%, transparent); stroke-width: 0.8; transition: fill 0.14s; }
+  .glyph { stroke: var(--muted); transition: stroke 0.14s; }
+  .label { fill: var(--muted); font-size: 14px; font-weight: 500; transition: fill 0.14s; }
   /* During a drag the page only knows where the mouse was before it. */
   .held .seg { pointer-events: none; }
   .seg:not(.empty):hover .shape, .seg:not(.empty):focus-visible .shape, .seg.over .shape { fill: var(--accent); }
-  .seg:not(.empty):hover .label, .seg:not(.empty):focus-visible .label, .seg.over .label, .seg:not(.empty):hover .key, .seg:not(.empty):focus-visible .key, .seg.over .key { fill: var(--on); }
+  .seg:not(.empty):hover .label, .seg:not(.empty):focus-visible .label, .seg.over .label { fill: var(--on); }
   .seg:not(.empty):hover .glyph, .seg:not(.empty):focus-visible .glyph, .seg.over .glyph { stroke: var(--on); }
-  .seg:focus-visible .shape { stroke: var(--panel); }
   .seg.empty { cursor: default; }
   .seg.empty .shape { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; opacity: 0.6; }
   button { font: inherit; color: inherit; cursor: pointer; }
   button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
   .hub {
-    position: absolute; inset: calc(124 * var(--u)); border-radius: 50%; background: var(--hubbg); box-shadow: inset 0 0 0 1px var(--line), 0 0 0 calc(5 * var(--u)) var(--panel);
+    position: absolute; inset: calc(124 * var(--u)); border-radius: 50%; background: var(--hubbg); box-shadow: inset 0 0 0 1px var(--line), 0 0 0 calc(2 * var(--u)) var(--panel);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: calc(14 * var(--u)); text-align: center; overflow: hidden;
     transition: inset 0.2s ease;
   }
   /* Under a drag every moment counts, so nothing makes an entrance. */
   .disc.swift, .disc.swift .seg, .disc.swift .hub :global(*) { animation: none; }
-  .disc.swift .shape, .disc.swift .glyph, .disc.swift .label, .disc.swift .key { transition-duration: 0.06s; }
+  .disc.swift .shape, .disc.swift .glyph, .disc.swift .label { transition-duration: 0.06s; }
   .disc.wide .hub { inset: calc(60 * var(--u)); padding: calc(30 * var(--u)); gap: 6px; }
   .hub :global(*) { animation: fade 0.18s ease-out both; }
   @keyframes fade { from { opacity: 0; } }
@@ -405,7 +402,7 @@
   @keyframes draw { from { stroke-dashoffset: 24; } }
   @media (prefers-reduced-motion: reduce) {
     .disc, .seg, .hub :global(*), .hub :global(.tick path) { animation: none !important; }
-    .shape, .glyph, .label, .key, .hub { transition: none; }
+    .shape, .glyph, .label, .hub { transition: none; }
     .spin { animation-duration: 2.4s !important; }
   }
   @media (forced-colors: active) {

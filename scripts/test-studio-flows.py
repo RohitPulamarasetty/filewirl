@@ -666,7 +666,7 @@ def _(desk):
     time.sleep(0.2)
     said = result() or desk.look()["problem"]
     assert said and not said.startswith("Match"), said
-    s.press("Clear all", "main", exact=True)
+    s.press(re.compile("^Clear all"), "files")
     s.until(lambda: "Verify a file" in s.d("text", "main h1") and s.find("Choose files", "main"), "it did not clear", 2)
     return f"both sums right; Match, No match and “{said}”"
 

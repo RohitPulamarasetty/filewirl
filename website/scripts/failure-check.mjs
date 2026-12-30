@@ -97,6 +97,8 @@ await run("downloads.json never answers", "downloads.json", () => {}, async (pag
     const data = clone();
     const artifacts = data.platforms.find((p) => p.id === "macos").artifacts;
     mutate(artifacts[0], artifacts);
+    // The list of older versions keeps to the same rules.
+    for (const older of data.older) mutate(older.platforms.macos[0], older.platforms.macos);
     await run(`artifact ${name} is not offered`, "downloads.json", (r) => r.fulfill(json(data)), async (page) => {
       await page.locator('input[value="macos"]').check({ force: true });
       const hrefs = (await links(page)).filter((h) => /\.dmg|evil|\.exe/.test(h));

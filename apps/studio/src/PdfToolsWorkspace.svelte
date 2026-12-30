@@ -1,3 +1,10 @@
+<script module lang="ts">
+  import type { SelectedItem } from "./SelectionBar.svelte";
+  /** The chosen files as a section page shows them, with what went wrong while adding. */
+  export type CatalogSelection = { items: SelectedItem[]; problems: string[]; status: string; choosing: boolean; confirming: boolean };
+  export const nothingChosen = (): CatalogSelection => ({ items: [], problems: [], status: "", choosing: false, confirming: false });
+</script>
+
 <script lang="ts">
   import MarkIcon from "./MarkIcon.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
@@ -31,7 +38,8 @@
   import { watchSize } from "./watchSize";
   import PageViewer, { type ViewPage } from "./PageViewer.svelte";
   import PdfMarks from "./PdfMarks.svelte";
-  import PdfEditor from "./PdfEditor.svelte";
+  import PdfEditor, { type EditorLeft } from "./PdfEditor.svelte";
+  import { ToolMemory } from "./toolMemory";
   import {
     MAX_FORMAT,
     MAX_START,
@@ -100,7 +108,7 @@
     mode,
     active: shown_ = true,
     browsing = false,
-    catalogSelection = $bindable({ names: [], problems: [], status: "" }),
+    catalogSelection = $bindable(nothingChosen()),
     busy = $bindable(false),
     onsaved,
     pages,
@@ -113,7 +121,7 @@
     pages?: string;
     active?: boolean;
     browsing?: boolean;
-    catalogSelection?: { names: string[]; problems: string[]; status: string };
+    catalogSelection?: CatalogSelection;
     busy?: boolean;
     onsaved?: (record: PdfSaveRecord) => void;
   } = $props();
@@ -235,9 +243,14 @@
   $effect(() => {
     if (!browsing) return;
     catalogSelection = {
-      names: [...documents.map((doc) => doc.name), ...locked.map((doc) => doc.name)],
+      items: [
+        ...documents.map(managerItem),
+        ...locked.map((doc) => ({ id: doc.id, name: doc.name, kind: "PDF", meta: "Needs its password" })),
+      ],
       problems: [...(error ? [error] : []), ...notices],
-      status: choosing ? status : "",
+      status: choosing || confirmClear ? status : "",
+      choosing,
+      confirming: confirmClear,
     };
   });
   let stage = $state("");
@@ -346,6 +359,7 @@
     mergeOrder = [...mergeOrder.filter((id) => ids.has(id)), ...[...ids].filter((id) => !before.has(id))];
     documents = next;
     if (!ids.has(activeId)) activeId = next.at(-1)?.id ?? "";
+    for (const key of editors.keys()) if (!ids.has(key.slice(0, key.lastIndexOf(":")))) editors.delete(key);
   }
   function accept(choice: Choice) {
     const before = new Set(documents.map((d) => d.id));
@@ -432,11 +446,6 @@
     directory = outputDefault.folder ?? directory;
     error = "";
   }
-  // Settings do not follow the user into another PDF tool.
-  $effect(() => {
-    void mode;
-    untrack(resetSettings);
-  });
   // A search naming PNG or JPEG chooses the image format.
   $effect(() => {
     if (format === "png" || format === "jpeg") imageFormat = format;
@@ -476,22 +485,6 @@
       };
     }
   }
-  $effect(() => {
-    metadata = mode === "pdf-properties" ? "set" : "keep";
-    untrack(() => {
-      past = [];
-      future = [];
-      docPages = current ? pagesOf(current) : [];
-      updateSelection([], "");
-    });
-    compress = true;
-    saved = null;
-    error = "";
-    notices = [];
-    status = "";
-    untrack(closePreview);
-  });
-
   let drops: Channel<DropUpdate> | undefined;
   let listening = $state(false);
   onMount(() => {
@@ -529,11 +522,11 @@
   $effect(() => {
     const enabled = (shown_ || browsing) && !busy && !choosing;
     if (!listening) return;
-    void invoke("enable_pdf_drop", { enabled }).catch(() => {});
+    void invoke("enable_pdf_drop", { enabled, landing: browsing }).catch(() => {});
     if (!enabled) dropHover = 0;
   });
 
-  async function choose(append: boolean) {
+  export async function choose(append: boolean) {
     if (busy || choosing) return;
     choosing = true;
     error = "";
@@ -570,7 +563,7 @@
   /** Empties the PDF selection; files on disk, outputs and History are untouched.
    * Unsaved page edits ask for a second click before they're discarded. */
   let confirmClear = $state(false);
-  async function clearAll() {
+  export async function clearAll() {
     if (busy || choosing) return;
     if (boardMode && edited && !saved && !confirmClear) {
       confirmClear = true;
@@ -737,12 +730,15 @@
   function resetBoard() {
     setView(mode === "pdf-organize" ? documents.flatMap(pagesOf) : current ? pagesOf(current) : [], "Pages reset to the original order.", [], "");
   }
-  const managerItems = $derived<ManagerItem[]>((mode === "pdf-merge" ? mergeOrder.map((id) => documents.find((d) => d.id === id)).filter((d) => !!d) : documents).map((doc) => ({
-    id: doc.id,
-    name: doc.name,
-    kind: "PDF",
-    meta: `${plural(doc.info.pages, "page")} · ${formatBytes(doc.info.bytes)}${doc.info.protected ? " · Unlocked" : ""}`,
-  })));
+  const managerItems = $derived<ManagerItem[]>((mode === "pdf-merge" ? mergeOrder.map((id) => documents.find((d) => d.id === id)).filter((d) => !!d) : documents).map(managerItem));
+  function managerItem(doc: PdfDocument): ManagerItem {
+    return { id: doc.id, name: doc.name, kind: "PDF", meta: `${plural(doc.info.pages, "page")} · ${formatBytes(doc.info.bytes)}${doc.info.protected ? " · Unlocked" : ""}` };
+  }
+  /** Takes one file off the list on the PDF page, opened or still locked. */
+  export function removeOne(id: string) {
+    if (locked.some((l) => l.id === id)) locked = locked.filter((l) => l.id !== id);
+    else void remove(id);
+  }
   async function removeMany(ids: string[]) { for (const id of ids) await remove(id); }
   function moveDocumentTo(id: string, to: number) {
     const list = [...mergeOrder];
@@ -1340,6 +1336,48 @@
       "pdf-header-footer": "Add header and footer",
     }[mode] ?? "Save PDF",
   );
+
+  /** Settings, page edits and the selection of one tool, without passwords: those are for one visit. */
+  function leave() {
+    return $state.snapshot({
+      splitMode, splitSize, splitMb, imageFormat, dpi, imageQuality, imagePages, metadata, details, compress, level, allowPrint,
+      allowCopy, allowEdit, bookmarks, bookmarkPerFile, running, runningSize, runningMargin, runningColour, runningDate,
+      numberColour, markColour, numberStyle, numberCustom, numberPosition, numberSize, numberStart, skipFirst, markText, markSize,
+      markOpacity, markTurn, markAngle, markTile, markGap, markUnder, batesPrefix, batesSuffix, batesDigits, markPosition,
+      markPages, name, rangeText, pickText, docPages, selected, anchor, past, future,
+    });
+  }
+  const memory = new ToolMemory<ReturnType<typeof leave>>();
+  /** What the page editor of each tool was left with, by document. */
+  const editors = new Map<string, EditorLeft>();
+  let openMode: string | undefined;
+  const openedKey = $derived(`${documents.map((d) => d.id).join()}|${current?.id ?? ""}`);
+  // Settings do not follow the user into another PDF tool; they wait in their own for the way back.
+  $effect.pre(() => {
+    const next = mode;
+    untrack(() => {
+      if (openMode) memory.keep(openMode, openedKey, leave());
+      openMode = next;
+      const left = memory.recall(next, openedKey);
+      resetSettings();
+      past = [];
+      future = [];
+      docPages = current ? pagesOf(current) : [];
+      updateSelection([], "");
+      if (left) ({
+      splitMode, splitSize, splitMb, imageFormat, dpi, imageQuality, imagePages, metadata, details, compress, level, allowPrint,
+      allowCopy, allowEdit, bookmarks, bookmarkPerFile, running, runningSize, runningMargin, runningColour, runningDate,
+      numberColour, markColour, numberStyle, numberCustom, numberPosition, numberSize, numberStart, skipFirst, markText, markSize,
+      markOpacity, markTurn, markAngle, markTile, markGap, markUnder, batesPrefix, batesSuffix, batesDigits, markPosition,
+      markPages, name, rangeText, pickText, docPages, selected, anchor, past, future,
+      } = left as any);
+      saved = null;
+      error = "";
+      notices = [];
+      status = "";
+      closePreview();
+    });
+  });
 </script>
 
 {#snippet sheet(doc: string, page: number, width: number, height: number, rotate: number, box: number)}
@@ -1466,7 +1504,7 @@
     {#if editing}
       {#if current}
         {#key `${current.id}:${mode}:${editorReset}`}
-          <PdfEditor {mode} doc={current} bind:busy bind:error={editorError} onsaved={recordEdit} onreset={() => editorReset++} />
+          <PdfEditor {mode} doc={current} memory={editors} bind:busy bind:error={editorError} onsaved={recordEdit} onreset={() => editorReset++} />
         {/key}
       {/if}
     {:else}

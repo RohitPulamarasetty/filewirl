@@ -47,6 +47,8 @@ enum Palette {
   }
 }
 struct WirlGeometry {
+  /// Parts of the wheel's width: the centre, the middle of the labels and the ring's outer edge.
+  static let hub: CGFloat = 0.205, labels: CGFloat = 0.343, ring: CGFloat = 0.478
   static func shortcutIndex(_ characters: String?, count: Int) -> Int? {
     guard let characters, characters.count == 1, let number = Int(characters),
       number >= 1, number <= count else { return nil }
@@ -569,7 +571,7 @@ final class WirlPanel: NSPanel {
   init(
     files: [URL], actions: [WirlAction], dragging: Bool, requireShift: Bool,
     favourites: Set<String> = [], onToggleFavourite: ((WirlAction) -> Void)? = nil,
-    onAction: @escaping ([URL], WirlAction) -> Void
+    closable: Bool? = nil, onAction: @escaping ([URL], WirlAction) -> Void
   ) {
     let pointer = NSEvent.mouseLocation
     let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? NSScreen.main!
@@ -587,7 +589,7 @@ final class WirlPanel: NSPanel {
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
     let view = WirlView(
       frame: NSRect(origin: .zero, size: bounds.size), files: files, actions: actions,
-      requireShift: requireShift,
+      requireShift: requireShift, dragging: !(closable ?? !dragging),
       origin: NSPoint(x: pointer.x - bounds.minX, y: pointer.y - bounds.minY))
     view.favourites = favourites
     view.onToggleFavourite = onToggleFavourite
@@ -630,12 +632,151 @@ final class WirlPanel: NSPanel {
     })
   }
   private func finishClose() { super.close() }
+  /// The wheel as drawn, with the pointer over one action, for tests and pictures.
+  func pictureForTesting(over index: Int?) -> (picture: NSBitmapImageRep, hub: WirlHub)? {
+    guard let view = contentView as? WirlView, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+    view.highlight(index)
+    view.cacheDisplay(in: view.bounds, to: picture)
+    return (picture, view.hub)
+  }
   func activateActionForTesting(_ title: String) -> Bool {
     guard let view = contentView as? WirlView,
       let button = view.actionButtons.first(where: { $0.title == title })
     else { return false }
     button.performClick(nil)
     return true
+  }
+}
+
+/// Centred lines drawn exactly as they are measured.
+@MainActor
+final class WirlLines: NSView {
+  private static let drawing: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine]
+  var text = "" { didSet { setAccessibilityValue(text); needsDisplay = true } }
+  var font = NSFont.systemFont(ofSize: 11.5) { didSet { needsDisplay = true } }
+  var colour = NSColor.labelColor { didSet { needsDisplay = true } }
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    setAccessibilityElement(true)
+    setAccessibilityRole(.staticText)
+  }
+  required init?(coder: NSCoder) { fatalError("Programmatic view") }
+  override var isFlipped: Bool { true }
+  /// The wheel follows the pointer over the text too.
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  private func attributes(_ font: NSFont) -> [NSAttributedString.Key: Any] {
+    let centred = NSMutableParagraphStyle()
+    centred.alignment = .center
+    return [.font: font, .foregroundColor: colour, .paragraphStyle: centred]
+  }
+  func height(_ font: NSFont, width: CGFloat) -> CGFloat {
+    ceil((text as NSString).boundingRect(
+      with: NSSize(width: width, height: .greatestFiniteMagnitude), options: Self.drawing, attributes: attributes(font)).height)
+  }
+  override func draw(_ dirtyRect: NSRect) {
+    (text as NSString).draw(with: bounds, options: Self.drawing, attributes: attributes(font))
+  }
+}
+
+/// The centre of the wheel: Filewirl's mark, what was chosen and what the action under the pointer
+/// does. The lines are measured each time they change, so long names and explanations stay inside
+/// the circle: an explanation takes up to three lines, then a smaller size, and only then is cut.
+@MainActor
+final class WirlHub: NSView {
+  private let mark = NSImageView()
+  private let name = NSTextField(labelWithString: "")
+  private let detail = WirlLines(frame: .zero)
+  private let close = NSButton(title: "", target: nil, action: nil)
+  private let dragging: Bool
+  var onClose: (() -> Void)?
+
+  init(frame: NSRect, name selection: String, dragging: Bool) {
+    self.dragging = dragging
+    super.init(frame: frame)
+    if let path = Bundle.main.url(forResource: "filewirl", withExtension: "png") {
+      mark.image = NSImage(contentsOf: path)
+    }
+    mark.imageScaling = .scaleProportionallyUpOrDown
+    mark.setAccessibilityElement(false)
+    name.stringValue = selection
+    name.alignment = .center
+    name.lineBreakMode = .byTruncatingMiddle
+    name.toolTip = selection
+    close.isBordered = false
+    close.target = self
+    close.action = #selector(closed)
+    close.setAccessibilityLabel("Cancel Wirl. No file will be changed.")
+    for part in [mark, name, detail, close] { addSubview(part) }
+    colour()
+    show(nil)
+  }
+  required init?(coder: NSCoder) { fatalError("Programmatic view") }
+  @objc private func closed() { onClose?() }
+  /// A click anywhere in the centre closes the wheel.
+  override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { onClose?() } }
+
+  func colour() {
+    name.textColor = Palette.ink
+    detail.colour = Palette.muted
+    let words = NSMutableAttributedString(
+      string: "Close ", attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: Palette.muted])
+    words.append(.init(
+      string: "Esc", attributes: [.font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular), .foregroundColor: Palette.muted]))
+    close.attributedTitle = words
+  }
+  /// Explains an action, or what to do when none is under the pointer.
+  func show(_ explanation: String?) {
+    detail.text = explanation ?? (dragging ? "Drop on an action" : "Choose an action")
+    arrange()
+  }
+  /// The widest a line can be while its corners stay inside the circle.
+  private func room(from top: CGFloat, to bottom: CGFloat) -> CGFloat {
+    let radius = bounds.width / 2 - 6, away = max(abs(top - bounds.midY), abs(bottom - bounds.midY))
+    return away < radius ? 2 * (radius * radius - away * away).squareRoot() : 0
+  }
+  private func arrange() {
+    let image: CGFloat = 40, gap: CGFloat = 3, nameHeight: CGFloat = 17, closeHeight: CGFloat = dragging ? 0 : 18
+    var size: CGFloat = 11.5, lines: CGFloat = 0, width: CGFloat = 0, line: CGFloat = 0, top: CGFloat = 0
+    while true {
+      let font = NSFont.systemFont(ofSize: size)
+      line = ceil(font.ascender - font.descender + font.leading) + 1
+      // More lines make the stack taller, which moves them to where the circle is narrower: settle it.
+      lines = 1
+      while true {
+        let total = image + gap + nameHeight + gap + lines * line + (closeHeight > 0 ? gap + closeHeight : 0)
+        top = bounds.midY + total / 2
+        let from = top - image - gap - nameHeight - gap
+        width = min(room(from: from, to: from - lines * line), 150)
+        if detail.height(font, width: width) <= lines * line + 0.5 || lines == 3 { break }
+        lines += 1
+      }
+      if detail.height(font, width: width) <= lines * line + 0.5 || size <= 9.5 {
+        detail.font = font
+        break
+      }
+      size -= 0.5
+    }
+    mark.frame = NSRect(x: bounds.midX - image / 2, y: top - image, width: image, height: image)
+    var y = top - image - gap - nameHeight
+    let wide = min(room(from: y + nameHeight, to: y), 150)
+    // A long name is set a little smaller before its middle is left out.
+    var points: CGFloat = 12.5
+    while points > 11, (name.stringValue as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: points, weight: .semibold)]).width > wide - 4 { points -= 0.5 }
+    name.font = .systemFont(ofSize: points, weight: .semibold)
+    name.frame = NSRect(x: bounds.midX - wide / 2, y: y, width: wide, height: nameHeight)
+    y -= gap + lines * line
+    detail.frame = NSRect(x: bounds.midX - width / 2, y: y, width: width, height: lines * line)
+    close.isHidden = dragging
+    close.frame = NSRect(x: bounds.midX - 45, y: y - gap - closeHeight, width: 90, height: closeHeight)
+  }
+  /// The lines' frames, for the test that keeps them inside the circle.
+  var partsForTesting: [(name: String, frame: NSRect, text: String)] {
+    [("mark", mark.frame, ""), ("name", name.frame, name.stringValue), ("detail", detail.frame, detail.text)]
+      + (dragging ? [] : [("close", close.frame, "Close Esc")])
+  }
+  /// Whether the whole explanation is on screen.
+  var detailFitsForTesting: Bool {
+    detail.height(detail.font, width: detail.frame.width) <= detail.frame.height + 0.5
   }
 }
 
@@ -653,11 +794,10 @@ private final class WirlView: NSView {
   /// Pins or unpins an action as a favourite from its context menu.
   var onToggleFavourite: ((WirlAction) -> Void)?
   var favourites: Set<String> = []
-  private var nameLabel: NSTextField?
-  private var selectionName = ""
+  private(set) var hub: WirlHub!
   private var tracking: NSTrackingArea?
   override var acceptsFirstResponder: Bool { true }
-  init(frame: NSRect, files: [URL], actions: [WirlAction], requireShift: Bool, origin: NSPoint) {
+  init(frame: NSRect, files: [URL], actions: [WirlAction], requireShift: Bool, dragging: Bool, origin: NSPoint) {
     self.files = files
     self.actions = actions
     self.requireShift = requireShift
@@ -683,56 +823,38 @@ private final class WirlView: NSView {
       button.setAccessibilityLabel(action.title + ". " + action.detail)
       button.setAccessibilityHelp("Press \(index + 1) to run this action, or choose with arrow keys and Return.")
       let angle = CGFloat(index) * 2 * .pi / CGFloat(actions.count)
-      let radius = bounds.width * 0.335
+      let radius = bounds.width * WirlGeometry.labels
       button.frame = NSRect(
         x: bounds.midX + sin(angle) * radius - 50, y: bounds.midY + cos(angle) * radius - 37,
         width: 100, height: 74)
       addSubview(button)
       actionButtons.append(button)
     }
-    let hub = NSButton(title: "Cancel", target: self, action: #selector(cancelAction))
-    hub.frame = NSRect(x: bounds.midX - 55, y: bounds.midY - 43, width: 110, height: 108)
-    hub.isBordered = false
-    if let path = Bundle.main.url(forResource: "filewirl", withExtension: "png") {
-      hub.image = NSImage(contentsOf: path)
-      hub.image?.size = NSSize(width: 70, height: 70)
-      hub.imagePosition = .imageAbove
-    }
-    hub.contentTintColor = Palette.muted
-    hub.font = .systemFont(ofSize: 11, weight: .medium)
-    hub.setAccessibilityLabel("Cancel Wirl. No file will be changed.")
+    let side = bounds.width * WirlGeometry.hub * 2
+    hub = WirlHub(
+      frame: NSRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side),
+      name: files.count == 1 ? files[0].lastPathComponent : "\(files.count) files", dragging: dragging)
+    hub.onClose = { [weak self] in self?.onCancel?() }
     addSubview(hub)
-    let name = NSTextField(
-      labelWithString: files.count == 1 ? files[0].lastPathComponent : "\(files.count) files")
-    name.alignment = .center
-    name.font = .systemFont(ofSize: 10)
-    name.textColor = Palette.muted
-    name.lineBreakMode = .byTruncatingMiddle
-    name.toolTip = name.stringValue
-    name.frame = NSRect(x: bounds.midX - 53, y: bounds.midY - 66, width: 106, height: 15)
-    addSubview(name)
-    nameLabel = name
-    selectionName = name.stringValue
   }
   required init?(coder: NSCoder) { fatalError("Programmatic view") }
   override func viewDidChangeEffectiveAppearance() {
     super.viewDidChangeEffectiveAppearance()
     needsDisplay = true
+    hub.colour()
     for child in subviews {
       if let button = child as? NSButton {
         let index = actionButtons.firstIndex(of: button)
         button.contentTintColor =
           index != nil && index == selected
           ? Palette.selectionInk : Palette.muted
-      } else if let label = child as? NSTextField {
-        label.textColor = Palette.muted
       }
     }
   }
   override func draw(_ dirtyRect: NSRect) {
     let center = NSPoint(x: bounds.midX, y: bounds.midY)
-    let outer = bounds.width * 0.478
-    let inner = bounds.width * 0.181
+    let outer = bounds.width * WirlGeometry.ring
+    let inner = bounds.width * WirlGeometry.hub
     let disk = NSBezierPath(ovalIn: bounds.insetBy(dx: 5, dy: 5))
     NSGradient(starting: Palette.surface, ending: Palette.paper)?.draw(in: disk, angle: 290)
     Palette.muted.withAlphaComponent(0.28).setStroke()
@@ -793,32 +915,30 @@ private final class WirlView: NSView {
     tracking = value
     super.updateTrackingAreas()
   }
-  private func highlight(_ index: Int?) {
+  fileprivate func highlight(_ index: Int?) {
     guard selected != index else { return }
     selected = index
     needsDisplay = true
-    // The hub names the selection, or what the hovered action will do.
-    nameLabel?.stringValue = index.map { actions[$0].detail } ?? selectionName
-    nameLabel?.toolTip = nameLabel?.stringValue
+    // The centre keeps the name and explains the action.
+    hub.show(index.map { actions[$0].detail })
     for (i, button) in actionButtons.enumerated() {
       button.contentTintColor = i == index ? Palette.selectionInk : Palette.muted
     }
   }
   @objc private func choose(_ sender: NSButton) { onAction?(files, actions[sender.tag]) }
-  @objc private func cancelAction() { onCancel?() }
   override func mouseMoved(with event: NSEvent) {
     let p = convert(event.locationInWindow, from: nil)
     highlight(
       WirlGeometry.sector(
-        at: p, center: NSPoint(x: bounds.midX, y: bounds.midY), count: actions.count, inner: 78,
+        at: p, center: NSPoint(x: bounds.midX, y: bounds.midY), count: actions.count, inner: bounds.width * WirlGeometry.hub,
         outer: bounds.width / 2))
   }
   override func mouseExited(with event: NSEvent) { highlight(nil) }
   override func menu(for event: NSEvent) -> NSMenu? {
     let p = convert(event.locationInWindow, from: nil)
     guard let index = WirlGeometry.sector(
-      at: p, center: NSPoint(x: bounds.midX, y: bounds.midY), count: actions.count, inner: 78,
-      outer: bounds.width / 2), !["studio", "details"].contains(actions[index].id)
+      at: p, center: NSPoint(x: bounds.midX, y: bounds.midY), count: actions.count, inner: bounds.width * WirlGeometry.hub,
+        outer: bounds.width / 2), !["studio", "details"].contains(actions[index].id)
     else { return nil }
     let menu = NSMenu()
     let pinned = favourites.contains(actions[index].id)
@@ -867,8 +987,8 @@ private final class WirlView: NSView {
     if hypot(point.x - invocationPoint.x, point.y - invocationPoint.y) >= 10 { armed = true }
     guard armed else { return nil }
     return WirlGeometry.sector(
-      at: point, center: NSPoint(x: bounds.midX, y: bounds.midY), count: actions.count, inner: 78,
-      outer: bounds.width / 2)
+      at: point, center: NSPoint(x: bounds.midX, y: bounds.midY), count: actions.count, inner: bounds.width * WirlGeometry.hub,
+        outer: bounds.width / 2)
   }
   override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
     updateDrag(sender)

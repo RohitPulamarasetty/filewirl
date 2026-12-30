@@ -23,7 +23,7 @@ function formatTable(catalogue, capabilities) {
   const rows = catalogue.categories.map((category) => {
     // Upcoming tools are listed on the features page but are not yet offered.
     const tools = category.tools.filter((t) => t.status === "source");
-    const formats = [...new Set(tools.flatMap((t) => inputs.get(t.id)))].map((f) => (f === "heic" ? heicLabel : FORMATS[f]) ?? f.toUpperCase());
+    const formats = [...new Set(tools.flatMap((t) => inputs.get(t.id)).map((f) => (f === "heic" ? heicLabel : FORMATS[f]) ?? f.toUpperCase()))];
     return [`<a href="/features?category=${category.id}">${escape(category.name)}</a>`, String(tools.length), escape(formats.join(", "))];
   });
   return table(["Category", "Tools", "Opens"], rows);

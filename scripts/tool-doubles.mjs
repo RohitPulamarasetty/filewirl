@@ -189,7 +189,7 @@ export function toolDoubles() {
       if (command === "system_video_outputs") return open ? [] : ["mp4", "mov", "m4v"];
       if (command === "ocr_languages") return ["en-US", "fr-FR", "ja-JP"];
       if (command === "video_codecs") return ["hevc", "prores"];
-      if (command === "choose_images") return choose(window.__tool === "split" ? images.slice(0, 1) : images);
+      if (command === "choose_images") return choose({ files: window.__tool === "split" ? images.slice(0, 1) : images, skipped: [] });
       // The host hands chosen files to the same route Wirl's More tools uses.
       if (command === "subscribe_handoff") { native.handoff = args.updates; return null; }
       if (command === "accept_handoff") { const next = native.pending ?? null; native.pending = null; return next; }
@@ -232,6 +232,10 @@ export function toolDoubles() {
       if (command === "save_pdf") return run(args, saved);
       if (command === "save_pdf_edit") return run(args, { saved, warnings: ["This PDF has a digital signature. The saved copy changes the document, so that signature will no longer verify."] });
       if (command === "remove_document") { window.__docList = (window.__docList ?? []).filter((f) => f.id !== args.id); return window.__docList; }
+      if (command === "clear_pdfs") return null;
+      if (command === "remove_pdf") return [];
+      if (command === "clear_files") return null;
+      if (command === "enable_page_drop") { if (args.enabled) native.drops[args.page] = args.updates; else delete native.drops[args.page]; }
       if (command === "clear_documents") { window.__docList = []; return null; }
       if (command === "choose_documents") return choose(chosen(tool(), args.extensions));
       if (command === "choose_document_folder") return choose(chosen(tool(), args.extensions));

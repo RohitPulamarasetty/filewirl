@@ -3368,3 +3368,16 @@ main:has(> .hero) > section[aria-labelledby="faq-title"] { --l1: color-mix(in sr
 .tool-problems { display: grid; gap: 18px; margin: 0; }
 .tool-problems dt { font-weight: 650; }
 .tool-problems dd { margin: 4px 0 0; color: var(--muted); line-height: 1.55; }
+
+/* Download page: earlier releases of the chosen system. */
+.older { margin-top: clamp(32px, 4vw, 44px); }
+.older > p { max-width: 68ch; margin-top: 10px; }
+.older-list { margin: 16px 0 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; }
+.older-list > p { padding: 16px 20px; margin: 0; }
+.older-list:empty { display: none; }
+.older-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 24px; padding: 12px 20px; }
+.older-row + .older-row { border-top: 1px solid var(--line); }
+.older-row > div:first-child { display: grid; }
+.older-row span { color: var(--muted); font-size: 0.86rem; }
+.older-links { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.older-links a { padding-block: 10px; font-size: 0.94rem; }

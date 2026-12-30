@@ -416,7 +416,7 @@ async function dragAndDrop(page, id, where) {
   await send({ state: "failed", message: "That folder could not be read." });
   if (!(await shows("That folder could not be read."))) problems.push(`${where}: a failed drop says nothing`);
   const files = await page.evaluate(async ([k]) => {
-    if (k === "image") return { files: await window.__TAURI_INTERNALS__.invoke("choose_images", {}), pdfs: 0, skipped: [] };
+    if (k === "image") return { ...(await window.__TAURI_INTERNALS__.invoke("choose_images", {})), pdfs: 0 };
     const command = k === "pdf" ? "choose_pdfs" : "choose_documents";
     return { choice: await window.__TAURI_INTERNALS__.invoke(command, { extensions: window.__extensions }) };
   }, [kind]);

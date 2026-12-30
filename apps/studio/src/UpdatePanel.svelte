@@ -7,6 +7,7 @@
     updates, checkForUpdates, downloadUpdate, installNow, discardUpdate, setInstallOnQuit,
     setUpdateMode, openPage, megabytes, cancelDownload, type UpdateMode,
   } from "./updates.svelte";
+  import { releaseNotes } from "./releaseNotes";
 
   let { variant }: { variant: "settings" | "about" } = $props();
   let pageError = $state("");
@@ -18,6 +19,7 @@
   ];
 
   const latest = $derived(updates.result?.newer ? updates.result.latest : null);
+  const notes = $derived(releaseNotes(latest?.notes ?? ""));
   const status = $derived(
     updates.checking ? "Checking GitHub for a newer version…"
     : updates.cancelling && updates.downloading ? "Cancelling…"
@@ -57,8 +59,18 @@
   {:else if latest?.installer}
     <p class="update-sub">{latest.installer.name}, {megabytes(latest.installer.bytes)}.</p>
   {/if}
-  {#if latest?.notes}
-    <details class="about-notes"><summary>What’s new</summary><pre>{latest.notes}</pre></details>
+  {#if notes.length}
+    <details class="about-notes">
+      <summary>What’s new</summary>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="notes-body" role="region" aria-label="What’s new" tabindex="0">
+        {#each notes as part}
+          {#if part.heading}<h4>{part.heading}</h4>{/if}
+          {#each part.text as line}<p>{line}</p>{/each}
+          {#if part.items.length}<ul>{#each part.items as item}<li>{item}</li>{/each}</ul>{/if}
+        {/each}
+      </div>
+    </details>
   {/if}
 {/snippet}
 

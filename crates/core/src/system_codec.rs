@@ -50,7 +50,10 @@ pub(crate) fn decode_heif(
 ) -> Result<DynamicImage, Error> {
     #[cfg(target_os = "macos")]
     {
-        apple::decode(bytes, width, height, alpha, icc)
+        let (owned, icc) = (bytes.to_vec(), icc.map(<[u8]>::to_vec));
+        within(patience(bytes.len()), move || {
+            apple::decode(&owned, width, height, alpha, icc.as_deref())
+        })
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -62,6 +65,40 @@ pub(crate) fn decode_heif(
         }
         libheif::decode(bytes, width, height, alpha)
     }
+}
+
+/// How long the system decoder may take over one picture: twenty seconds, and
+/// one more for each megabyte. A 48-megapixel photo takes about one second.
+#[cfg(any(target_os = "macos", test))]
+fn patience(bytes: usize) -> std::time::Duration {
+    std::time::Duration::from_secs(20 + (bytes / 1_000_000) as u64)
+}
+
+/// Runs a system decoder that can wait for good on a damaged picture, and gives
+/// up on it after `limit`, so that the other pictures of a batch still open.
+/// The abandoned call ends with the worker process.
+#[cfg(any(target_os = "macos", test))]
+fn within<T: Send + 'static>(
+    limit: std::time::Duration,
+    work: impl FnOnce() -> Result<T, Error> + Send + 'static,
+) -> Result<T, Error> {
+    use std::sync::mpsc::{RecvTimeoutError, channel};
+    let (send, receive) = channel();
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let _ = send.send(work());
+        })?;
+    receive
+        .recv_timeout(limit)
+        .unwrap_or_else(|reason| match reason {
+            RecvTimeoutError::Timeout => Err(Error::InvalidInput(
+                "The system's HEIC decoder stopped answering. The photo may be damaged.".into(),
+            )),
+            RecvTimeoutError::Disconnected => Err(Error::InvalidInput(
+                "The image is damaged or uses an unsupported structure.".into(),
+            )),
+        })
 }
 
 /// Whether this build can write HEIC on this platform.
@@ -469,5 +506,24 @@ mod apple {
                 RgbImage::from_raw(width, height, rgb).ok_or(Error::InvalidOutput)?,
             ))
         }
+    }
+}
+
+#[cfg(test)]
+mod limit_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_decoder_that_never_answers_is_given_up() {
+        let started = Instant::now();
+        let stuck = within(Duration::from_millis(80), || {
+            std::thread::sleep(Duration::from_secs(20));
+            Ok(())
+        });
+        assert!(matches!(stuck, Err(Error::InvalidInput(m)) if m.contains("stopped answering")));
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(within(Duration::from_secs(20), || Ok(7)).unwrap(), 7);
+        assert!(patience(100_000_000) > patience(1_000));
     }
 }

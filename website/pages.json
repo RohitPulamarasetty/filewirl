@@ -1110,7 +1110,7 @@
             ],
             [
               "Which version should I install?",
-              "{version}, the current full release. Automated tests run on macOS, Windows and Linux before each release."
+              "{version}, the current full release. Automated tests run on macOS, Windows and Linux before each release. Older versions are listed on the download page."
             ]
           ]
         },

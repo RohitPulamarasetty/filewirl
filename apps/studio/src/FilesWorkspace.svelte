@@ -1,6 +1,7 @@
 <script lang="ts">
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
+  import type { SelectedItem } from "./SelectionBar.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import PreviewStage from "./workspace/PreviewStage.svelte";
   import SettingsPanel from "./workspace/SettingsPanel.svelte";
@@ -30,6 +31,7 @@
   import PicturePreview from "./PicturePreview.svelte";
   import PreviewProblem from "./PreviewProblem.svelte";
   import { requestPreview } from "./previewClient";
+  import { ToolMemory } from "./toolMemory";
   import DiffView from "./DiffView.svelte";
   import DuplicateGroups from "./DuplicateGroups.svelte";
   import DocumentPreview from "./DocumentPreview.svelte";
@@ -66,7 +68,7 @@
 
   let {
     family,
-    tool = $bindable(""),
+    tool: asked = $bindable(""),
     active = true,
     busy = $bindable(false),
     systemMedia = true,
@@ -75,6 +77,7 @@
     onfamily,
     arriving = $bindable(false),
     selection = $bindable([]),
+    landing = $bindable({ problems: [], choosing: false }),
   }: {
     family: FileFamily;
     tool?: string;
@@ -90,16 +93,20 @@
     /** The next files come from outside this workspace. */
     arriving?: boolean;
     /** The chosen files, so a category page can show them before a tool is picked. */
-    selection?: { name: string; format: string }[];
+    selection?: (SelectedItem & { format: string })[];
+    /** What a category page says while files are added: the chooser is open, or a file was refused. */
+    landing?: { problems: string[]; choosing: boolean };
   } = $props();
 
+  // Named again without a change, as when the same tool is picked twice, it stays the same tool.
+  const tool = $derived(asked);
   type Tool = (typeof registry)[number] & { output_formats?: string[] };
   const current = $derived((registry as Tool[]).find((t) => t.id === tool));
 
   /** Everything chosen; each tool works only on what it can read. */
   let opened = $state<OpenFile[]>([]);
   $effect(() => {
-    selection = opened.map((f) => ({ name: f.name, format: f.report.format }));
+    selection = opened.map((f) => ({ ...managerItem(f), format: f.report.format }));
   });
   const readsAll = $derived(!current || current.input_formats.includes("any_regular_file"));
   const files = $derived(opened.filter((f) => readsAll || current!.input_formats.includes(f.report.format)));
@@ -111,6 +118,7 @@
   let error = $state("");
   let notices = $state<string[]>([]);
   let status = $state("");
+  $effect(() => { if (!tool) landing = { problems: [...(error ? [error] : []), ...notices], choosing }; });
   let stage = $state("");
   let completed = $state(0);
   let total = $state(0);
@@ -145,7 +153,10 @@
   let inputDelim = $state("auto");
   let readEncoding = $state("auto");
   let outDelim = $state(",");
+  /** Choices about the contents of one file. They wait here until that file has been read again. */
+  let bound: Partial<Left["bound"]> = {};
   let toTouched = $state(false);
+  let sizeUnit = $state<string>(), partUnit = $state<string>();
   // Table editor settings; columns are referred to by position so repeated or blank headers work.
   let editDelim = $state("keep");
   let hiddenCols = $state<number[]>([]);
@@ -564,8 +575,8 @@
   const canEditCells = $derived(tool === "sheet-edit" && files.length === 1 && !sheetComing);
   const tableKey = $derived(`${previewFile?.id ?? ""}|${tablePreview?.sheet ?? ""}`);
   $effect(() => {
-    void tableKey;
-    cellEdits = {};
+    cellEdits = bound.tableKey === tableKey ? (bound.cellEdits ?? {}) : {};
+    if (bound.tableKey === tableKey) bound.tableKey = undefined;
   });
   const changedCells = $derived(Object.keys(cellEdits).length);
   /** Changes belong to one sheet, so leaving it with some unsaved asks first. */
@@ -586,10 +597,11 @@
   // Reading the same sheet again, as after every run, keeps them.
   const columnsKey = $derived(`${tableKey}|${header}`);
   $effect(() => {
-    void columnsKey;
-    hiddenCols = [];
-    renames = {};
-    edFindCol = "";
+    const same = bound.columnsKey === columnsKey;
+    hiddenCols = (same && bound.hiddenCols) || [];
+    renames = (same && bound.renames) || {};
+    edFindCol = (same && bound.edFindCol) || "";
+    if (same) bound.columnsKey = undefined;
   });
   /** The edit the settings describe, in the form the engine reads. */
   function editOptions() {
@@ -661,16 +673,6 @@
   $effect(() => {
     void settingsKey;
     saved = null;
-  });
-  // Settings belong to the task they were set for. This runs before a search's
-  // own settings are applied below.
-  $effect(() => {
-    void tool;
-    untrack(() => {
-      const keep = destination;
-      resetSettings();
-      destination = keep;
-    });
   });
   // Search settings (“mp4 to m4a”, “720p”) are applied once per request.
   let appliedRequest: object | undefined;
@@ -1101,23 +1103,29 @@
   const inspectWith = (id: string, options: Record<string, unknown>) =>
     invoke<FileSaved>("run_file_tool", { tool, ids: [id], options: { ...options, preview: true }, outputDirectoryId: null, progress: new Channel() });
   let tagTicket = 0;
+  /** The file the tags on screen came from; empty for several files. */
+  let tagged: string | undefined;
   $effect(() => {
     const only = tool === "audio-tags" && files.length === 1 ? files[0].id : "";
+    tagged = tool === "audio-tags" ? only : undefined;
     const ticket = ++tagTicket;
     savedTags = {};
-    tags = {};
+    tags = !only && tool === "audio-tags" && bound.tagged === "" ? (bound.tags ?? {}) : {};
     if (!only) return;
     void untrack(() => inspectWith(only, {}))
       .then((r) => {
         if (ticket !== tagTicket) return;
         savedTags = Object.fromEntries(r.preview ?? []);
-        tags = { ...savedTags };
+        tags = { ...savedTags, ...(bound.tagged === only && bound.tags) };
+        bound.tagged = undefined;
       })
       .catch((e) => { if (ticket === tagTicket) error = explain(e); });
   });
   // The contents of one archive, listed so a few files can be taken out.
   const browsable = $derived(tool === "archive-extract" && files.length === 1 && ["zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz"].includes(files[0].report.format) ? files[0].id : "");
   let listTicket = 0;
+  /** The archive the chosen items belong to. */
+  let pickedFrom = "";
   $effect(() => {
     const id = browsable;
     const secret = password;
@@ -1131,7 +1139,9 @@
     listProblem = "";
     listNotices = [];
     entries = [];
-    picked = [];
+    picked = (id && bound.pickedFrom === id && bound.picked) || [];
+    if (id) bound.pickedFrom = undefined;
+    pickedFrom = id;
     listing = false;
     if (!id) return;
     listing = true;
@@ -1195,13 +1205,14 @@
     const slides = arriving && family.id === "documents" && files.length > 0 && files.every((f) => familyForReport(f.report.family).id === "presentations");
     arriving = false;
     // A tool that reads any file stays where it was opened.
-    if (slides || (family.id !== "utilities" && !(current && readsAll) && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id
+    // On the Archives page any file can be packed, so files added there stay too.
+    if (slides || (family.id !== "utilities" && !(family.id === "archives" && !current) && !(current && readsAll) && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id
       || (family.id === "video" && ["srt", "vtt", "ass", "ssa"].includes(f.report.format))
       || current?.input_formats.includes(f.report.format)))) {
       onfamily?.(familyForReport(files[0].report.family));
     }
   }
-  async function choose(append: boolean) {
+  export async function choose(append: boolean) {
     if (busy || choosing) return;
     choosing = true;
     error = "";
@@ -1216,7 +1227,7 @@
       choosing = false;
     }
   }
-  async function chooseFolder(append: boolean) {
+  export async function chooseFolder(append: boolean) {
     if (busy || choosing) return;
     choosing = true;
     error = "";
@@ -1231,7 +1242,7 @@
       choosing = false;
     }
   }
-  async function remove(id: string) {
+  export async function remove(id: string) {
     try {
       opened = await invoke<OpenFile[]>("remove_document", { id });
       saved = null;
@@ -1266,13 +1277,14 @@
       if (!untrack(() => thumbs[id])) void requestPreview(id, 192, wait.signal, true).then((made) => { if (made && !wait.signal.aborted) thumbs[id] = made; });
     return () => wait.abort();
   });
-  const managerItems = $derived<ManagerItem[]>(files.map((f) => ({
+  const managerItems = $derived<ManagerItem[]>(files.map(managerItem));
+  function managerItem(f: OpenFile): ManagerItem { return {
     id: f.id,
     thumb: thumbs[f.id],
     name: f.name,
     kind: f.report.format.toUpperCase(),
     meta: `${f.report.format.toUpperCase()} · ${formatBytes(f.report.bytes)}${f.report.items.length ? ` · ${plural(f.report.items.length, "item")}` : ""}`,
-  })));
+  }; }
   async function removeMany(ids: string[]) { for (const id of ids) await remove(id); }
   function moveTo(id: string, to: number) {
     const from = files.findIndex((f) => f.id === id);
@@ -1295,6 +1307,8 @@
   /** Every setting back to how the tool opens; the chosen files stay. */
   function resetSettings() {
     resets++;
+    bound = {};
+    sizeUnit = partUnit = undefined;
     combine = false;
     notes = true;
     page = "a4";
@@ -1476,8 +1490,11 @@
   });
   $effect(() => {
     const enabled = active && !busy && !choosing;
+    // A section page keeps what belongs to it; the rest goes to its own tools. Archives and utilities take any file.
+    const own = family.extensions.filter((e) => e !== "*");
+    const takes = tool || !own.length ? null : own;
     if (!listening) return;
-    void invoke("enable_file_drop", { enabled }).catch(() => {});
+    void invoke("enable_file_drop", { enabled, takes }).catch(() => {});
     if (!enabled) dropHover = 0;
   });
 
@@ -1699,6 +1716,57 @@
   });
   const stageTitle = $derived(resultOnStage ? "Result" : browsable ? "Contents" : realStage ? "Preview" : "Overview");
   const stageMeta = $derived(resultOnStage ? (saved?.outputs[0].name ?? "") : browsable ? (files[0]?.name ?? "") : realStage ? (mediaFile?.name ?? textFile?.name ?? previewFile?.name ?? "") : "");
+
+  /** Every setting of a tool, without passwords: those are for one visit. */
+  function leave() {
+    return $state.snapshot({
+      combine, notes, page, pretty, indent, header, rowsPerFile, trim, dedupe, dropEmpty, encoding, sheetName, inputDelim,
+      readEncoding, outDelim, editDelim, edFind, edReplace, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue,
+      edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty,
+      lineEndings, level, protect, base64Mode, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, bitrate,
+      audioQuality, advancedOpen, preset, videoSize, videoQuality, videoCodec, videoFps, videoBitrate, videoRotate, videoFlip,
+      videoCrop, videoCropOn, videoMute, frameMode, framesPerSecond, similar, threshold, pattern, find, replaceWith, letterCase,
+      startNumber, digits, numberStep, numberOrder, nameSpaces, dropStart, dropEnd, findAnyCase, compareSpace, compareCase,
+      inPlace, partMb, pageList, sheetLayout, perSheet, sheetPaper, sheetGap, sheetBorder, qrSize, qrLevel, symbology, barcodeText,
+      subtitleLanguage, ocrLanguage, name, cropMm, segment, splitBy, equalParts, cuts, cutText, videoTargetMB, loudness,
+      loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality,
+      speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, gifWidth, gifSpeed, gifFps, gifColors, previewSheet,
+      toTouched, to, sizeUnit, partUnit, qrText,
+      bound: { tableKey, cellEdits, columnsKey, hiddenCols, renames, edFindCol, tagged, tags, pickedFrom, picked },
+    });
+  }
+  type Left = ReturnType<typeof leave>;
+  const memory = new ToolMemory<Left>();
+  let openTool: string | undefined;
+  const openedKey = $derived(opened.map((f) => f.id).join());
+  // Settings belong to the task they were set for, and wait there for the way back. This runs
+  // before a tool's usual choices are made and before a search's own settings are applied.
+  $effect.pre(() => {
+    const next = tool;
+    untrack(() => {
+      if (openTool) memory.keep(openTool, openedKey, leave());
+      openTool = next;
+      const left = memory.recall(next, openedKey), kept = destination;
+      resetSettings();
+      destination = kept;
+      if (!left) return;
+      ({
+      combine, notes, page, pretty, indent, header, rowsPerFile, trim, dedupe, dropEmpty, encoding, sheetName, inputDelim,
+      readEncoding, outDelim, editDelim, edFind, edReplace, edWhole, edCase, edFilterOn, edFilterCol, edFilterOp, edFilterValue,
+      edSortOn, edSortCol, edSortDesc, edFill, edFillOn, edEmptyCols, edTranspose, edProtect, edTrim, edDedupe, edDropEmpty,
+      lineEndings, level, protect, base64Mode, start, end, gain, normalize, channels, sampleRate, fadeIn, fadeOut, bitrate,
+      audioQuality, advancedOpen, preset, videoSize, videoQuality, videoCodec, videoFps, videoBitrate, videoRotate, videoFlip,
+      videoCrop, videoCropOn, videoMute, frameMode, framesPerSecond, similar, threshold, pattern, find, replaceWith, letterCase,
+      startNumber, digits, numberStep, numberOrder, nameSpaces, dropStart, dropEnd, findAnyCase, compareSpace, compareCase,
+      inPlace, partMb, pageList, sheetLayout, perSheet, sheetPaper, sheetGap, sheetBorder, qrSize, qrLevel, symbology, barcodeText,
+      subtitleLanguage, ocrLanguage, name, cropMm, segment, splitBy, equalParts, cuts, cutText, videoTargetMB, loudness,
+      loudnessCustom, keepTitleArtist, keepCover, audioMode, addedGain, originalGain, offset, loopAudio, targetKB, minQuality,
+      speed, removeSilence, silenceDb, silenceSeconds, aspect, aspectFit, gifWidth, gifSpeed, gifFps, gifColors, previewSheet,
+      toTouched, to, sizeUnit, partUnit, qrText,
+      } = left as any);
+      bound = { ...left.bound };
+    });
+  });
 </script>
 
 {#snippet pageFrame(points: [number, number], page?: number)}
@@ -2039,7 +2107,7 @@
           {/if}
           {#if tool === "pdf-target-size"}
             <Segmented label="Common limits" bind:value={targetKB} options={[{ value: 100, label: "100 KB" }, { value: 200, label: "200 KB" }, { value: 500, label: "500 KB" }, { value: 1000, label: "1 MB" }, { value: 2000, label: "2 MB" }]} />
-            {#key resets}<SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={1} max={1000000} help="1 KB is 1,000 bytes." />{/key}
+            {#key resets}<SizeField label="Maximum size" bind:unit={sizeUnit} bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={1} max={1000000} help="1 KB is 1,000 bytes." />{/key}
             <SliderField label="Lowest picture quality" min={20} max={95} bind:value={minQuality} defaultValue={30} />
             <TextField label="Password" type="password" autocomplete="off" placeholder="If it has one" bind:value={password} help="The copy is saved without protection." />
             <p class="help">Lossless first, then pictures are reduced step by step. Text is never removed. If the limit can't be met, nothing is saved.</p>
@@ -2163,7 +2231,7 @@
             {:else if to !== "gif"}
             <PresetCards label="Quality" bind:value={videoQuality} onchange={() => { if (videoQuality === "custom") { advancedOpen = true; videoBitrate ||= "4000"; } }} options={[...qualityCards, { value: "size", label: "Target size", note: "Never larger than you choose" }, { value: "custom", label: "Custom bitrate", note: "Set under Advanced" }]} />
               {#if videoQuality === "size"}
-                {#key resets}<SizeField label="Largest size" bind:value={videoTargetMB} units={[{ id: "KB", factor: 0.001 }, { id: "MB", factor: 1 }]} min={0.1} max={100000} help={files.length > 1 ? "For each video. 1 MB is 1,000,000 bytes." : "1 MB is 1,000,000 bytes."} />{/key}
+                {#key resets}<SizeField label="Largest size" bind:unit={sizeUnit} bind:value={videoTargetMB} units={[{ id: "KB", factor: 0.001 }, { id: "MB", factor: 1 }]} min={0.1} max={100000} help={files.length > 1 ? "For each video. 1 MB is 1,000,000 bytes." : "1 MB is 1,000,000 bytes."} />{/key}
                 <Segmented label="Common sizes" hideLabel bind:value={videoTargetMB} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB", title: "Fits most email" }, { value: 100, label: "100 MB" }]} />
                 <p class="help">Long videos may be encoded more than once to fit. A smaller resolution looks clearer at small sizes.</p>
               {/if}
@@ -2211,7 +2279,7 @@
             <p class="help">Every byte is checked. Text files, and the words in documents and PDFs, are also compared line by line.</p>
           {/if}
           {#if tool === "file-split"}
-            {#key resets}<SizeField label="Part size" bind:value={partMb} units={[{ id: "MB", factor: 1 }, { id: "GB", factor: 1000 }]} min={0.001} max={1000000} help="1 MB is 1,000,000 bytes." />{/key}
+            {#key resets}<SizeField label="Part size" bind:unit={partUnit} bind:value={partMb} units={[{ id: "MB", factor: 1 }, { id: "GB", factor: 1000 }]} min={0.001} max={1000000} help="1 MB is 1,000,000 bytes." />{/key}
             <Segmented label="Common part sizes" hideLabel bind:value={partMb} options={[{ value: 10, label: "10 MB" }, { value: 25, label: "25 MB", title: "Fits most email" }, { value: 100, label: "100 MB" }, { value: 650, label: "650 MB", title: "Fits a CD" }, { value: 2000, label: "2 GB" }, { value: 4000, label: "4 GB", title: "Fits FAT32 drives" }].map((o) => (files[0] && o.value * 1_000_000 >= files[0].report.bytes ? { ...o, disabled: true, title: "Larger than this file" } : o))} />
           {/if}
           {#if tool === "qr-create"}

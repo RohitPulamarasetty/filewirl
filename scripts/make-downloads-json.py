@@ -3,6 +3,7 @@
 
     scripts/make-downloads-json.py v0.7.0
     scripts/make-downloads-json.py --sync    # only rewrite the install commands
+    scripts/make-downloads-json.py --older   # only list the older versions again
 
 Sizes and SHA-256 values come from the release's own asset records (GitHub
 computes the digest at upload), so the download page cannot drift from what is
@@ -144,6 +145,59 @@ def release_text(root, previous, version, released):
     runpy.run_path(str(Path(__file__).with_name("apply-release-text.py")))["apply"](root, previous, version, released)
 
 
+def installers(release):
+    """The installers a release really has, by system, from its own asset records."""
+    found = {}
+    for platform, pattern, fmt, arch, hints in INSTALLERS:
+        for asset in release["assets"]:
+            if re.search(pattern, asset["name"]):
+                digest = asset.get("digest") or ""
+                if not digest.startswith("sha256:"):
+                    sys.exit(f"{asset['name']} has no SHA-256 digest recorded.")
+                found.setdefault(platform, []).append({
+                    "verified": True,
+                    "version": release["tag_name"].removeprefix("v"),
+                    "url": asset["browser_download_url"],
+                    "sha256": digest.removeprefix("sha256:"),
+                    "bytes": asset["size"],
+                    "format": fmt,
+                    "architecture": arch,
+                    "arch": hints,
+                })
+    return found
+
+
+def older_versions(releases, version):
+    """Full releases before `version`, newest first. Previews and drafts are not offered."""
+    number = lambda v: tuple(int(n) for n in v.split("."))
+    listed = []
+    for release in releases:
+        name = release["tag_name"].removeprefix("v")
+        if release["draft"] or release["prerelease"] or not re.fullmatch(r"\d+\.\d+\.\d+", name):
+            continue
+        found = installers(release)
+        if number(name) < number(version) and found:
+            listed.append({"version": name, "published": release["published_at"][:10], "notes": release["html_url"], "platforms": found})
+    return sorted(listed, key=lambda r: number(r["version"]), reverse=True)
+
+
+def every_release():
+    pages = subprocess.run(
+        ["gh", "api", "--paginate", "--slurp", f"repos/{REPO}/releases?per_page=100"],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    return [release for page in json.loads(pages) for release in page]
+
+
+def list_older():
+    """A release that was deleted must leave the page too, without a new release."""
+    path = ROOT / "website/downloads.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["older"] = older_versions(every_release(), data["platforms"][0]["artifacts"][0]["version"])
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print("Older versions:", ", ".join(r["version"] for r in data["older"]) or "none")
+
+
 def main(tag):
     release = json.loads(
         subprocess.run(
@@ -157,27 +211,12 @@ def main(tag):
     path = ROOT / "website/downloads.json"
     data = json.loads(path.read_text())
     previous = data["platforms"][0]["artifacts"][0]["version"]
+    found = installers(release)
     for platform in data["platforms"]:
-        platform["artifacts"] = []
-    by_id = {p["id"]: p for p in data["platforms"]}
-    for platform, pattern, fmt, arch, hints in INSTALLERS:
-        for asset in release["assets"]:
-            if re.search(pattern, asset["name"]):
-                digest = asset.get("digest") or ""
-                if not digest.startswith("sha256:"):
-                    sys.exit(f"{asset['name']} has no SHA-256 digest recorded.")
-                by_id[platform]["artifacts"].append({
-                    "verified": True,
-                    "version": version,
-                    "url": asset["browser_download_url"],
-                    "sha256": digest.removeprefix("sha256:"),
-                    "bytes": asset["size"],
-                    "format": fmt,
-                    "architecture": arch,
-                    "arch": hints,
-                    "development": release["prerelease"],
-                    "notarized": False,
-                })
+        platform["artifacts"] = [
+            {**a, "development": release["prerelease"], "notarized": False} for a in found.get(platform["id"], [])
+        ]
+    data["older"] = older_versions(every_release(), version)
     missing = [p["id"] for p in data["platforms"] if not p["artifacts"]]
     if missing:
         sys.exit(f"No installer found for: {', '.join(missing)}")
@@ -196,5 +235,7 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     if sys.argv[1] == "--sync":
         sync()
+    elif sys.argv[1] == "--older":
+        list_older()
     else:
         main(sys.argv[1])

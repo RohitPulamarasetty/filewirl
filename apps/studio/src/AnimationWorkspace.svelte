@@ -6,16 +6,19 @@
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import DropStart from "./DropStart.svelte";
+  import { takeDrops } from "./pageDrop";
   import { ended, explain } from "./errors";
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import OperationIcon from "./OperationIcon.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
   let {
+    active = true,
     busy = $bindable(false),
     smoke = false,
     allFramesSmoke = false,
   } = $props<{
+    active?: boolean;
     busy?: boolean;
     smoke?: boolean;
     allFramesSmoke?: boolean;
@@ -85,6 +88,18 @@
     open(null);
     error = status = "";
   }
+  let hovering = $state(false);
+  $effect(() => takeDrops("animation", active, (update) => {
+    hovering = update.state === "hover";
+    // Dragging over the page during a save says nothing about the save.
+    if (update.state === "hover" || update.state === "leave") return;
+    busy = update.state === "loading";
+    if (update.state === "loading") error = "";
+    else if (update.state === "animation") {
+      open(update.animation as Selection);
+      status = `${selected!.info.frames.length} frames. Original stays untouched.`;
+    } else if (update.state === "failed") error = update.message;
+  }));
   async function choose() {
     if (busy) return;
     busy = true;
@@ -291,7 +306,7 @@
 
 {#if !selected}
 <section class="heading"><div><span class="heading-icon"><OperationIcon kind="frames" size={36} /></span><h1 tabindex="-1">Extract GIF frames</h1><p>Choose a frame. Keep its composited appearance in a new PNG.</p></div></section>
-{#if !selected}<DropStart icon="frames" title="Choose a GIF" label="Choose a GIF" text="Inspect its frames and timing. New PNGs are saved; the original stays as it is." note="GIF only · up to 200 frames, 12 million canvas pixels and 100 million composited pixels. Unsupported visual extensions and colour profiles are rejected.">
+{#if !selected}<DropStart icon="frames" {hovering} title="Drop a GIF here" label="Choose a GIF" text="or choose from your computer. Inspect its frames and timing. New PNGs are saved; the original stays as it is." note="GIF only · up to 200 frames, 12 million canvas pixels and 100 million composited pixels. Unsupported visual extensions and colour profiles are rejected.">
     {#snippet actions()}<button class="choose" onclick={choose} disabled={busy}>Choose GIF</button>{/snippet}
   </DropStart>{/if}
 {@render animationBody()}

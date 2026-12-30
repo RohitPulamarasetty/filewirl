@@ -569,6 +569,64 @@ fn gradient(dir: &Path) -> (PathBuf, RgbaImage) {
     (path, image)
 }
 
+/// A system encoder may lose detail, but a flat colour has none to lose: it has
+/// to come back as the same colour, not a little redder or darker.
+#[test]
+fn heic_output_keeps_flat_colours() {
+    if !heic_opens_here() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("colours.png");
+    let colours = [
+        [255, 255, 255],
+        [128, 128, 128],
+        [16, 16, 16],
+        [224, 172, 140],
+        [200, 40, 40],
+        [40, 160, 70],
+        [40, 80, 200],
+        [240, 200, 40],
+    ];
+    RgbaImage::from_fn(256, 128, |x, y| {
+        let [r, g, b] = colours[(x / 64 + y / 64 * 4) as usize];
+        image::Rgba([r, g, b, 255])
+    })
+    .save(&input)
+    .unwrap();
+    let mut worst: (f64, String) = (0.0, String::new());
+    for quality in [40, 80, 90, 100] {
+        let options = Options {
+            quality: Some(quality),
+            ..Options::default()
+        };
+        let done = match run_with(&input, Format::Heif, options) {
+            Ok(done) => done,
+            Err(Error::CodecUnavailable(_)) if cfg!(not(target_os = "macos")) => return,
+            Err(e) => panic!("{e}"),
+        };
+        let back = rgba(&run(&done.output, Format::Png).unwrap().output);
+        for (i, colour) in colours.iter().enumerate() {
+            // The middle of a patch, away from the edges the encoder smooths.
+            let (x, y) = (i as u32 % 4 * 64 + 16, i as u32 / 4 * 64 + 16);
+            let patch = back.view(x, y, 32, 32).to_image();
+            let shift = [0, 1, 2].map(|c| {
+                patch
+                    .pixels()
+                    .map(|p| f64::from(p.0[c]) - f64::from(colour[c]))
+                    .sum::<f64>()
+                    / 1024.0
+            });
+            println!("HEIC quality {quality}, {colour:?}: {shift:.2?}");
+            let most = shift.iter().fold(0.0, |m: f64, s| m.max(s.abs()));
+            if most > worst.0 {
+                worst = (most, format!("quality {quality}, {colour:?}: {shift:.2?}"));
+            }
+        }
+    }
+    assert!(worst.0 <= 3.0, "a colour shifted: {}", worst.1);
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn heic_output_keeps_alpha_and_follows_quality() {
