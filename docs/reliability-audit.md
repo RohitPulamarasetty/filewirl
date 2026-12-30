@@ -1,6 +1,6 @@
 # Reliability audit after 1.2.0
 
-Started 30 December 2026, on branch `audit/filewirl-complete-reliability`. The published release is 1.2.0; the fixes are in the source of 1.3.0.
+Started 30 December 2026, on branch `audit/filewirl-complete-reliability`. The fixes are for 1.3.0.
 
 Severity: Critical loses or exposes data, High stops ordinary work, Medium has a way round it, Low is a detail. Status: Fixed means the change has a test that covers it; anything not yet run in an app says so.
 
