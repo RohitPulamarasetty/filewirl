@@ -13,6 +13,8 @@ EDITS = [
      "Up to 268 million pixels and 65,535 pixels on a side."),
     (GUIDE, "12,000 pixels, or larger than 100 million pixels in all", "30,000 pixels, or larger than 200 million pixels in all"),
     (IMAGES, "150 megapixel limit", "268 megapixel limit"),
+    (IMAGES, "“This image stores more than 8 bits per colour” = the chosen format would have to be saved with fewer colours than the file has. Save as JPG, WebP, AVIF or HEIC, which always hold 8 bits. | ", ""),
+    (IMAGES, "“A selected metadata field is too large or has an unsupported value” = one of the groups you wanted to keep can't be copied safely. Turn that group off. | ", ""),
     (PDFS, "up to 1,000 pages are exported at once", "up to 50,000 pages are exported at once"),
     (PDFS, "“Choose a readable PNG or JPEG picture up to 8192 pixels a side” = convert or resize the logo first. | ", ""),
 ]

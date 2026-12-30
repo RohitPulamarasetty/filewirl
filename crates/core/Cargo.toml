@@ -48,7 +48,7 @@ zune-core = "0.5.4"
 # The versions `image` uses, for print colours and indexed TIFFs it cannot return.
 zune-jpeg = { version = "=0.5.15", default-features = false, features = ["std", "neon", "x86"] }
 tiff = { version = "=0.11.3", default-features = false }
-zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2", "aes-crypto", "bzip2", "xz"] }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2", "deflate64", "aes-crypto", "bzip2", "lzma", "ppmd", "xz"] }
 bzip2 = "0.6"
 lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "encoder", "optimization", "xz"] }
 sevenz-rust2 = { version = "=0.27.0", default-features = false, features = ["aes256", "bzip2", "compress", "deflate", "ppmd", "util"] }

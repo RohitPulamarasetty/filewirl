@@ -1889,6 +1889,19 @@
   },
   {
    "type": "library",
+   "name": "deflate64",
+   "version": "0.1.12",
+   "purl": "pkg:cargo/deflate64@0.1.12",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [],
+   "scope": "required"
+  },
+  {
+   "type": "library",
    "name": "deranged",
    "version": "0.5.9",
    "purl": "pkg:cargo/deranged@0.5.9",

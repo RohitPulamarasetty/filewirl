@@ -18,6 +18,10 @@ Severity: Critical loses or exposes data, High stops ordinary work, Medium has a
 | [R8](#r8-damaged-photo-details-stopped-a-conversion) | Metadata | Medium | All | Fixed |
 | [R9](#r9-a-waiting-job-gave-up-after-five-minutes) | Worker queue | Medium | All | Fixed |
 | [R10](#r10-low-limits-on-counts-and-page-size) | Several | Medium | All | Fixed |
+| [R11](#r11-valid-zip-files-called-damaged) | Archives | High | All | Fixed |
+| [R12](#r12-excels-separator-line-became-a-row) | Tables | Medium | All | Fixed |
+| [R13](#r13-labelled-yaml-refused) | Data | Medium | All | Fixed |
+| [R14](#r14-colour-changes-were-slow-on-large-pictures) | Image engine | Low | All | Fixed |
 
 ### R1 The result card is cut off
 
@@ -69,14 +73,31 @@ A second job behind a long video failed with "Another job is still running". The
 | PDF repair | 512 MB, 20,000 pages | 1 GiB, 50,000 pages |
 | Size of a new canvas in Studio | 40 million pixels | 268 million |
 
+### R11 Valid ZIP files called damaged
+
+ZIP allows several packing methods, and Filewirl was built with three of them. Windows packs files over 2 GB with Deflate64, so an ordinary archive from Explorer was "damaged or incomplete". Deflate64, LZMA and PPMd are read now. The remaining methods, such as Zstandard, are named in the message. Test: `every_zip_method_is_read_or_named`.
+
+### R12 Excel's separator line became a row
+
+Excel accepts and many programs write `sep=;` as the first line of a CSV. It was read as data and moved the headings to the second row. It now sets the separator.
+
+### R13 Labelled YAML refused
+
+`!Ref name` and similar labels, used by CloudFormation and Home Assistant, stopped every conversion from YAML. The value is kept and the label left out. Format YAML keeps both.
+
+### R14 Colour changes were slow on large pictures
+
+Each pixel worked out powers that depend only on 256 possible values. They are worked out once. On a 108 megapixel photo, greyscale went from 18.5 to 5.3 seconds of processor time and exposure with contrast from 14.1 to 8.7. The files are identical, byte for byte.
+
 ## Limits that stay
 
 These protect memory or stop files made to do harm: 1 GiB for one picture or PDF, 2 GiB of decoded picture, the unpacked size and ratio of archives, nesting depth in archives, SVGs and PDFs, 20 million spreadsheet cells, and the 8 GiB ceiling of the worker process.
 
 ## Checks
 
-| Check | Before | After |
+| Check | What it covers | Result |
 | --- | --- | --- |
-| `scripts/check-picture-variants.py` | 39 of 75 passed (1.2.0) | see below |
+| `scripts/check-picture-variants.py` | 77 unusual but valid pictures | 1.2.0: 39 of the first 75. Now all 77, on macOS, Windows and Linux |
+| `scripts/check-file-variants.py` | Text, tables, data, documents, archives, PDFs, sound and video as other programs write them | RESULTS |
 
-Results are added here as they are run. Tools and systems are in the [tool matrix](compatibility-matrix.md).
+Tools and systems are in the [tool matrix](compatibility-matrix.md).

@@ -64,7 +64,8 @@ Creates ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 and TAR.XZ, and also opens single GZ, BZ2 
 
 - Passwords use AES-256 for ZIP and 7Z. ZIP file names stay readable; 7Z hides them.
 - Links and device files are skipped when extracting.
-- RAR is not supported because its licence isn't open source. 7Z files made with Zstandard, Brotli or LZ4 can't be read.
+- RAR is not supported because its licence isn't open source. 7Z files made with Zstandard, Brotli or LZ4 can't be read, and neither can ZIP files made with Zstandard.
+- ZIP files packed with Deflate, Deflate64, BZIP2, LZMA, XZ or PPMd open. New ones use Deflate.
 
 ## Audio and video
 

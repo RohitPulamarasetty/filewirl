@@ -25,6 +25,18 @@ pub(crate) fn parse(bytes: &[u8], format: &str) -> Result<Value, Error> {
     parse_with(bytes, format, None)
 }
 
+fn unlabel(value: &mut serde_yaml_ng::Value) {
+    use serde_yaml_ng::Value as Yaml;
+    while let Yaml::Tagged(inner) = value {
+        *value = std::mem::take(&mut inner.value);
+    }
+    match value {
+        Yaml::Sequence(items) => items.iter_mut().for_each(unlabel),
+        Yaml::Mapping(map) => map.values_mut().for_each(unlabel),
+        _ => {}
+    }
+}
+
 /// As `parse`, reading delimited text with `delimiter` instead of guessing it.
 pub(crate) fn parse_with(
     bytes: &[u8],
@@ -47,13 +59,15 @@ pub(crate) fn parse_with(
         "yaml" => {
             let docs: Vec<Value> = serde_yaml_ng::Deserializer::from_str(&text)
                 .map(|d| {
-                    if !text.contains("<<") {
+                    if !text.contains("<<") && !text.contains('!') {
                         return serde::Deserialize::deserialize(d).map_err(|e| invalid("YAML", e));
                     }
-                    // `<<: *name` copies a block in; apply it before converting.
+                    // `<<: *name` copies a block in, and `!name` only labels a
+                    // value for the program that wrote it.
                     let mut value: serde_yaml_ng::Value =
                         serde::Deserialize::deserialize(d).map_err(|e| invalid("YAML", e))?;
                     value.apply_merge().map_err(|e| invalid("YAML", e))?;
+                    unlabel(&mut value);
                     serde_json::to_value(value).map_err(|e| invalid("YAML", e))
                 })
                 .collect::<Result<_, _>>()?;
@@ -1311,6 +1325,11 @@ mod tests {
         assert_eq!(place("{\n  \"a\": 1,\n}", "json"), Some((3, 1)));
         assert_eq!(place("{\"a\":1}\n\n{oops}\n", "jsonl"), Some((3, 2)));
         assert_eq!(place("a = 1\nb = = 2\n", "toml").unwrap().0, 2);
+        let labelled = parse(b"a: !Ref x\nb: !!str 1\nc: [!x {d: !y 2}]\n", "yaml").unwrap();
+        assert_eq!(
+            labelled,
+            serde_json::json!({"a": "x", "b": "1", "c": [{"d": 2}]})
+        );
         assert_eq!(place("a: 1\nb: [1, 2\nc: 3\n", "yaml").unwrap().0, 3);
         assert_eq!(place("<a>\n  <b></c>\n</a>", "xml").unwrap().0, 2);
         for (text, format) in [("a: 1", "yaml"), ("a = 1", "toml"), ("<a/>", "xml")] {

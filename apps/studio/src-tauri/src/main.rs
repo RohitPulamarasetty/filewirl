@@ -1,7 +1,5 @@
 // No console window behind the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-#[cfg(test)]
-mod colour;
 mod drag;
 #[cfg(feature = "ui-driver")]
 mod driver;

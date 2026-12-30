@@ -149,7 +149,7 @@ pub(crate) fn encoded(v: f32) -> u8 {
 }
 
 /// Convert an owned 8-bit RGB image to sRGB without changing alpha.
-pub fn to_srgb(
+pub(crate) fn to_srgb(
     image: image::DynamicImage,
     profile: &[u8],
     cancel: &crate::Cancellation,
@@ -698,5 +698,54 @@ mod source_tests {
         // sRGB red is L 54.29, a 80.81, b 69.89 under D50.
         let red = lab_to_screen(54.29, 80.81, 69.89);
         assert!(red[0] >= 253 && red[1] <= 4 && red[2] <= 4, "{red:?}");
+    }
+
+    #[test]
+    fn display_p3_matches_an_independent_reference_and_keeps_alpha() {
+        let pixels = [
+            [180, 130, 90, 255],
+            [220, 60, 40, 127],
+            [30, 200, 120, 0],
+            [0, 0, 0, 255],
+            [255, 255, 255, 255],
+            [128, 128, 128, 255],
+        ];
+        // Relative-colorimetric Display P3 → sRGB values from LittleCMS 2.
+        let reference = [
+            [189u8, 127, 83],
+            [239, 35, 17],
+            [0, 204, 112],
+            [0, 0, 0],
+            [255, 255, 255],
+            [128, 128, 128],
+        ];
+        let image = image::RgbaImage::from_fn(6, 1, |x, _| image::Rgba(pixels[x as usize]));
+        let profile = ColorProfile::new_display_p3().encode().unwrap();
+        let shown = to_srgb(image.into(), &profile, &none())
+            .unwrap()
+            .into_rgba8();
+        for ((pixel, expected), before) in shown.pixels().zip(reference).zip(pixels) {
+            for (actual, expected) in pixel.0[..3].iter().zip(expected) {
+                assert!(actual.abs_diff(expected) <= 2, "{before:?}: {pixel:?}");
+            }
+            assert_eq!(pixel[3], before[3]);
+        }
+    }
+
+    #[test]
+    fn a_profile_that_cannot_work_is_left_aside() {
+        let mut singular = ColorProfile::new_srgb();
+        singular.green_colorant = singular.red_colorant;
+        for bytes in [vec![], vec![0; 128], singular.encode().unwrap()] {
+            assert!(matches!(
+                SourceColour::from_icc(Some(bytes)),
+                SourceColour::Screen
+            ));
+        }
+        let hdr = ColorProfile::new_display_p3_pq().encode().unwrap();
+        assert!(matches!(
+            SourceColour::from_icc(Some(hdr)),
+            SourceColour::Hdr { hlg: false, .. }
+        ));
     }
 }

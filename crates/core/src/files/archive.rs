@@ -59,6 +59,21 @@ fn damaged() -> Error {
     Error::InvalidInput("This archive is damaged or incomplete and can't be read.".into())
 }
 
+/// ZIP allows many packing methods. One that can't be read is not damage.
+fn known_method(method: zip::CompressionMethod) -> Result<(), Error> {
+    use zip::CompressionMethod as M;
+    let name = match method {
+        M::Stored | M::Deflated | M::Deflate64 | M::Bzip2 | M::Aes | M::Lzma | M::Ppmd | M::Xz => {
+            return Ok(());
+        }
+        M::ZSTD | M::ZSTD_DEPRECATED => "Zstandard",
+        _ => "a rare method",
+    };
+    Err(Error::InvalidInput(format!(
+        "This ZIP is packed with {name}, which Filewirl can't read. Unpack it with the program that made it. Nothing was saved."
+    )))
+}
+
 /// Readers report broken data as file errors the system never raised.
 pub(crate) fn explain(error: Error) -> Error {
     match error {
@@ -468,6 +483,7 @@ fn extract_zip(
             if safe_path(&name).is_some_and(|p| packing_notes(&p) || !select.takes(&p)) {
                 continue;
             }
+            known_method(raw.compression())?;
             raw.encrypted()
         };
         let mut entry = match (encrypted, password) {
@@ -1327,10 +1343,11 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 for i in 0..zip.len() {
                     ctx.cancel.check()?;
                     budget.entry()?;
-                    let encrypted = zip
-                        .by_index_raw(i)
-                        .map_err(super::office::zip_error)?
-                        .encrypted();
+                    let encrypted = {
+                        let raw = zip.by_index_raw(i).map_err(super::office::zip_error)?;
+                        known_method(raw.compression())?;
+                        raw.encrypted()
+                    };
                     let mut entry = match (encrypted, secret) {
                         (false, _) => zip.by_index(i).map_err(super::office::zip_error)?,
                         (true, Some(p)) => zip
@@ -1605,10 +1622,11 @@ fn read_everything(
             for i in 0..zip.len() {
                 cancel.check()?;
                 budget.entry()?;
-                let encrypted = zip
-                    .by_index_raw(i)
-                    .map_err(super::office::zip_error)?
-                    .encrypted();
+                let encrypted = {
+                    let raw = zip.by_index_raw(i).map_err(super::office::zip_error)?;
+                    known_method(raw.compression())?;
+                    raw.encrypted()
+                };
                 let mut entry = match (encrypted, secret) {
                     (false, _) => zip.by_index(i).map_err(super::office::zip_error)?,
                     (true, Some(p)) => zip
@@ -2274,6 +2292,47 @@ mod tests {
         ));
         assert!(matches!(out, Err(Error::CodecUnavailable(m)) if m.contains("RAR")));
     }
+    /// Windows packs files over 2 GB with Deflate64. For short data its stream
+    /// is the same as Deflate's, so only the method number has to change.
+    #[test]
+    fn every_zip_method_is_read_or_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut zip = ZipWriter::new(io::Cursor::new(Vec::new()));
+        zip.start_file("a.txt", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(b"packed on Windows").unwrap();
+        let plain = zip.finish().unwrap().into_inner();
+        let central = plain.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+        for (method, expected) in [
+            (9u8, None),
+            (93, Some("Zstandard")),
+            (6, Some("a rare method")),
+        ] {
+            let mut bytes = plain.clone();
+            bytes[8] = method;
+            bytes[central + 10] = method;
+            let path = dir.path().join(format!("{method}.zip"));
+            fs::write(&path, bytes).unwrap();
+            for tool in ["archive-extract", "archive-test"] {
+                let done = run(&request(
+                    tool,
+                    vec![path.clone()],
+                    FileToolOptions::default(),
+                ));
+                match expected {
+                    None => {
+                        let done = done.unwrap();
+                        if tool == "archive-extract" {
+                            let made = fs::read(done.outputs[0].path.join("a.txt")).unwrap();
+                            assert_eq!(made, b"packed on Windows");
+                        }
+                    }
+                    Some(name) => assert!(done.unwrap_err().to_string().contains(name)),
+                }
+            }
+        }
+    }
+
     #[test]
     fn hostile_zip_entries_are_contained() {
         let dir = tempfile::tempdir().unwrap();

@@ -7,6 +7,10 @@ on:
     paths: ["apps/macos/**", "scripts/*macos.sh", "crates/**", "Cargo.*", ".github/workflows/macos.yml"]
 permissions:
   contents: read
+concurrency:
+  # A newer commit on a pull request replaces its older run. Runs on main finish.
+  group: macos-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   native:
     # Studio exercises Apple silicon; verify the AppKit shell on Intel too.

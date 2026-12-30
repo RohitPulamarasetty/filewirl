@@ -1,4 +1,4 @@
-import { MAX_SIDE } from "./limits";
+import { MAX_SIDE } from "./limits.ts";
 /**
  * Offline tool search. Everyday wording, synonyms, typos, plurals, partial
  * words, format pairs, sizes, dimensions, grids and page ranges map onto the

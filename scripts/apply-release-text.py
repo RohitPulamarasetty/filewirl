@@ -9,6 +9,7 @@ make-downloads-json.py applies them during the release sync, so nothing about a
 version appears before it is published.
 
     scripts/apply-release-text.py --check    every replacement still matches
+    scripts/apply-release-text.py --edits    the pending replacements, as JSON
 
 --check fails when a file has drifted from the text a pending version expects.
 """
@@ -103,8 +104,10 @@ def apply(root, previous, version, released, write=True):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] != ["--check"]:
+    if sys.argv[1:] not in (["--check"], ["--edits"]):
         sys.exit(__doc__)
     published = json.loads((ROOT / "website/downloads.json").read_text())["platforms"][0]["artifacts"][0]["version"]
+    if sys.argv[1] == "--edits":
+        sys.exit(print(json.dumps([e for path in pending(published) for e in runpy.run_path(str(path))["EDITS"]])))
     changed = apply(ROOT, published, None, date.today(), write=False)
     print(f"Release text: {len(changed)} files are ready for the next release.")

@@ -17,6 +17,7 @@ on:
       - "scripts/test-tool-limits.py"
       - "scripts/fuzz-inputs.py"
       - "scripts/check-picture-variants.py"
+      - "scripts/check-file-variants.py"
       - "scripts/test-free-space.py"
       - "scripts/test-heic-system.py"
       - "scripts/media_audit_lib.py"
@@ -26,6 +27,10 @@ on:
     - cron: "17 3 * * 1"
 permissions:
   contents: read
+concurrency:
+  # A newer commit on a pull request replaces its older run. Runs on main finish.
+  group: tool-verification-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   # Used only to check outputs in CI; never shipped.
   VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2 pillow-heif==1.8.1 numpy
@@ -115,6 +120,8 @@ jobs:
         run: '"$PY" scripts/sweep-all-tools.py --engine "$ENGINE" --markdown "$RUNNER_TEMP/tool-sweep.md"'
       - name: Pictures of every kind other programs write
         run: '"$PY" scripts/check-picture-variants.py "$ENGINE" --jobs 3'
+      - name: Every other kind of file, as other programs write it
+        run: '"$PY" scripts/check-file-variants.py "$ENGINE" --jobs 3'
       - name: Every setting, default against a different value
         run: '"$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --require-media --json "$RUNNER_TEMP/settings-matrix.json"'
       - name: That test notices every setting that stops working (Linux)
