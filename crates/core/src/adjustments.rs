@@ -1,5 +1,5 @@
 use crate::colour::{RgbTransfer, encoded, linear, luminance};
-use crate::{Adjustments, Cancellation, Error, MAX_DECODE_BYTES};
+use crate::{Adjustments, Cancellation, Error, decode_bytes};
 use image::DynamicImage;
 
 pub(crate) fn apply(
@@ -12,7 +12,7 @@ pub(crate) fn apply(
         return Ok(image);
     }
     let alpha = image.color().has_alpha();
-    if u64::from(image.width()) * u64::from(image.height()) * 8 > MAX_DECODE_BYTES {
+    if u64::from(image.width()) * u64::from(image.height()) * 8 > decode_bytes() {
         return Err(Error::TooLarge);
     }
     let weights = colour.map_or_else(

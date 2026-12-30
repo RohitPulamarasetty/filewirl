@@ -223,7 +223,7 @@ fn load(
     password: Option<&str>,
     cancel: &Cancellation,
 ) -> Result<Loaded, Error> {
-    let mut budget = crate::MAX_PDF_BYTES;
+    let mut budget = crate::max_pdf_bytes();
     let (path, before, bytes) = pdf_tools::read_pdf(path, &mut budget, cancel)?;
     let (mut doc, protected) = pdf_tools::parse(&bytes, password.filter(|p| !p.is_empty()))?;
     doc.encryption_state = None;

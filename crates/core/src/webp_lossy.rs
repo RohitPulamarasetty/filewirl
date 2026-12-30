@@ -1,7 +1,7 @@
 //! Encoder-only FFI. Compressed inputs continue through the Rust decoder.
 //! Calls are synchronous, thread_level=0, and the callback context and source
 //! raster outlive the C call. Callback functions cannot unwind across FFI.
-use crate::{Cancellation, Error, MAX_INPUT_BYTES, MAX_LOSSY_WEBP_PIXELS};
+use crate::{Cancellation, Error, max_input_bytes};
 use image::DynamicImage;
 use libwebp_sys as ffi;
 use std::{
@@ -79,7 +79,7 @@ extern "C" fn write(data: *const u8, len: usize, picture: *const ffi::WebPPictur
         .output
         .len()
         .checked_add(len)
-        .is_none_or(|size| size as u64 > MAX_INPUT_BYTES)
+        .is_none_or(|size| size as u64 > max_input_bytes())
     {
         context.limited = true;
         return 0;
@@ -148,16 +148,9 @@ pub(crate) fn encode(
 ) -> Result<Vec<u8>, Error> {
     cancel.check()?;
     let (width, height) = (image.width(), image.height());
-    if width == 0
-        || height == 0
-        || width > 16383
-        || height > 16383
-        || u64::from(width) * u64::from(height) > MAX_LOSSY_WEBP_PIXELS
-    {
-        return Err(Error::InvalidOptions(
-            "WebP images can be at most 16,383 pixels on each side. Resize larger images first."
-                .into(),
-        ));
+    crate::codec::fits_format(crate::Format::Webp, width, height)?;
+    if width == 0 || height == 0 {
+        return Err(Error::InvalidInput("The picture is empty.".into()));
     }
     if !(1..=100).contains(&quality) {
         return Err(Error::InvalidOptions(
@@ -381,7 +374,7 @@ mod tests {
         ] {
             assert!(matches!(
                 encode(&image, 80, None, None, &cancel),
-                Err(Error::InvalidOptions(_))
+                Err(Error::OverLimit(_))
             ));
         }
         let mut context = Context {

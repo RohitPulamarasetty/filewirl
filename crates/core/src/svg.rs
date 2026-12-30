@@ -321,7 +321,7 @@ impl SvgDecoder {
         let denied = Arc::new(AtomicBool::new(false));
         let string_denied = denied.clone();
         let data_denied = denied.clone();
-        let budget = std::sync::Mutex::new(crate::MAX_DECODE_BYTES / 2);
+        let budget = std::sync::Mutex::new(crate::decode_bytes() / 2);
         let options = usvg::Options {
             resources_dir: None,
             font_family: "Filewirl Sans".into(),
@@ -404,7 +404,7 @@ fn render_budget(group: &usvg::Group, budget: &mut u64, depth: u32) -> Result<()
             return Err(Error::TooLarge);
         }
         *budget = budget.saturating_add(w.saturating_mul(h).saturating_mul(8 + 32 * filter_work));
-        if *budget > crate::MAX_DECODE_BYTES {
+        if *budget > crate::decode_bytes() {
             return Err(Error::TooLarge);
         }
     }

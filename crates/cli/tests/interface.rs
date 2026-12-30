@@ -382,7 +382,7 @@ fn canvas_and_border_flags_create_the_requested_geometry() {
         vec!["--canvas", "a💚"],
         vec!["--canvas-anchor", "center"],
         vec!["--canvas", "10x10", "--canvas-anchor", "invalid"],
-        vec!["--border", "8193"],
+        vec!["--border", "32768"],
     ] {
         let result = Command::new(env!("CARGO_BIN_EXE_filewirl"))
             .arg("convert")

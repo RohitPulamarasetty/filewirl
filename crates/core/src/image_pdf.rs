@@ -1,5 +1,5 @@
 //! Image documents share the normal image admission, colour and output transaction.
-use crate::{Anchor, Cancellation, Error, MAX_DECODE_BYTES, MAX_INPUT_BYTES, codec, output};
+use crate::{Anchor, Cancellation, Error, codec, decode_bytes, max_input_bytes, output};
 use flate2::{Compression, write::ZlibEncoder};
 use image::{GenericImageView, ImageDecoder, ImageEncoder, metadata::Orientation};
 use lopdf::{
@@ -382,14 +382,14 @@ fn photo_object(
     let file = crate::open_regular(&path)?;
     let before = file.metadata()?;
     let mut head = [0u8; 2];
-    if before.len() > MAX_INPUT_BYTES
+    if before.len() > max_input_bytes()
         || (&file).read_exact(&mut head).is_err()
         || head != [0xff, 0xd8]
     {
         return Ok(None);
     }
     let mut bytes = head.to_vec();
-    file.take(MAX_INPUT_BYTES).read_to_end(&mut bytes)?;
+    file.take(max_input_bytes()).read_to_end(&mut bytes)?;
     let Some((data, w, h)) = plain_jpeg(&bytes) else {
         return Ok(None);
     };
@@ -442,7 +442,7 @@ struct FileGuard {
     before: Metadata,
 }
 fn compress(bytes: &[u8], cancel: &Cancellation) -> Result<Vec<u8>, Error> {
-    let mut bounded = codec::BoundedBytes::with_limit(MAX_INPUT_BYTES);
+    let mut bounded = codec::BoundedBytes::with_limit(max_input_bytes());
     {
         let mut z = ZlibEncoder::new(&mut bounded, Compression::default());
         for chunk in bytes.chunks(65536) {
@@ -483,7 +483,7 @@ fn image_object(
     let mut size = 0;
     let alpha = if rgba.as_chunks::<4>().0.iter().any(|p| p[3] != 255) {
         // Compress alpha by rows without allocating another full-size raster.
-        let mut bounded = codec::BoundedBytes::with_limit(MAX_INPUT_BYTES);
+        let mut bounded = codec::BoundedBytes::with_limit(max_input_bytes());
         let mut hash = Sha256::new();
         {
             let mut z = ZlibEncoder::new(&mut bounded, Compression::default());
@@ -515,7 +515,7 @@ fn image_object(
     rgba.truncate(w as usize * h as usize * 3);
     let rgb = Sha256::digest(&rgba).into();
     let (bytes, filter) = if let Some(q) = options.jpeg_quality {
-        let mut out = codec::BoundedBytes::with_limit(MAX_INPUT_BYTES);
+        let mut out = codec::BoundedBytes::with_limit(max_input_bytes());
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, q).write_image(
             &rgba,
             w,
@@ -567,7 +567,7 @@ struct BoundedFile<'a> {
 impl Write for BoundedFile<'_> {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
         self.cancel.check().map_err(std::io::Error::other)?;
-        if self.written.saturating_add(b.len() as u64) > MAX_INPUT_BYTES {
+        if self.written.saturating_add(b.len() as u64) > max_input_bytes() {
             return Err(std::io::Error::other(
                 "The PDF exceeds the current document memory budget.",
             ));
@@ -641,13 +641,16 @@ fn create_one(
         cancel.check()?;
         emit("reading", i);
         if stream_bytes as u64 + u64::from(dimensions[i].0) * u64::from(dimensions[i].1) * 8
-            > MAX_DECODE_BYTES
+            > decode_bytes()
         {
-            return Err(Error::TooLarge);
+            return Err(Error::OverLimit(format!(
+                "Picture {} doesn't fit in memory together with the ones before it. Make one PDF for each picture, or fewer pictures at a time, and join the PDFs with Merge PDF.",
+                i + 1
+            )));
         }
         let (proof, guard, bytes) = image_object(&mut doc, colour, input, options, cancel)?;
         stream_bytes = stream_bytes.checked_add(bytes).ok_or(Error::TooLarge)?;
-        if stream_bytes as u64 > MAX_INPUT_BYTES {
+        if stream_bytes as u64 > max_input_bytes() {
             return Err(Error::InvalidOptions("This PDF exceeds the current document memory budget. Use smaller images, JPEG compression or individual PDFs.".into()));
         }
         if (proof.width, proof.height) != dimensions[i] {
@@ -750,7 +753,7 @@ fn create_one(
     let bytes = stage.as_file().metadata()?.len();
     stage.as_file_mut().seek(SeekFrom::Start(0))?;
     let parsed =
-        Document::load_from(stage.as_file_mut().take(MAX_INPUT_BYTES + 1)).map_err(pdf_error)?;
+        Document::load_from(stage.as_file_mut().take(max_input_bytes() + 1)).map_err(pdf_error)?;
     validate(&parsed, &plan, &proofs, &page_content_hashes, cancel)?;
     drop(parsed);
     for guard in guards {
@@ -827,7 +830,7 @@ fn validate(
             .get_object(content_id)
             .and_then(Object::as_stream)
             .map_err(pdf_error)?
-            .get_plain_content_with_limit(MAX_INPUT_BYTES as usize)
+            .get_plain_content_with_limit(max_input_bytes() as usize)
             .map_err(pdf_error)?;
         if <[u8; 32]>::from(Sha256::digest(&content)) != content_hashes[page_index] {
             return Err(Error::InvalidOutput);
@@ -868,8 +871,7 @@ fn validate(
             return Err(Error::InvalidOutput);
         }
         if proof.jpeg {
-            let raster =
-                image::load_from_memory_with_format(&stream.content, image::ImageFormat::Jpeg)?;
+            let raster = codec::read_back(&stream.content)?;
             if raster.dimensions() != proof.stored() {
                 return Err(Error::InvalidOutput);
             }

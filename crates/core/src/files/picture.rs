@@ -89,7 +89,7 @@ fn as_it_is(bytes: &[u8]) -> Option<(bool, bool, (u32, u32))> {
     let grey = jpeg && colour == image::ExtendedColorType::L8;
     (w > 0
         && h > 0
-        && u64::from(w) * u64::from(h) <= crate::MAX_PIXELS
+        && u64::from(w) * u64::from(h) <= crate::max_pixels()
         && upright == Orientation::NoTransforms
         && (!jpeg || grey || colour == image::ExtendedColorType::Rgb8))
         .then_some((jpeg, grey, (w, h)))

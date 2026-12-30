@@ -1189,11 +1189,11 @@ pub(crate) fn base64(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             use std::io::{Read, Write};
             let mut file = crate::open_regular(input)?;
             let len = file.metadata()?.len();
-            if len > super::MAX_IN_MEMORY {
+            if len > super::max_in_memory() {
                 return Err(Error::InvalidInput(format!(
                     "{} is larger than {} MB, the limit for this tool.",
                     display_name(input),
-                    super::MAX_IN_MEMORY / 1024 / 1024
+                    super::max_in_memory() / 1024 / 1024
                 )));
             }
             let mut stage = ctx.stage(input)?;

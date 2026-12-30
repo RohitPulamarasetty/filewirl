@@ -24,7 +24,12 @@ pub(crate) fn json(text: &str, pretty: bool, indent: usize) -> Result<String, Er
         }
     };
     while let Some(c) = chars.next() {
-        if pretty && (depth > MAX_PRETTY_DEPTH || out.len() > MAX_PRETTY_BYTES) {
+        if pretty && out.len() > MAX_PRETTY_BYTES {
+            return Err(Error::OverLimit(
+                "Indented, this JSON would be over 512 MB. Choose a smaller indent or turn off pretty printing.".into(),
+            ));
+        }
+        if pretty && depth > MAX_PRETTY_DEPTH {
             return Err(Error::InvalidInput(
                 "This JSON is nested too deeply to indent safely. Turn off pretty printing to minify it."
                     .into(),

@@ -382,6 +382,8 @@ impl Drop for PreviewPermit {
 #[derive(Serialize)]
 struct Bootstrap {
     host_settings: bool,
+    /// The most pixels a picture may have on this computer.
+    max_pixels: u64,
     image_pdf: bool,
     all_frames: bool,
     animation: bool,
@@ -873,6 +875,7 @@ fn bootstrap(state: &Workspace) -> Bootstrap {
     let inner = state.inner.lock().unwrap();
     Bootstrap {
         host_settings: runner::desktop_host_bundle().is_some(),
+        max_pixels: filewirl_core::max_pixels(),
         image_pdf: state.smoke_image_pdf,
         all_frames: state.smoke_all_frames,
         animation: state.smoke_animation,
@@ -4278,7 +4281,7 @@ mod tests {
             .create_new(true)
             .open(&large)
             .unwrap();
-        file.set_len(filewirl_core::MAX_INPUT_BYTES + 1).unwrap();
+        file.set_len(filewirl_core::max_input_bytes() + 1).unwrap();
         assert!(preview(&large, 640, 480).is_none());
         let small = fixture.0.join("small.txt");
         std::fs::write(&small, b"not an image").unwrap();

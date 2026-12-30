@@ -6,15 +6,24 @@ pub const MAX_SVG_NODES: u32 = 1_000_000;
 pub const MAX_SVG_DEPTH: u32 = 256;
 pub const MAX_SVG_PIXELS: u64 = 100_000_000;
 pub const MAX_SVG_EXPANDED_NODES: u64 = 2_000_000;
-pub const MAX_INPUT_BYTES: u64 = 1024 * 1024 * 1024;
 /// The most pixels whose two 8-bit RGBA copies, which an edit needs at once,
-/// fit in [`MAX_DECODE_BYTES`]. Phones take pictures of 200 million.
-pub const MAX_PIXELS: u64 = MAX_DECODE_BYTES / 8;
+/// fit in [`decode_bytes`]: 268 million on any computer, more with more memory.
+pub fn max_pixels() -> u64 {
+    decode_bytes() / 8
+}
+/// The largest picture file read or written. TIFF, BMP and WebP store sizes in
+/// 32 bits, so nothing is over 4 GiB.
+pub fn max_input_bytes() -> u64 {
+    decode_bytes().min(u32::MAX.into())
+}
 pub const MAX_GIF_PIXELS: u64 = 200_000_000;
 /// The longest side JPEG and GIF can store. Memory follows from the number of
 /// pixels, not from the side.
 pub const MAX_DIMENSION: u32 = 65_535;
-pub const MAX_DECODE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// Memory for one decoded picture on this computer.
+pub fn decode_bytes() -> u64 {
+    crate::resources::picture_memory()
+}
 /// Largest typed request a worker reads. Large enough for thousands of paths.
 pub const MAX_WORKER_REQUEST: usize = 4 * 1024 * 1024;
 
@@ -416,7 +425,8 @@ pub enum WebpCompression {
     Lossless,
     Lossy,
 }
-pub const MAX_LOSSY_WEBP_PIXELS: u64 = MAX_PIXELS;
+/// WebP stores at most 16,383 pixels on each side.
+pub const MAX_LOSSY_WEBP_PIXELS: u64 = 16_383 * 16_383;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
@@ -679,7 +689,7 @@ impl Options {
                 || v.height == 0
                 || v.width > MAX_DIMENSION
                 || v.height > MAX_DIMENSION
-                || u64::from(v.width) * u64::from(v.height) > MAX_PIXELS
+                || u64::from(v.width) * u64::from(v.height) > max_pixels()
         }) {
             return Err(Error::InvalidOptions(
                 "Canvas dimensions exceed the supported image bounds.".into(),
@@ -733,11 +743,12 @@ impl Options {
         }
         if self
             .target_bytes
-            .is_some_and(|n| n == 0 || n > MAX_INPUT_BYTES)
+            .is_some_and(|n| n == 0 || n > max_input_bytes())
         {
-            return Err(Error::InvalidOptions(
-                "Target size must be from 1 byte to 1 GB.".into(),
-            ));
+            return Err(Error::InvalidOptions(format!(
+                "Target size must be from 1 byte to {} GB.",
+                max_input_bytes().div_ceil(1 << 30)
+            )));
         }
         let maximum_quality = self.quality.unwrap_or(match to {
             Format::Avif => crate::codec::AVIF_QUALITY,
@@ -1185,7 +1196,13 @@ impl Error {
     pub(crate) fn picture_size(width: u32, height: u32) -> Self {
         Self::OverLimit(format!(
             "This picture is {width} × {height} pixels. Filewirl works with pictures of up to {} million pixels and {MAX_DIMENSION} pixels a side.",
-            MAX_PIXELS / 1_000_000
+            max_pixels() / 1_000_000
+        ))
+    }
+    pub(crate) fn result_size(width: u32, height: u32) -> Self {
+        Self::OverLimit(format!(
+            "The result would be {width} × {height} pixels. Filewirl makes pictures of up to {} million pixels and {MAX_DIMENSION} pixels a side.",
+            max_pixels() / 1_000_000
         ))
     }
     pub fn code(&self) -> &'static str {
@@ -1262,7 +1279,8 @@ mod limit_tests {
         let page = include_str!("../../../apps/studio/src/limits.ts").replace('_', "");
         for (name, value) in [
             ("MAXSIDE", u64::from(super::MAX_DIMENSION)),
-            ("MAXPIXELS", super::MAX_PIXELS),
+            ("MAXBORDER", u64::from(super::MAX_DIMENSION / 2)),
+            ("MINPIXELLIMIT", crate::resources::MIN_PICTURE_MEMORY / 8),
             ("MAXPAGESIDE", u64::from(crate::pdf_render::MAX_EXPORT_EDGE)),
             ("MAXPAGEPIXELS", crate::pdf_render::MAX_EXPORT_PIXELS),
         ] {

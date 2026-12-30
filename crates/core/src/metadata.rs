@@ -42,6 +42,12 @@ pub(crate) fn raw(bytes: &[u8], format: Format) -> Result<Option<&[u8]>, Error> 
                 Ok(None)
             };
         }
+        Format::Tiff if crate::tiff_in::is_big(bytes) => {
+            return Err(Error::InvalidInput(
+                "The details in a BigTIFF file can't be read. Turn off keeping details to convert it."
+                    .into(),
+            ));
+        }
         Format::Tiff => return Ok(Some(bytes)),
         Format::Png => {
             if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {

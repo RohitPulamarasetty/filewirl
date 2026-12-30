@@ -1,5 +1,5 @@
 //! Turning pictures by any angle: straightening a photo and angled watermarks.
-use crate::{Cancellation, Error, MAX_DECODE_BYTES};
+use crate::{Cancellation, Error, decode_bytes};
 use image::{DynamicImage, RgbaImage};
 
 /// Straightens by up to 45° either way, in tenths of a degree, clockwise.
@@ -13,7 +13,7 @@ pub(crate) fn straighten(
         return Ok(image);
     }
     let (w, h) = (image.width(), image.height());
-    if u64::from(w) * u64::from(h) * 8 > MAX_DECODE_BYTES {
+    if u64::from(w) * u64::from(h) * 8 > decode_bytes() {
         return Err(Error::TooLarge);
     }
     let alpha = image.color().has_alpha();
@@ -57,7 +57,7 @@ pub(crate) fn turned(
         side(w * cos.abs() + h * sin.abs()),
         side(w * sin.abs() + h * cos.abs()),
     );
-    if nw * nh * 8. > MAX_DECODE_BYTES as f64 {
+    if nw * nh * 8. > decode_bytes() as f64 {
         return Err(Error::TooLarge);
     }
     let source = premultiplied(image);

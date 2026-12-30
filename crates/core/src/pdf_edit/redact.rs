@@ -539,7 +539,7 @@ pub(super) fn apply(
             });
             let image = picture(index)?;
             bytes_used += image.rgb.len() as u64;
-            if bytes_used > crate::MAX_DECODE_BYTES {
+            if bytes_used > crate::decode_bytes() {
                 return Err(Error::TooLarge);
             }
             pictured.insert(index, Some(image));

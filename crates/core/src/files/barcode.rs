@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 pub(crate) const WRITES: &[&str] = &["png", "svg"];
-const MAX_CODES: usize = 2_000;
+const MAX_CODES: usize = 10_000;
 const FONT: &[u8] = include_bytes!("../../../../assets/fonts/filewirl-sans.ttf");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

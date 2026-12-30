@@ -8,7 +8,7 @@
 //! rounded to 8 bits, except for HDR, which keeps them until it is fitted to a
 //! standard screen.
 use crate::colour::{SourceColour, inks_to_screen};
-use crate::{Error, MAX_DECODE_BYTES, MAX_DIMENSION, MAX_PIXELS};
+use crate::{Error, MAX_DIMENSION, decode_bytes, max_pixels};
 use image::{
     ColorType, DynamicImage, ImageDecoder, ImageResult, RgbImage, RgbaImage, metadata::Orientation,
 };
@@ -43,6 +43,18 @@ impl<'a> LazyDecoder<'a> {
             deep: false,
             turn,
             decode: Box::new(decode),
+        }
+    }
+    pub(crate) fn maybe_clear(
+        width: u32,
+        height: u32,
+        turn: Orientation,
+        alpha: bool,
+        decode: impl FnOnce() -> Result<DynamicImage, Error> + 'a,
+    ) -> Self {
+        Self {
+            alpha,
+            ..Self::new(width, height, turn, decode)
         }
     }
     /// An upright 8-bit picture in screen colours that may be see-through.
@@ -147,7 +159,7 @@ fn admit(width: u32, height: u32) -> Result<(), Error> {
         || height == 0
         || width > MAX_DIMENSION
         || height > MAX_DIMENSION
-        || u64::from(width) * u64::from(height) > MAX_PIXELS
+        || u64::from(width) * u64::from(height) > max_pixels()
     {
         return Err(Error::picture_size(width, height));
     }
@@ -831,7 +843,7 @@ fn grid(file: &[u8]) -> Result<Option<Grid>, Error> {
 // JPEG XL ----------------------------------------------------------------------------
 
 pub(crate) fn jxl(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
-    let tracker = jxl_oxide::AllocTracker::with_limit(MAX_DECODE_BYTES as usize * 4);
+    let tracker = jxl_oxide::AllocTracker::with_limit(decode_bytes() as usize * 4);
     let mut image = jxl_oxide::JxlImage::builder()
         .alloc_tracker(tracker)
         .read(bytes)
@@ -1585,7 +1597,7 @@ pub(crate) fn jxl_is_animated(bytes: &[u8]) -> bool {
     contained(|| {
         jxl_oxide::JxlImage::builder()
             .alloc_tracker(jxl_oxide::AllocTracker::with_limit(
-                MAX_DECODE_BYTES as usize * 4,
+                decode_bytes() as usize * 4,
             ))
             .read(bytes)
             .map(|image| image.num_loaded_keyframes() > 1)

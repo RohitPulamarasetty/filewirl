@@ -3,7 +3,7 @@ use crate::Error;
 use image::{DynamicImage, RgbImage, RgbaImage};
 use moxcms::{
     CicpColorPrimaries, CicpProfile, ColorProfile, DataColorSpace, Layout, MatrixCoefficients,
-    ParsingOptions, ToneCurveEvaluator, TransferCharacteristics, TransformExecutor,
+    ParsingOptions, ToneCurveEvaluator, ToneReprCurve, TransferCharacteristics, TransformExecutor,
 };
 use std::sync::Arc;
 
@@ -14,14 +14,36 @@ fn parse(bytes: &[u8]) -> Result<ColorProfile, Error> {
     if bytes.len() < 128 || bytes.len() > MAX_PROFILE_BYTES {
         return Err(Error::Colour);
     }
-    ColorProfile::new_from_slice_with_options(
+    let mut profile = ColorProfile::new_from_slice_with_options(
         bytes,
         ParsingOptions {
             max_profile_size: MAX_PROFILE_BYTES,
             ..Default::default()
         },
     )
-    .map_err(|_| Error::Colour)
+    .map_err(|_| Error::Colour)?;
+    // A curve given as one number is a plain gamma. moxcms's short cut for that
+    // kind returns a huge negative value for black with gammas under 2.2, such
+    // as ProPhoto's 1.8; written as a formula the same curve is exact.
+    for curve in [
+        &mut profile.red_trc,
+        &mut profile.green_trc,
+        &mut profile.blue_trc,
+        &mut profile.gray_trc,
+    ] {
+        if let Some(ToneReprCurve::Lut(values)) = curve
+            && let [gamma] = values[..]
+        {
+            *curve = Some(ToneReprCurve::Parametric(vec![f32::from(gamma) / 256.]));
+        }
+    }
+    Ok(profile)
+}
+
+/// Whether an unused profile was at least made for this kind of picture: print
+/// inks are converted with theirs while the picture is read.
+pub(crate) fn fits(icc: &[u8], print: bool) -> bool {
+    print && parse(icc).is_ok_and(|p| p.color_space == DataColorSpace::Cmyk)
 }
 
 /// An RGB profile made of a matrix and three curves, the kind the editing
@@ -155,7 +177,7 @@ pub(crate) fn to_srgb(
     cancel: &crate::Cancellation,
 ) -> Result<image::DynamicImage, Error> {
     let pixels = u64::from(image.width()) * u64::from(image.height());
-    if pixels == 0 || pixels * 8 > crate::MAX_DECODE_BYTES {
+    if pixels == 0 || pixels * 8 > crate::decode_bytes() {
         return Err(Error::TooLarge);
     }
     let source = parse(profile)?;
@@ -494,7 +516,7 @@ fn fit_high_range(
     cancel: &crate::Cancellation,
 ) -> Result<DynamicImage, Error> {
     let (width, height) = (image.width(), image.height());
-    if u64::from(width) * u64::from(height) * 16 > crate::MAX_DECODE_BYTES * 2 {
+    if u64::from(width) * u64::from(height) * 16 > crate::decode_bytes() * 2 {
         return Err(Error::TooLarge);
     }
     let curve: Vec<f32> = (0..=u16::MAX)
@@ -593,6 +615,32 @@ mod source_tests {
 
     fn none() -> crate::Cancellation {
         crate::Cancellation::default()
+    }
+
+    #[test]
+    fn a_profile_with_one_gamma_number_is_used() {
+        for gamma in [1.0f32, 1.4, 1.8, 2.0, 2.2, 2.6] {
+            let mut profile = ColorProfile::new_pro_photo_rgb();
+            profile.cicp = None;
+            let curve = ToneReprCurve::Lut(vec![(gamma * 256.).round() as u16]);
+            profile.red_trc = Some(curve.clone());
+            profile.green_trc = Some(curve.clone());
+            profile.blue_trc = Some(curve);
+            let icc = profile.encode().unwrap();
+            let source = SourceColour::from_icc(Some(icc.clone()));
+            assert!(matches!(source, SourceColour::Matrix(_)), "{gamma}");
+            let picture = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+                2,
+                1,
+                Rgb([128, 128, 128]),
+            ));
+            let grey = to_srgb(picture, &icc, &none()).unwrap().into_rgb8()[(0, 0)][1];
+            let expected = encoded((128f32 / 255.).powf((gamma * 256.).round() / 256.));
+            assert!(
+                grey.abs_diff(expected) <= 1,
+                "{gamma}: {grey}, not {expected}"
+            );
+        }
     }
 
     #[test]

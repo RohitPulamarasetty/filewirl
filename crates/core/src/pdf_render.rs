@@ -62,7 +62,7 @@ pub fn render_pdf(request: &PdfToolRequest, cancel: &Cancellation) -> Result<Pdf
             "Page pictures must be 32 to 2048 pixels.".into(),
         ));
     }
-    let mut budget = crate::MAX_PDF_BYTES;
+    let mut budget = crate::max_pdf_bytes();
     let (_, _, bytes) = read_pdf(input, &mut budget, cancel)?;
     let pdf = open(bytes, request)?;
     let pages = pdf.pages();
@@ -184,7 +184,7 @@ pub(crate) fn export_images(
         completed: 0,
         total: 1,
     });
-    let mut budget = crate::MAX_PDF_BYTES;
+    let mut budget = crate::max_pdf_bytes();
     let (path, before, bytes) = read_pdf(input, &mut budget, cancel)?;
     let source_bytes = bytes.len() as u64;
     let pdf = open(bytes, request)?;
@@ -267,7 +267,7 @@ pub(crate) fn export_images(
             JpegEncoder::new_with_quality(&mut out, export.quality).encode_image(&image)?;
         }
         // Each written picture must decode back to the drawn size.
-        let check = image::load_from_memory(&out)?;
+        let check = crate::codec::read_back(&out)?;
         if check.width() != w || check.height() != h {
             return Err(Error::InvalidOutput);
         }

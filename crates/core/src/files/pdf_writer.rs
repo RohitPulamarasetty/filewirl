@@ -988,10 +988,24 @@ fn image_object(pdf: &mut Document, picture: &Picture) -> Result<lopdf::ObjectId
     };
     if picture.jpeg {
         dict.set("Filter", "DCTDecode");
+        // PDF viewers go by the colours named here, not by those in the JPEG.
+        if let Some(icc) = crate::codec::jpeg_profile(&picture.data, picture.grey) {
+            let profile = pdf.add_object(Stream::new(
+                dictionary! {
+                    "N"=>if picture.grey { 1 } else { 3 },"Alternate"=>space(picture.grey)
+                },
+                icc,
+            ));
+            dict.set(
+                "ColorSpace",
+                vec![Object::Name(b"ICCBased".to_vec()), profile.into()],
+            );
+        }
         return Ok(pdf.add_object(Stream::new(dict, picture.data.to_vec())));
     }
-    let rgba = image::load_from_memory(&picture.data)
+    let rgba = crate::codec::srgb_from_bytes(&picture.data, &crate::Cancellation::default())
         .map_err(|_| Error::InvalidInput("A picture in this document is damaged.".into()))?
+        .0
         .to_rgba8();
     let mut colour = Vec::with_capacity(rgba.len() / 4 * 3);
     let mut alpha = Vec::with_capacity(rgba.len() / 4);
@@ -1019,6 +1033,49 @@ fn image_object(pdf: &mut Document, picture: &Picture) -> Result<lopdf::ObjectId
 mod tests {
     use super::*;
     use crate::files::doc::from_markdown;
+
+    /// Photos from phones and cameras often use more colours than sRGB. Without
+    /// their profile they look dull in the PDF.
+    #[test]
+    fn pictures_keep_the_colours_their_profile_gives_them() {
+        use image::ImageEncoder;
+        let icc = moxcms::ColorProfile::new_display_p3().encode().unwrap();
+        let red = [255u8, 0, 0].repeat(64);
+        let picture = |jpeg: bool| {
+            let mut data = Vec::new();
+            let rgb = image::ExtendedColorType::Rgb8;
+            if jpeg {
+                let mut e = image::codecs::jpeg::JpegEncoder::new(&mut data);
+                e.set_icc_profile(icc.clone()).unwrap();
+                e.write_image(&red, 8, 8, rgb).unwrap();
+            } else {
+                let mut e = image::codecs::png::PngEncoder::new(&mut data);
+                e.set_icc_profile(icc.clone()).unwrap();
+                e.write_image(&[120, 200, 90].repeat(64), 8, 8, rgb)
+                    .unwrap();
+            }
+            Picture {
+                jpeg,
+                pixels: (8, 8),
+                data: std::sync::Arc::new(data),
+                ..Default::default()
+            }
+        };
+        let mut pdf = Document::with_version("1.7");
+        let id = image_object(&mut pdf, &picture(true)).unwrap();
+        let space = pdf.get_object(id).unwrap().as_stream().unwrap();
+        let space = space.dict.get(b"ColorSpace").unwrap().as_array().unwrap();
+        let profile = pdf.get_object(space[1].as_reference().unwrap()).unwrap();
+        assert_eq!(profile.as_stream().unwrap().content, icc);
+        let id = image_object(&mut pdf, &picture(false)).unwrap();
+        let stored = pdf.get_object(id).unwrap().as_stream().unwrap();
+        let first = &stored.decompressed_content().unwrap()[..3];
+        // Display P3 (120, 200, 90) is this green in sRGB.
+        for (value, expected) in first.iter().zip([89u8, 203, 71]) {
+            assert!(value.abs_diff(expected) <= 1, "{first:?}");
+        }
+    }
+
     #[test]
     fn writes_a_valid_multi_page_pdf_with_links_and_replacements() {
         let mut md = String::from(

@@ -33,7 +33,8 @@ pub(crate) const INSTALL_FFMPEG: &str = if cfg!(windows) {
     "Install FFmpeg from your distribution (for example `sudo apt install ffmpeg`)"
 };
 /// The most pictures one "every frame" run writes.
-const MAX_FRAMES: u32 = 3000;
+/// The pictures are numbered with five digits.
+const MAX_FRAMES: u32 = 99_999;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Quality {
@@ -1851,7 +1852,8 @@ fn verify(ctx: &Context, path: &Path, to: &str) -> Result<(), Error> {
     }
     // Pictures and animations are checked with Filewirl's own decoders.
     if to == "png" || to == "jpg" {
-        let reader = image::ImageReader::open(path)?.with_guessed_format()?;
+        let mut reader = image::ImageReader::open(path)?.with_guessed_format()?;
+        reader.limits(crate::codec::limits());
         return reader
             .decode()
             .map(|_| ())

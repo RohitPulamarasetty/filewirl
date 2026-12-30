@@ -2,13 +2,13 @@
 //! labelled contact sheet. Inputs are read one at a time through the shared
 //! oriented sRGB path and composed onto a single bounded canvas; originals are
 //! never modified and the result is published with the usual no-clobber commit.
-use crate::{Cancellation, Error, Format, MAX_DIMENSION, MAX_PIXELS, codec, output};
+use crate::{Cancellation, Error, Format, MAX_DIMENSION, codec, max_pixels, output};
 use image::{DynamicImage, GenericImageView, Rgba, RgbaImage};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// A structural ceiling only. The practical limit is resource-based: the
-/// combined canvas must fit [`MAX_PIXELS`] and every image must keep a
+/// combined canvas must fit [`max_pixels()`] and every image must keep a
 /// visible cell, and inputs are decoded one at a time.
 pub const MAX_COMBINE_INPUTS: usize = 10_000;
 /// Smallest automatic image size before a sheet is refused as too large.
@@ -224,7 +224,7 @@ fn scaled(value: u32, numerator: u32, denominator: u32) -> u32 {
 fn too_large() -> Error {
     Error::InvalidOptions(format!(
         "The combined image would exceed {} megapixels or {MAX_DIMENSION} pixels per side. Choose a smaller size, less spacing or fewer images.",
-        MAX_PIXELS / 1_000_000
+        max_pixels() / 1_000_000
     ))
 }
 fn aligned(room: u32, content: u32, align: CombineAlign) -> i32 {
@@ -295,7 +295,7 @@ pub fn combine_layout(
             }
             Err(Error::InvalidOptions(_)) if current > MIN_AUTO_SIZE => {
                 let (w, h) = extent(dimensions, options, current);
-                let pixels = (MAX_PIXELS as f64 / (w as f64 * h as f64)).sqrt();
+                let pixels = (max_pixels() as f64 / (w as f64 * h as f64)).sqrt();
                 let side = f64::from(MAX_DIMENSION) / w.max(h) as f64;
                 let factor = pixels.min(side).min(0.97);
                 current = ((f64::from(current) * factor).floor() as u32).max(MIN_AUTO_SIZE);
@@ -320,7 +320,7 @@ fn arrange(
         arrange_unbounded(dimensions, options, size);
     if width > u64::from(MAX_DIMENSION)
         || height > u64::from(MAX_DIMENSION)
-        || width * height > MAX_PIXELS
+        || width * height > max_pixels()
     {
         return Err(too_large());
     }
@@ -897,7 +897,7 @@ mod tests {
         )
         .unwrap();
         assert!(sheet.reduced);
-        assert!(u64::from(sheet.width) * u64::from(sheet.height) <= MAX_PIXELS);
+        assert!(u64::from(sheet.width) * u64::from(sheet.height) <= max_pixels());
         assert!(sheet.size >= MIN_AUTO_SIZE);
         // An explicit size is honoured exactly or refused.
         assert!(

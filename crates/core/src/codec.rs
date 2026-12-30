@@ -1,7 +1,7 @@
 use crate::colour::{RgbTransfer, SourceColour, linear};
 use crate::{
-    Cancellation, ColourPolicy, Completed, Error, Format, ImageInfo, MAX_DECODE_BYTES,
-    MAX_DIMENSION, MAX_INPUT_BYTES, MAX_PIXELS, PngCompression, Request, Stage, output,
+    Cancellation, ColourPolicy, Completed, Error, Format, ImageInfo, MAX_DIMENSION, PngCompression,
+    Request, Stage, decode_bytes, max_input_bytes, max_pixels, output,
 };
 use image::{
     ColorType, DynamicImage, GenericImageView, ImageDecoder, ImageEncoder, ImageReader, Limits,
@@ -41,15 +41,15 @@ fn load(path: &Path, cancel: &Cancellation) -> Result<Input, Error> {
         Error::OverLimit(format!(
             "This picture file is {} MB. Filewirl reads pictures of up to {} MB.",
             metadata.len() / 1_000_000,
-            MAX_INPUT_BYTES / 1_000_000
+            max_input_bytes() / 1_000_000
         ))
     };
-    if metadata.len() > MAX_INPUT_BYTES {
+    if metadata.len() > max_input_bytes() {
         return Err(too_big());
     }
     let mut bytes = Vec::new();
-    file.take(MAX_INPUT_BYTES + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_INPUT_BYTES {
+    file.take(max_input_bytes() + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max_input_bytes() {
         return Err(too_big());
     }
     cancel.check()?;
@@ -70,6 +70,7 @@ fn sniff(bytes: &[u8]) -> Result<Format, Error> {
         Ok(image::ImageFormat::Png) => Format::Png,
         Ok(image::ImageFormat::WebP) => Format::Webp,
         Ok(image::ImageFormat::Tiff) => Format::Tiff,
+        _ if crate::tiff_in::is_big(bytes) => Format::Tiff,
         Ok(image::ImageFormat::Bmp) => Format::Bmp,
         Ok(image::ImageFormat::Ico) => Format::Ico,
         Ok(image::ImageFormat::Gif) => Format::Gif,
@@ -77,11 +78,22 @@ fn sniff(bytes: &[u8]) -> Result<Format, Error> {
         _ => crate::modern::sniff(bytes).ok_or(Error::Unsupported)?,
     })
 }
-fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
+/// Filewirl's own bound on memory, in place of the library's 512 MiB, which
+/// refuses pictures over 178 megapixels. The sides are checked by the caller,
+/// whose message names the numbers.
+pub(crate) fn limits() -> Limits {
     let mut limits = Limits::default();
-    limits.max_image_width = Some(MAX_DIMENSION);
-    limits.max_image_height = Some(MAX_DIMENSION);
-    limits.max_alloc = Some(MAX_DECODE_BYTES);
+    limits.max_alloc = Some(decode_bytes());
+    limits
+}
+/// Decodes an ordinary picture made here or stored in a document, as it is.
+pub(crate) fn read_back(bytes: &[u8]) -> image::ImageResult<DynamicImage> {
+    let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
+    reader.limits(limits());
+    reader.decode()
+}
+fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
+    let limits = limits();
     let decoder: Decoder<'_> = if format == Format::Ico {
         crate::ico::decoder(bytes, limits)?
     } else if format == Format::Svg {
@@ -105,15 +117,20 @@ fn decoder(bytes: &[u8], format: Format) -> Result<Decoder<'_>, Error> {
     } else {
         let mut reader = ImageReader::with_format(Cursor::new(bytes), format.image_format()?);
         reader.limits(limits);
-        Box::new(reader.into_decoder()?)
+        let decoder = reader.into_decoder()?;
+        if format == Format::Tiff && crate::tiff_in::is_multiplied(bytes) {
+            Box::new(crate::tiff_in::Divided(decoder))
+        } else {
+            Box::new(decoder)
+        }
     };
     let (w, h) = decoder.dimensions();
     if w == 0
         || h == 0
         || w > MAX_DIMENSION
         || h > MAX_DIMENSION
-        || u64::from(w) * u64::from(h) > MAX_PIXELS
-        || decoder.total_bytes() > MAX_DECODE_BYTES
+        || u64::from(w) * u64::from(h) > max_pixels()
+        || decoder.total_bytes() > decode_bytes()
     {
         return Err(Error::picture_size(w, h));
     }
@@ -217,6 +234,18 @@ impl Raster {
             None => Ok(self.image),
         }
     }
+}
+
+/// The profile of a JPEG that goes into a PDF as it is, when it can be used.
+pub(crate) fn jpeg_profile(bytes: &[u8], grey: bool) -> Option<Vec<u8>> {
+    let mut decoder = image::codecs::jpeg::JpegDecoder::new(Cursor::new(bytes)).ok()?;
+    let icc = decoder.icc_profile().ok()??;
+    let used = match SourceColour::from_icc(Some(icc.clone())) {
+        SourceColour::Matrix(_) | SourceColour::Table(_) => !grey,
+        SourceColour::Grey(_) => grey,
+        _ => false,
+    };
+    used.then_some(icc)
 }
 
 /// The profile stored in the file, exactly as it is.
@@ -669,8 +698,10 @@ pub fn convert(
         return Err(Error::Animation);
     }
     let contents = input.contents;
-    let (mut img, source_icc, source_colour, has_alpha, notes) =
-        aside(from != Format::Heif, cancel, move || {
+    let (mut img, source_icc, source_colour, has_alpha, notes) = aside(
+        from != Format::Heif,
+        cancel,
+        move || {
             let mut source = decoder(&bytes, from)?;
             let orientation = source.orientation()?;
             let source_icc = embedded(&mut source, &bytes, from)?;
@@ -684,12 +715,31 @@ pub fn convert(
                 _ => false,
             };
             let mut notes = notices(&contents, &colour, print, reduced);
+            let tiff = (from == Format::Tiff)
+                .then(|| crate::tiff_in::facts(&bytes))
+                .transpose()?;
+            if tiff.as_ref().is_some_and(|t| t.has_spare_channel()) {
+                notes.push(
+                    "It has an extra ink or channel that isn't shown in the saved copy.".into(),
+                );
+            }
+            if let Some(icc) = &source_icc
+                && !colour.is_tagged()
+                && !tiff.is_some_and(|t| t.is_lab())
+                && !crate::colour::fits(icc, print)
+            {
+                notes.push(
+                    "Its colour profile is damaged or made for another kind of picture. The colours were read as ordinary screen colours (sRGB)."
+                        .into(),
+                );
+            }
             notes.extend(detail_note);
             let Raster { mut image, colour } = raster(source, colour, &Cancellation::default())?;
             drop(bytes);
             image.apply_orientation(orientation);
             Ok((image, source_icc, colour, has_alpha, notes))
-        })?;
+        },
+    )?;
     let options = &request.options;
     let needs_colour = options.width.is_some()
         || options.height.is_some()
@@ -783,10 +833,11 @@ pub fn convert(
                 ((h as f64 * scale).round() as u64).max(1),
             )
         };
-        if nw > u64::from(MAX_DIMENSION) || nh > u64::from(MAX_DIMENSION) || nw * nh > MAX_PIXELS {
+        if nw > u64::from(MAX_DIMENSION) || nh > u64::from(MAX_DIMENSION) || nw * nh > max_pixels()
+        {
             return Err(Error::OverLimit(format!(
                 "The result would be {nw} × {nh} pixels. Choose a size of up to {} million pixels and {MAX_DIMENSION} pixels a side.",
-                MAX_PIXELS / 1_000_000
+                max_pixels() / 1_000_000
             )));
         }
         if (nw as u32, nh as u32) != img.dimensions() {
@@ -820,7 +871,7 @@ pub fn convert(
         let mut source = decoder(&attachment.bytes, attachment.format)?;
         let (ow, oh) = source.dimensions();
         let base_pixels = u64::from(img.width()) * u64::from(img.height());
-        if (base_pixels + u64::from(ow) * u64::from(oh)) * 8 > MAX_DECODE_BYTES * 2 {
+        if (base_pixels + u64::from(ow) * u64::from(oh)) * 8 > decode_bytes() * 2 {
             return Err(Error::TooLarge);
         }
         let orientation = source.orientation()?;
@@ -1154,6 +1205,29 @@ fn aside<T: Send + 'static>(
     }
 }
 
+/// The longest side other programs open in this format. JPEG could name 65,535,
+/// but libjpeg, which nearly everything uses, stops 35 pixels earlier.
+fn longest_side(to: Format) -> u32 {
+    match to {
+        Format::Webp => 16_383,
+        Format::Jpeg => 65_500,
+        _ => MAX_DIMENSION,
+    }
+}
+
+pub(crate) fn fits_format(to: Format, width: u32, height: u32) -> Result<(), Error> {
+    let most = longest_side(to);
+    if width.max(height) <= most {
+        return Ok(());
+    }
+    let name = if to == Format::Webp { "WebP" } else { "JPG" };
+    Err(Error::OverLimit(format!(
+        "{name} pictures can have at most {},{:03} pixels a side, and this one is {width} × {height}. Make it smaller, or save it as PNG or TIFF.",
+        most / 1000,
+        most % 1000
+    )))
+}
+
 pub(crate) fn encode(
     img: &DynamicImage,
     to: Format,
@@ -1162,6 +1236,7 @@ pub(crate) fn encode(
     exif: Option<&[u8]>,
     png_compression: PngCompression,
 ) -> Result<Vec<u8>, Error> {
+    fits_format(to, img.width(), img.height())?;
     // BMP palettes cannot carry luma-alpha; TIFF has no LA8 encoder. Expand those
     // samples explicitly so every accepted alpha channel survives the export.
     let expanded = if matches!(to, Format::Bmp | Format::Tiff) && img.color() == ColorType::La8 {
@@ -1235,6 +1310,9 @@ pub(crate) fn encode(
         Format::Tiff if exif.is_some() => {
             crate::metadata::write_tiff(img, icc, exif.unwrap(), &mut bytes)?
         }
+        Format::Tiff if img.color() == ColorType::Rgba8 => {
+            crate::tiff_in::write_clear(img, icc, &mut bytes)?
+        }
         Format::Tiff => {
             let mut encoder = image::codecs::tiff::TiffEncoder::new(&mut bytes);
             if let Some(profile) = icc {
@@ -1284,7 +1362,7 @@ pub(crate) struct BoundedBytes {
 }
 impl Default for BoundedBytes {
     fn default() -> Self {
-        Self::with_limit(MAX_INPUT_BYTES)
+        Self::with_limit(max_input_bytes())
     }
 }
 impl BoundedBytes {
@@ -1371,19 +1449,12 @@ fn fit_target_size(
         return Err(Error::TargetTooSmall);
     }
     let (mut width, mut height) = img.dimensions();
-    if webp
-        && (u64::from(width) * u64::from(height) > crate::MAX_LOSSY_WEBP_PIXELS
-            || width > 16383
-            || height > 16383)
-    {
+    let most = longest_side(request.to);
+    if width.max(height) > most {
         if !options.allow_downscale {
-            return Err(Error::InvalidOptions("This image exceeds lossy WebP encoder dimensions. Enable smaller dimensions or resize it first.".into()));
+            fits_format(request.to, width, height)?;
         }
-        let scale = (crate::MAX_LOSSY_WEBP_PIXELS as f64 / (f64::from(width) * f64::from(height)))
-            .sqrt()
-            .min(16383.0 / f64::from(width))
-            .min(16383.0 / f64::from(height))
-            .min(1.0);
+        let scale = f64::from(most) / f64::from(width.max(height));
         width = (f64::from(width) * scale).floor().max(1.0) as u32;
         height = (f64::from(height) * scale).floor().max(1.0) as u32;
     }
@@ -1395,9 +1466,8 @@ fn fit_target_size(
             Some(resize(img, width, height, colour, cancel)?)
         };
         let image = scaled.as_ref().unwrap_or(img);
-        for quality in
-            (options.min_quality..=options.quality.unwrap_or(if webp { 80 } else { 90 })).rev()
-        {
+        let maximum = options.quality.unwrap_or(if webp { 80 } else { 90 });
+        best_quality(options.min_quality, maximum, |quality| {
             cancel.check()?;
             let bytes = if webp {
                 crate::webp_lossy::encode(image, quality, icc, exif, cancel)?
@@ -1411,11 +1481,8 @@ fn fit_target_size(
                     PngCompression::Fast,
                 )?
             };
-            if bytes.len() as u64 <= target {
-                return Ok(Some((bytes, quality)));
-            }
-        }
-        Ok(None)
+            Ok((bytes.len() as u64 <= target).then_some(bytes))
+        })
     };
     let mut previous_miss = None;
     loop {
@@ -1455,8 +1522,34 @@ fn fit_target_size(
     Err(Error::TargetTooSmall)
 }
 
-/// As `fit_target_size`, for AVIF. Every AVIF encode is slow, so quality is
-/// found by halving the range rather than trying each step, and a smaller
+/// The highest quality whose result fits, found by halving the range: about
+/// seven encodes instead of fifty. `encode_at` gives `None` when it is too big.
+fn best_quality(
+    minimum: u8,
+    maximum: u8,
+    mut encode_at: impl FnMut(u8) -> Result<Option<Vec<u8>>, Error>,
+) -> Result<Option<(Vec<u8>, u8)>, Error> {
+    if let Some(bytes) = encode_at(maximum)? {
+        return Ok(Some((bytes, maximum)));
+    }
+    if minimum >= maximum {
+        return Ok(None);
+    }
+    let Some(bytes) = encode_at(minimum)? else {
+        return Ok(None);
+    };
+    let (mut best, mut low, mut high) = (bytes, minimum, maximum);
+    while high - low > 1 {
+        let middle = low + (high - low) / 2;
+        match encode_at(middle)? {
+            Some(bytes) => (best, low) = (bytes, middle),
+            None => high = middle,
+        }
+    }
+    Ok(Some((best, low)))
+}
+
+/// As `fit_target_size`, for AVIF. Every AVIF encode is slow, so a smaller
 /// picture is tried only when the minimum quality does not fit. Every accepted
 /// result is measured; no size is estimated.
 fn fit_avif(
@@ -1484,23 +1577,9 @@ fn fit_avif(
             Ok((bytes.len() as u64 <= target).then_some(bytes))
         };
         let maximum = options.quality.unwrap_or(AVIF_QUALITY);
-        if let Some(bytes) = encode_at(maximum)? {
-            return Ok((bytes, width, height, Some(maximum)));
-        }
-        let minimum = options.min_quality;
-        if minimum < maximum
-            && let Some(bytes) = encode_at(minimum)?
+        if let Some((bytes, quality)) = best_quality(options.min_quality, maximum, &mut encode_at)?
         {
-            let mut best = (bytes, minimum);
-            let (mut low, mut high) = (minimum, maximum);
-            while high - low > 1 {
-                let middle = low + (high - low) / 2;
-                match encode_at(middle)? {
-                    Some(bytes) => (best, low) = ((bytes, middle), middle),
-                    None => high = middle,
-                }
-            }
-            return Ok((best.0, width, height, Some(best.1)));
+            return Ok((bytes, width, height, Some(quality)));
         }
         if !options.allow_downscale || (width == 1 && height == 1) {
             return Err(Error::TargetTooSmall);
@@ -1516,7 +1595,7 @@ pub(crate) fn flatten(
     colour: Option<&RgbTransfer>,
     cancel: &Cancellation,
 ) -> Result<DynamicImage, Error> {
-    if u64::from(img.width()) * u64::from(img.height()) * 8 > MAX_DECODE_BYTES {
+    if u64::from(img.width()) * u64::from(img.height()) * 8 > decode_bytes() {
         return Err(Error::TooLarge);
     }
     let rgba = img.into_rgba8();
@@ -1665,7 +1744,7 @@ fn check_container(bytes: &[u8], format: Format) -> Result<Contents, Error> {
 /// The colour profile embedded in a classic TIFF, read from its directory.
 /// This avoids the decoder's pixel-buffer limit swallowing metadata in tiny images.
 pub fn tiff_rgb_profile(bytes: &[u8]) -> Result<Option<Vec<u8>>, Error> {
-    if bytes.len() as u64 > MAX_INPUT_BYTES {
+    if bytes.len() as u64 > max_input_bytes() {
         return Err(Error::TooLarge);
     }
     Ok(crate::tiff_in::facts(bytes)?.icc.map(ToOwned::to_owned))
@@ -1674,7 +1753,49 @@ pub fn tiff_rgb_profile(bytes: &[u8]) -> Result<Option<Vec<u8>>, Error> {
 #[cfg(test)]
 mod writer_tests {
     use super::*;
+
+    /// The library's shortcuts carry its own 512 MiB bound, which refused
+    /// pictures Filewirl can handle. Only tests may use them.
+    #[test]
+    fn pictures_are_never_read_with_the_librarys_own_limit() {
+        fn look(folder: &std::path::Path, found: &mut Vec<String>) {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    look(&path, found);
+                } else if !path.to_string_lossy().ends_with("tests.rs") {
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    let used = text.split("#[cfg(test)]\nmod ").next().unwrap();
+                    for name in ["load_from_memory", "image::open("] {
+                        if used.contains(name) {
+                            found.push(format!("{}: {name}", path.display()));
+                        }
+                    }
+                }
+            }
+        }
+        let mut found = vec![];
+        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        look(&source, &mut found);
+        assert!(found.is_empty(), "{found:#?}");
+    }
+
     use image::{Rgba, RgbaImage};
+    #[test]
+    fn the_best_quality_is_found_in_a_few_tries() {
+        for limit in 0..=95u8 {
+            let mut tries = 0;
+            let found = best_quality(40, 90, |quality| {
+                tries += 1;
+                Ok((quality <= limit).then(|| vec![quality]))
+            })
+            .unwrap();
+            let expected = (limit >= 40).then(|| (vec![limit.min(90)], limit.min(90)));
+            assert_eq!(found, expected, "{limit}");
+            assert!(tries <= 8, "{limit}: {tries}");
+        }
+    }
+
     #[test]
     fn a_cancel_does_not_wait_for_a_long_step() {
         let cancel = std::sync::Arc::new(Cancellation::default());
@@ -1695,7 +1816,7 @@ mod writer_tests {
     fn seekable_output_bounds_are_enforced_before_allocation() {
         use std::io::{Seek, SeekFrom, Write};
         let mut bytes = BoundedBytes::default();
-        bytes.seek(SeekFrom::Start(MAX_INPUT_BYTES - 1)).unwrap();
+        bytes.seek(SeekFrom::Start(max_input_bytes() - 1)).unwrap();
         assert!(bytes.write(&[1, 2]).is_err());
         assert!(bytes.data.is_empty());
         assert!(bytes.seek(SeekFrom::End(-1)).is_err());

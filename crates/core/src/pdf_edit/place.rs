@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs::Metadata, io::Read, path::PathBuf};
 
 const MAX_ITEMS: usize = 500;
-const MAX_IMAGE_BYTES: u64 = crate::MAX_INPUT_BYTES;
 /// Longer pictures are made to fit this.
 const MAX_IMAGE_EDGE: u32 = 8192;
 const MAX_IMAGE_PIXELS_TOTAL: u64 = 400_000_000;
@@ -376,11 +375,12 @@ fn embed_picture(
             let mut bytes = Vec::new();
             let file = crate::open_regular(&path)?;
             let before = file.metadata()?;
-            file.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes)?;
-            if bytes.len() as u64 > MAX_IMAGE_BYTES {
+            file.take(crate::max_input_bytes() + 1)
+                .read_to_end(&mut bytes)?;
+            if bytes.len() as u64 > crate::max_input_bytes() {
                 return Err(Error::OverLimit(format!(
                     "This picture is over {} MB. Choose a smaller one.",
-                    MAX_IMAGE_BYTES / 1_000_000
+                    crate::max_input_bytes() / 1_000_000
                 )));
             }
             read.push((path, before));

@@ -39,7 +39,7 @@ pub fn isolate_decoders() {
 fn serve() -> Option<()> {
     let mut data = Vec::new();
     std::io::stdin()
-        .take(crate::MAX_INPUT_BYTES)
+        .take(crate::max_input_bytes())
         .read_to_end(&mut data)
         .ok()?;
     let image = crate::modern::av1_in_process(&data).ok()?;
@@ -97,7 +97,7 @@ fn read_pixels(mut out: impl Read) -> Option<DynamicImage> {
     if !matches!(channels, RGB | RGBA)
         || width > crate::MAX_DIMENSION
         || height > crate::MAX_DIMENSION
-        || u64::from(width) * u64::from(height) > crate::MAX_PIXELS
+        || u64::from(width) * u64::from(height) > crate::max_pixels()
     {
         return None;
     }

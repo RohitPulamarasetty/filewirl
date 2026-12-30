@@ -13,7 +13,7 @@
   import CombineWorkspace from "./CombineWorkspace.svelte";
   import SplitWorkspace from "./SplitWorkspace.svelte";
   import type { SearchParams } from "./search";
-  import { MAX_PIXELS, MAX_SIDE } from "./limits";
+  import { MAX_BORDER, MAX_SIDE, MIN_PIXEL_LIMIT } from "./limits";
   import AnimationWorkspace from "./AnimationWorkspace.svelte";
   import MetadataPanel from "./MetadataPanel.svelte";
   import type { MetadataPolicy, MetadataReport } from "./metadata";
@@ -770,6 +770,7 @@
   $effect(()=>{if(splitImage)splitOpened=true;});
   let pdfOpened = $state(false);
   let hostSettings = $state(false);
+  let maxPixels = $state(MIN_PIXEL_LIMIT);
   let pdfSmoke = $state(false);
   $effect(()=>{if(imagePdf)pdfOpened=true;});
   let home = $state(true);
@@ -1048,11 +1049,11 @@
           canvasHeight > 0 &&
           canvasWidth <= MAX_SIDE &&
           canvasHeight <= MAX_SIDE &&
-          canvasWidth * canvasHeight <= MAX_PIXELS)) &&
+          canvasWidth * canvasHeight <= maxPixels)) &&
       (!borderEnabled ||
         (Number.isInteger(borderWidth) &&
           borderWidth > 0 &&
-          borderWidth <= 8192)) &&
+          borderWidth <= MAX_BORDER)) &&
       /^#[0-9a-f]{6}$/i.test(background) &&
       (!adjusting ||
         (Number.isFinite(exposure) &&
@@ -1123,9 +1124,9 @@
     if (canvasEnabled) {
       const whole = [canvasWidth, canvasHeight].every((n) => Number.isInteger(n) && n > 0 && n <= MAX_SIDE);
       if (!whole) return "Write the canvas in whole pixels, 1 to 65,535 on each side.";
-      if (canvasWidth * canvasHeight > MAX_PIXELS) return "That canvas is over 268 megapixels. Choose a smaller one.";
+      if (canvasWidth * canvasHeight > maxPixels) return `That canvas is over ${Math.floor(maxPixels / 1e6)} megapixels. Choose a smaller one.`;
     }
-    if (borderEnabled && !(Number.isInteger(borderWidth) && borderWidth > 0 && borderWidth <= 8192)) return "Choose a border from 1 to 8,192 px.";
+    if (borderEnabled && !(Number.isInteger(borderWidth) && borderWidth > 0 && borderWidth <= MAX_BORDER)) return "Choose a border from 1 to 32,767 px.";
     if (!/^#[0-9a-f]{6}$/i.test(background)) return "Write the background colour as six digits, such as #ffffff.";
     if (resize) {
       if (resizeMode === "percent") {
@@ -2357,6 +2358,7 @@
         await invoke("subscribe_image_drop", { updates });
         const initial = await invoke<{
           host_settings?: boolean;
+          max_pixels?: number;
           image_pdf?: boolean;
           files: FileItem[];
           format?: Format;
@@ -2439,6 +2441,7 @@
           animations = true;
         }
         hostSettings = !!initial.host_settings;
+        maxPixels = initial.max_pixels ?? MIN_PIXEL_LIMIT;
         pdfSmoke = !!initial.image_pdf && (initial.smoke || !!initial.drop_smoke);
         // This answer comes after the window is in use. With nothing to open it changes nothing:
         // a tool may be open by now, with pictures in it.
@@ -3426,7 +3429,7 @@
               {/if}
               <Toggle label="Add border" bind:checked={borderEnabled} disabledReason={colourBlocked ? "This colour profile cannot be edited yet." : ""} />
               {#if borderEnabled}
-                <Stepper label="Border width" min={1} max={8192} defaultValue={16} bind:value={borderWidth} unit="px" />
+                <Stepper label="Border width" min={1} max={MAX_BORDER} defaultValue={16} bind:value={borderWidth} unit="px" />
                 <ColorField label="Border colour" bind:value={borderColour} defaultValue="#ffffff" />
                 <p class="help">Adds the same number of pixels around every edge.</p>
               {/if}

@@ -30,7 +30,8 @@ struct Cli {
 enum Command {
     /// Show exact currently implemented conversion capabilities.
     Capabilities,
-    /// Show how many files a batch would process at once on this computer.
+    /// Show how many files a batch would process at once on this computer, and
+    /// the largest picture and PDF it takes.
     Resources {
         #[arg(long, default_value = "automatic")]
         performance: PerformanceMode,
@@ -478,8 +479,6 @@ fn emit(value: &Value) {
 }
 #[global_allocator]
 static MEMORY: filewirl_core::memory::Capped = filewirl_core::memory::Capped;
-/// Past any legitimate job: inputs and decoded pictures are limited to 2 GB.
-const MEMORY_CEILING: u64 = 8 * 1024 * 1024 * 1024;
 fn out_of_memory() {
     emit(
         &json!({"protocol":1,"event":"failed","error":"resource_limit","message":"This file needs more memory than Filewirl allows. Nothing was saved."}),
@@ -500,10 +499,7 @@ fn main() -> ExitCode {
 }
 
 fn engine() -> ExitCode {
-    filewirl_core::memory::limit(
-        usize::try_from(MEMORY_CEILING).unwrap_or(usize::MAX),
-        out_of_memory,
-    );
+    filewirl_core::memory::limit(filewirl_core::resources::process_ceiling(), out_of_memory);
     // Before anything else: this process may be a picture decoder child.
     filewirl_core::isolate_decoders();
     let cli = Cli::parse();
@@ -761,6 +757,9 @@ fn engine() -> ExitCode {
                 "cpus": system.cpus,
                 "total_memory": system.total_memory,
                 "available_memory": system.available_memory,
+                "max_picture_pixels": filewirl_core::max_pixels(),
+                "max_picture_bytes": filewirl_core::max_input_bytes(),
+                "max_pdf_bytes": filewirl_core::max_pdf_bytes(),
             }));
             ExitCode::SUCCESS
         }

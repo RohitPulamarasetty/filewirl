@@ -1,5 +1,5 @@
 use crate::colour::{RgbTransfer, encoded, linear};
-use crate::{Cancellation, Error, MAX_DECODE_BYTES, TextWatermark};
+use crate::{Cancellation, Error, TextWatermark, decode_bytes};
 use ab_glyph::{Font, FontRef, Glyph, GlyphId, PxScale, point};
 use image::{DynamicImage, RgbaImage};
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/filewirl-sans.ttf");
@@ -15,7 +15,7 @@ pub(crate) fn apply(
     };
     settings.validate()?;
     cancel.check()?;
-    if u64::from(image.width()) * u64::from(image.height()) * 8 > MAX_DECODE_BYTES {
+    if u64::from(image.width()) * u64::from(image.height()) * 8 > decode_bytes() {
         return Err(Error::TooLarge);
     }
     let font = FontRef::try_from_slice(FONT)
@@ -76,7 +76,7 @@ pub(crate) fn apply(
     let width = (max_x - min_x).ceil() as u32;
     let height = (max_y - min_y).ceil() as u32;
     // The mark is drawn on its own first, so it can be turned and repeated.
-    if u64::from(width) * u64::from(height) * 8 > MAX_DECODE_BYTES {
+    if u64::from(width) * u64::from(height) * 8 > decode_bytes() {
         return Err(Error::TooLarge);
     }
     let mut foreground = settings.colour.map(|v| linear(v as f32 / 255.));

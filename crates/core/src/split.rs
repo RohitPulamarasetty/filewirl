@@ -298,7 +298,7 @@ pub fn split_image(
             DynamicImage::ImageRgba8(cut)
         };
         let bytes = codec::encode_at_quality(&mut image, options.format, options.quality, cancel)?;
-        let decoded = image::load_from_memory(&bytes)?;
+        let decoded = codec::read_back(&bytes)?;
         if decoded.dimensions() != (tile.width, tile.height)
             || (options.format == Format::Png && decoded.to_rgba8() != image.to_rgba8())
         {

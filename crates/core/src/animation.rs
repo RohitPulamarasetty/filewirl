@@ -1,4 +1,4 @@
-use crate::{AnimationInfo, Cancellation, Error, ExtractedFrame, ImagePreview, MAX_INPUT_BYTES};
+use crate::{AnimationInfo, Cancellation, Error, ExtractedFrame, ImagePreview, max_input_bytes};
 use image::{DynamicImage, ImageEncoder, Rgba, RgbaImage};
 use std::{
     ffi::OsString,
@@ -22,15 +22,15 @@ fn load(path: &Path, cancel: &Cancellation) -> Result<Input, Error> {
         Error::OverLimit(format!(
             "This GIF is {} MB. Filewirl reads GIFs of up to {} MB.",
             before.len() / 1_000_000,
-            MAX_INPUT_BYTES / 1_000_000
+            max_input_bytes() / 1_000_000
         ))
     };
-    if before.len() > MAX_INPUT_BYTES {
+    if before.len() > max_input_bytes() {
         return Err(too_big());
     }
     let mut bytes = Vec::new();
-    file.take(MAX_INPUT_BYTES + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_INPUT_BYTES {
+    file.take(max_input_bytes() + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max_input_bytes() {
         return Err(too_big());
     }
     cancel.check()?;
@@ -172,10 +172,9 @@ pub fn extract_animation_frame(
 ) -> Result<ExtractedFrame, Error> {
     let input = load(path, cancel)?;
     let frame = decode(&input, index, cancel)?;
-    let bytes = png(&frame, MAX_INPUT_BYTES)?;
+    let bytes = png(&frame, max_input_bytes())?;
     cancel.check()?;
-    let verified =
-        image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)?.into_rgba8();
+    let verified = crate::codec::read_back(&bytes)?.into_rgba8();
     if verified != frame {
         return Err(Error::InvalidOutput);
     }
@@ -301,9 +300,8 @@ pub fn extract_animation_frames_with_progress(
     };
     drop(composite(&input, last, cancel, |index, frame| {
         cancel.check()?;
-        let bytes = png(frame, MAX_INPUT_BYTES)?;
-        let verified =
-            image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)?.into_rgba8();
+        let bytes = png(frame, max_input_bytes())?;
+        let verified = crate::codec::read_back(&bytes)?.into_rgba8();
         if &verified != frame {
             return Err(Error::InvalidOutput);
         }

@@ -6,7 +6,7 @@ use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use symphonia::core::meta::{StandardTag, Tag};
 
 /// The most parts one split writes.
-const MAX_PARTS: u64 = 500;
+const MAX_PARTS: u64 = 5_000;
 
 /// Settings that only make sense for a single recording.
 pub(super) fn refuse_single_only(ctx: &Context) -> Result<(), Error> {

@@ -61,6 +61,28 @@ impl SystemResources {
     }
 }
 
+/// What one decoded picture may take on any computer.
+pub(crate) const MIN_PICTURE_MEMORY: u64 = 2 * 1024 * MIB;
+
+/// Memory one decoded picture may take: half of what the computer has. Never
+/// under 2 GiB, which ordinary phone photos and long screenshots need, and
+/// never over 16 GiB, so a crafted file can't fill a large workstation.
+pub fn picture_memory() -> u64 {
+    static BYTES: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *BYTES.get_or_init(|| picture_share(SystemResources::detect().total_memory))
+}
+
+fn picture_share(total: Option<u64>) -> u64 {
+    (total.unwrap_or(ASSUMED_MEMORY) / 2).clamp(MIN_PICTURE_MEMORY, 16 * 1024 * MIB)
+}
+
+/// The most memory one worker process may take: everything the computer has,
+/// and never under 8 GiB. Real jobs stay far below it.
+pub fn process_ceiling() -> usize {
+    let total = SystemResources::detect().total_memory;
+    usize::try_from(total.unwrap_or(0).max(8 * 1024 * MIB)).unwrap_or(usize::MAX)
+}
+
 /// How much work one batch may do at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct ProcessingPlan {
@@ -283,6 +305,17 @@ mod tests {
             total_memory: Some(gib * 1024 * MIB),
             available_memory: Some(free_gib * 1024 * MIB),
         }
+    }
+
+    #[test]
+    fn a_picture_may_take_half_the_memory_within_bounds() {
+        let gib = 1024 * MIB;
+        for (installed, share) in [(2, 2), (4, 2), (8, 4), (16, 8), (32, 16), (128, 16)] {
+            assert_eq!(picture_share(Some(installed * gib)), share * gib);
+        }
+        assert_eq!(picture_share(None), 2 * gib);
+        assert!(crate::max_pixels() >= 268_435_456);
+        assert!(process_ceiling() as u64 >= crate::decode_bytes() * 2);
     }
 
     #[test]
