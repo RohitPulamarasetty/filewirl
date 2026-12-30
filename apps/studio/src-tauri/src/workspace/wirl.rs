@@ -739,14 +739,11 @@ fn recognise(paths: &[PathBuf]) -> Result<(Vec<WirlFile>, Vec<u32>), String> {
                     WirlFile {
                         editable: info.colour_editable,
                         alpha: info.has_alpha,
+                        animated: info.animated,
                         family: filewirl_core::files::FileFamily::Image,
                         ..WirlFile::new(&format)
                     }
                 }
-                Err(filewirl_core::Error::Animation) => WirlFile {
-                    animated: true,
-                    ..WirlFile::new(&filewirl_core::files::detect_format(path).unwrap_or_default())
-                },
                 Err(_) => WirlFile::unreadable(),
             }
         } else {
@@ -874,7 +871,14 @@ fn perform(
                 progress(index, files.len());
                 let options = rules::image_options(*format, &fact.format, *rotate);
                 match runner::convert(file, *format, &options, None, None, job, |_| {}) {
-                    Ok(done) => run.made.push(done.output),
+                    Ok(done) => {
+                        run.made.push(done.output);
+                        for notice in done.notices {
+                            if !run.notices.contains(&notice) {
+                                run.notices.push(notice);
+                            }
+                        }
+                    }
                     // Stopping on request is not a failure of the file.
                     Err(_) if job.cancelled() => break,
                     Err(message) => run.failures.push(Failure {
@@ -903,7 +907,10 @@ fn perform(
             job,
             |_, _, _| {},
         )
-        .map(|done| vec![done.output]),
+        .map(|done| {
+            notices = done.notices;
+            vec![done.output]
+        }),
         WirlOperation::Combine => runner::combine_images(
             &filewirl_core::CombineRequest {
                 protocol: 1,
@@ -915,7 +922,10 @@ fn perform(
             job,
             |_, _, _| {},
         )
-        .map(|done| vec![done.output]),
+        .map(|done| {
+            notices = done.notices;
+            vec![done.output]
+        }),
         WirlOperation::PdfMerge | WirlOperation::PdfCompress | WirlOperation::PdfToImages => {
             let images = *operation == WirlOperation::PdfToImages;
             let mut request = filewirl_core::PdfToolRequest::new(
@@ -945,7 +955,10 @@ fn perform(
                     .map(|(source, &last)| filewirl_core::PdfPageRun(source as u16, 1, last, 0))
                     .collect();
             }
-            runner::edit_pdfs(&request, job, |_, _, _| {}).map(|done| vec![done.output])
+            runner::edit_pdfs(&request, job, |_, _, _| {}).map(|done| {
+                notices = done.notes;
+                vec![done.output]
+            })
         }
         WirlOperation::FileTool { tool, to } => runner::run_file_tool(
             &filewirl_core::files::FileToolRequest {

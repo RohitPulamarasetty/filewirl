@@ -94,6 +94,7 @@ pub(super) async fn add_files(
     let mut files = if append { current } else { Vec::new() };
     let mut rejected = Vec::new();
     let mut pending = Vec::new();
+    let mut listed: HashSet<PathBuf> = files.iter().map(|d| d.path.clone()).collect();
     // Files that arrived in a folder before this workspace opened.
     let mut roots = std::mem::take(&mut *state.folder_roots.lock().unwrap());
     for path in paths {
@@ -111,7 +112,7 @@ pub(super) async fn add_files(
                 message,
             }));
             for file in opened.files {
-                if !files.iter().any(|d| d.path == file) && !pending.contains(&file) {
+                if listed.insert(file.clone()) {
                     roots.insert(file.clone(), path.clone());
                     pending.push(file);
                 }
@@ -125,7 +126,7 @@ pub(super) async fn add_files(
             });
             continue;
         }
-        if files.iter().any(|d| d.path == path) || pending.contains(&path) {
+        if !listed.insert(path.clone()) {
             continue;
         }
         pending.push(path);

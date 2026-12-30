@@ -116,6 +116,9 @@ pub struct Completed {
     pub png_compression: Option<filewirl_core::PngCompression>,
     #[serde(default)]
     pub metadata_retained: Vec<String>,
+    /// What the copy leaves out or changes, such as later frames.
+    #[serde(default)]
+    pub notices: Vec<String>,
     pub output: PathBuf,
     pub output_bytes: u64,
     pub width: u32,

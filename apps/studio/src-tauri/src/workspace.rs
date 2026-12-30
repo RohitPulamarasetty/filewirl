@@ -271,8 +271,8 @@ impl Inner {
             .ok_or_else(|| "This image token expired.".to_owned())
     }
     fn utility_selection(&self, ids: &[String]) -> Result<Vec<UtilityFile>, String> {
-        if ids.is_empty() || ids.len() > 100 {
-            return Err("Choose between 1 and 100 files.".into());
+        if ids.is_empty() {
+            return Err("Choose at least one file.".into());
         }
         let mut files: Vec<UtilityFile> = Vec::new();
         for id in ids {
@@ -412,6 +412,7 @@ struct EditPreview {
     bytes: u64,
     image: Option<String>,
     metadata_retained: Vec<String>,
+    notices: Vec<String>,
 }
 #[derive(Clone, Serialize)]
 struct Progress {
@@ -426,6 +427,7 @@ struct ResultFile {
     icon_images: Vec<filewirl_core::IconImage>,
     png_compression: Option<filewirl_core::PngCompression>,
     metadata_retained: Vec<String>,
+    notices: Vec<String>,
     id: String,
     name: String,
     input_name: String,
@@ -1436,7 +1438,7 @@ async fn save_animation_frames(
         });
         let output=result.as_ref().ok().map(|r|r.output.clone());
         let saved=result.and_then(|done| {
-            if done.output.parent()!=path.parent()||done.output==path||!done.output.is_dir()||done.frames==0||done.frames>200 {return Err("The extracted folder could not be validated.".into());}
+            if done.output.parent()!=path.parent()||done.output==path||!done.output.is_dir()||done.frames==0 {return Err("The extracted folder could not be validated.".into());}
             let token=Uuid::new_v4().to_string();let name=done.output.file_name().unwrap_or_default().to_string_lossy().into_owned();
             app.state::<Workspace>().inner.lock().unwrap().remember_output(token.clone(),done.output);
             Ok(AnimationGroupSaved{id:token,name,frames:done.frames,width:done.width,height:done.height,bytes:done.bytes})
@@ -1454,13 +1456,17 @@ async fn save_animation_frames(
 /// Adds files to Verify a file. One that is already listed stays listed once.
 fn add_utility_files(inner: &mut Inner, files: Vec<UtilityFile>) -> Result<(), String> {
     let mut all = inner.utility_files.clone();
+    let mut listed: HashSet<PathBuf> = all.iter().map(|have| have.path.clone()).collect();
     for file in files {
-        if !all.iter().any(|have| have.path == file.path) {
+        if listed.insert(file.path.clone()) {
             all.push(file);
         }
     }
-    if all.len() > 100 {
-        return Err("Up to 100 files can be checked at a time.".into());
+    if all.len() > folders::MAX_FILES {
+        return Err(format!(
+            "Up to {} files can be checked at a time.",
+            folders::MAX_FILES
+        ));
     }
     inner.utility_files = all;
     Ok(())
@@ -1595,8 +1601,11 @@ async fn choose_files(
     let Some(paths) = paths else {
         return Ok(state.inner.lock().unwrap().utility_files.clone());
     };
-    if paths.len() > 100 {
-        return Err("Choose up to 100 files at a time.".into());
+    if paths.len() > folders::MAX_FILES {
+        return Err(format!(
+            "Choose up to {} files at a time.",
+            folders::MAX_FILES
+        ));
     }
     let files = tauri::async_runtime::spawn_blocking(move || {
         paths
@@ -2108,6 +2117,7 @@ async fn preview_edits(
                 bytes: done.output_bytes,
                 image,
                 metadata_retained: done.metadata_retained,
+                notices: done.notices,
             };
             Ok((preview, done.output))
         })();
@@ -2204,6 +2214,7 @@ struct PdfSaved {
     bytes: u64,
     files: u32,
     directory: bool,
+    notices: Vec<String>,
 }
 #[tauri::command]
 fn image_pdf_layout(
@@ -2343,6 +2354,7 @@ async fn create_image_pdf(
         bytes: done.bytes,
         files: done.files,
         directory: done.directory,
+        notices: done.notices,
     })
 }
 #[derive(Serialize)]
@@ -2353,6 +2365,7 @@ struct CombineSaved {
     height: u32,
     images: u32,
     bytes: u64,
+    notices: Vec<String>,
 }
 #[tauri::command]
 fn combine_layout(
@@ -2445,6 +2458,7 @@ async fn combine_images(
         height: done.height,
         images: done.images,
         bytes: done.bytes,
+        notices: done.notices,
     })
 }
 #[derive(Serialize)]
@@ -2455,6 +2469,7 @@ struct SplitSaved {
     columns: u32,
     rows: u32,
     bytes: u64,
+    notices: Vec<String>,
 }
 #[tauri::command]
 fn split_layout(
@@ -2535,6 +2550,7 @@ async fn split_image(
         columns: done.columns,
         rows: done.rows,
         bytes: done.bytes,
+        notices: done.notices,
     })
 }
 /// The author's page. A fixed address, so the page can never ask Studio to open
@@ -2777,6 +2793,7 @@ async fn run_job(
                             icon_images: done.icon_images,
                             png_compression: done.png_compression,
                             metadata_retained: done.metadata_retained,
+                            notices: done.notices,
                             id,
                             name,
                             input_name: file.name,
@@ -3239,7 +3256,10 @@ pub fn start() {
                     .map(|pair| &pair[1]),
             ) {
                 match utility_file(PathBuf::from(path)) {
-                    Ok(file) if workspace.inner.get_mut().unwrap().utility_files.len() < 100 => {
+                    Ok(file)
+                        if workspace.inner.get_mut().unwrap().utility_files.len()
+                            < folders::MAX_FILES =>
+                    {
                         workspace.inner.get_mut().unwrap().utility_files.push(file)
                     }
                     _ => {
@@ -3986,7 +4006,10 @@ mod tests {
         add_utility_files(&mut inner, vec![again, file(3)]).unwrap();
         let ids: Vec<_> = inner.utility_files.iter().map(|f| f.id.as_str()).collect();
         assert_eq!(ids, ["id-1", "id-2", "id-3"]);
-        assert!(add_utility_files(&mut inner, (4..=101).map(file).collect()).is_err());
+        assert!(
+            add_utility_files(&mut inner, (4..=folders::MAX_FILES + 1).map(file).collect())
+                .is_err()
+        );
         assert_eq!(inner.utility_files.len(), 3);
     }
     #[test]

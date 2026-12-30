@@ -9,7 +9,7 @@ use serde::Serialize;
 use super::display_name;
 
 /// The most files one selection holds.
-pub(super) const MAX_FILES: usize = 1000;
+pub(super) const MAX_FILES: usize = filewirl_core::wirl::MAX_FILES;
 /// Folders nested deeper than this are not opened.
 const MAX_DEPTH: usize = 32;
 
@@ -237,7 +237,7 @@ mod tests {
             std::fs::write(dir.path().join(format!("{i}.txt")), "").unwrap();
         }
         let opened = open(vec![dir.path().to_path_buf()], |_| true).unwrap();
-        assert!(opened.files.is_empty() && opened.problems[0].contains("more than 1000 files"));
+        assert!(opened.files.is_empty() && opened.problems[0].contains("more than 10000 files"));
         std::fs::remove_file(dir.path().join("0.txt")).unwrap();
         let opened = open(vec![dir.path().to_path_buf()], |_| true).unwrap();
         assert_eq!(opened.files.len(), MAX_FILES);

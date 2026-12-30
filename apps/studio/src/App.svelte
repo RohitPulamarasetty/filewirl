@@ -13,6 +13,7 @@
   import CombineWorkspace from "./CombineWorkspace.svelte";
   import SplitWorkspace from "./SplitWorkspace.svelte";
   import type { SearchParams } from "./search";
+  import { MAX_PIXELS, MAX_SIDE } from "./limits";
   import AnimationWorkspace from "./AnimationWorkspace.svelte";
   import MetadataPanel from "./MetadataPanel.svelte";
   import type { MetadataPolicy, MetadataReport } from "./metadata";
@@ -127,6 +128,7 @@
     bytes: number;
     image: string | null;
     metadata_retained: string[];
+    notices?: string[];
   };
   type ResultItem = {
     webp_compression?: WebpCompression | null;
@@ -136,6 +138,7 @@
     png_compression?: PngCompression | null;
     dpi?: number | null;
     metadata_retained?: string[];
+    notices?: string[];
     id: string;
     name: string;
     input_name: string;
@@ -447,7 +450,7 @@
         imageMarkOpacity <= 100 &&
         Number.isInteger(imageMarkMargin) &&
         imageMarkMargin >= 0 &&
-        imageMarkMargin <= 16384),
+        imageMarkMargin <= MAX_SIDE),
   );
   let textWatermarkEnabled = $state(false);
   let watermarkText = $state("");
@@ -475,7 +478,7 @@
         watermarkOpacity <= 100 &&
         Number.isInteger(watermarkMargin) &&
         watermarkMargin >= 0 &&
-        watermarkMargin <= 16384),
+        watermarkMargin <= MAX_SIDE),
   );
   function rgba(value: string, transparent = false) {
     return [
@@ -1043,9 +1046,9 @@
           Number.isInteger(canvasHeight) &&
           canvasWidth > 0 &&
           canvasHeight > 0 &&
-          canvasWidth <= 16384 &&
-          canvasHeight <= 16384 &&
-          canvasWidth * canvasHeight <= 40000000)) &&
+          canvasWidth <= MAX_SIDE &&
+          canvasHeight <= MAX_SIDE &&
+          canvasWidth * canvasHeight <= MAX_PIXELS)) &&
       (!borderEnabled ||
         (Number.isInteger(borderWidth) &&
           borderWidth > 0 &&
@@ -1076,9 +1079,9 @@
             (percent <= 100 || allowUpscale)
           : Number.isInteger(width) &&
             width > 0 &&
-            width <= 16384 &&
+            width <= MAX_SIDE &&
             (resizeMode === "width" ||
-              (Number.isInteger(height) && height > 0 && height <= 16384)) &&
+              (Number.isInteger(height) && height > 0 && height <= MAX_SIDE)) &&
             (resizeMode !== "exact" ||
               allowUpscale ||
               files.every(
@@ -1118,9 +1121,9 @@
     if (!watermarkValid) return "Check the watermark: up to 8 lines and 512 characters, 8 to 512 px.";
     if (!namingValid) return "Check the filename template and sequence number.";
     if (canvasEnabled) {
-      const whole = [canvasWidth, canvasHeight].every((n) => Number.isInteger(n) && n > 0 && n <= 16384);
-      if (!whole) return "Write the canvas in whole pixels, 1 to 16,384 on each side.";
-      if (canvasWidth * canvasHeight > 40000000) return "That canvas is over 40 megapixels. Choose a smaller one.";
+      const whole = [canvasWidth, canvasHeight].every((n) => Number.isInteger(n) && n > 0 && n <= MAX_SIDE);
+      if (!whole) return "Write the canvas in whole pixels, 1 to 65,535 on each side.";
+      if (canvasWidth * canvasHeight > MAX_PIXELS) return "That canvas is over 268 megapixels. Choose a smaller one.";
     }
     if (borderEnabled && !(Number.isInteger(borderWidth) && borderWidth > 0 && borderWidth <= 8192)) return "Choose a border from 1 to 8,192 px.";
     if (!/^#[0-9a-f]{6}$/i.test(background)) return "Write the background colour as six digits, such as #ffffff.";
@@ -1129,9 +1132,9 @@
         if (!Number.isInteger(percent) || percent < 1 || percent > 65535) return "Choose a scale from 1 to 65,535%.";
         if (percent > 100 && !allowUpscale) return "Turn on Allow enlargement to go above 100%.";
       } else {
-        const good = (n: number) => Number.isInteger(n) && n > 0 && n <= 16384;
-        if (!good(width)) return "Choose a width from 1 to 16,384 px.";
-        if (resizeMode !== "width" && !good(height)) return "Choose a height from 1 to 16,384 px.";
+        const good = (n: number) => Number.isInteger(n) && n > 0 && n <= MAX_SIDE;
+        if (!good(width)) return "Choose a width from 1 to 65,535 px.";
+        if (resizeMode !== "width" && !good(height)) return "Choose a height from 1 to 65,535 px.";
         const small = resizeMode === "exact" && !allowUpscale && files.find((f) => width > (cropping ? cropWidth : f.info.width) || height > (cropping ? cropHeight : f.info.height));
         if (small) return `${size(small)}. Turn on Allow enlargement, or choose a smaller size.`;
       }
@@ -3119,6 +3122,7 @@
                 images ({selected.info.width} × {selected.info.height}). Other
                 images remain in the original.
               </p>{/if}
+            {#each [...new Set((showingEdit ? currentEdit?.notices : output?.notices) ?? [])] as notice}<p class="icon-note">{notice}</p>{/each}
             {#if currentEdit && showingEdit}<p
                 class="edit-preview-note"
                 role="status"
@@ -3310,10 +3314,10 @@
                   pixels. Crop happens before resize and rotation.
                 </p>
                 <div class="field-grid">
-                  <Stepper compact label="X" min={0} max={16384} bind:value={cropX} onchange={() => syncCropSize("width")} />
-                  <Stepper compact label="Y" min={0} max={16384} bind:value={cropY} onchange={() => syncCropSize("height")} />
-                  <Stepper compact label="Crop width" min={cropRatio?.[0] ?? 1} max={16384} step={cropRatio?.[0] ?? 1} bind:value={cropWidth} onchange={() => syncCropSize("width")} />
-                  <Stepper compact label="Crop height" min={cropRatio?.[1] ?? 1} max={16384} step={cropRatio?.[1] ?? 1} bind:value={cropHeight} onchange={() => syncCropSize("height")} />
+                  <Stepper compact label="X" min={0} max={MAX_SIDE} bind:value={cropX} onchange={() => syncCropSize("width")} />
+                  <Stepper compact label="Y" min={0} max={MAX_SIDE} bind:value={cropY} onchange={() => syncCropSize("height")} />
+                  <Stepper compact label="Crop width" min={cropRatio?.[0] ?? 1} max={MAX_SIDE} step={cropRatio?.[0] ?? 1} bind:value={cropWidth} onchange={() => syncCropSize("width")} />
+                  <Stepper compact label="Crop height" min={cropRatio?.[1] ?? 1} max={MAX_SIDE} step={cropRatio?.[1] ?? 1} bind:value={cropHeight} onchange={() => syncCropSize("height")} />
                 </div>
                 <button class="crop-reset" type="button" onclick={resetCrop}>
                   Reset crop
@@ -3342,9 +3346,9 @@
                 {#if resizeMode === "percent"}
                   <Stepper label="Scale (%)" min={1} max={65535} defaultValue={50} bind:value={percent} />
                 {:else}
-                  <Stepper label="Width (px)" min={1} max={16384} defaultValue={1200} bind:value={width} />
+                  <Stepper label="Width (px)" min={1} max={MAX_SIDE} defaultValue={1200} bind:value={width} />
                   {#if resizeMode !== "width"}
-                    <Stepper label="Height (px)" min={1} max={16384} defaultValue={1200} bind:value={height} />
+                    <Stepper label="Height (px)" min={1} max={MAX_SIDE} defaultValue={1200} bind:value={height} />
                   {/if}
                 {/if}
                 <p class="help">
@@ -3409,8 +3413,8 @@
               {#if imageToolId === "all" || colourBlocked}<Toggle label="Canvas size" bind:checked={canvasEnabled} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />{/if}
               {#if canvasEnabled}
                 <div class="field-grid">
-                  <Stepper compact label="Canvas width" min={1} max={16384} bind:value={canvasWidth} unit="px" />
-                  <Stepper compact label="Canvas height" min={1} max={16384} bind:value={canvasHeight} unit="px" />
+                  <Stepper compact label="Canvas width" min={1} max={MAX_SIDE} bind:value={canvasWidth} unit="px" />
+                  <Stepper compact label="Canvas height" min={1} max={MAX_SIDE} bind:value={canvasHeight} unit="px" />
                 </div>
                 <AnchorPicker label="Image position" bind:value={canvasAnchor} />
                 <Toggle label="Transparent canvas" bind:checked={canvasTransparent} />
@@ -3447,7 +3451,7 @@
                   <SliderField label="Text spacing" min={10} max={1000} step={10} bind:value={watermarkGap} defaultValue={80} unit="px" />
                 {:else}
                   <AnchorPicker label="Text position" bind:value={watermarkAnchor} />
-                  <Stepper label="Text margin (px)" min={0} max={16384} defaultValue={24} bind:value={watermarkMargin} />
+                  <Stepper label="Text margin (px)" min={0} max={MAX_SIDE} defaultValue={24} bind:value={watermarkMargin} />
                 {/if}
                 <ColorField label="Text colour" bind:value={watermarkColour} defaultValue="#ffffff" />
                 <p class="help">
@@ -3479,7 +3483,7 @@
                   <SliderField label="Image spacing" min={10} max={1000} step={10} bind:value={imageMarkGap} defaultValue={80} unit="px" />
                 {:else}
                   <AnchorPicker label="Watermark position" bind:value={imageMarkAnchor} />
-                  <Stepper label="Image margin (px)" min={0} max={16384} defaultValue={24} bind:value={imageMarkMargin} />
+                  <Stepper label="Image margin (px)" min={0} max={MAX_SIDE} defaultValue={24} bind:value={imageMarkMargin} />
                 {/if}
                 <Toggle label="Enlarge watermark if needed" bind:checked={imageMarkUpscale} />
                 <p class="help">

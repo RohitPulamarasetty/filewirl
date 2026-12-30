@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MAX_SIDE } from "./limits";
   import { intoView } from "./intoView";
   import { track } from "./controls/track";
   import { watchSize } from "./watchSize";
@@ -32,7 +33,7 @@
   type FileItem = { id: string; name: string; info: { width: number; height: number; editable: boolean; format: string; bytes?: number } };
   type Cell = { x: number; y: number; width: number; height: number; scaled_width: number; scaled_height: number; offset_x: number; offset_y: number };
   type Sheet = { width: number; height: number; cells: Cell[]; label_height: number; font_px: number; size: number; reduced: boolean; columns: number; rows: number };
-  type Saved = { id: string; name: string; width: number; height: number; images: number; bytes: number };
+  type Saved = { id: string; name: string; width: number; height: number; images: number; bytes: number; notices?: string[] };
   let { files, onchoose, onclear, onsaved, active = true, busy = $bindable(false), request, hovering = false } = $props<{
     hovering?: boolean;
     files: FileItem[];
@@ -107,7 +108,7 @@
   });
   const formValid = $derived(
     [gap, padding].every((v) => Number.isFinite(v) && v >= 0 && v <= 2000) &&
-    (sizeMode !== "custom" || (Number.isFinite(size) && size >= 1 && size <= 16384)) &&
+    (sizeMode !== "custom" || (Number.isFinite(size) && size >= 1 && size <= MAX_SIDE)) &&
     [columns, rows].every((v) => Number.isInteger(v) && v >= 0 && v <= 1000) &&
     (!lossy || (quality >= 1 && quality <= 100)) && labelSize >= 0 && labelSize <= 400 &&
     !/[\\/:*?"<>|\u0000-\u001f]/.test(name),
@@ -381,6 +382,7 @@
         <div class="combine-saved" role="group" aria-label="Saved image">
           <strong>{saved.name}</strong>
           <p>{saved.width.toLocaleString()} × {saved.height.toLocaleString()} px · {bytes(saved.bytes)} · {saved.images} images</p>
+          {#each saved.notices ?? [] as notice}<p>{notice}</p>{/each}
           {#if savedSignature !== signature}<p>Saved with earlier settings. Combine again to apply your changes.</p>{/if}
           <div><button onclick={() => access("open_result")}>Open</button><button onclick={() => access("reveal_result")}>Show in folder</button></div>
         </div>
@@ -410,7 +412,7 @@
         {/if}
 
         <div class="input-row"><span aria-hidden="true">Image size</span><ChoiceSelect label="Image size" bind:value={sizeMode} options={[{ value: "auto", label: "Automatic" }, { value: "custom", label: `Custom ${sizeLabel.toLowerCase()}` }, { value: "original", label: "Keep original sizes" }]} /></div>
-        {#if sizeMode === "custom"}<Stepper label={`${sizeLabel} (px)`} min={1} max={16384} defaultValue={800} bind:value={size} />{/if}
+        {#if sizeMode === "custom"}<Stepper label={`${sizeLabel} (px)`} min={1} max={MAX_SIDE} defaultValue={800} bind:value={size} />{/if}
 
         <SliderField label="Spacing" min={0} max={200} bind:value={gap} defaultValue={16} unit="px" valuetext={(v) => `${v} pixels`} />
 

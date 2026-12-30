@@ -1,7 +1,8 @@
 // Pictures prepared in the page: read, scaled, trimmed and cleaned as the
 // engine would clean them.
-const MAX_EDGE = 1600;
-const MAX_DATA = 1_500_000;
+/** Enough for a sharp print across a whole page. */
+const MAX_EDGE = 3200;
+const MAX_DATA = 4_000_000;
 
 function canvasOf(width: number, height: number) {
   const canvas = document.createElement("canvas");
@@ -13,7 +14,6 @@ function canvasOf(width: number, height: number) {
 /** A PNG, JPEG or WebP file as a data URL small enough to send. */
 export async function readPicture(file: File): Promise<string> {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) throw Error("Choose a PNG, JPEG or WebP picture.");
-  if (file.size > 30 * 1024 * 1024) throw Error("Choose a picture under 30 MB.");
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MAX_SIDE } from "./limits";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import type { SelectedItem } from "./SelectionBar.svelte";
@@ -2385,10 +2386,10 @@
                 {#if videoCropOn}
                   <p class="help">Drag the frame on the video, or type the pixels to cut from each edge.</p>
                   <div class="field-grid">
-                    <Stepper compact label="Top" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.top} />
-                    <Stepper compact label="Bottom" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.bottom} />
-                    <Stepper compact label="Left" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.left} />
-                    <Stepper compact label="Right" unit="px" min={0} max={16384} defaultValue={0} bind:value={videoCrop.right} />
+                    <Stepper compact label="Top" unit="px" min={0} max={MAX_SIDE} defaultValue={0} bind:value={videoCrop.top} />
+                    <Stepper compact label="Bottom" unit="px" min={0} max={MAX_SIDE} defaultValue={0} bind:value={videoCrop.bottom} />
+                    <Stepper compact label="Left" unit="px" min={0} max={MAX_SIDE} defaultValue={0} bind:value={videoCrop.left} />
+                    <Stepper compact label="Right" unit="px" min={0} max={MAX_SIDE} defaultValue={0} bind:value={videoCrop.right} />
                   </div>
                 {/if}
               {/if}

@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { MAX_PAGE_PIXELS, MAX_PAGE_SIDE } from "./limits";
   import type { SelectedItem } from "./SelectionBar.svelte";
   /** The chosen files as a section page shows them, with what went wrong while adding. */
   export type CatalogSelection = { items: SelectedItem[]; problems: string[]; status: string; choosing: boolean; confirming: boolean };
@@ -1088,8 +1089,7 @@
     if (mode === "pdf-images") {
       if (imagePages === "ranges" && typeof ranges === "string") return ranges;
       if (!(dpi >= 36 && dpi <= 600)) return "Choose a resolution from 36 to 600 ppi.";
-      if (imagePageList.length > 1000) return "Save up to 1000 pages at a time.";
-      if (largestImage && (Math.max(largestImage.w, largestImage.h) > 12000 || largestImage.w * largestImage.h > 100_000_000))
+      if (largestImage && (Math.max(largestImage.w, largestImage.h) > MAX_PAGE_SIDE || largestImage.w * largestImage.h > MAX_PAGE_PIXELS))
         return "A page would be too large at this resolution. Choose a lower one.";
     }
     if (mode === "pdf-unlock" && current && !current.info.protected) return "This PDF has no password to remove.";
