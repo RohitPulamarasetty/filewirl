@@ -1,6 +1,7 @@
 <script lang="ts">
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
+  import type { SelectedItem } from "./SelectionBar.svelte";
   import FileTray from "./workspace/FileTray.svelte";
   import PreviewStage from "./workspace/PreviewStage.svelte";
   import SettingsPanel from "./workspace/SettingsPanel.svelte";
@@ -76,6 +77,7 @@
     onfamily,
     arriving = $bindable(false),
     selection = $bindable([]),
+    landing = $bindable({ problems: [], choosing: false }),
   }: {
     family: FileFamily;
     tool?: string;
@@ -91,7 +93,9 @@
     /** The next files come from outside this workspace. */
     arriving?: boolean;
     /** The chosen files, so a category page can show them before a tool is picked. */
-    selection?: { name: string; format: string }[];
+    selection?: (SelectedItem & { format: string })[];
+    /** What a category page says while files are added: the chooser is open, or a file was refused. */
+    landing?: { problems: string[]; choosing: boolean };
   } = $props();
 
   // Named again without a change, as when the same tool is picked twice, it stays the same tool.
@@ -102,7 +106,7 @@
   /** Everything chosen; each tool works only on what it can read. */
   let opened = $state<OpenFile[]>([]);
   $effect(() => {
-    selection = opened.map((f) => ({ name: f.name, format: f.report.format }));
+    selection = opened.map((f) => ({ ...managerItem(f), format: f.report.format }));
   });
   const readsAll = $derived(!current || current.input_formats.includes("any_regular_file"));
   const files = $derived(opened.filter((f) => readsAll || current!.input_formats.includes(f.report.format)));
@@ -114,6 +118,7 @@
   let error = $state("");
   let notices = $state<string[]>([]);
   let status = $state("");
+  $effect(() => { if (!tool) landing = { problems: [...(error ? [error] : []), ...notices], choosing }; });
   let stage = $state("");
   let completed = $state(0);
   let total = $state(0);
@@ -1200,13 +1205,14 @@
     const slides = arriving && family.id === "documents" && files.length > 0 && files.every((f) => familyForReport(f.report.family).id === "presentations");
     arriving = false;
     // A tool that reads any file stays where it was opened.
-    if (slides || (family.id !== "utilities" && !(current && readsAll) && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id
+    // On the Archives page any file can be packed, so files added there stay too.
+    if (slides || (family.id !== "utilities" && !(family.id === "archives" && !current) && !(current && readsAll) && files.length && !files.some((f) => familyForReport(f.report.family).id === family.id
       || (family.id === "video" && ["srt", "vtt", "ass", "ssa"].includes(f.report.format))
       || current?.input_formats.includes(f.report.format)))) {
       onfamily?.(familyForReport(files[0].report.family));
     }
   }
-  async function choose(append: boolean) {
+  export async function choose(append: boolean) {
     if (busy || choosing) return;
     choosing = true;
     error = "";
@@ -1221,7 +1227,7 @@
       choosing = false;
     }
   }
-  async function chooseFolder(append: boolean) {
+  export async function chooseFolder(append: boolean) {
     if (busy || choosing) return;
     choosing = true;
     error = "";
@@ -1236,7 +1242,7 @@
       choosing = false;
     }
   }
-  async function remove(id: string) {
+  export async function remove(id: string) {
     try {
       opened = await invoke<OpenFile[]>("remove_document", { id });
       saved = null;
@@ -1271,13 +1277,14 @@
       if (!untrack(() => thumbs[id])) void requestPreview(id, 192, wait.signal, true).then((made) => { if (made && !wait.signal.aborted) thumbs[id] = made; });
     return () => wait.abort();
   });
-  const managerItems = $derived<ManagerItem[]>(files.map((f) => ({
+  const managerItems = $derived<ManagerItem[]>(files.map(managerItem));
+  function managerItem(f: OpenFile): ManagerItem { return {
     id: f.id,
     thumb: thumbs[f.id],
     name: f.name,
     kind: f.report.format.toUpperCase(),
     meta: `${f.report.format.toUpperCase()} · ${formatBytes(f.report.bytes)}${f.report.items.length ? ` · ${plural(f.report.items.length, "item")}` : ""}`,
-  })));
+  }; }
   async function removeMany(ids: string[]) { for (const id of ids) await remove(id); }
   function moveTo(id: string, to: number) {
     const from = files.findIndex((f) => f.id === id);
@@ -1483,8 +1490,11 @@
   });
   $effect(() => {
     const enabled = active && !busy && !choosing;
+    // A section page keeps what belongs to it; the rest goes to its own tools. Archives and utilities take any file.
+    const own = family.extensions.filter((e) => e !== "*");
+    const takes = tool || !own.length ? null : own;
     if (!listening) return;
-    void invoke("enable_file_drop", { enabled }).catch(() => {});
+    void invoke("enable_file_drop", { enabled, takes }).catch(() => {});
     if (!enabled) dropHover = 0;
   });
 

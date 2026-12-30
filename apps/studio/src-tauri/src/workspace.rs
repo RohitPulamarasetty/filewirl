@@ -334,7 +334,11 @@ struct Workspace {
     folder_roots: Mutex<HashMap<PathBuf, PathBuf>>,
     /// Set to stop reading a folder that was opened.
     folder_cancel: AtomicBool,
+    /// The page with its own file list that takes drops now: Verify a file, or Extract GIF frames.
+    page_drop: Mutex<Option<(DropPage, Channel<PageDropUpdate>)>>,
     file_drop_enabled: AtomicBool,
+    /// On a section page, the extensions that belong there; `None` takes any file.
+    file_drop_takes: Mutex<Option<Vec<String>>>,
     file_drop_updates: Mutex<Option<Channel<files::FileDropUpdate>>>,
     drop_enabled: AtomicBool,
     /// Multi-image tools add dropped images to the selection instead of replacing it.
@@ -344,6 +348,8 @@ struct Workspace {
     drop_updates: Mutex<Option<Channel<ImageDropUpdate>>>,
     drop_cancel: Mutex<Option<Arc<Cancellation>>>,
     pdf_drop_enabled: AtomicBool,
+    /// The PDF page is open without a tool, so other files go to their own tools.
+    pdf_drop_landing: AtomicBool,
     pdf_drop_updates: Mutex<Option<Channel<pdf::PdfDropUpdate>>>,
     /// View menu zoom commands: 1 larger, -1 smaller, 0 actual size.
     zoom_updates: Mutex<Option<Channel<i8>>>,
@@ -589,23 +595,45 @@ fn cancel_image_drop(state: State<'_, Workspace>) {
         cancel.cancel();
     }
 }
+/// Opens images one by one. A damaged one is left out and named, so it doesn't
+/// cost the others; only when none opens is the whole selection refused.
 fn inspect_dropped_images(
     paths: Vec<PathBuf>,
     cancel: &Cancellation,
-) -> Result<Vec<Selected>, String> {
+) -> Result<OpenedImages, String> {
     if paths.is_empty() {
         return Err("Drop at least one image.".into());
     }
     let mut seen = HashSet::new();
-    let mut files = Vec::new();
+    let mut opened = OpenedImages::default();
+    let mut first_problem = None;
     for path in paths {
         cancel.check().map_err(|e| e.to_string())?;
-        let path = std::fs::canonicalize(path).map_err(|e| e.to_string())?;
-        if seen.insert(path.clone()) {
-            files.push(selected_with_cancel(path, cancel)?);
+        let name = display_name(&path);
+        let result = match std::fs::canonicalize(&path) {
+            Ok(path) if !seen.insert(path.clone()) => continue,
+            Ok(path) => selected_with_cancel(path, cancel),
+            Err(e) => Err(format!("{name}: {e}")),
+        };
+        match result {
+            Ok(file) => opened.files.push(file),
+            Err(problem) => {
+                first_problem.get_or_insert(problem);
+                opened.skipped.push(name);
+            }
         }
     }
-    Ok(files)
+    cancel.check().map_err(|e| e.to_string())?;
+    match first_problem {
+        Some(problem) if opened.files.is_empty() => Err(problem),
+        _ => Ok(opened),
+    }
+}
+/// Images that opened, and the names of those that did not.
+#[derive(Default, Serialize)]
+struct OpenedImages {
+    files: Vec<Selected>,
+    skipped: Vec<String>,
 }
 /// The existing selection followed by new files it does not already hold.
 fn append_selection(existing: &[Selected], new: Vec<Selected>) -> Vec<Selected> {
@@ -653,7 +681,9 @@ fn take_waiting<T>(
 /// Each open workspace takes the drops meant for it; Home and image tools the rest.
 pub fn dropped(window: &tauri::Window, event: &tauri::DragDropEvent) {
     if window.label() != "studio"
-        || (!pdf::pdf_drop(window, event) && !files::file_drop(window, event))
+        || (!page_drop(window, event)
+            && !pdf::pdf_drop(window, event)
+            && !files::file_drop(window, event))
     {
         image_drop(window, event);
     }
@@ -741,7 +771,7 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
                 return;
             }
             let pdf_count = sorted.pdfs.len();
-            let skipped = sorted.skipped;
+            let mut skipped = sorted.skipped;
             let pending_pdfs = (!sorted.pdfs.is_empty()).then_some(sorted.pdfs);
             let paths = sorted.images;
             let window = window.clone();
@@ -755,7 +785,10 @@ fn image_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
                     }
                 }
                 let reset = Reset(&state.choosing);
-                let result = inspect_dropped_images(paths, &cancel);
+                let result = inspect_dropped_images(paths, &cancel).map(|opened| {
+                    skipped.extend(opened.skipped);
+                    opened.files
+                });
                 let mut inner = state.inner.lock().unwrap();
                 let result = if state.drop_append.load(Ordering::Acquire) {
                     result.map(|new| append_selection(&inner.files, new))
@@ -960,7 +993,7 @@ async fn choose_images(
     app: tauri::AppHandle,
     state: State<'_, Workspace>,
     append: Option<bool>,
-) -> Result<Vec<Selected>, String> {
+) -> Result<OpenedImages, String> {
     if state.choosing.swap(true, Ordering::AcqRel) {
         return Err("A chooser is already open.".into());
     }
@@ -988,17 +1021,21 @@ async fn choose_images(
     .await
     .map_err(|e| e.to_string())?;
     let Some(paths) = paths else {
-        return Ok(state.inner.lock().unwrap().files.clone());
+        return Ok(OpenedImages {
+            files: state.inner.lock().unwrap().files.clone(),
+            skipped: Vec::new(),
+        });
     };
-    let files = tauri::async_runtime::spawn_blocking(move || {
-        paths
-            .into_iter()
-            .map(|p| selected(p.into_path().map_err(|e| e.to_string())?))
-            .collect::<Result<Vec<_>, String>>()
+    let opened = tauri::async_runtime::spawn_blocking(move || {
+        let paths = paths.into_iter().filter_map(|p| p.into_path().ok());
+        inspect_dropped_images(paths.collect(), &Cancellation::default())
     })
     .await
     .map_err(|e| e.to_string())??;
-    store_images(&state, files, append.unwrap_or(false))
+    Ok(OpenedImages {
+        files: store_images(&state, opened.files, append.unwrap_or(false))?,
+        skipped: opened.skipped,
+    })
 }
 /// Makes chosen images the selection, or adds the new ones with `append`.
 fn store_images(
@@ -1120,6 +1157,18 @@ fn open_catalog(app: &tauri::AppHandle, files: Vec<PathBuf>) {
         },
     );
 }
+/// Whether everything dropped on a section page belongs there. If not, the whole
+/// drop is sorted as on Home, so each file reaches the tools that open it.
+fn all_belong(paths: &[PathBuf], takes: &[String]) -> bool {
+    paths.iter().all(|path| {
+        !path.is_dir()
+            && path.extension().is_some_and(|e| {
+                takes
+                    .iter()
+                    .any(|t| e.to_string_lossy().eq_ignore_ascii_case(t))
+            })
+    })
+}
 /// Dropped or chosen paths grouped by what can open them.
 struct SortedPaths {
     images: Vec<PathBuf>,
@@ -1223,9 +1272,17 @@ async fn choose_animation(
         return Ok(state.inner.lock().unwrap().animation.clone());
     };
     let file = utility_file(path.into_path().map_err(|_| "Choose a local GIF file.")?)?;
+    open_animation(&app, &state, file).await.map(Some)
+}
+/// Reads a chosen or dropped GIF and makes it the open animation.
+async fn open_animation(
+    app: &tauri::AppHandle,
+    state: &Workspace,
+    file: UtilityFile,
+) -> Result<AnimationSelection, String> {
     let job = Arc::new(ActiveJob::default());
     state.inner.lock().unwrap().active = Some(job.clone());
-    let slot = JobSlot::new(&app, &job);
+    let slot = JobSlot::new(app, &job);
     let result = tauri::async_runtime::spawn_blocking(move || {
         let _slot = slot;
         runner::animation_info(&file.path, &job).map(|info| AnimationSelection { file, info })
@@ -1234,7 +1291,7 @@ async fn choose_animation(
     .map_err(|_| "Animation inspection ended unexpectedly.")?;
     let selected = result?;
     state.inner.lock().unwrap().animation = Some(selected.clone());
-    Ok(Some(selected))
+    Ok(selected)
 }
 /// Frees Studio's one job slot when dropped, so work that ends in a panic does
 /// not leave Studio busy. A newer job in the slot is left alone.
@@ -1394,6 +1451,120 @@ async fn save_animation_frames(
         saved
     }).await.map_err(|_|"Frame folder extraction ended unexpectedly.".to_owned())?
 }
+/// Adds files to Verify a file. One that is already listed stays listed once.
+fn add_utility_files(inner: &mut Inner, files: Vec<UtilityFile>) -> Result<(), String> {
+    let mut all = inner.utility_files.clone();
+    for file in files {
+        if !all.iter().any(|have| have.path == file.path) {
+            all.push(file);
+        }
+    }
+    if all.len() > 100 {
+        return Err("Up to 100 files can be checked at a time.".into());
+    }
+    inner.utility_files = all;
+    Ok(())
+}
+#[derive(Clone, Copy, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum DropPage {
+    Checksum,
+    Animation,
+}
+#[derive(Clone, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+enum PageDropUpdate {
+    Hover { count: usize },
+    Leave,
+    Loading,
+    Files { files: Vec<UtilityFile> },
+    Animation { animation: AnimationSelection },
+    Failed { message: String },
+}
+/// Turns drops on or off for one page. A page that closes late does not turn off the next one.
+#[tauri::command]
+fn enable_page_drop(
+    state: State<'_, Workspace>,
+    page: DropPage,
+    enabled: bool,
+    updates: Channel<PageDropUpdate>,
+) {
+    let mut taker = state.page_drop.lock().unwrap();
+    if enabled {
+        *taker = Some((page, updates));
+    } else if taker.as_ref().is_some_and(|(open, _)| *open == page) {
+        *taker = None;
+    }
+}
+/// Handles files dropped on a page that keeps its own list. Returns false when none is open.
+fn page_drop(window: &tauri::Window, event: &tauri::DragDropEvent) -> bool {
+    let state = window.state::<Workspace>();
+    let Some((page, updates)) = state.page_drop.lock().unwrap().clone() else {
+        return false;
+    };
+    match event {
+        tauri::DragDropEvent::Enter { paths, .. } => {
+            let _ = updates.send(PageDropUpdate::Hover { count: paths.len() });
+        }
+        tauri::DragDropEvent::Leave => {
+            let _ = updates.send(PageDropUpdate::Leave);
+        }
+        tauri::DragDropEvent::Drop { paths, .. } => {
+            if state.inner.lock().unwrap().active.is_some()
+                || state.choosing.swap(true, Ordering::AcqRel)
+            {
+                let _ = updates.send(PageDropUpdate::Leave);
+                return true;
+            }
+            let _ = updates.send(PageDropUpdate::Loading);
+            let (paths, window) = (paths.clone(), window.clone());
+            tauri::async_runtime::spawn(async move {
+                let state = window.state::<Workspace>();
+                let _reset = pdf::ChooserReset(&state.choosing);
+                let update = match take_page_drop(&window, &state, page, paths).await {
+                    Ok(update) => update,
+                    Err(message) => PageDropUpdate::Failed { message },
+                };
+                let _ = updates.send(update);
+            });
+        }
+        _ => {}
+    }
+    true
+}
+async fn take_page_drop(
+    window: &tauri::Window,
+    state: &Workspace,
+    page: DropPage,
+    mut paths: Vec<PathBuf>,
+) -> Result<PageDropUpdate, String> {
+    match page {
+        DropPage::Checksum => {
+            let files = tauri::async_runtime::spawn_blocking(move || {
+                paths
+                    .into_iter()
+                    .map(utility_file)
+                    .collect::<Result<Vec<_>, String>>()
+            })
+            .await
+            .map_err(|_| "The dropped files could not be read.")??;
+            let mut inner = state.inner.lock().unwrap();
+            add_utility_files(&mut inner, files)?;
+            Ok(PageDropUpdate::Files {
+                files: inner.utility_files.clone(),
+            })
+        }
+        DropPage::Animation => {
+            let gif = |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("gif"));
+            if paths.len() != 1 || !gif(&paths[0]) {
+                return Err("Drop one GIF at a time.".into());
+            }
+            let file = utility_file(paths.remove(0))?;
+            let animation = open_animation(window.app_handle(), state, file).await?;
+            Ok(PageDropUpdate::Animation { animation })
+        }
+    }
+}
 #[tauri::command]
 fn utility_selection(state: State<'_, Workspace>) -> Vec<UtilityFile> {
     state.inner.lock().unwrap().utility_files.clone()
@@ -1402,6 +1573,7 @@ fn utility_selection(state: State<'_, Workspace>) -> Vec<UtilityFile> {
 async fn choose_files(
     app: tauri::AppHandle,
     state: State<'_, Workspace>,
+    append: Option<bool>,
 ) -> Result<Vec<UtilityFile>, String> {
     if state.choosing.swap(true, Ordering::AcqRel) {
         return Err("A chooser is already open.".into());
@@ -1443,16 +1615,24 @@ async fn choose_files(
     if inner.active.is_some() {
         return Err("An operation started while the chooser was open.".into());
     }
-    inner.utility_files = files;
+    if append == Some(true) {
+        add_utility_files(&mut inner, files)?;
+    } else {
+        inner.utility_files = files;
+    }
     Ok(inner.utility_files.clone())
 }
+/// Takes the named files off the list, or all of them. Nothing on disk is touched.
 #[tauri::command]
-fn clear_files(state: State<'_, Workspace>) -> Result<(), String> {
+fn clear_files(state: State<'_, Workspace>, ids: Option<Vec<String>>) -> Result<(), String> {
     let mut inner = state.inner.lock().unwrap();
     if inner.active.is_some() || state.choosing.load(Ordering::Acquire) {
         return Err("Finish the current operation first.".into());
     }
-    inner.utility_files.clear();
+    match ids {
+        Some(ids) => inner.utility_files.retain(|file| !ids.contains(&file.id)),
+        None => inner.utility_files.clear(),
+    }
     Ok(())
 }
 #[tauri::command]
@@ -3355,6 +3535,7 @@ pub fn start() {
             utility_selection,
             choose_files,
             clear_files,
+            enable_page_drop,
             hash_files,
             preview_image,
             preview_detail,
@@ -3779,6 +3960,36 @@ mod tests {
         );
     }
     #[test]
+    fn a_section_page_keeps_only_a_drop_that_belongs_there() {
+        let takes = ["mp3".to_owned(), "wav".to_owned()];
+        let paths = |names: &[&str]| names.iter().map(PathBuf::from).collect::<Vec<_>>();
+        assert!(all_belong(&paths(&["a.mp3", "b.WAV"]), &takes));
+        assert!(!all_belong(&paths(&["a.mp3", "b.png"]), &takes));
+        assert!(!all_belong(&paths(&["no-extension"]), &takes));
+        let folder = tempfile::Builder::new().suffix(".mp3").tempdir().unwrap();
+        assert!(!all_belong(&[folder.path().to_owned()], &takes));
+    }
+    #[test]
+    fn added_checksum_files_are_listed_once_and_stay_within_the_limit() {
+        let file = |n: usize| UtilityFile {
+            id: format!("id-{n}"),
+            name: format!("{n}.bin"),
+            bytes: 1,
+            path: PathBuf::from(format!("{n}.bin")),
+        };
+        let mut inner = Inner::default();
+        add_utility_files(&mut inner, vec![file(1), file(2)]).unwrap();
+        let again = UtilityFile {
+            id: "other".into(),
+            ..file(2)
+        };
+        add_utility_files(&mut inner, vec![again, file(3)]).unwrap();
+        let ids: Vec<_> = inner.utility_files.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids, ["id-1", "id-2", "id-3"]);
+        assert!(add_utility_files(&mut inner, (4..=101).map(file).collect()).is_err());
+        assert_eq!(inner.utility_files.len(), 3);
+    }
+    #[test]
     fn checksum_tokens_are_separate_and_paths_stay_native() {
         let file = UtilityFile {
             id: "file-token".into(),
@@ -4070,7 +4281,9 @@ mod tests {
         let path = fixture.0.join("vector.svg");
         let bytes = br##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="#2468ac"/></svg>"##;
         std::fs::write(&path, bytes).unwrap();
-        let files = inspect_dropped_images(vec![path.clone()], &Cancellation::default()).unwrap();
+        let files = inspect_dropped_images(vec![path.clone()], &Cancellation::default())
+            .unwrap()
+            .files;
         assert_eq!(files[0].info.format, Format::Svg);
         assert_eq!((files[0].info.width, files[0].info.height), (20, 10));
         let encoded = preview(&path, 640, 480).unwrap();
@@ -4096,7 +4309,8 @@ mod tests {
         let before = std::fs::read(&path).unwrap();
         let files =
             inspect_dropped_images(vec![path.clone(), path.clone()], &Cancellation::default())
-                .unwrap();
+                .unwrap()
+                .files;
         assert_eq!(files.len(), 1);
         assert_eq!((files[0].info.width, files[0].info.height), (19, 13));
         let message = serde_json::to_value(ImageDropUpdate::Accepted {
@@ -4118,7 +4332,14 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), before);
         let damaged = fixture.0.join("broken.png");
         std::fs::write(&damaged, b"not a picture").unwrap();
-        let refused = inspect_dropped_images(vec![path, damaged], &Cancellation::default());
+        // One damaged picture is left out and named; alone it says what is wrong.
+        let mixed =
+            inspect_dropped_images(vec![damaged.clone(), path], &Cancellation::default()).unwrap();
+        assert_eq!(
+            (mixed.files.len(), mixed.skipped),
+            (1, vec!["broken.png".to_owned()])
+        );
+        let refused = inspect_dropped_images(vec![damaged], &Cancellation::default());
         assert!(refused.err().unwrap().starts_with("broken.png: "));
         // Removing and reordering stick, so a later addition cannot undo them.
         let other = Selected {
@@ -4205,8 +4426,8 @@ mod tests {
             .outputs
             .insert("existing-result".into(), PathBuf::from("existing.png"));
         let cancel = Cancellation::default();
-        for paths in [vec![], vec![good.clone(), bad], vec![fixture.0.clone()]] {
-            let result = inspect_dropped_images(paths, &cancel);
+        for paths in [vec![], vec![bad], vec![fixture.0.clone()]] {
+            let result = inspect_dropped_images(paths, &cancel).map(|opened| opened.files);
             assert!(result.is_err());
             assert!(matches!(
                 finish_image_drop(&mut inner, result, &cancel, true),

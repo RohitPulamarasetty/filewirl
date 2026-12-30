@@ -25,7 +25,7 @@ export function studioDoubles({ preview, welcome = false, officeBytes = "" }) {
         setTimeout(() => window.__handoff?.onmessage(null));
         return { kind: "routed" };
       }
-      if (command === "choose_images") return files;
+      if (command === "choose_images") return { files, skipped: [] };
       if (command === "compatible_image_tools") return ["convert", "compress", "resize", "crop", "rotate", "adjust", "watermark", "canvas", "metadata", "redact", "palette", "icons", "combine", "split", "images-pdf"];
       if (command === "preview_image" || command === "preview_edits") return preview;
       if (command === "image_pdf_layout") return args.items.map((_, i) => ({ width: 595.28, height: 841.89, placements: [{ input_index: i, x: 28, y: 300, width: 539, height: 300, clip: [28, 28, 539, 786] }] }));

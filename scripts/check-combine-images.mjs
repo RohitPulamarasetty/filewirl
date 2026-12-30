@@ -62,7 +62,7 @@ try {
             if (command === "subscribe_image_drop") { window.__dropUpdates = args.updates; return null; }
             if (command === "enable_image_drop") { window.__drop = args; return null; }
             if (command === "selection") return { files: [], smoke: false, checksum: false, host_settings: true };
-            if (command === "choose_images") return window.__picked;
+            if (command === "choose_images") return { files: window.__picked, skipped: [] };
             if (command === "compatible_image_tools") return ["convert", "combine", "images-pdf"];
             if (command === "preview_image") return preview;
             if (command === "combine_layout") return window.__layout(args.ids, args.options);

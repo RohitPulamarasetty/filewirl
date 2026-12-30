@@ -6,9 +6,12 @@
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ToolHeader from "./workspace/ToolHeader.svelte";
   import DropStart from "./DropStart.svelte";
+  import FileTray from "./workspace/FileTray.svelte";
+  import { takeDrops } from "./pageDrop";
   import { onMount, tick } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
-  let { busy = $bindable(false), smoke = false } = $props<{
+  let { active = true, busy = $bindable(false), smoke = false } = $props<{
+    active?: boolean;
     busy?: boolean;
     smoke?: boolean;
   }>();
@@ -34,26 +37,47 @@
       unit: n >= 1e6 ? "megabyte" : "kilobyte",
       maximumFractionDigits: 1,
     }).format(n / (n >= 1e6 ? 1e6 : 1e3));
-  async function choose() {
+  async function choose(append = false) {
     choosing = true;
     error = "";
     try {
-      const picked = await invoke<FileItem[]>("choose_files");
-      if (picked.map((f) => f.id).join() === files.map((f) => f.id).join())
-        return;
-      files = picked;
-      results = [];
-      failures = [];
-      expected = "";
-      comparison = "";
-      percent = undefined;
-      status = `${files.length} file${files.length === 1 ? "" : "s"} selected. Nothing will be changed.`;
+      take(await invoke<FileItem[]>("choose_files", { append }));
     } catch (e) {
       error = typeof e === "string" ? e : "The chooser could not open.";
     } finally {
       choosing = false;
     }
   }
+  /** Shows the new list. Checksums already calculated stay with their files. */
+  function take(next: FileItem[]) {
+    if (next.map((f) => f.id).join() === files.map((f) => f.id).join()) return;
+    const kept = new Set(next.map((f) => f.id));
+    results = results.filter((r) => kept.has(r.input_id));
+    failures = failures.filter((f) => next.some((file) => file.name === f.name));
+    if (!results.length) expected = "";
+    comparison = "";
+    percent = undefined;
+    files = next;
+    status = files.length ? `${files.length} file${files.length === 1 ? "" : "s"} selected. Nothing will be changed.` : "Choose any file to calculate its SHA-256 checksum.";
+  }
+  async function remove(ids: string[]) {
+    try {
+      await invoke("clear_files", { ids });
+      take(files.filter((f) => !ids.includes(f.id)));
+    } catch (e) {
+      error = typeof e === "string" ? e : "The file could not be taken off the list.";
+    }
+  }
+  let hovering = $state(false), trayOpen = $state(false);
+  $effect(() => takeDrops("checksum", active, (update) => {
+    hovering = update.state === "hover";
+    // Dragging over the page while a chooser is open says nothing about the chooser.
+    if (update.state === "hover" || update.state === "leave") return;
+    choosing = update.state === "loading";
+    if (update.state === "loading") { error = ""; status = "Reading the dropped files…"; }
+    else if (update.state === "files") take(update.files as FileItem[]);
+    else if (update.state === "failed") error = update.message;
+  }));
   async function clear() {
     try {
       await invoke("clear_files");
@@ -159,23 +183,24 @@
     }
   }
 </script>
-{#snippet headerActions()}<button class="secondary" onclick={choose} disabled={busy || choosing}>{choosing ? "Opening chooser…" : "Choose files"}</button>{/snippet}
+{#snippet headerActions()}{/snippet}
 
 {#if !files.length}
 <section class="heading"><div><p class="eyebrow">FILE UTILITIES / SHA-256</p><h1 tabindex="-1">Verify a file</h1><p>Calculate a checksum. Compare it with a trusted source.</p></div></section>
 {#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}
-  <DropStart icon="checksum" title="Drop files here" label="Choose files to verify" text="or choose from your computer. A checksum proves a file is exactly the one you expect." note="Any file type · up to 100 at a time">
-    {#snippet actions()}<button class="choose" onclick={choose} disabled={choosing}>{choosing ? "Opening chooser…" : "Choose files"}</button>{/snippet}
+  <DropStart icon="checksum" {hovering} title="Drop files here" label="Choose files to verify" text="or choose from your computer. A checksum proves a file is exactly the one you expect." note="Any file type · up to 100 at a time">
+    {#snippet actions()}<button class="choose" onclick={() => choose()} disabled={choosing}>{choosing ? "Opening chooser…" : "Choose files"}</button>{/snippet}
   </DropStart>
 {:else}
   <ToolWorkspace hasStage={true} settingsTitle="Verify">
     {#snippet wsHeader()}<ToolHeader icon="checksum" title="Verify a file" description="Calculate a checksum. Compare it with a trusted source." actions={headerActions} />{/snippet}
+    {#snippet wsTray()}<FileTray items={files.map((f) => ({ id: f.id, name: f.name, kind: (f.name.split(".").pop() ?? "").slice(0, 4).toUpperCase() || "FILE", meta: sizes(f.bytes) }))} bind:expanded={trayOpen} total={sizes(files.reduce((sum, f) => sum + f.bytes, 0))} {busy} {choosing} canReplace={false} onmove={() => {}} onremove={remove} onadd={() => choose(true)} onclear={clear} />{/snippet}
     {#snippet wsNotices()}{#if error}<div class="error" role="alert" use:intoView>{error}</div>{/if}{/snippet}
     {#snippet wsBody()}
 <!-- It scrolls, so the keyboard must be able to reach it. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <section class="pdf-board ck-files" aria-label="Files to verify" tabindex="0">
-  <header class="panel-head"><h2 class="panel-title">{files.length === 1 ? "1 file" : `${files.length} files`}</h2><div class="panel-actions"><button class="text-link" onclick={clear} disabled={busy || choosing}>Clear all</button></div></header>
+  <header class="panel-head"><h2 class="panel-title">{files.length === 1 ? "1 file" : `${files.length} files`}</h2></header>
   <ul class="ck-list">
     {#each files as file (file.id)}
       {@const result = results.find((r) => r.input_id === file.id)}

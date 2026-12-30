@@ -49,7 +49,9 @@
   import TopBar, { type Crumb } from "./shell/TopBar.svelte";
   import { applyScale, clampScale, isMac, modKey, savedScale, scaleShortcut, stepScale } from "./interfaceScale";
   import ChecksumWorkspace from "./ChecksumWorkspace.svelte";
-  import PdfToolsWorkspace, { type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
+  import PdfToolsWorkspace, { nothingChosen, type PdfSaveRecord } from "./PdfToolsWorkspace.svelte";
+  import SelectionBar, { type SelectedItem } from "./SelectionBar.svelte";
+  import SelectionList from "./SelectionList.svelte";
   import FilesWorkspace, { type FileSaveRecord } from "./FilesWorkspace.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
   import ShowResult from "./workspace/ShowResult.svelte";
@@ -160,7 +162,9 @@
   /** Documents, sheets, audio and other files chosen alongside images or PDFs. */
   let waitingFiles = $state(0);
   let filesArriving = $state(false);
-  let filesSelection = $state<{ name: string; format: string }[]>([]);
+  let filesSelection = $state<(SelectedItem & { format: string })[]>([]);
+  let filesPage = $state<{ problems: string[]; choosing: boolean }>({ problems: [], choosing: false });
+  let pdfWorkspace = $state<ReturnType<typeof PdfToolsWorkspace>>();
   let filesWorkspace = $state<ReturnType<typeof FilesWorkspace>>();
   /** Opens the file tools for files that came from Home or the file manager. */
   function openFiles() {
@@ -642,6 +646,7 @@
   }
   /** The expanded list on the Images page. The editor's Files panel lists the same files. */
   let selectionOpen = $state(false);
+  const chosenImages = $derived<SelectedItem[]>(files.map((f) => ({ id: f.id, name: f.name, kind: f.info.format.toUpperCase(), meta: `${f.info.format.toUpperCase()} · ${f.info.width} × ${f.info.height}${f.info.bytes ? ` · ${sizes(f.info.bytes)}` : ""}` })));
   function reorderFile(source: string, id: string) {
     if (busy || choosing || !source || source === id) return;
     const from = files.findIndex((f) => f.id === source),
@@ -1316,7 +1321,7 @@
     if (!dropReady) return;
     void invoke("enable_image_drop", {
       enabled: !settings && !animations && !utilities && !pdfTools && !filesView && !activity && !busy && !utilityBusy,
-      append: combineImages && files.length > 0,
+      append: !splitImage && files.length > 0,
       catalog: home || allTools,
     }).catch(() => {
       error = "Native image drops could not start. Use Choose images.";
@@ -1326,8 +1331,9 @@
     choosing = true;
     error = "";
     try {
-      const picked = await invoke<FileItem[]>("choose_images", { append });
-      acceptImages(picked);
+      const picked = await invoke<{ files: FileItem[]; skipped: string[] }>("choose_images", { append });
+      acceptImages(picked.files);
+      noteSkipped(picked.skipped);
     } catch (e) {
       error = message(e);
     } finally {
@@ -1358,7 +1364,7 @@
   let receivedHandoff = $state<Handoff>();
   let handedInputs = $state<HandoffInput[]>([]);
   let mixedHandoff = $state(false);
-  let pdfCatalogSelection = $state<{ names: string[]; problems: string[]; status: string }>({ names: [], problems: [], status: "" });
+  let pdfCatalogSelection = $state(nothingChosen());
   const handoffGroups = $derived.by(() => {
     const groups = new Map<HandoffCategory, HandoffInput[]>();
     for (const input of handedInputs) {
@@ -1419,7 +1425,7 @@
       navigateTool(4, false);
       await tick();
       handoffRevision++;
-      pdfCatalogSelection = { names: [], problems: [], status: "" };
+      pdfCatalogSelection = nothingChosen();
       // The next page shows the note itself unless it is a tool or the Images page.
       const announce = !!handed.tool || (handed.inputs.length > 0 && handed.inputs.every((file) => file.category === "images"));
       noteSkipped(handed.skipped, announce);
@@ -2720,11 +2726,12 @@
     </TopBar>
     {#if utilities || utilityOpened}
       <div hidden={!utilities}>
-        <ChecksumWorkspace bind:busy={utilityBusy} smoke={checksumSmoke} />
+        <ChecksumWorkspace active={utilities} bind:busy={utilityBusy} smoke={checksumSmoke} />
       </div>
     {/if}
     {#if animations || animationOpened}<div hidden={!animations}>
         <AnimationWorkspace
+          active={animations}
           bind:busy={utilityBusy}
           smoke={animationSmoke}
           {allFramesSmoke}
@@ -2815,10 +2822,9 @@
     {/snippet}
     {#if pdfTools || pdfToolsOpened}<div hidden={!pdfTools}>
       {#if !pdfMode}
-        <section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">PDF tools</h1><p>{pdfCatalogSelection.names.length ? "Choose what to do with your selection." : "Arrange, compress and protect documents."}</p></div></section>
-        {#if pdfCatalogSelection.names.length}
-          <ul class="opened-file-list" aria-label="Selected PDFs">{#each pdfCatalogSelection.names as name}<li title={name}>{name}</li>{/each}</ul>
-        {/if}
+        <section class="heading"><div><span class="heading-icon"><OperationIcon kind="pdf" size={36} /></span><h1 tabindex="-1">PDF tools</h1><p>{pdfCatalogSelection.items.length ? "Choose what to do with your selection." : "Arrange, compress and protect documents."}</p></div>
+          <SelectionBar items={pdfCatalogSelection.items} one="PDF" many="PDFs" bind:open={selectionOpen} busy={utilityBusy} choosing={pdfCatalogSelection.choosing} confirming={pdfCatalogSelection.confirming} onadd={() => pdfWorkspace?.choose(true)} onclear={() => pdfWorkspace?.clearAll()} /></section>
+        {#if selectionOpen && pdfCatalogSelection.items.length}<SelectionList items={pdfCatalogSelection.items} label="Selected PDFs" busy={utilityBusy || pdfCatalogSelection.choosing} onremove={(id) => pdfWorkspace?.removeOne(id)} />{/if}
         {#if skippedNote}<p class="catalog-notice" role="status">{skippedNote}</p>{/if}
         {#if waitingFiles}<div class="selection-groups" role="status">{@render otherFiles()}</div>{/if}
         {#if pdfCatalogSelection.problems.length || pdfCatalogSelection.status}
@@ -2827,25 +2833,25 @@
             {#each pdfCatalogSelection.problems as problem}<p>{problem}</p>{/each}
           </div>
         {/if}
-        <ToolCatalog category="pdf" allowed={pdfCatalogSelection.names.length ? toolsForFiles(["pdf"]) : undefined} disabled={utilityBusy} onselect={activateImageTool}/>
+        <ToolCatalog category="pdf" allowed={pdfCatalogSelection.items.length ? toolsForFiles(["pdf"]) : undefined} disabled={utilityBusy} onselect={activateImageTool}/>
       {/if}
       {#key handoffRevision}
-        <div hidden={!pdfMode}><PdfToolsWorkspace mode={pdfWorkspaceMode} pages={pdfPagesPreset} format={pdfFormatPreset} active={pdfTools && !!pdfMode} browsing={pdfTools && !pdfMode} bind:catalogSelection={pdfCatalogSelection} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
+        <div hidden={!pdfMode}><PdfToolsWorkspace bind:this={pdfWorkspace} mode={pdfWorkspaceMode} pages={pdfPagesPreset} format={pdfFormatPreset} active={pdfTools && !!pdfMode} browsing={pdfTools && !pdfMode} bind:catalogSelection={pdfCatalogSelection} bind:busy={utilityBusy} onsaved={recordPdf}/></div>
       {/key}
     </div>{/if}
     {#if filesView || filesOpened}<div hidden={!filesView}>
       {#if !filesTool}<section class="heading"><div><span class="heading-icon"><OperationIcon kind={filesFamily.icon} size={36} /></span><h1 tabindex="-1">{filesFamily.title}</h1><p>{displayedFiles.length ? "Choose what to do with your selection." : filesFamily.description}</p></div>
-          {#if displayedFiles.length}<div class="selection-bar"><span class="selection-count" title={displayedFiles.map((f) => f.name).join(", ")}>{displayedFiles.length === 1 ? displayedFiles[0].name : `${displayedFiles.length} files`} selected</span><button class="text-link" onclick={() => filesWorkspace?.clearAll()} disabled={utilityBusy}>Clear</button></div>{/if}</section>
+          <SelectionBar items={displayedFiles} one="file" many="files" bind:open={selectionOpen} busy={utilityBusy} choosing={filesPage.choosing} onadd={() => filesWorkspace?.choose(true)} onaddfolder={filesFamily.category === "archives" || filesFamily.category === "utilities" ? () => filesWorkspace?.chooseFolder(true) : undefined} onclear={() => filesWorkspace?.clearAll()} /></section>
+        {#if selectionOpen && displayedFiles.length}<SelectionList items={displayedFiles} label="Selected files" busy={utilityBusy || filesPage.choosing} onremove={(id) => filesWorkspace?.remove(id)} />{/if}
         {#if skippedNote}<p class="catalog-notice" role="status">{skippedNote}</p>{/if}
-        {#if displayedFiles.length}
-          <ul class="opened-file-list" aria-label="Selected files">{#each displayedFiles as file}<li title={file.name}>{file.name}</li>{/each}</ul>
-        {/if}
+        {#if filesPage.problems.length}<div class="catalog-notice" role="status">{#each filesPage.problems as problem}<p>{problem}</p>{/each}</div>{/if}
         <ToolCatalog category={filesFamily.category} formats={displayedFiles.map((f) => f.format)} allowed={handedInputs.length && displayedFiles.length ? toolsForFiles(displayedFiles.map((f) => f.format)) : undefined} disabled={utilityBusy} onselect={activateImageTool}/>{/if}
       {#key handoffRevision}
-        <div hidden={!filesTool}><FilesWorkspace bind:this={filesWorkspace} bind:selection={filesSelection} family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={isMac} bind:arriving={filesArriving} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
+        <div hidden={!filesTool}><FilesWorkspace bind:this={filesWorkspace} bind:selection={filesSelection} bind:landing={filesPage} family={filesFamily} bind:tool={filesTool} preset={filesPreset} active={filesView} bind:busy={utilityBusy} systemMedia={isMac} bind:arriving={filesArriving} onsaved={recordFiles} onfamily={(f)=>{filesIndex=f.index;}}/></div>
       {/key}
     </div>{/if}
     {#if !imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools && !filesView}
+      {#snippet picture(id: string)}<ImageThumbnail {id}/>{/snippet}
       {#snippet imgNotices()}
       {#if error && !(imageToolId === "palette" && !needsTool && files.length && !activity)}<div role="alert" use:intoView class="error">{error}</div>{/if}
       {#if !activity&&(waitingPdfs||waitingFiles||skippedNote)&&!home}<div class="selection-groups" role="status">
@@ -2868,26 +2874,10 @@
               : needsTool?(files.length?"Choose what to do with your selection.":"Convert, refine and create. All on your computer."):selectedTool?.description??"Edit, compare, and save new copies."}
           </p>
         </div>
-        {#if files.length&&!activity&&needsTool}<div class="selection-bar">
-          {#if needsTool}<button class="selection-summary" aria-expanded={selectionOpen} aria-controls="selection-details" onclick={()=>selectionOpen=!selectionOpen}>
-            <span class="selection-stack" aria-hidden="true">{#each files.slice(0,3) as file (file.id)}<ImageThumbnail id={file.id}/>{/each}</span>
-            <span>{files.length} {files.length===1?"image":"images"} selected</span><span class="chevron" aria-hidden="true">{selectionOpen?"▴":"▾"}</span>
-          </button>{:else}<span class="selection-count">{files.length} {files.length===1?"image":"images"} selected</span>{/if}
-          <button class="text-link" onclick={clear} disabled={busy || choosing}>Clear</button>
-          <button class="choose" onclick={() => choose(true)} disabled={busy || choosing}>
-            {choosing ? "Opening chooser…" : "+ Add images"}
-          </button>
-        </div>{/if}
+        {#if !activity&&needsTool}<SelectionBar items={chosenImages} one="image" many="images" bind:open={selectionOpen} {busy} {choosing} {picture} onadd={()=>choose(true)} onclear={clear}/>{/if}
       </section>
       {/if}
-      {#if files.length&&!activity&&needsTool&&selectionOpen}<ul id="selection-details" class="selection-details" aria-label="Selected images">
-        {#each files as file (file.id)}<li>
-          <ImageThumbnail id={file.id}/>
-          <span class="selection-name" title={file.name}>{file.name}</span>
-          <span class="selection-meta">{file.info.format.toUpperCase()} · {file.info.width} × {file.info.height}{file.info.bytes?` · ${sizes(file.info.bytes)}`:""}</span>
-          <button class="selection-remove" aria-label={`Remove ${file.name} from the selection`} title="Remove from selection (the file stays on your computer)" onclick={()=>removeFile(file.id)} disabled={busy||choosing}>×</button>
-        </li>{/each}
-      </ul>{/if}
+      {#if files.length&&!activity&&needsTool&&selectionOpen}<SelectionList items={chosenImages} label="Selected images" busy={busy||choosing} {picture} onremove={removeFile}/>{/if}
       {#if !imageWorkspace && !activity}{@render imgNotices()}{/if}
       {#if needsTool&&!activity&&suggestedTools.length}<section class="suggested-tools" aria-labelledby="suggested-heading"><h2 id="suggested-heading">Suggested for {files.length === 1 ? "this image" : `these ${files.length} images`}</h2><div class="home-chips">{#each suggestedTools as tool (tool.id)}<button class="recent-chip" disabled={busy||utilityBusy||choosing||checkingTools} onclick={()=>{noteUse(tool.id);activateImageTool(tool.id);}}><OperationIcon kind={tool.icon} size={20} />{tool.title}</button>{/each}</div></section>{/if}
       {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();openImageTool("all",()=>{});needsTool=false;if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} category="images" allowed={allowedTools} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>

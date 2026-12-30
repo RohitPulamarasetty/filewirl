@@ -108,6 +108,7 @@
     "allow-clear-documents",
     "allow-remove-document",
     "allow-enable-file-drop",
+    "allow-enable-page-drop",
     "allow-subscribe-file-drop",
     "allow-run-file-tool",
     "allow-media-bytes",

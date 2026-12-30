@@ -614,8 +614,8 @@ def wirl_handoff():
                 window.js("""[...document.querySelectorAll('.opened-file-group button')]
                     .find(b => b.textContent.trim() === 'View PDF tools').setAttribute('data-handoff-pdf', '')""")
                 window.click("button[data-handoff-pdf]")
-            window.until("the selected PDF", """return document.querySelector('[aria-label="Selected PDFs"]')
-                ?.textContent.includes('Quarterly report.pdf')""")
+            window.until("the selected PDF", """return [...document.querySelectorAll('.selection-bar .selection-summary')]
+                .some(bar => bar.offsetParent && bar.textContent.includes('Quarterly report.pdf'))""")
             window.click('.catalog-open[aria-label="Split PDF"]')
             window.until("Split PDF with existing input", """return [...document.querySelectorAll('h1')]
                 .some(h => h.offsetParent && h.textContent.trim() === 'Split PDF')

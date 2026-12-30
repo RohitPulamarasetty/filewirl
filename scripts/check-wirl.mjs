@@ -434,7 +434,10 @@ try {
       await page.getByRole("button", { name: "View PDF tools" }).click();
     }
     const categoryName = handoff.pdfs ? "Selected PDFs" : handoff.others ? "Selected files" : "";
-    if (categoryName) await page.getByRole("list", { name: categoryName }).getByText(handoff.pdfs ? pdf.name : sheet.name, { exact: true }).waitFor();
+    if (categoryName) {
+      await page.locator(".selection-summary:visible").click();
+      await page.getByRole("list", { name: categoryName }).getByText(handoff.pdfs ? pdf.name : sheet.name, { exact: true }).waitFor();
+    }
     const catalog = page.getByRole("region", { name: "Available tools" });
     await catalog.getByRole("button", { name: tool, exact: true }).first().click();
     await page.getByRole("heading", { name: tool, exact: true, level: 1 }).waitFor();
@@ -455,7 +458,7 @@ try {
         window.__channels.handoff.onmessage(null);
       }, pdfHandoff);
       await page.getByRole("heading", { name: "PDF tools", exact: true, level: 1 }).waitFor();
-      await page.getByRole("list", { name: "Selected PDFs" }).getByText(pdf.name, { exact: true }).waitFor();
+      await page.locator(".selection-summary:visible").getByText(pdf.name, { exact: true }).waitFor();
       assert.equal(await page.getByText(photo.name, { exact: true }).filter({ visible: true }).count(), 0);
     }
     assert.deepEqual(errors, []);

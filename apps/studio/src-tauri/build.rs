@@ -45,6 +45,7 @@ fn main() {
             "utility_selection",
             "choose_files",
             "clear_files",
+            "enable_page_drop",
             "hash_files",
             "preview_image",
             "choose_images",

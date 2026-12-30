@@ -2517,6 +2517,22 @@ h1[tabindex="-1"]:focus,
 .selection-stack > * + * {
   margin-left: -8px;
 }
+.selection-kind {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--accent) 14%, var(--fw-panel));
+  color: var(--ink);
+  font: 700 8px/1 var(--font-mono);
+}
+.selection-details .selection-kind {
+  font-size: 10px;
+}
+.selection-label {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .selection-summary .chevron {
   color: var(--muted);
   font-size: 10px;

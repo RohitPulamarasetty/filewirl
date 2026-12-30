@@ -242,7 +242,7 @@ try {
                 return null;
               }
               if (command === "choose_images")
-                return [
+                return { skipped: [], files: [
                   file,
                   {
                     ...file,
@@ -250,7 +250,7 @@ try {
                     name: "smaller.png",
                     info: { ...file.info, width: 320, height: 240 },
                   },
-                ];
+                ] };
               if (command === "preview_image") {
                 window.__previewRequests.push(args);
                 window.__previewMaximum = Math.max(

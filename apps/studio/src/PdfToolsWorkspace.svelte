@@ -1,3 +1,10 @@
+<script module lang="ts">
+  import type { SelectedItem } from "./SelectionBar.svelte";
+  /** The chosen files as a section page shows them, with what went wrong while adding. */
+  export type CatalogSelection = { items: SelectedItem[]; problems: string[]; status: string; choosing: boolean; confirming: boolean };
+  export const nothingChosen = (): CatalogSelection => ({ items: [], problems: [], status: "", choosing: false, confirming: false });
+</script>
+
 <script lang="ts">
   import MarkIcon from "./MarkIcon.svelte";
   import ToolWorkspace from "./workspace/ToolWorkspace.svelte";
@@ -101,7 +108,7 @@
     mode,
     active: shown_ = true,
     browsing = false,
-    catalogSelection = $bindable({ names: [], problems: [], status: "" }),
+    catalogSelection = $bindable(nothingChosen()),
     busy = $bindable(false),
     onsaved,
     pages,
@@ -114,7 +121,7 @@
     pages?: string;
     active?: boolean;
     browsing?: boolean;
-    catalogSelection?: { names: string[]; problems: string[]; status: string };
+    catalogSelection?: CatalogSelection;
     busy?: boolean;
     onsaved?: (record: PdfSaveRecord) => void;
   } = $props();
@@ -236,9 +243,14 @@
   $effect(() => {
     if (!browsing) return;
     catalogSelection = {
-      names: [...documents.map((doc) => doc.name), ...locked.map((doc) => doc.name)],
+      items: [
+        ...documents.map(managerItem),
+        ...locked.map((doc) => ({ id: doc.id, name: doc.name, kind: "PDF", meta: "Needs its password" })),
+      ],
       problems: [...(error ? [error] : []), ...notices],
-      status: choosing ? status : "",
+      status: choosing || confirmClear ? status : "",
+      choosing,
+      confirming: confirmClear,
     };
   });
   let stage = $state("");
@@ -510,11 +522,11 @@
   $effect(() => {
     const enabled = (shown_ || browsing) && !busy && !choosing;
     if (!listening) return;
-    void invoke("enable_pdf_drop", { enabled }).catch(() => {});
+    void invoke("enable_pdf_drop", { enabled, landing: browsing }).catch(() => {});
     if (!enabled) dropHover = 0;
   });
 
-  async function choose(append: boolean) {
+  export async function choose(append: boolean) {
     if (busy || choosing) return;
     choosing = true;
     error = "";
@@ -551,7 +563,7 @@
   /** Empties the PDF selection; files on disk, outputs and History are untouched.
    * Unsaved page edits ask for a second click before they're discarded. */
   let confirmClear = $state(false);
-  async function clearAll() {
+  export async function clearAll() {
     if (busy || choosing) return;
     if (boardMode && edited && !saved && !confirmClear) {
       confirmClear = true;
@@ -718,12 +730,15 @@
   function resetBoard() {
     setView(mode === "pdf-organize" ? documents.flatMap(pagesOf) : current ? pagesOf(current) : [], "Pages reset to the original order.", [], "");
   }
-  const managerItems = $derived<ManagerItem[]>((mode === "pdf-merge" ? mergeOrder.map((id) => documents.find((d) => d.id === id)).filter((d) => !!d) : documents).map((doc) => ({
-    id: doc.id,
-    name: doc.name,
-    kind: "PDF",
-    meta: `${plural(doc.info.pages, "page")} · ${formatBytes(doc.info.bytes)}${doc.info.protected ? " · Unlocked" : ""}`,
-  })));
+  const managerItems = $derived<ManagerItem[]>((mode === "pdf-merge" ? mergeOrder.map((id) => documents.find((d) => d.id === id)).filter((d) => !!d) : documents).map(managerItem));
+  function managerItem(doc: PdfDocument): ManagerItem {
+    return { id: doc.id, name: doc.name, kind: "PDF", meta: `${plural(doc.info.pages, "page")} · ${formatBytes(doc.info.bytes)}${doc.info.protected ? " · Unlocked" : ""}` };
+  }
+  /** Takes one file off the list on the PDF page, opened or still locked. */
+  export function removeOne(id: string) {
+    if (locked.some((l) => l.id === id)) locked = locked.filter((l) => l.id !== id);
+    else void remove(id);
+  }
   async function removeMany(ids: string[]) { for (const id of ids) await remove(id); }
   function moveDocumentTo(id: string, to: number) {
     const list = [...mergeOrder];

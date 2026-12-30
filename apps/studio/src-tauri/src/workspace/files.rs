@@ -967,7 +967,14 @@ pub(super) fn subscribe_file_drop(state: State<'_, Workspace>, updates: Channel<
     *state.file_drop_updates.lock().unwrap() = Some(updates);
 }
 #[tauri::command]
-pub(super) fn enable_file_drop(window: tauri::Window, state: State<'_, Workspace>, enabled: bool) {
+pub(super) fn enable_file_drop(
+    window: tauri::Window,
+    state: State<'_, Workspace>,
+    enabled: bool,
+    takes: Option<Vec<String>>,
+) {
+    // Files already sorted and waiting for this page are not sorted again.
+    *state.file_drop_takes.lock().unwrap() = None;
     state.file_drop_enabled.store(enabled, Ordering::Release);
     // Files dropped on Home arrive here once the Files workspace is ready.
     let pending = take_waiting(enabled, &state.file_drop_updates, &state.pending_file_paths);
@@ -980,6 +987,7 @@ pub(super) fn enable_file_drop(window: tauri::Window, state: State<'_, Workspace
             },
         );
     }
+    *state.file_drop_takes.lock().unwrap() = takes;
 }
 
 /// Handles files dropped while the Files workspace is open. Returns false
@@ -1007,6 +1015,13 @@ pub(super) fn file_drop(window: &tauri::Window, event: &tauri::DragDropEvent) ->
             if state.inner.lock().unwrap().active.is_some()
                 || state.choosing.swap(true, Ordering::AcqRel)
             {
+                return true;
+            }
+            let takes = state.file_drop_takes.lock().unwrap().clone();
+            if takes.is_some_and(|takes| !super::all_belong(paths, &takes)) {
+                state.choosing.store(false, Ordering::Release);
+                let _ = updates.send(FileDropUpdate::Leave);
+                super::open_catalog(window.app_handle(), paths.clone());
                 return true;
             }
             if updates.send(FileDropUpdate::Loading).is_err() {
