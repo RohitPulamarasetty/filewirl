@@ -112,7 +112,21 @@ These protect memory or stop files made to do harm: 1 GiB for one picture or PDF
 
 | Check | What it covers | Result |
 | --- | --- | --- |
-| `scripts/check-picture-variants.py` | 77 unusual but valid pictures | 1.2.0: 39 of the first 75. Now all 77, on macOS, Windows and Linux |
-| `scripts/check-file-variants.py` | Text, tables, data, documents, archives, PDFs, sound and video as other programs write them | RESULTS |
+| `scripts/check-picture-variants.py` | 77 unusual but valid pictures | 1.2.0: 39 of the first 75. Now all 77 on macOS, and all 75 made on Windows and Linux |
+| `scripts/check-file-variants.py` | 274 text, table, data, document, archive, PDF, sound and video files, written by other libraries | None failed. Skipped for a missing codec: 3 on macOS, 3 on Windows, 7 on Linux. Most of these pass once FFmpeg is installed |
+| `scripts/sweep-all-tools.py --edges` | All 89 tools with odd file names, a second run, a locked folder, damaged input and three files at once | No problems on any system. Windows has no locked folder check |
+| Engine and command line tests | | macOS 615, Linux 608, Windows 596 passed. None failed or skipped |
+| macOS app tests | Wirl, the result card, gestures, settings | 397 passed |
+| Studio tests | | Linux 139, Windows 118 passed. 2 ignored in that run: one needs the files of a published release; the other ran every Wirl action and now runs in Desktop packages and Studio |
+| Studio interface | 56 groups of checks in Chromium and WebKit, and every tool screen at four window sizes | All passed |
+| Wirl drag | Two versions of Windows, and Dolphin, Nautilus, Thunar and PCManFM on Ubuntu 22.04 and 24.04 | All passed |
+| Built macOS app | One conversion started through Wirl, five times, with the card's window measured from outside | The card grew to fit each time. The computer was too busy to finish a job within 0.2 seconds, so that moment is covered by the app tests only |
 
 Tools and systems are in the [tool matrix](compatibility-matrix.md).
+
+## Not tested
+
+- A second display, or unplugging one.
+- Sleep and wake, and full screen, during a job.
+- Real computers with Windows or Linux. Those results come from GitHub's virtual ones.
+- Every control by hand. Studio's controls are covered by automated checks.

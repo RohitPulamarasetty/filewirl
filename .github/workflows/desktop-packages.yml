@@ -108,6 +108,14 @@ jobs:
           EXT=""; [[ "$RUNNER_OS" == Windows ]] && EXT=".exe"
           export FILEWIRL_MEDIA_ENGINE="$PWD/media-engine/filewirl-media$EXT"
           cargo test --locked -p filewirl-core --lib media
+      - name: Every Wirl action and Studio request, through the real engine
+        run: |
+          EXT=""; [[ "$RUNNER_OS" == Windows ]] && EXT=".exe"
+          mkdir -p "$RUNNER_TEMP/test-engine"
+          cp "target/release/filewirl$EXT" "$RUNNER_TEMP/test-engine/filewirl-engine$EXT"
+          cp "media-engine/filewirl-media$EXT" "$RUNNER_TEMP/test-engine/"
+          export FILEWIRL_TEST_ENGINE_DIR="$RUNNER_TEMP/test-engine"
+          cargo test --locked --manifest-path apps/studio/src-tauri/Cargo.toml workspace::
       - name: Install the Tauri packager
         run: npm install --prefix "$RUNNER_TEMP/tauri-cli" @tauri-apps/cli@2.13.1 --ignore-scripts --no-audit --no-fund
       # With a certificate (docs/releasing.md) installers are signed for

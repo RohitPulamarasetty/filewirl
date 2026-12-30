@@ -1566,16 +1566,12 @@ mod tests {
         assert_eq!(actual.skipped, ["removed.txt"]);
     }
 
-    /// Every quick action Wirl offers, through the real worker. Needs the
-    /// engine: FILEWIRL_TEST_ENGINE=target/debug/filewirl cargo test -- --ignored
+    /// Every quick action Wirl offers, through the real worker.
     #[test]
-    #[ignore = "needs a built engine"]
     fn every_offered_quick_action_runs_in_the_worker() {
-        let engine = std::env::var_os("FILEWIRL_TEST_ENGINE").expect("FILEWIRL_TEST_ENGINE");
-        let beside = std::env::current_exe()
-            .unwrap()
-            .with_file_name("filewirl-engine");
-        std::fs::copy(engine, &beside).unwrap();
+        if !super::super::test_engine::install_engine() {
+            return;
+        }
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().canonicalize().unwrap();
         let write = |name: &str, bytes: &[u8]| {

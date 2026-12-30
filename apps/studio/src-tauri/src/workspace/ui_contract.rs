@@ -5,7 +5,7 @@
 //! Without an engine only the deserialisation is checked. With
 //! `FILEWIRL_TEST_ENGINE_DIR`, a folder holding `filewirl-engine` and
 //! `filewirl-media`, each request also runs and its output is read back.
-use super::*;
+use super::{test_engine::install_engine, *};
 use base64::engine::general_purpose::STANDARD;
 use filewirl_core::{Cancellation, files::FileToolRequest};
 use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId, Stream, dictionary};
@@ -140,30 +140,6 @@ fn every_screen_payload_is_understood_by_its_command() {
                "outputDirectoryId": null, "progress": "__CHANNEL__:1"}),
     );
     assert!(error.unwrap_err().contains("surprise"));
-}
-
-/// The engine and media engine go beside this test program, the only place the
-/// host looks for them. Tests run side by side in one process, so the first one
-/// installs them and the others wait for it.
-fn install_engine() -> bool {
-    static INSTALLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *INSTALLED.get_or_init(copy_engine)
-}
-
-fn copy_engine() -> bool {
-    let Some(from) = std::env::var_os("FILEWIRL_TEST_ENGINE_DIR").map(PathBuf::from) else {
-        eprintln!("FILEWIRL_TEST_ENGINE_DIR is not set: the recorded requests were not run.");
-        return false;
-    };
-    let beside = std::env::current_exe().unwrap();
-    for name in ["filewirl-engine", "filewirl-media"] {
-        let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-        let to = beside.with_file_name(&name);
-        let staged = beside.with_file_name(format!("{name}.{}", std::process::id()));
-        std::fs::copy(from.join(&name), &staged).unwrap_or_else(|e| panic!("{name}: {e}"));
-        std::fs::rename(staged, to).unwrap();
-    }
-    true
 }
 
 fn face(doc: &mut Document, inked: bool) -> ObjectId {
