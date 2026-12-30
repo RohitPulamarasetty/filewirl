@@ -2,12 +2,17 @@
   Sign and add, fill a form, redact, image watermark and resize. One PDF, one
   page shown at a time; the original is never changed.
 -->
+<script lang="ts" module>
+  /** An editor as it was left: what lies on the pages and every setting, without passwords. */
+  export type EditorLeft = Record<string, any>;
+</script>
+
 <script lang="ts">
   import ResetButton from "./workspace/ResetButton.svelte";
   import { watchSize } from "./watchSize";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
   import PageStage, { type StageBox } from "./PageStage.svelte";
   import ResultView from "./workspace/ResultView.svelte";
   import SignaturePad from "./SignaturePad.svelte";
@@ -45,7 +50,8 @@
     error = $bindable(""),
     onsaved,
     onreset,
-  }: { mode: string; doc: Doc; busy?: boolean; error?: string; onsaved: (saved: PdfSaved) => void; onreset: () => void } = $props();
+    memory,
+  }: { mode: string; doc: Doc; memory: Map<string, EditorLeft>; busy?: boolean; error?: string; onsaved: (saved: PdfSaved) => void; onreset: () => void } = $props();
 
   let info = $state<Info | null>(null);
   let status = $state("");
@@ -61,7 +67,7 @@
     void invoke<Info>("pdf_edit_info", { id: doc.id })
       .then((found) => {
         info = found;
-        values = Object.fromEntries(found.fields.map((f) => [f.name, startValue(f)]));
+        values = { ...Object.fromEntries(found.fields.map((f) => [f.name, startValue(f)])), ...values };
       })
       .catch((e) => (error = explain(e)));
     if (mode === "pdf-sign") void invoke<Signature[]>("signature_list").then((list) => { if (Array.isArray(list)) signatures = list; }).catch(() => {});
@@ -679,6 +685,36 @@
     item.page = page;
     if (scope === "range" && !item.range) item.range = String(page);
   }
+  // Leaving for another tool or document and coming back finds the work as it was. Reset starts over.
+  const place = untrack(() => `${doc.id}:${mode}`);
+  let startOver = false;
+  function leave() {
+    settle();
+    return $state.snapshot({
+      page, marks, areas, next, past, future, ink, dateStyle, nextColour, nextStroke, snap, findKind, query, matchCase, wholeWords, found, everyPage,
+      dpi, fillColour, values, flatten, markPicture, scale, opacity, position, removeWhite, pageScope, rangeText, paper, customWidth, customHeight,
+      orientation, fit, name, destination, directory, protect, selected, zoom,
+    });
+  }
+  const left = untrack(() => memory.get(place));
+  function comeBack(left: EditorLeft) {
+    ({
+      page, marks, areas, next, past, future, ink, dateStyle, nextColour, nextStroke, snap, findKind, query, matchCase, wholeWords, found, everyPage,
+      dpi, fillColour, values, flatten, markPicture, scale, opacity, position, removeWhite, pageScope, rangeText, paper, customWidth, customHeight,
+      orientation, fit, name, destination, directory, protect, selected, zoom,
+    } = left as any);
+    settled = moment();
+  }
+  if (left) comeBack(left);
+  onDestroy(() => {
+    clearTimeout(timer);
+    if (startOver) memory.delete(place);
+    else memory.set(place, leave());
+  });
+  function reset() {
+    startOver = true;
+    onreset();
+  }
   const rangeProblem = (text: string) => typeof parseRanges(text, count) === "string";
 </script>
 
@@ -814,7 +850,7 @@
 <section class="pdf-settings" tabindex="0" aria-label="PDF settings">
   <div class="settings-head">
     <h2 class="inspector-title">{saved ? "Result" : "Settings"}</h2>
-    <ResetButton {onreset} {busy} />
+    <ResetButton onreset={reset} {busy} />
   </div>
   {#if info?.digitally_signed}<div class="edit-warning" role="alert">This PDF has a digital signature. Saving a changed copy means that signature will no longer verify.</div>{/if}
   {#if info?.xfa === "only"}<div class="edit-warning" role="alert">This is an XFA form, which only some Adobe software can show or fill. Filewirl can't edit it.</div>{/if}

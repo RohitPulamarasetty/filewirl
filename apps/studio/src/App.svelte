@@ -60,6 +60,7 @@
   import type { ManagerItem } from "./FileManager.svelte";
   import ToolActionBar from "./ToolActionBar.svelte";
   import { fileFamilies, familyForCategory, familyForIndex, imageInputs, percentSmaller } from "./files";
+  import { ToolMemory } from "./toolMemory";
   import HistoryWorkspace, { type HistoryEntry, type HistoryView } from "./HistoryWorkspace.svelte";
   import { type Destination } from "./ToolSearch.svelte";
   import CommandPalette from "./CommandPalette.svelte";
@@ -559,7 +560,7 @@
         new Set(iconSizeValues).size === iconSizeValues.length),
   );
   let targetEnabled = $state(false);
-  let targetKB = $state(100);
+  let targetKB = $state(100), targetUnit = $state<string>();
   let minQuality = $state(40);
   const targetSupported = $derived(
     format === "jpeg" || format === "avif" || (format === "webp" && webpCompression === "lossy"),
@@ -668,8 +669,7 @@
     {const entry=toolRegistry.find(t=>t.id===id);const family=(filesView&&entry?.categories.includes(filesFamily.category)?filesFamily:undefined)??familyForCategory(entry?.category??"");if(family){waitingFiles=0;filesPreset=params?.format||params?.preset||params?.start!==undefined?{format:params?.format,preset:params?.preset,start:params?.start}:undefined;navigateTool(family.index, record);filesTool=id;return;}}
     if(pdfToolIds.includes(id)){pdfPagesPreset=params?.pages;pdfFormatPreset=params?.format;waitingPdfs=0;navigateTool(6, record);pdfMode=id;return;}
     if(!toolRegistry.some(t=>t.id===id))return;
-    if(record)remember();navigateTool(0,false);imageToolId=id;needsTool=false;
-    applyToolDefaults(id);
+    if(record)remember();navigateTool(0,false);openImageTool(id);needsTool=false;
     // Settings understood from a search are shown, never run automatically.
     const understood:string[]=[];
     if(params?.format&&["webp","png","jpeg","avif","jxl",...(heic.save?["heic"]:[]),"tiff","bmp","ico","gif"].includes(params.format)){format=params.format as Format;understood.push(`saving as ${params.format.toUpperCase()}`);}
@@ -694,6 +694,20 @@
     }
   });
   $effect(() => { if (!allowUpscale && resize && resizeMode === "percent" && percent > 100) resizeAdvanced = true; });
+  const imageMemory = new ToolMemory<ReturnType<typeof captureSettings>>();
+  /** The pictures the open image tool was last seen with. */
+  let toolPictures = "";
+  /** Opens an image tool as it was left with these pictures, or with its own defaults. */
+  function openImageTool(id: string, otherwise = () => applyToolDefaults(id)) {
+    const now = pictureIds();
+    if (id === imageToolId && now === toolPictures) return;
+    imageMemory.keep(imageToolId, toolPictures, captureSettings());
+    const left = imageMemory.recall(id, now);
+    imageToolId = id;
+    toolPictures = now;
+    if (left) restoreSettings(left);
+    else otherwise();
+  }
   /** How a tool opens: other tools' edits are switched off. */
   function applyToolDefaults(id: string) {
     resize=false;cropping=false;redacting=false;redactSelected=null;rotate=0;straighten=0;flipH=false;flipV=false;
@@ -792,6 +806,8 @@
   /** Settings a search understood for a file tool (“mp4 to m4a”), shown for review. */
   let filesPreset = $state<{ format?: string; preset?: string; start?: number } | undefined>();
   $effect(() => { if (filesView) filesOpened = true; });
+  const imagesOpen = $derived(!imagePdf && !combineImages && !splitImage && !home && !allTools && !settings && !utilities && !animations && !pdfTools && !filesView && !activity && !needsTool);
+  $effect.pre(() => { if (imagesOpen) toolPictures = pictureIds(); });
   const filesFamily = $derived(familyForIndex(filesIndex) ?? fileFamilies[0]);
   function recordFiles(record: FileSaveRecord) {
     void recordHistory({
@@ -1482,7 +1498,7 @@
     const root: Crumb = { label: "Images", title: "All image tools", disabled: busy || utilityBusy || choosing, onclick: () => { if (!needsTool || special) { remember(); navigateTool(0, false); needsTool = true; } } };
     if (needsTool && !special) return [{ label: "Images" }];
     if (files.length && !special) {
-      return [root, { label: "", switcher: { label: "Image tool", value: imageToolId, searchable: true, disabled: busy || choosing, options: toolSwitchOptions, onchange: (id) => { if (id === "all") { remember(); imageToolId = "all"; } else activateImageTool(id); } } }];
+      return [root, { label: "", switcher: { label: "Image tool", value: imageToolId, searchable: true, disabled: busy || choosing, options: toolSwitchOptions, onchange: (id) => { if (id === "all") { remember(); openImageTool("all", () => {}); } else activateImageTool(id); } } }];
     }
     return [root, { label: imagePdf ? "Images to PDF" : combineImages ? "Combine images" : splitImage ? "Split image" : animations ? "Extract GIF frames" : selectedTool?.title ?? "Image editor" }];
   });
@@ -1857,7 +1873,7 @@
     if (entry.operation === "all") {
       remember();
       navigateTool(0, false);
-      imageToolId = "all";
+      openImageTool("all", () => {});
       needsTool = false;
     } else activateImageTool(entry.operation);
     const saved = entry.settings as ReturnType<typeof captureSettings> | null;
@@ -2003,6 +2019,7 @@
       flipV,
       moreEditsOpen,
       exportOptionsOpen,
+      redacting, redactStyle, redactStrength, targetUnit,
     });
   }
   function restoreSettings(v: ReturnType<typeof captureSettings>) {
@@ -2083,6 +2100,10 @@
     flipV = v.flipV;
     moreEditsOpen = v.moreEditsOpen;
     exportOptionsOpen = v.exportOptionsOpen;
+    redacting = v.redacting ?? redacting;
+    redactStyle = v.redactStyle ?? redactStyle;
+    redactStrength = v.redactStrength ?? redactStrength;
+    targetUnit = v.targetUnit;
   }
   type Route = {
     index: number;
@@ -2133,11 +2154,13 @@
     navigateTool(r.index, false);
     if (r.index === 6) pdfMode = r.tool;
     else if (familyForIndex(r.index)) filesTool = r.tool;
-    else imageToolId = r.tool;
+    // Only an image tool's own page brings its settings back; other pages leave them alone.
+    else if (r.index === 0 && !r.catalog) openImageTool(r.tool, () => {
+      restoreSettings(r.options);
+      // A crop is pixels of the pictures it was drawn on, so it never moves to others.
+      if (cropping && files.length && r.pictures !== pictureIds()) resetCrop();
+    });
     needsTool = r.catalog;
-    restoreSettings(r.options);
-    // A crop is pixels of the pictures it was drawn on, so it never moves to others.
-    if (cropping && files.length && r.pictures !== pictureIds()) resetCrop();
   }
   const pictureIds = () => files.map((f) => f.id).join();
   /** Settings and History can be read while files are worked on, and only the way back to that work is open. */
@@ -2867,7 +2890,7 @@
       </ul>{/if}
       {#if !imageWorkspace}{@render imgNotices()}{/if}
       {#if needsTool&&!activity&&suggestedTools.length}<section class="suggested-tools" aria-labelledby="suggested-heading"><h2 id="suggested-heading">Suggested for {files.length === 1 ? "this image" : `these ${files.length} images`}</h2><div class="home-chips">{#each suggestedTools as tool (tool.id)}<button class="recent-chip" disabled={busy||utilityBusy||choosing||checkingTools} onclick={()=>{noteUse(tool.id);activateImageTool(tool.id);}}><OperationIcon kind={tool.icon} size={20} />{tool.title}</button>{/each}</div></section>{/if}
-      {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();needsTool=false;imageToolId="all";if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} category="images" allowed={allowedTools} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
+      {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();openImageTool("all",()=>{});needsTool=false;if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} category="images" allowed={allowedTools} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
       {:else if activity}
         {#if results.length}<section class="session" aria-label="Completed files">
           <h2 class="session-title">This session</h2>
@@ -3225,7 +3248,7 @@
                 {#if targetEnabled}
                   <Segmented label="Common limits" bind:value={targetKB} options={[{ value: 100, label: "100 KB" }, { value: 200, label: "200 KB" }, { value: 500, label: "500 KB" }, { value: 1000, label: "1 MB" }]} />
                   {#if format === "avif"}<p class="help">AVIF is slow to encode, and a size limit takes several tries.</p>{/if}
-                  {#key imageResets}<SizeField label="Maximum size" bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={0.001} max={134217.728} help="1 KB is 1,000 bytes." />{/key}
+                  {#key imageResets}<SizeField label="Maximum size" bind:unit={targetUnit} bind:value={targetKB} units={[{ id: "KB", factor: 1 }, { id: "MB", factor: 1000 }]} min={0.001} max={134217.728} help="1 KB is 1,000 bytes." />{/key}
                   <Toggle label="Allow smaller dimensions" bind:checked={allowDownscale} disabledReason={colourBlocked ? "This colour profile cannot be resized yet." : ""} />
                   <p class="help">
                     The chosen quality is the maximum; the search keeps the best

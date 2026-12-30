@@ -31,7 +31,8 @@
   import { watchSize } from "./watchSize";
   import PageViewer, { type ViewPage } from "./PageViewer.svelte";
   import PdfMarks from "./PdfMarks.svelte";
-  import PdfEditor from "./PdfEditor.svelte";
+  import PdfEditor, { type EditorLeft } from "./PdfEditor.svelte";
+  import { ToolMemory } from "./toolMemory";
   import {
     MAX_FORMAT,
     MAX_START,
@@ -346,6 +347,7 @@
     mergeOrder = [...mergeOrder.filter((id) => ids.has(id)), ...[...ids].filter((id) => !before.has(id))];
     documents = next;
     if (!ids.has(activeId)) activeId = next.at(-1)?.id ?? "";
+    for (const key of editors.keys()) if (!ids.has(key.slice(0, key.lastIndexOf(":")))) editors.delete(key);
   }
   function accept(choice: Choice) {
     const before = new Set(documents.map((d) => d.id));
@@ -432,11 +434,6 @@
     directory = outputDefault.folder ?? directory;
     error = "";
   }
-  // Settings do not follow the user into another PDF tool.
-  $effect(() => {
-    void mode;
-    untrack(resetSettings);
-  });
   // A search naming PNG or JPEG chooses the image format.
   $effect(() => {
     if (format === "png" || format === "jpeg") imageFormat = format;
@@ -476,22 +473,6 @@
       };
     }
   }
-  $effect(() => {
-    metadata = mode === "pdf-properties" ? "set" : "keep";
-    untrack(() => {
-      past = [];
-      future = [];
-      docPages = current ? pagesOf(current) : [];
-      updateSelection([], "");
-    });
-    compress = true;
-    saved = null;
-    error = "";
-    notices = [];
-    status = "";
-    untrack(closePreview);
-  });
-
   let drops: Channel<DropUpdate> | undefined;
   let listening = $state(false);
   onMount(() => {
@@ -1340,6 +1321,48 @@
       "pdf-header-footer": "Add header and footer",
     }[mode] ?? "Save PDF",
   );
+
+  /** Settings, page edits and the selection of one tool, without passwords: those are for one visit. */
+  function leave() {
+    return $state.snapshot({
+      splitMode, splitSize, splitMb, imageFormat, dpi, imageQuality, imagePages, metadata, details, compress, level, allowPrint,
+      allowCopy, allowEdit, bookmarks, bookmarkPerFile, running, runningSize, runningMargin, runningColour, runningDate,
+      numberColour, markColour, numberStyle, numberCustom, numberPosition, numberSize, numberStart, skipFirst, markText, markSize,
+      markOpacity, markTurn, markAngle, markTile, markGap, markUnder, batesPrefix, batesSuffix, batesDigits, markPosition,
+      markPages, name, rangeText, pickText, docPages, selected, anchor, past, future,
+    });
+  }
+  const memory = new ToolMemory<ReturnType<typeof leave>>();
+  /** What the page editor of each tool was left with, by document. */
+  const editors = new Map<string, EditorLeft>();
+  let openMode: string | undefined;
+  const openedKey = $derived(`${documents.map((d) => d.id).join()}|${current?.id ?? ""}`);
+  // Settings do not follow the user into another PDF tool; they wait in their own for the way back.
+  $effect.pre(() => {
+    const next = mode;
+    untrack(() => {
+      if (openMode) memory.keep(openMode, openedKey, leave());
+      openMode = next;
+      const left = memory.recall(next, openedKey);
+      resetSettings();
+      past = [];
+      future = [];
+      docPages = current ? pagesOf(current) : [];
+      updateSelection([], "");
+      if (left) ({
+      splitMode, splitSize, splitMb, imageFormat, dpi, imageQuality, imagePages, metadata, details, compress, level, allowPrint,
+      allowCopy, allowEdit, bookmarks, bookmarkPerFile, running, runningSize, runningMargin, runningColour, runningDate,
+      numberColour, markColour, numberStyle, numberCustom, numberPosition, numberSize, numberStart, skipFirst, markText, markSize,
+      markOpacity, markTurn, markAngle, markTile, markGap, markUnder, batesPrefix, batesSuffix, batesDigits, markPosition,
+      markPages, name, rangeText, pickText, docPages, selected, anchor, past, future,
+      } = left as any);
+      saved = null;
+      error = "";
+      notices = [];
+      status = "";
+      closePreview();
+    });
+  });
 </script>
 
 {#snippet sheet(doc: string, page: number, width: number, height: number, rotate: number, box: number)}
@@ -1466,7 +1489,7 @@
     {#if editing}
       {#if current}
         {#key `${current.id}:${mode}:${editorReset}`}
-          <PdfEditor {mode} doc={current} bind:busy bind:error={editorError} onsaved={recordEdit} onreset={() => editorReset++} />
+          <PdfEditor {mode} doc={current} memory={editors} bind:busy bind:error={editorError} onsaved={recordEdit} onreset={() => editorReset++} />
         {/key}
       {/if}
     {:else}
