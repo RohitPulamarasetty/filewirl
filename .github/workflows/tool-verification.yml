@@ -16,6 +16,7 @@ on:
       - "scripts/sweep-all-tools.py"
       - "scripts/test-tool-limits.py"
       - "scripts/fuzz-inputs.py"
+      - "scripts/check-picture-variants.py"
       - "scripts/test-free-space.py"
       - "scripts/test-heic-system.py"
       - "scripts/media_audit_lib.py"
@@ -112,6 +113,8 @@ jobs:
           test "$n" -ge 89
       - name: Every tool, sweep
         run: '"$PY" scripts/sweep-all-tools.py --engine "$ENGINE" --markdown "$RUNNER_TEMP/tool-sweep.md"'
+      - name: Pictures of every kind other programs write
+        run: '"$PY" scripts/check-picture-variants.py "$ENGINE" --jobs 3'
       - name: Every setting, default against a different value
         run: '"$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --require-media --json "$RUNNER_TEMP/settings-matrix.json"'
       - name: That test notices every setting that stops working (Linux)

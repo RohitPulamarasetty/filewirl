@@ -198,7 +198,7 @@ pub(crate) fn decoder(bytes: &[u8]) -> Result<Option<LazyDecoder<'_>>, Error> {
         let mut result = DecodingResult::U8(vec![]);
         let layout = reader.read_image_to_buffer(&mut result).map_err(damaged)?;
         if layout.planes > 1 {
-            result = interleave(result, usize::from(layout.planes), pixels)?;
+            result = interleave(result, layout.planes, pixels)?;
         }
         let rgb = match photometric {
             CMYK | LAB => {
