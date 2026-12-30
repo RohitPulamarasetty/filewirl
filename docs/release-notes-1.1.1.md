@@ -1,5 +1,3 @@
-> **Status:** not published.
-
 ## Filewirl 1.1.1
 
 Version 1.1.1 corrects four problems found when the published 1.1.0 was tested again on fresh computers. Please update.

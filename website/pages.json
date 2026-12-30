@@ -1152,6 +1152,21 @@
       "type": "WebPage",
       "sections": [
         {
+          "heading": "Version 1.1.1, 30 December 2026",
+          "list": [
+            "Wirl appears on Linux desktops that use Wayland.",
+            "A silent uninstall on Windows 11 finishes while Filewirl is open.",
+            "Compress in Wirl on the Mac accepts ordinary phone photos.",
+            "Studio's Home page rests when nothing is happening."
+          ],
+          "links": [
+            [
+              "Release 1.1.1 on GitHub",
+              "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v1.1.1"
+            ]
+          ]
+        },
+        {
           "heading": "Version 1.1.0, 29 December 2026",
           "list": [
             "PDF tools show every page of a document, with zoom and thumbnails.",

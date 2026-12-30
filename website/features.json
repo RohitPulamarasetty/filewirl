@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "availability": "Every tool listed here is in Filewirl 1.1.0 for macOS, Windows and Linux. Tools that depend on the system, such as HEIC and MP4, say so.",
+  "availability": "Every tool listed here is in Filewirl 1.1.1 for macOS, Windows and Linux. Tools that depend on the system, such as HEIC and MP4, say so.",
   "statuses": {
-    "source": "In 1.1.0",
-    "upcoming": "Coming in 1.1.0"
+    "source": "In 1.1.1",
+    "upcoming": "Coming in 1.1.1"
   },
   "categories": [
     {
