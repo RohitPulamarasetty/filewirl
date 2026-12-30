@@ -204,7 +204,8 @@ pub(crate) fn read_docx(bytes: Vec<u8>) -> Result<Doc, Error> {
     let lists = docx_style_lists(&mut pkg)?;
     let doc_xml = parse(&xml)?;
     let mut doc = Doc {
-        title: core_title(&mut pkg)?,
+        // A damaged title is no reason to refuse the document.
+        title: core_title(&mut pkg).unwrap_or_default(),
         ..Doc::default()
     };
     let Some(body) = doc_xml
@@ -223,10 +224,17 @@ pub(crate) fn read_docx(bytes: Vec<u8>) -> Result<Doc, Error> {
         if !part.ends_with(".xml") || !(header || part == "comments.xml") {
             continue;
         }
-        let Some(xml) = pkg.text(&name)? else {
+        // These are only named in the result, so damage in one must not refuse
+        // the document.
+        let xml = pkg.text(&name).ok().flatten().unwrap_or_default();
+        let Ok(parsed) = parse(&xml) else {
+            doc.left_out.insert(if header {
+                super::doc::LeftOut::Headers
+            } else {
+                super::doc::LeftOut::Comments
+            });
             continue;
         };
-        let parsed = parse(&xml)?;
         if header {
             for p in parsed.descendants().filter(|n| n.tag_name().name() == "p") {
                 doc.header(&docx_text(p, &HashMap::new()));
@@ -777,7 +785,7 @@ pub(crate) fn read_odt(bytes: Vec<u8>) -> Result<Doc, Error> {
         }
     }
     let mut doc = Doc {
-        title: odf_title(&mut pkg)?,
+        title: odf_title(&mut pkg).unwrap_or_default(),
         ..Doc::default()
     };
     if let Some(text) = doc_xml.descendants().find(|n| {
@@ -1081,7 +1089,8 @@ pub(crate) fn read_pptx(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
         })
         .collect();
     let mut doc = Doc {
-        title: core_title(&mut pkg)?,
+        // A damaged title is no reason to refuse the document.
+        title: core_title(&mut pkg).unwrap_or_default(),
         ..Doc::default()
     };
     for (index, slide) in slides.iter().enumerate() {
@@ -1270,7 +1279,7 @@ pub(crate) fn read_odp(bytes: Vec<u8>, notes: bool) -> Result<Doc, Error> {
     let mut lists = HashMap::new();
     odf_lists(&x, &mut lists);
     let mut doc = Doc {
-        title: odf_title(&mut pkg)?,
+        title: odf_title(&mut pkg).unwrap_or_default(),
         ..Doc::default()
     };
     for (index, page) in x
@@ -2408,6 +2417,9 @@ mod tests {
         let comment = format!("<w:comment>{}</w:comment>", text("Why?"));
         assert_eq!(read("word/comments.xml", &comment), [Comments]);
         assert_eq!(read("word/comments.xml", ""), []);
+        // Damage in one of these, or in the title, still gives the text.
+        assert_eq!(read("word/header1.xml", "<w:p"), [Headers]);
+        assert_eq!(read("docProps/core.xml", "<w:p"), []);
         let odt = package(&[
             (
                 "content.xml",
