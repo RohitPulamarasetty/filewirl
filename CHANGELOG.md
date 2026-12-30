@@ -6,7 +6,24 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 The published release is 1.2.0.
 
+### Added
+- Print pictures (CMYK JPEG and TIFF), grey and table colour profiles, 16-bit and palette TIFFs, and HDR pictures open in every image tool. Colours are converted to what a screen shows.
+- When a file holds several pages or moves and a tool uses only the first, the result says so. PDF notes also reach Wirl.
+
+### Changed
+- Pictures can have up to 268 million pixels and 65,535 pixels on a side. It was 150 million and 30,000, which refused some photos of 3 MB and less.
+- GIFs can have up to 65,535 frames. It was 200.
+- PDF pages can be saved as pictures of up to 200 million pixels, enough for an A0 poster at 300 ppi, and all pages of a PDF at once.
+- A picture of any size and format the image tools read can be placed in a PDF. A very long one is made to fit.
+- A selection can hold 10,000 files instead of 1,000, and Verify a file takes as many instead of 100.
+- A file is read by its contents, so a picture with the wrong extension opens.
+- SVGs with embedded pictures, a doctype, links or repeated names are drawn. Scripts never run and nothing outside the file is loaded.
+
 ### Fixed
+- Pictures with a colour profile were refused by several tools and formats.
+- A GIF with a frame partly outside its canvas, or without its last byte, was refused.
+- Damaged photo details no longer stop a picture from being converted. They are left out, and the result says so.
+- A job waiting behind another gave up after five minutes. It now waits until the other ends or you cancel it.
 - macOS: when a job finished almost at once, the card with the result stayed at the height of the progress card and its title and close button were cut off. It now grows to fit.
 
 ## [1.2.0] - 2026-12-30

@@ -9,13 +9,13 @@ The published release is 1.2.0.
 Reads JPEG, PNG, WebP, TIFF, BMP, ICO, GIF, SVG, AVIF, JPEG XL, JPEG 2000 and HEIC. Writes JPEG, PNG, WebP, TIFF, BMP, ICO, GIF, AVIF, JPEG XL and HEIC.
 
 - HEIC uses your system's codec; see [platforms](platforms.md).
-- Animated WebP, APNG and AVIF sequences are refused. Animated GIFs have their own tools: Extract GIF frames and Edit a GIF.
-- TIFF files must have one page. An ICO file opens at its largest size.
-- Pictures are processed as 8-bit. HDR and CMYK pictures are refused.
+- Tools for still pictures use the first frame of a moving picture and the first page of a TIFF, and the result says so. Animated GIFs have their own tools: Extract GIF frames and Edit a GIF.
+- An ICO file opens at its largest size.
+- Pictures are processed as 8-bit. HDR pictures are fitted to a standard screen, and print (CMYK) and Lab pictures become sRGB.
 - GIF output has at most 256 colours and no partial transparency. JPEG has no transparency, so you pick a background.
 - JPEG XL is written without loss.
-- SVG pictures can't use scripts, linked files or system fonts.
-- Limits: 1 GiB per file, 150 megapixels, 30,000 pixels on a side.
+- SVG scripts never run, and an SVG that needs other files is refused. Characters missing from the bundled fonts use fonts installed on your computer.
+- Limits: 1 GiB per file, 268 megapixels, 65,535 pixels on a side. An SVG is drawn at up to 100 megapixels, and a GIF's canvas can have 200.
 
 Camera RAW, background removal and upscaling are not supported.
 
