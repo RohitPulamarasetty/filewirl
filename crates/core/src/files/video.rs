@@ -6,7 +6,7 @@ use super::system_video::{
     self, SystemFfmpeg, clean_command, pick_aac, pick_h264, pick_hevc, pick_prores, streams,
     system_ffmpeg,
 };
-use super::video_colour::{Colour, Goal, colour, usual};
+use super::video_colour::{Colour, Goal, Tools, colour, into, label, usual};
 use super::{Context, FileToolCompleted, display_name, stem};
 use crate::system_frames::Span;
 use crate::{Cancellation, Error};
@@ -576,7 +576,24 @@ impl Job {
         colour(
             &header_by(&self.program, &self.reads[index]).unwrap_or_default(),
             goal,
+            self.tools(""),
         )
+    }
+
+    /// As `colour`, for a film `encoder` writes.
+    fn film_colour(&self, index: usize, encoder: &str) -> Colour {
+        colour(
+            &header_by(&self.program, &self.reads[index]).unwrap_or_default(),
+            Goal::Film,
+            self.tools(encoder),
+        )
+    }
+
+    fn tools(&self, encoder: &str) -> Tools {
+        Tools {
+            scale_labels: media_engine().is_some_and(|ours| ours == self.program),
+            encoder_labels: !encoder.ends_with("_mf"),
+        }
     }
 
     pub(crate) fn bundled(engine: PathBuf, inputs: &[&Path]) -> Self {
@@ -1408,11 +1425,7 @@ fn video_args(
 ) -> Result<Vec<String>, Error> {
     let o = ctx.options();
     let encoding = encoder_args(ctx, &job.encoders, to, plan, lines)?;
-    let encoder = encoding
-        .iter()
-        .skip_while(|a| *a != "-c:v")
-        .nth(1)
-        .map_or("", String::as_str);
+    let encoder = encoder_of(&encoding);
     let clock = frame_clock(ctx, job, encoder);
     let mut chain = filters(ctx, plan.height)?;
     if speed(ctx)?.is_some() && o.fps.is_none() && clock.is_empty() {
@@ -1420,7 +1433,9 @@ fn video_args(
         // and the film ends late: 26 for 24 at twice the speed.
         chain.push("fps=source_fps".into());
     }
-    let mut chain = job.colour(0, Goal::Film).around(chain);
+    let colour = job.film_colour(0, encoder);
+    let label = colour.matrix.map_or_else(Vec::new, |m| label(encoder, m));
+    let mut chain = colour.around(chain);
     chain.push(
         match plan.codec {
             Codec::ProRes => "format=yuv422p10le",
@@ -1437,8 +1452,18 @@ fn video_args(
     options.extend(clock);
     options.extend(tempo(ctx)?);
     options.extend(encoding);
+    options.extend(label);
     options.extend(["-f".into(), container(to).into()]);
     Ok(options)
+}
+
+/// The video encoder named in a list of arguments.
+fn encoder_of(encoding: &[String]) -> &str {
+    encoding
+        .iter()
+        .skip_while(|a| *a != "-c:v")
+        .nth(1)
+        .map_or("", String::as_str)
 }
 
 pub(crate) fn container(to: &str) -> &'static str {
@@ -1750,12 +1775,9 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     let mut pads = String::new();
     // Films with different colours are joined in one kind.
     let one = if apple.is_some() {
-        "scale=out_color_matrix=bt709:out_range=pc,format=yuvj420p".to_string()
+        into("bt709", "pc", job.tools("")) + ",format=yuvj420p"
     } else {
-        format!(
-            "scale=out_color_matrix={}:out_range=tv,format=yuv420p",
-            usual(width, height)
-        )
+        into(usual(width, height), "tv", job.tools("")) + ",format=yuv420p"
     };
     for i in 0..inputs.len() {
         let before = job
@@ -1802,7 +1824,10 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
             .map(String::from),
         );
     } else {
-        options.extend(encoder_args(ctx, &job.encoders, &to, &plan, height)?);
+        let encoding = encoder_args(ctx, &job.encoders, &to, &plan, height)?;
+        let label = label(encoder_of(&encoding), usual(width, height));
+        options.extend(encoding);
+        options.extend(label);
         options.extend(["-f".into(), container(&to).into()]);
     }
     let sources: Vec<(Vec<String>, &Path)> = job

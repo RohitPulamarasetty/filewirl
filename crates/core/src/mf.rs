@@ -428,6 +428,8 @@ pub(crate) struct VideoReader {
     pub matrix: &'static str,
     /// Whether brightness uses the whole 0–255 range, as some phones record.
     pub full_range: bool,
+    /// Whether Windows said which range it is.
+    pub range_known: bool,
     span: Span,
     stride: usize,
     /// Rows in the first plane, padding included: the colour plane follows.
@@ -535,6 +537,7 @@ impl VideoReader {
                 layout,
                 matrix,
                 full_range,
+                range_known: told(&MF_MT_VIDEO_NOMINAL_RANGE).is_some_and(|n| n != 0),
                 span,
                 stride,
                 rows,

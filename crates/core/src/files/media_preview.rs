@@ -2,7 +2,7 @@
 //! one still picture (for video the window can't play) and a small waveform.
 //! Nothing is written next to the file.
 use super::media::{engine_command, waveform};
-use super::video_colour::{Goal, colour};
+use super::video_colour::{Goal, Tools, colour};
 use super::{FileFamily, inspect_file, video};
 use crate::system_frames::Span;
 use crate::{Cancellation, Error};
@@ -95,7 +95,7 @@ fn still(path: &Path, at: f64, cancel: &Cancellation) -> Result<Option<String>, 
         // Without a system decoder, an FFmpeg the person installed makes the still.
         if !super::system_video::system_decodes(&codec) {
             return match super::system_video::system_ffmpeg().filter(|f| f.can_decode(&codec)) {
-                Some(ffmpeg) => picture(ffmpeg.command(), path, at, &text, cancel),
+                Some(ffmpeg) => picture(ffmpeg.command(), false, path, at, &text, cancel),
                 None => Ok(None),
             };
         }
@@ -111,21 +111,27 @@ fn still(path: &Path, at: f64, cancel: &Cancellation) -> Result<Option<String>, 
         }
     }
     let Some(copy) = decoded else {
-        return picture(command, path, at, &text, cancel);
+        let ours = super::media_engine().is_some();
+        return picture(command, ours, path, at, &text, cancel);
     };
     let text = super::video::header(&copy).unwrap_or_default();
-    picture(command, &copy, 0.0, &text, cancel)
+    picture(command, true, &copy, 0.0, &text, cancel)
 }
 
 /// Runs an FFmpeg-style program that saves the picture at `at` seconds.
 fn picture(
     mut command: std::process::Command,
+    ours: bool,
     path: &Path,
     at: f64,
     header: &str,
     cancel: &Cancellation,
 ) -> Result<Option<String>, Error> {
-    let chain = colour(header, Goal::Jpeg).around(vec![
+    let tools = Tools {
+        scale_labels: ours,
+        encoder_labels: true,
+    };
+    let chain = colour(header, Goal::Jpeg, tools).around(vec![
         "scale=trunc(iw*min(1\\,min(640/iw\\,360/ih))/2)*2:-2".into(),
     ]);
     let output = tempfile::Builder::new()

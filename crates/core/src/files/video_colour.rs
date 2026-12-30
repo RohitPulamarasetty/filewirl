@@ -35,6 +35,18 @@ enum Source {
 pub(crate) struct Colour {
     pub(crate) before: Option<String>,
     pub(crate) after: Option<String>,
+    /// What the pictures were turned into, when that isn't what they came in.
+    pub(crate) matrix: Option<&'static str>,
+}
+
+/// Who runs the filters, and what its encoder can do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Tools {
+    /// The bundled engine's `scale` labels what it makes. Older FFmpeg versions
+    /// people have installed don't, and the bundled engine has no `setparams`.
+    pub(crate) scale_labels: bool,
+    /// Windows' encoders write no colour label and expect limited range.
+    pub(crate) encoder_labels: bool,
 }
 
 /// BT.709 for HD, as players assume for a film without a label.
@@ -87,30 +99,85 @@ fn source(header: &str) -> Source {
     }
 }
 
+fn full_range(header: &str) -> bool {
+    header
+        .lines()
+        .find(|l| l.contains("Video: ") && !l.contains("(attached pic)"))
+        .is_some_and(|l| l.contains("(pc,") || l.contains("(pc)") || l.contains(" yuvj"))
+}
+
+/// Whether the file itself says its brightness uses all 256 steps.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn says_full_range(header: &str) -> bool {
+    full_range(header)
+}
+
+fn parameter(matrix: &str) -> &str {
+    if matrix == "bt601" {
+        "smpte170m"
+    } else {
+        matrix
+    }
+}
+
+/// Turns pictures into `matrix` and labels them.
+pub(crate) fn into(matrix: &str, range: &str, tools: Tools) -> String {
+    let scale = format!("scale=out_color_matrix={matrix}:out_range={range}");
+    if tools.scale_labels {
+        scale
+    } else {
+        let name = parameter(matrix);
+        format!("{scale},setparams=colorspace={name}:range={range}")
+    }
+}
+
 /// How to read the film `header` describes, and hand its pictures on as `goal`
 /// needs them.
-pub(crate) fn colour(header: &str, goal: Goal) -> Colour {
+pub(crate) fn colour(header: &str, goal: Goal, tools: Tools) -> Colour {
     let from = source(header);
     let before = match from {
         // Said once at the start, it holds for every filter after it.
-        Source::Plain(matrix) => Some(format!(
+        Source::Plain(matrix) if tools.scale_labels => Some(format!(
             "scale=in_color_matrix={matrix}:out_color_matrix={matrix}"
         )),
+        Source::Plain(matrix) => Some(format!("setparams=colorspace={}", parameter(matrix))),
         Source::Labelled | Source::Rgb => None,
     };
-    let after = match goal {
-        Goal::Apple => Some("scale=out_color_matrix=bt709:out_range=pc".into()),
-        Goal::Jpeg => Some("scale=out_color_matrix=bt601:out_range=pc".into()),
-        Goal::Film if from == Source::Rgb => {
-            let (width, height) = picture_size(header).unwrap_or((0, 0));
-            Some(format!(
-                "scale=out_color_matrix={}:out_range=tv",
-                usual(width, height)
-            ))
+    let to = match goal {
+        Goal::Apple => Some(("bt709", "pc")),
+        Goal::Jpeg => Some(("bt601", "pc")),
+        // A film that comes with a label an encoder can pass on stays as it is.
+        Goal::Film if from == Source::Labelled && tools.encoder_labels && !full_range(header) => {
+            None
         }
-        Goal::Film | Goal::Rgb => None,
+        Goal::Film => {
+            let (width, height) = picture_size(header).unwrap_or((0, 0));
+            Some((usual(width, height), "tv"))
+        }
+        Goal::Rgb => None,
     };
-    Colour { before, after }
+    Colour {
+        before,
+        after: to.map(|(matrix, range)| into(matrix, range, tools)),
+        matrix: to.map(|(matrix, _)| matrix),
+    }
+}
+
+/// Writes the label into the film for an encoder that doesn't.
+pub(crate) fn label(encoder: &str, matrix: &str) -> Vec<String> {
+    let filter = match encoder {
+        "h264_mf" => "h264_metadata",
+        "hevc_mf" => "hevc_metadata",
+        _ => return Vec::new(),
+    };
+    // The standard's numbers for the colours, the curve and the matrix.
+    let n = if matrix == "bt709" { 1 } else { 6 };
+    vec![
+        "-bsf:v".into(),
+        format!(
+            "{filter}=colour_primaries={n}:transfer_characteristics={n}:matrix_coefficients={n}:video_full_range_flag=0"
+        ),
+    ]
 }
 
 impl Colour {
@@ -132,15 +199,71 @@ mod tests {
         format!("  Stream #0:0: Video: vp9 (Profile 0), {pixels}, {size}, SAR 1:1 DAR 16:9, 24 fps")
     }
 
+    const OURS: Tools = Tools {
+        scale_labels: true,
+        encoder_labels: true,
+    };
+
+    #[test]
+    fn an_encoder_without_labels_gets_limited_range_and_a_label_of_its_own() {
+        let windows = Tools {
+            encoder_labels: false,
+            ..OURS
+        };
+        let made = colour(
+            &film("yuv420p(tv, smpte170m)", "1280x720"),
+            Goal::Film,
+            windows,
+        );
+        assert_eq!(made.matrix, Some("bt709"));
+        assert!(made.after.unwrap().contains("out_range=tv"));
+        assert!(label("h264_mf", "bt709")[1].contains("matrix_coefficients=1:"));
+        assert!(label("hevc_mf", "bt601")[1].contains("matrix_coefficients=6:"));
+        assert!(label("libx264", "bt709").is_empty());
+    }
+
+    #[test]
+    fn an_installed_ffmpeg_is_told_the_label() {
+        let installed = Tools {
+            scale_labels: false,
+            ..OURS
+        };
+        let made = colour(&film("yuv420p", "1280x720"), Goal::Film, installed);
+        assert_eq!(made.before.as_deref(), Some("setparams=colorspace=bt709"));
+        assert!(
+            made.after
+                .unwrap()
+                .ends_with("setparams=colorspace=bt709:range=tv")
+        );
+        let vp8 = "  Stream #0:0: Video: vp8, yuv420p, 1920x1080, 24 fps";
+        let made = colour(vp8, Goal::Jpeg, installed);
+        assert_eq!(
+            made.before.as_deref(),
+            Some("setparams=colorspace=smpte170m")
+        );
+    }
+
+    #[test]
+    fn full_range_becomes_limited_in_a_film() {
+        for pixels in [
+            "yuv420p(pc, bt709)",
+            "none(pc, bt709)",
+            "yuvj420p(pc, bt470bg/unknown/unknown)",
+        ] {
+            let made = colour(&film(pixels, "1280x720"), Goal::Film, OURS);
+            assert!(made.after.unwrap().contains("out_range=tv"), "{pixels}");
+        }
+    }
+
     #[test]
     fn a_label_is_kept_and_a_missing_one_is_worked_out() {
         for labelled in [
             "yuv420p(tv, bt709, progressive)",
-            "yuv420p(pc, bt470bg/unknown/unknown, progressive)",
+            "yuv420p(tv, bt470bg/unknown/unknown, progressive)",
             "yuv420p10le(tv, bt2020nc/bt2020/smpte2084)",
         ] {
             assert_eq!(source(&film(labelled, "1280x720")), Source::Labelled);
-            let kept = colour(&film(labelled, "1280x720"), Goal::Film);
+            let kept = colour(&film(labelled, "1280x720"), Goal::Film, OURS);
             assert_eq!(kept, Colour::default());
         }
         for plain in [
@@ -164,8 +287,8 @@ mod tests {
     fn a_gif_gets_a_matrix_only_when_it_becomes_a_film() {
         let gif = "  Stream #0:0: Video: gif, bgra, 1280x720, 10 fps, 10 tbr, 100 tbn";
         assert_eq!(source(gif), Source::Rgb);
-        assert_eq!(colour(gif, Goal::Rgb), Colour::default());
-        let after = colour(gif, Goal::Film).after.unwrap();
+        assert_eq!(colour(gif, Goal::Rgb, OURS), Colour::default());
+        let after = colour(gif, Goal::Film, OURS).after.unwrap();
         assert!(after.contains("out_color_matrix=bt709"), "{after}");
     }
 
@@ -173,9 +296,9 @@ mod tests {
     fn apple_gets_bt709_and_jpeg_bt601_from_every_film() {
         for pixels in ["yuv420p(tv, smpte170m)", "yuv420p(tv, bt709)", "yuv420p"] {
             let header = film(pixels, "1280x720");
-            let apple = colour(&header, Goal::Apple).around(vec!["hflip".into()]);
+            let apple = colour(&header, Goal::Apple, OURS).around(vec!["hflip".into()]);
             assert!(apple.last().unwrap().contains("bt709"), "{apple:?}");
-            let jpeg = colour(&header, Goal::Jpeg).around(vec!["hflip".into()]);
+            let jpeg = colour(&header, Goal::Jpeg, OURS).around(vec!["hflip".into()]);
             assert!(jpeg.last().unwrap().contains("bt601"), "{jpeg:?}");
         }
     }
