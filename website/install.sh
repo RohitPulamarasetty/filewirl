@@ -21,15 +21,15 @@
 set -eu
 
 # Written by scripts/make-downloads-json.py from the published release.
-VERSION="1.1.1"
-DMG="Filewirl-1.1.1-macos-universal.dmg"
-DMG_SHA256="2c8be27f41620cfcc0476fc8c0ef21cdfe74ed8259915ff68c8a77a2bba01d03"
-DEB="Filewirl.Studio_1.1.1_amd64.deb"
-DEB_SHA256="7947360a4f5c3b719bbf4da71eeea8b9b87a470ae3e0a29091c515002cc9eaa3"
-RPM="Filewirl.Studio-1.1.1-1.x86_64.rpm"
-RPM_SHA256="b91ba8f7d22e71e9cd3b30e566cc1462b8b5d761faa67fe555ba4e1a0d7d5fe5"
-APPIMAGE="Filewirl.Studio_1.1.1_amd64.AppImage"
-APPIMAGE_SHA256="5fcc0c3d89b8e57832514c6fa826ed4456a54e64dd6e80fba53762e76d5172e8"
+VERSION="1.2.0"
+DMG="Filewirl-1.2.0-macos-universal.dmg"
+DMG_SHA256="a650a942b83a6093270b057bf902b0bd75c00d84c693b197c328234115831f01"
+DEB="Filewirl.Studio_1.2.0_amd64.deb"
+DEB_SHA256="cc4e3179fe6179ca64beca5ec912d711e5ef56324f666edfee645667fdf22cf7"
+RPM="Filewirl.Studio-1.2.0-1.x86_64.rpm"
+RPM_SHA256="df4d1a8bbaa5f88424f0dfcd42b458ebaa6d360b93eea37a451815ecf5a0f8e3"
+APPIMAGE="Filewirl.Studio_1.2.0_amd64.AppImage"
+APPIMAGE_SHA256="b28592bac49aba6bc222dad0dac6284de72abbabcb58cf01988896d066ba3c16"
 
 BASE="https://github.com/RohitPulamarasetty/filewirl/releases/download/v${VERSION}"
 PAGE="https://filewirl.app/download"

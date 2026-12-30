@@ -999,6 +999,20 @@
           ]
         },
         {
+          "heading": "Adding files",
+          "list": [
+            "Drop one file, many files or a folder on any page. Files that belong to the open page are added; everything else goes to the tools that open it.",
+            "The bar at the top of each page shows what is chosen. Open it to take one file off, or use Clear and Add.",
+            "A damaged file is left out and named. The others still open."
+          ]
+        },
+        {
+          "heading": "What Filewirl remembers",
+          "paragraphs": [
+            "A tool keeps its settings while you look at another page. When you close Filewirl, it forgets the chosen files, tool settings and passwords. It remembers your theme and other preferences, favourite and recent tools, saved signatures, and History if that is on."
+          ]
+        },
+        {
           "heading": "Tools and formats",
           "paragraphs": [
             "The counts and formats below are generated from the app's own tool registry. The [Features page](/features) lists every tool."
@@ -1151,6 +1165,21 @@
       "lede": "See what changed in each release. The latest version is {version}.",
       "type": "WebPage",
       "sections": [
+        {
+          "heading": "Version 1.2.0, 30 December 2026",
+          "list": [
+            "Every tool keeps its settings while you look at another page.",
+            "Wirl looks the same on macOS, Windows and Linux, and its centre fits long names.",
+            "Every section page shows the chosen files, and dropped files reach the right tools.",
+            "A security update for Linux."
+          ],
+          "links": [
+            [
+              "Release 1.2.0 on GitHub",
+              "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v1.2.0"
+            ]
+          ]
+        },
         {
           "heading": "Version 1.1.1, 30 December 2026",
           "list": [

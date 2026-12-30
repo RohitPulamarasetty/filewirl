@@ -1,7 +1,5 @@
 ## Filewirl 1.2.0
 
-> **Status:** not published.
-
 Version 1.2.0 keeps your settings when you move around the app, gives every system the same Wirl, and brings a security update for Linux. Please update.
 
 ### Changed

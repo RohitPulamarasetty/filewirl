@@ -1,6 +1,6 @@
 # Installation
 
-Download Filewirl 1.1.1 from the [download page](https://filewirl.app/download) or the [releases](https://github.com/RohitPulamarasetty/filewirl/releases).
+Download Filewirl 1.2.0 from the [download page](https://filewirl.app/download) or the [releases](https://github.com/RohitPulamarasetty/filewirl/releases).
 
 | System | Steps |
 | --- | --- |
@@ -25,7 +25,7 @@ These commands download the same package and stop if its checksum is wrong. Runn
 
 <!-- install:macos -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "8169d8872cb324e16ffcd125c250ed6a96fdb79b6095f396845380f338157ed5  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "99f83755a6957fa66cd0dd99dc43b897f3dcf546a448999955e0239ea80dc31b  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -33,7 +33,7 @@ curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "8169d
 
 <!-- install:windows -->
 ```powershell
-$f="$env:TEMP\Filewirl-1.1.1-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.1.1/Filewirl.Studio_1.1.1_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "be5bbfa4a771504f791ed97e8d452a3711faf50e82840193fae90891f60cd63e") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
+$f="$env:TEMP\Filewirl-1.2.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio_1.2.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "4a078f01a376912c9b18dcfcc64b1a04409f3105fbee6ed919cf87c8fac9956a") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
 ```
 <!-- /install -->
 
@@ -41,7 +41,7 @@ $f="$env:TEMP\Filewirl-1.1.1-setup.exe"; curl.exe -fsSL -o $f https://github.com
 
 <!-- install:linux -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "8169d8872cb324e16ffcd125c250ed6a96fdb79b6095f396845380f338157ed5  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "99f83755a6957fa66cd0dd99dc43b897f3dcf546a448999955e0239ea80dc31b  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -71,13 +71,13 @@ Settings and history stay in your user data folder. On macOS they are in these p
 ```
 
 <!-- sizes:start -->
-## Download sizes (1.1.1)
+## Download sizes (1.2.0)
 
 | File | Bytes | MB (1,000,000 B) | MiB (1,048,576 B) |
 | --- | --- | --- | --- |
-| `Filewirl-1.1.1-macos-universal.dmg` | 69,198,336 | 69.2 | 66.0 |
-| `Filewirl.Studio_1.1.1_x64-setup.exe` | 25,036,989 | 25.0 | 23.9 |
-| `Filewirl.Studio_1.1.1_amd64.AppImage` | 113,035,768 | 113.0 | 107.8 |
-| `Filewirl.Studio_1.1.1_amd64.deb` | 37,603,206 | 37.6 | 35.9 |
-| `Filewirl.Studio-1.1.1-1.x86_64.rpm` | 37,601,265 | 37.6 | 35.9 |
+| `Filewirl-1.2.0-macos-universal.dmg` | 69,291,008 | 69.3 | 66.1 |
+| `Filewirl.Studio_1.2.0_x64-setup.exe` | 25,053,858 | 25.1 | 23.9 |
+| `Filewirl.Studio_1.2.0_amd64.AppImage` | 113,056,248 | 113.1 | 107.8 |
+| `Filewirl.Studio_1.2.0_amd64.deb` | 37,623,214 | 37.6 | 35.9 |
+| `Filewirl.Studio-1.2.0-1.x86_64.rpm` | 37,616,612 | 37.6 | 35.9 |
 <!-- /sizes -->

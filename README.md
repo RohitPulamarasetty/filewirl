@@ -38,13 +38,13 @@ Converting a photo or merging two PDFs shouldn't mean handing a private file to 
 
 ## Install
 
-Filewirl 1.1.1 is available for macOS, Windows and Linux.
+Filewirl 1.2.0 is available for macOS, Windows and Linux.
 
 | System | Needs | File |
 | --- | --- | --- |
-| macOS | macOS 13 or later, Apple silicon or Intel | [Universal DMG](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.1.1/Filewirl-1.1.1-macos-universal.dmg) |
-| Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.1.1/Filewirl.Studio_1.1.1_x64-setup.exe) |
-| Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.1.1/Filewirl.Studio_1.1.1_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.1.1/Filewirl.Studio_1.1.1_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.1.1/Filewirl.Studio-1.1.1-1.x86_64.rpm) |
+| macOS | macOS 13 or later, Apple silicon or Intel | [Universal DMG](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl-1.2.0-macos-universal.dmg) |
+| Windows | 64-bit Windows 11 | [Installer](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio_1.2.0_x64-setup.exe) |
+| Linux | 64-bit x86 | [AppImage](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio_1.2.0_amd64.AppImage), [DEB](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio_1.2.0_amd64.deb), [RPM](https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio-1.2.0-1.x86_64.rpm) |
 
 The installers are not notarized by Apple or signed for Windows, so your system asks you to confirm the first launch. [Installation](docs/installation.md) has the steps, and `SHA256SUMS.txt` in each release has the checksums.
 
@@ -57,7 +57,7 @@ macOS:
 
 <!-- install:macos -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "8169d8872cb324e16ffcd125c250ed6a96fdb79b6095f396845380f338157ed5  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "99f83755a6957fa66cd0dd99dc43b897f3dcf546a448999955e0239ea80dc31b  filewirl-install.sh" | shasum -a 256 -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 
@@ -65,7 +65,7 @@ Windows (PowerShell):
 
 <!-- install:windows -->
 ```powershell
-$f="$env:TEMP\Filewirl-1.1.1-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.1.1/Filewirl.Studio_1.1.1_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "be5bbfa4a771504f791ed97e8d452a3711faf50e82840193fae90891f60cd63e") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
+$f="$env:TEMP\Filewirl-1.2.0-setup.exe"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio_1.2.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq "4a078f01a376912c9b18dcfcc64b1a04409f3105fbee6ed919cf87c8fac9956a") { Start-Process $f } else { Write-Error "The download did not match its checksum. Nothing was installed." }
 ```
 <!-- /install -->
 
@@ -73,7 +73,7 @@ Linux (x86-64):
 
 <!-- install:linux -->
 ```bash
-curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "8169d8872cb324e16ffcd125c250ed6a96fdb79b6095f396845380f338157ed5  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
+curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "99f83755a6957fa66cd0dd99dc43b897f3dcf546a448999955e0239ea80dc31b  filewirl-install.sh" | sha256sum -c - && sh filewirl-install.sh
 ```
 <!-- /install -->
 

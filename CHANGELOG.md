@@ -4,7 +4,9 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
-The published release is 1.1.1. Builds of this source are 1.2.0 release candidates until it is published.
+The published release is 1.2.0.
+
+## [1.2.0] - 2026-12-30
 
 ### Changed
 - Every section page shows the chosen files at the top, as Images did: how many there are, a list to look through or take one off, **Clear** and **Add**.
@@ -388,7 +390,8 @@ macOS preview for Apple silicon and Intel.
 
 First macOS preview.
 
-[Unreleased]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.9.0...v1.0.0
