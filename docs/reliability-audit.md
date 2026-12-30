@@ -38,6 +38,8 @@ Severity: Critical loses or exposes data, High stops ordinary work, Medium has a
 | [R28](#r28-text-in-indian-scripts-and-arabic-fell-apart) | Core, CLI | High | All | Fixed |
 | [R29](#r29-parts-of-office-files-left-out-without-a-word) | Documents, sheets | High | All | Fixed |
 | [R30](#r30-old-avi-films-called-damaged-on-a-mac) | Video | Medium | macOS | Fixed |
+| [R31](#r31-videos-changed-colour) | Video | High | All | Fixed |
+| [R32](#r32-a-sound-video-called-damaged-or-never-finished-on-a-mac) | Video | High | macOS | Fixed |
 
 ### R1 The result card is cut off
 
@@ -188,6 +190,23 @@ A plain MPEG-4 film in AVI was refused with "It may be damaged" unless FFmpeg wa
 Apple's decoder reads no MPEG-4 with B-frames, which many DivX and Xvid films use. The message says so and names FFmpeg.
 
 The file check counted any refusal of MPEG-4 as a codec the system lacks, so it passed. On macOS only AV1 may be refused now, and a film with B-frames must get the right message.
+
+### R31 Videos changed colour
+
+54 of 176 combinations of film and tool changed strong colours by about 30 of 255, such as a green of 191 to 160 or 224.
+
+- On a Mac without FFmpeg: every MP4, MOV and M4V that was cropped, turned, flipped, reshaped or joined, or made from WebM, MKV or a GIF. Apple's converter takes the movie Filewirl hands it for BT.709, whatever its label says, and it held BT.601.
+- Everywhere: JPG frames of HD films in BT.709; GIFs, frames and smaller sizes of HD films without a colour label; and HD GIFs saved as WebM.
+
+No step said which colour rules a film came with or left with. One module (`video_colour.rs`) now says both for conversions, joins, splits, frames and previews. A film without a label is read as players read it: BT.709 for HD, BT.601 for the rest.
+
+`scripts/check-video-colours.py` writes 16 films and GIFs with known colours, runs them through the video tools and reads each result by the rules it declares. The largest difference is now 7. It runs on all three systems, with and without FFmpeg.
+
+### R32 A sound video called damaged, or never finished, on a Mac
+
+Apple's decoder sometimes lets go of a good film and gives the same error as for a damaged one. In about 1,150 conversions on GitHub's Macs it happened 28 times, and twice again on the next try, after which Filewirl gave up. It now tries up to five times, further and further apart. A damaged film is still refused in a few seconds.
+
+On one of those Macs the video system stopped answering for every program, and the job waited for ever. A job now ends with a message after a minute without an answer, and Cancel works during that minute.
 
 ## Limits that stay
 
