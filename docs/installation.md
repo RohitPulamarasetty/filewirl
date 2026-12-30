@@ -51,6 +51,10 @@ The macOS and Linux commands run [this script](../website/install.sh). Files dow
 
 Studio tells you when there is a new version. On macOS, Windows and with the AppImage it can install it too. For the DEB and RPM, install the new package. See [updates](updates.md).
 
+## Going back to an older version
+
+The [download page](https://filewirl.app/download#older-versions) lists older full releases. Uninstall Filewirl first, then install the older one. The files you made stay where they are. Fixes and security updates are only made to the newest version, and Studio will offer it again unless you turn updates off in Settings.
+
 ## Uninstalling
 
 - **macOS:** turn off "Start Filewirl when I log in" if you used it, then move the app to the Bin.

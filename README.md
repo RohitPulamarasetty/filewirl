@@ -125,6 +125,10 @@ Most tools take many files at once and show a preview before you save.
 
 **Studio** is the main window. Pick a tool or search for what you want to do, drop your files, check the preview and save.
 
+Drop one file, many files or a folder on any page. Files that belong to the open page are added there, and everything else goes to the tools that open it. The bar at the top shows what is chosen, and lets you add files, take one off or clear them all.
+
+A tool keeps its settings while you look at another page. When you close Filewirl, it forgets the chosen files, the tool settings and any passwords. It remembers your theme and other preferences, favourite and recent tools, the layout of Combine images and Split image, saved signatures and image looks, and History if that is on.
+
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/assets/shots/studio-editor-dark-1600.webp">

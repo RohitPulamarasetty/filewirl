@@ -16,7 +16,7 @@ macOS, the Windows installer and the AppImage. A DEB or RPM belongs to your pack
 
 ## How an update is checked
 
-1. Studio lists the published releases. A stable version follows stable releases; a pre-release follows both. Anything that isn't newer is ignored.
+1. Studio lists the published releases. A stable version follows stable releases; a pre-release follows both. Anything that isn't newer is ignored, so Studio never moves you to an older version by itself.
 2. It reads `latest.json` from that release. If it is missing or invalid, you get a link to the download page instead.
 3. It downloads the package over HTTPS from this repository's releases. Other addresses are refused.
 4. The size has to match, and the minisign signature has to verify against the key built into the app. The signed comment names the version and platform, so a package can't be swapped for an older one or one for another system.
