@@ -26,8 +26,15 @@ for system in SYSTEMS:
         row = re.match(r"\| `([^`]+)` \| (.*?) \| (.*?) \| (.*?) \|$", line)
         if row:
             seen[system][row[1]] = row.groups()[1:]
-    rows = folder / "settings-matrix.json"
-    settings[system] = json.loads(rows.read_text(encoding="utf-8")) if rows.exists() else []
+    # The later files hold the rows that need FFmpeg or libjxl installed.
+    found = {}
+    for name in ["matrix", "ffmpeg", "jxl"]:
+        rows = folder / f"settings-{name}.json"
+        for row in json.loads(rows.read_text(encoding="utf-8")) if rows.exists() else []:
+            key = (row["tool"], row["setting"])
+            if row["status"] != "unverified" or key not in found:
+                found[key] = row
+    settings[system] = list(found.values())
 
 
 def cell(system, tool):
@@ -52,7 +59,9 @@ out.append("")
 for system in SYSTEMS:
     done = sum(cell(system, t["id"]) == "yes" for t in tools)
     rows = settings[system]
-    checked = sum(r["status"] != "unverified" for r in rows)
-    out.append(f"- {SYSTEMS[system]}: {done} of {len(tools)} tools; {checked} of {len(rows)} settings checks passed. The others need a codec or program that system does not have.")
+    passed = sum(r["status"] in ("verified", "verified (new)", "no-effect-fixed") for r in rows)
+    skipped = [r for r in rows if r["status"] == "unverified"]
+    out.append(f"- {SYSTEMS[system]}: {done} of {len(tools)} tools; {passed} of {len(rows)} settings checks passed, {len(rows) - passed - len(skipped)} failed, {len(skipped)} not run.")
+    out += [f"  - Not run: {r['tool']}, {r['setting']} ({r['observed'].splitlines()[0].split(': ')[0]})" for r in skipped]
 (ROOT / "docs/compatibility-matrix.md").write_text("\n".join(out) + "\n", encoding="utf-8")
-print("\n".join(out[-3:]))
+print("\n".join(l for l in out if l.startswith(("- ", "  - "))))
