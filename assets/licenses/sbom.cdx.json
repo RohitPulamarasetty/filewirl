@@ -9508,8 +9508,8 @@
   {
    "type": "library",
    "name": "zbus",
-   "version": "5.19.1",
-   "purl": "pkg:cargo/zbus@5.19.1",
+   "version": "5.19.2",
+   "purl": "pkg:cargo/zbus@5.19.2",
    "licenses": [
     {
      "expression": "MIT"
@@ -9521,8 +9521,8 @@
   {
    "type": "library",
    "name": "zbus",
-   "version": "6.9.0",
-   "purl": "pkg:cargo/zbus@6.9.0",
+   "version": "6.10.0",
+   "purl": "pkg:cargo/zbus@6.10.0",
    "licenses": [
     {
      "expression": "MIT"
@@ -9534,8 +9534,8 @@
   {
    "type": "library",
    "name": "zbus_macros",
-   "version": "5.19.1",
-   "purl": "pkg:cargo/zbus_macros@5.19.1",
+   "version": "5.19.2",
+   "purl": "pkg:cargo/zbus_macros@5.19.2",
    "licenses": [
     {
      "expression": "MIT"
@@ -9547,8 +9547,8 @@
   {
    "type": "library",
    "name": "zbus_macros",
-   "version": "6.9.0",
-   "purl": "pkg:cargo/zbus_macros@6.9.0",
+   "version": "6.11.0",
+   "purl": "pkg:cargo/zbus_macros@6.11.0",
    "licenses": [
     {
      "expression": "MIT"
@@ -9573,8 +9573,8 @@
   {
    "type": "library",
    "name": "zbus_utils",
-   "version": "6.2.0",
-   "purl": "pkg:cargo/zbus_utils@6.2.0",
+   "version": "6.2.1",
+   "purl": "pkg:cargo/zbus_utils@6.2.1",
    "licenses": [
     {
      "expression": "MIT"
@@ -9793,6 +9793,19 @@
   },
   {
    "type": "library",
+   "name": "zocket",
+   "version": "0.3.0",
+   "purl": "pkg:cargo/zocket@0.3.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [],
+   "scope": "required"
+  },
+  {
+   "type": "library",
    "name": "zopfli",
    "version": "0.8.4",
    "purl": "pkg:cargo/zopfli@0.8.4",
@@ -9807,8 +9820,8 @@
   {
    "type": "library",
    "name": "zruntime",
-   "version": "0.2.5",
-   "purl": "pkg:cargo/zruntime@0.2.5",
+   "version": "0.3.1",
+   "purl": "pkg:cargo/zruntime@0.3.1",
    "licenses": [
     {
      "expression": "MIT"
@@ -9859,8 +9872,8 @@
   {
    "type": "library",
    "name": "zvariant",
-   "version": "5.15.1",
-   "purl": "pkg:cargo/zvariant@5.15.1",
+   "version": "5.15.2",
+   "purl": "pkg:cargo/zvariant@5.15.2",
    "licenses": [
     {
      "expression": "MIT"
@@ -9885,8 +9898,8 @@
   {
    "type": "library",
    "name": "zvariant_utils",
-   "version": "4.2.0",
-   "purl": "pkg:cargo/zvariant_utils@4.2.0",
+   "version": "4.2.1",
+   "purl": "pkg:cargo/zvariant_utils@4.2.1",
    "licenses": [
     {
      "expression": "MIT"

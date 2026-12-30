@@ -6,6 +6,9 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 The published release is 1.1.1.
 
+### Security
+- Linux: `zbus` and `zvariant` are updated. Another program on the same computer could cut Filewirl off from D-Bus or make it use a lot of memory (RUSTSEC-2026-0740 and 0741).
+
 ## [1.1.1] - 2026-12-30
 
 ### Fixed

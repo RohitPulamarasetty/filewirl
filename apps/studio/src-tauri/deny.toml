@@ -57,9 +57,10 @@ deny = [
   { crate = "native-tls" },
   { crate = "rustls" },
   { crate = "h2" },
-  # One message can cut these off from D-Bus (RUSTSEC-2026-0724).
-  { crate = "zbus:<5.19.1" },
-  { crate = "zbus:>=6, <6.9.0" },
+  # One message can cut these off from D-Bus (RUSTSEC-2026-0724, 0740 and 0741).
+  { crate = "zbus:<5.19.2" },
+  { crate = "zbus:>=6, <6.10.0" },
+  { crate = "zvariant:<5.15.2" },
 ]
 
 [sources]
