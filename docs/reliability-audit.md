@@ -119,6 +119,7 @@ These protect memory or stop files made to do harm: 1 GiB for one picture or PDF
 | macOS app tests | Wirl, the result card, gestures, settings | 397 passed |
 | Studio tests | | Linux 139, Windows 118 passed. 2 ignored in that run: one needs the files of a published release; the other ran every Wirl action and now runs in Desktop packages and Studio |
 | Studio interface | 56 groups of checks in Chromium and WebKit, and every tool screen at four window sizes | All passed |
+| `scripts/check-studio.py` on the built macOS app | Studio's own window, preview, tools, cancelling and closing, through the real engine | All passed. A 2.6 MB photo of 168 million pixels converts; 1.2.0 made nothing |
 | Wirl drag | Two versions of Windows, and Dolphin, Nautilus, Thunar and PCManFM on Ubuntu 22.04 and 24.04 | All passed |
 | Built macOS app | One conversion started through Wirl, five times, with the card's window measured from outside | The card grew to fit each time. The computer was too busy to finish a job within 0.2 seconds, so that moment is covered by the app tests only |
 

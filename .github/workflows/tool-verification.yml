@@ -17,6 +17,9 @@ on:
       - "scripts/test-tool-limits.py"
       - "scripts/fuzz-inputs.py"
       - "scripts/check-picture-variants.py"
+      - "scripts/check-picture-sizes.py"
+      - "scripts/check-batches.py"
+      - "scripts/check-large-files.py"
       - "scripts/check-file-variants.py"
       - "scripts/test-free-space.py"
       - "scripts/test-heic-system.py"
@@ -124,6 +127,12 @@ jobs:
         run: '"$PY" scripts/check-picture-variants.py "$ENGINE" --jobs 3'
       - name: Every other kind of file, as other programs write it
         run: '"$PY" scripts/check-file-variants.py "$ENGINE" --jobs 3'
+      - name: Pictures of 268 megapixels and the longest sides, in every tool
+        run: '"$PY" scripts/check-picture-sizes.py "$ENGINE"'
+      - name: Batches of up to 1,000 files, with broken ones among them
+        run: '"$PY" scripts/check-batches.py "$ENGINE"'
+      - name: A file over 4 GB and 70,000 small ones
+        run: TMPDIR="$RUNNER_TEMP" "$PY" scripts/check-large-files.py "$ENGINE"
       - name: Every setting, default against a different value
         run: '"$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --require-media --json "$RUNNER_TEMP/settings-matrix.json"'
       - name: That test notices every setting that stops working (Linux)
