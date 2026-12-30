@@ -525,6 +525,21 @@ for wait in [0.0, 0.05, 0.15] {
   check(abs(card.frame.maxY - top) < 1, "The card keeps its top edge")
   card.close()
 }
+// A display that goes away must not take a card with it: errors stay until closed.
+do {
+  let card = FeedbackPanel()
+  card.finished(FeedbackOutcome(results: [], failures: ["a.pdf: damaged"]))
+  runLoop(for: 0.4)
+  let seen = { NSScreen.screens.contains { $0.visibleFrame.contains(card.frame) } }
+  let first = card.frame
+  NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+  check(card.frame == first, "A card that is still in view stays where it is")
+  card.setFrame(card.frame.offsetBy(dx: 90_000, dy: 0), display: false)
+  NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+  runLoop(for: 0.1)
+  check(seen(), "A card left outside every display comes back")
+  card.close()
+}
 // Studio-only PDF actions follow the shared rules.
 let onePDF = PdfInfo(pages: 3, bytes: 10)
 let lockedPDF = PdfInfo(pages: 0, bytes: 10, locked: true)

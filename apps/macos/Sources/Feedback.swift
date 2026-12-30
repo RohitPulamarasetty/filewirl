@@ -420,8 +420,20 @@ final class FeedbackPanel: NSPanel {
     })
   }
 
-  /// macOS may move the card when a display is added, removed or resized.
-  @objc private func displaysChanged() { resting = nil }
+  /// macOS may move the card when a display is added, removed or resized. One
+  /// left outside every display is brought back, since an error stays until closed.
+  @objc private func displaysChanged() {
+    resting = nil
+    guard isVisible, !dismissing,
+      !NSScreen.screens.contains(where: { $0.visibleFrame.contains(frame) })
+    else { return }
+    let back = targetFrame()
+    resting = back
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = 0
+      animator().setFrame(back, display: true)
+    }
+  }
 
   private func refreshAppearance() {
     headline.textColor = .labelColor
