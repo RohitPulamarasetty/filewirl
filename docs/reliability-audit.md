@@ -37,6 +37,7 @@ Severity: Critical loses or exposes data, High stops ordinary work, Medium has a
 | [R27](#r27-a-slow-first-paint-was-reported-as-a-lost-file) | Tests | Low | Linux | Fixed |
 | [R28](#r28-text-in-indian-scripts-and-arabic-fell-apart) | Core, CLI | High | All | Fixed |
 | [R29](#r29-parts-of-office-files-left-out-without-a-word) | Documents, sheets | High | All | Fixed |
+| [R30](#r30-old-avi-films-called-damaged-on-a-mac) | Video | Medium | macOS | Fixed |
 
 ### R1 The result card is cut off
 
@@ -179,6 +180,14 @@ This covers documents saved as PDF, PDF watermarks, headers, page numbers, form 
 ### R29 Parts of Office files left out without a word
 
 Repro: convert a Word file with a header, a footer and comments, a presentation with a chart, or a workbook with cell comments. The result lacked them and said nothing. Conversions keep the text and structure and never promised these parts, but a result has to say what it lacks. It now names headers and footers (unless they only count pages), comments, charts, SmartArt, embedded objects and, for sheets, pictures. A sheet with one row gives an empty list in JSON when the first row holds the names; the result says that too. In RTF, text boxes were dropped and text deleted with changes tracked came back; both are fixed. The old XLS format is not checked for charts or comments.
+
+### R30 Old AVI films called damaged on a Mac
+
+A plain MPEG-4 film in AVI was refused with "It may be damaged" unless FFmpeg was installed. AVI keeps the film's decoding header in its first picture. Filewirl copies the film to MOV for Apple's decoder, which needs the header in the index, and the media engine was built without the part that moves it there (`extract_extradata`). It has it now.
+
+Apple's decoder reads no MPEG-4 with B-frames, which many DivX and Xvid films use. The message says so and names FFmpeg.
+
+The file check counted any refusal of MPEG-4 as a codec the system lacks, so it passed. On macOS only AV1 may be refused now, and a film with B-frames must get the right message.
 
 ## Limits that stay
 
