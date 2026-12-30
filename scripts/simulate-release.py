@@ -30,6 +30,7 @@ def fake_release(version):
     ]
     url = f"https://github.com/RohitPulamarasetty/filewirl/releases/download/v{version}/"
     return {
+        "tag_name": f"v{version}", "html_url": f"https://github.com/RohitPulamarasetty/filewirl/releases/tag/v{version}",
         "draft": False, "prerelease": False, "published_at": "2026-12-20T12:00:00Z",
         "assets": [{"name": n, "browser_download_url": url + n, "digest": f"sha256:{i + 1:064x}", "size": 30_000_000 + i}
                    for i, n in enumerate(names)],
@@ -65,10 +66,12 @@ def main():
         run("git", *identity, "commit", "-q", "--allow-empty", "-m", "state to publish")
         run("git", "tag", "-f", f"v{version}")
         release = json.dumps(fake_release(version))
+        # The published version becomes the first of the older ones.
+        every = json.dumps([[fake_release(version), fake_release(published)]])
         run(sys.executable, "-c", (
             "import runpy, subprocess, types\n"
             "real = subprocess.run\n"
-            f"subprocess.run = lambda c, **k: types.SimpleNamespace(stdout={release!r}) if c[0] == 'gh' else real(c, **k)\n"
+            f"subprocess.run = lambda c, **k: types.SimpleNamespace(stdout={every!r} if '--paginate' in c else {release!r}) if c[0] == 'gh' else real(c, **k)\n"
             "import sys; sys.argv = ['make-downloads-json.py', " + repr(f"v{version}") + "]\n"
             "runpy.run_path('scripts/make-downloads-json.py', run_name='__main__')\n"
         ))

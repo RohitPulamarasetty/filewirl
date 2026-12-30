@@ -4,7 +4,17 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
-The published release is 1.1.1.
+The published release is 1.1.1. Builds of this source are 1.2.0 release candidates until it is published.
+
+### Changed
+- Wirl looks the same on macOS, Windows and Linux. The wheel on Windows and Linux takes the Mac's look and no longer draws a number under each action; the keys 1 to 6 still choose one.
+- The centre of the Mac's wheel is rebuilt. It keeps the name of what you chose, explains the action under the pointer below it, and measures its lines, so long names and explanations stay inside the circle.
+- History starts with its totals. Files made in the current session appear once, under Today; if History is off, they are listed on their own.
+
+### Fixed
+- Every tool keeps its settings while you look at another page or tool. Opening Settings, History, Home or another tool and coming back reset them in 78 of the 89 tools. Passwords are still forgotten when you leave for another tool.
+- About: scrolling to the end no longer moves the page behind it.
+- A problem reported by an image tool no longer shows on the History page.
 
 ### Security
 - Linux: `zbus` and `zvariant` are updated. Another program on the same computer could cut Filewirl off from D-Bus or make it use a lot of memory (RUSTSEC-2026-0740 and 0741).

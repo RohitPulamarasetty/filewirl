@@ -4,9 +4,12 @@ name: Website release sync
 # commit it. The script refuses drafts and releases missing an installer for any
 # system, so an incomplete release never becomes the download. On failure
 # nothing is committed and the page keeps its last known-good data.
+#
+# A release that is deleted leaves the list of older versions the same way. When
+# it was the newest one, the page goes back to the release that is newest then.
 on:
   release:
-    types: [published]
+    types: [published, deleted]
   workflow_dispatch:
     inputs:
       tag:
@@ -24,8 +27,19 @@ concurrency:
   cancel-in-progress: false
 jobs:
   sync:
+    # A draft or preview that is thrown away was never on the site.
+    if: github.event.action != 'deleted' || (!github.event.release.draft && !github.event.release.prerelease)
     runs-on: ubuntu-latest
     steps:
+      - name: Which release the page describes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          DELETED: ${{ github.event.action == 'deleted' }}
+        run: |
+          if [ "$DELETED" = true ]; then TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName); fi
+          [ -n "$TAG" ]
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.branch || 'main' }}
@@ -36,7 +50,6 @@ jobs:
       - name: Rewrite downloads.json, install.sh and the install commands
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: python3 scripts/make-downloads-json.py "$TAG"
       # Generated pages name the release too; website checks compare them with downloads.json.
       - name: Regenerate the pages that name the release
@@ -59,7 +72,6 @@ jobs:
         id: commit
         env:
           BRANCH: ${{ inputs.branch || 'main' }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           git add website README.md CHANGELOG.md docs assets/screenshots
           # Nothing the regeneration touched may be left out of the commit.
@@ -83,7 +95,6 @@ jobs:
         if: steps.commit.outputs.changed == 'yes' && (inputs.branch || 'main') == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           want="${TAG#v}"
           for i in $(seq 1 40); do

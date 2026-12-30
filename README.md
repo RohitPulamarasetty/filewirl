@@ -137,7 +137,7 @@ Most tools take many files at once and show a preview before you save.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/wirl-dark.png">
-    <img src="assets/screenshots/wirl-light.png" width="320" alt="The Wirl wheel on Windows and Linux, offering WebP, Compress, PNG, Make PDF, Resize and More tools for a photo">
+    <img src="assets/screenshots/wirl-light.png" width="320" alt="The Wirl wheel, offering WebP, Compress, PNG, Make PDF, Resize and More tools for a photo">
   </picture>
 </p>
 

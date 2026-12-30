@@ -147,6 +147,17 @@ const scriptDigest = createHash("sha256").update(installer).digest("hex");
 const listed = JSON.parse(await readFile(resolve(web, "downloads.json"), "utf8")).platforms;
 // Pages that name the current version must match the release the download page lists.
 const current = listed[0].artifacts[0].version;
+// Older versions: full releases only, newest first, each with its own installers for every system it lists.
+{
+  const number = (v) => v.split(".").map(Number), before = (a, b) => { const i = number(a).findIndex((n, k) => n !== number(b)[k]); return i >= 0 && number(a)[i] < number(b)[i]; };
+  let last = current;
+  for (const r of downloads.older) {
+    assert(before(r.version, last), `older versions are out of order at ${r.version}`);
+    last = r.version;
+    for (const [system, files] of Object.entries(r.platforms)) for (const a of files)
+      assert(["macos", "windows", "linux"].includes(system) && a.version === r.version && /^[a-f0-9]{64}$/.test(a.sha256) && a.bytes > 0 && a.url.startsWith(`https://github.com/RohitPulamarasetty/filewirl/releases/download/v${r.version}/`), `older version ${r.version}: ${a.url}`);
+  }
+}
 for (const page of ["index.html", "download.html", "about.html"]) {
   const html = await readFile(resolve(web, page), "utf8");
   assert(html.includes(`"softwareVersion":"${current}"`), `${page} names a different version than downloads.json (${current}); run scripts/make-downloads-json.py <tag>`);
