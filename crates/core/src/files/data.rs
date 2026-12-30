@@ -177,7 +177,13 @@ fn problem_in(text: &str, format: &str) -> Option<DataProblem> {
             }
         }
         _ => {
-            if let Err(e) = roxmltree::Document::parse(text) {
+            let options = roxmltree::ParsingOptions {
+                allow_dtd: true,
+                ..Default::default()
+            };
+            if super::office::check_shape(text).is_ok()
+                && let Err(e) = roxmltree::Document::parse_with_options(text, options)
+            {
                 let pos = e.pos();
                 let message = e
                     .to_string()
@@ -1334,6 +1340,41 @@ mod tests {
         assert_eq!(place("<a>\n  <b></c>\n</a>", "xml").unwrap().0, 2);
         for (text, format) in [("a: 1", "yaml"), ("a = 1", "toml"), ("<a/>", "xml")] {
             assert_eq!(place(text, format), None);
+        }
+    }
+    #[test]
+    fn xml_with_a_document_type_is_read_but_cannot_expand_without_end() {
+        let read = |text: &str| parse(text.as_bytes(), "xml");
+        assert_eq!(
+            read(r#"<!DOCTYPE r [<!ENTITY n "v1">]><r><i>&n;</i></r>"#).unwrap(),
+            serde_json::json!({"r": {"i": "v1"}})
+        );
+        assert_eq!(
+            read(r#"<!DOCTYPE plist PUBLIC "-//A//DTD 1.0//EN" "http://example.invalid/a.dtd"><plist><b>1</b></plist>"#)
+                .unwrap(),
+            serde_json::json!({"plist": {"b": "1"}})
+        );
+        // One long shortcut used many times, shortcuts in shortcuts, a file
+        // from the disk, and elements hidden from the depth check.
+        let long = format!(
+            r#"<!DOCTYPE r [<!ENTITY n "{}">]><r>{}</r>"#,
+            "x".repeat(100_000),
+            "&n;".repeat(100_000)
+        );
+        let laughs = format!(
+            r#"<!DOCTYPE r [<!ENTITY a "{}"><!ENTITY b "{}">]><r>{}</r>"#,
+            "x".repeat(10_000),
+            "&a;".repeat(200),
+            "&b;".repeat(1000)
+        );
+        let file = r#"<!DOCTYPE r [<!ENTITY n SYSTEM "file:///etc/hosts">]><r>&n;</r>"#.to_string();
+        let hidden = format!(
+            r#"<!DOCTYPE r [<!ENTITY n "{}{}">]><r>&n;</r>"#,
+            "<a>".repeat(100_000),
+            "</a>".repeat(100_000)
+        );
+        for text in [long, laughs, file, hidden] {
+            assert!(read(&text).is_err(), "{}", &text[..40]);
         }
     }
     #[test]

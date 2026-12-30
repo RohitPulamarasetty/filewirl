@@ -50,7 +50,8 @@ def png(chunks):
 
 def saved(picture, kind, **options):
     out = io.BytesIO()
-    picture.save(out, kind, **options)
+    # A copy: saving keeps its options on the picture, which other threads share.
+    picture.copy().save(out, kind, **options)
     return out.getvalue()
 
 

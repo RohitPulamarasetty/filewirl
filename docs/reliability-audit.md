@@ -22,10 +22,13 @@ Severity: Critical loses or exposes data, High stops ordinary work, Medium has a
 | [R12](#r12-excels-separator-line-became-a-row) | Tables | Medium | All | Fixed |
 | [R13](#r13-labelled-yaml-refused) | Data | Medium | All | Fixed |
 | [R14](#r14-colour-changes-were-slow-on-large-pictures) | Image engine | Low | All | Fixed |
+| [R15](#r15-only-the-first-part-of-a-gz-file-was-unpacked) | Archives | Critical | All | Fixed |
+| [R16](#r16-xml-with-a-document-type-refused) | Data | Medium | All | Fixed |
+| [R17](#r17-the-result-card-could-stay-out-of-view) | Wirl | Medium | macOS | Fixed |
 
 ### R1 The result card is cut off
 
-A job that ended within 0.2 seconds left its result at the height of the progress card. The entrance animation was still running and put the old frame back after the card had grown. The card now keeps its resting frame, and the later change wins. Test: the card test in `scripts/test-macos.sh`, which fails on the old code (89 points instead of 105). Seen in the app with a Word to PDF job. Not tried with several displays or a display being unplugged.
+A job that ended within 0.2 seconds left its result at the height of the progress card. The entrance animation was still running and put the old frame back after the card had grown. The card now keeps its resting frame, and the later change wins. Test: the card test in `scripts/test-macos.sh`, which fails on the old code (89 points instead of 105). Seen in the app with a Word to PDF job. A card left outside every display comes back; the test moves it there and sends the system's notice. Not tried with a real second display. Windows and Linux are not affected: their window has one fixed size.
 
 ### R2 Small pictures refused as too large
 
@@ -88,6 +91,18 @@ Excel accepts and many programs write `sep=;` as the first line of a CSV. It was
 ### R14 Colour changes were slow on large pictures
 
 Each pixel worked out powers that depend only on 256 possible values. They are worked out once. On a 108 megapixel photo, greyscale went from 18.5 to 5.3 seconds of processor time and exposure with contrast from 14.1 to 8.7. The files are identical, byte for byte.
+
+### R15 Only the first part of a .gz file was unpacked
+
+A gzip file may hold several parts, one after another, which log rotation and parallel packers write. Filewirl stopped after the first and reported success, so the rest of the text was missing from the new file. The archive itself was never changed. `.tar.gz` had the same fault. All parts are read now, and padding after the last is still ignored. Test: `single_gz_files_decompress_beside_the_archive`.
+
+### R16 XML with a document type refused
+
+Any XML with a `<!DOCTYPE` line, such as an Apple property list, "can't be read". It is read now, and Format XML keeps the line. Files it points to are never opened, and shortcuts that would expand to more than 256 MB or that hide elements are refused. Test: `xml_with_a_document_type_is_read_but_cannot_expand_without_end`.
+
+### R17 The result card could stay out of view
+
+An error stays on screen until it is closed. If its display was unplugged, nothing brought the card back. It now moves to a display that is there. The test puts the card outside every display and sends the system's notice; no real second display was used.
 
 ## Limits that stay
 

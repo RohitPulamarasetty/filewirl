@@ -520,7 +520,7 @@ def attempt(item):
         return name, "skipped", str(error)[:200]
     except Exception as error:
         # These depend on the system or an installed FFmpeg, and say so.
-        if "codec_unavailable" in str(error) and any(k in name for k in ["h264", "h265", "mpeg4", "mjpeg", "aac"]):
+        if "codec_unavailable" in str(error) and any(k in name for k in ["av1", "h264", "h265", "mpeg4", "mjpeg", "aac"]):
             return name, "skipped", str(error)[-200:]
         return name, "FAIL", f"{type(error).__name__}: {error}".replace("\n", " ")[:330]
 

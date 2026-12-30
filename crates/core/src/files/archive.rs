@@ -10,11 +10,11 @@
 //! is written into a private staging folder and published as a whole.
 use super::{Context, FileReport, FileToolCompleted, clock, detect_format, display_name, stem};
 use crate::{Cancellation, Error};
-use flate2::{Compression, read::GzDecoder, write::GzEncoder};
+use flate2::{Compression, bufread::GzDecoder, write::GzEncoder};
 use std::{
     collections::HashSet,
     fs::{self, File, OpenOptions},
-    io::{self, BufReader, BufWriter, Read, Seek, Write},
+    io::{self, BufRead, BufReader, BufWriter, Read, Seek, Write},
     path::{Component, Path, PathBuf},
     time::SystemTime,
 };
@@ -33,11 +33,34 @@ pub(crate) const REPACKS: &[&str] = &["zip", "7z", "tar", "tar.gz", "tar.bz2", "
 /// Single compressed files, written back without their extension.
 const SINGLE: &[&str] = &["gz", "bz2", "xz"];
 
+/// Reads every part of a gzip file. Log rotation and parallel packers write
+/// several one after another. Padding after the last part is left alone, as
+/// gzip itself does.
+struct GzParts<R: BufRead>(Option<GzDecoder<R>>);
+
+impl<R: BufRead> Read for GzParts<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        while !buf.is_empty()
+            && let Some(part) = &mut self.0
+        {
+            let read = part.read(buf)?;
+            if read > 0 {
+                return Ok(read);
+            }
+            let mut rest = self.0.take().unwrap().into_inner();
+            if rest.fill_buf()?.first() == Some(&0x1f) {
+                self.0 = Some(GzDecoder::new(rest));
+            }
+        }
+        Ok(0)
+    }
+}
+
 /// A decompressing reader for a TAR variant or a single compressed file.
 fn decoder(format: &str, file: File) -> Box<dyn Read> {
     let file = BufReader::new(file);
     match format {
-        "tar.gz" | "gz" => Box::new(GzDecoder::new(file)),
+        "tar.gz" | "gz" => Box::new(GzParts(Some(GzDecoder::new(file)))),
         "tar.bz2" | "bz2" => Box::new(bzip2::read::MultiBzDecoder::new(file)),
         "tar.xz" | "xz" => Box::new(lzma_rust2::XzReader::new(file, true)),
         _ => Box::new(file),
@@ -69,8 +92,8 @@ fn known_method(method: zip::CompressionMethod) -> Result<(), Error> {
         M::ZSTD | M::ZSTD_DEPRECATED => "Zstandard",
         _ => "a rare method",
     };
-    Err(Error::InvalidInput(format!(
-        "This ZIP is packed with {name}, which Filewirl can't read. Unpack it with the program that made it. Nothing was saved."
+    Err(Error::CodecUnavailable(format!(
+        "This ZIP is packed with {name}, which Filewirl can't read. Unpack it with the program that made it."
     )))
 }
 
@@ -1732,6 +1755,7 @@ pub(crate) fn test(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
                     ""
                 }
             ),
+            Err(Error::CodecUnavailable(why)) => format!("Not checked. {why}"),
             Err(Error::InvalidInput(why)) => format!("Damaged or unreadable. {why}"),
             Err(Error::Io(e))
                 if matches!(
@@ -2320,14 +2344,20 @@ mod tests {
                     FileToolOptions::default(),
                 ));
                 match expected {
-                    None => {
-                        let done = done.unwrap();
-                        if tool == "archive-extract" {
-                            let made = fs::read(done.outputs[0].path.join("a.txt")).unwrap();
-                            assert_eq!(made, b"packed on Windows");
-                        }
+                    Some(name) if tool == "archive-extract" => {
+                        assert!(
+                            matches!(done, Err(Error::CodecUnavailable(m)) if m.contains(name))
+                        );
                     }
-                    Some(name) => assert!(done.unwrap_err().to_string().contains(name)),
+                    Some(_) => {
+                        let found = &done.unwrap().preview[0].1;
+                        assert!(found.starts_with("Not checked."), "{found}");
+                    }
+                    None if tool == "archive-extract" => {
+                        let made = fs::read(done.unwrap().outputs[0].path.join("a.txt")).unwrap();
+                        assert_eq!(made, b"packed on Windows");
+                    }
+                    None => assert!(done.unwrap().preview[0].1.starts_with("No damage")),
                 }
             }
         }
@@ -2373,7 +2403,10 @@ mod tests {
         let path = dir.path().join("notes.txt.gz");
         let mut gz = GzEncoder::new(File::create(&path).unwrap(), Compression::default());
         gz.write_all(b"hello").unwrap();
-        gz.finish().unwrap();
+        // A second part, then the padding some tapes and tools leave.
+        let mut gz = GzEncoder::new(gz.finish().unwrap(), Compression::default());
+        gz.write_all(b" again").unwrap();
+        gz.finish().unwrap().write_all(&[0; 512]).unwrap();
         let out = run(&request(
             "archive-extract",
             vec![path],
@@ -2381,7 +2414,7 @@ mod tests {
         ))
         .unwrap();
         assert!(out.outputs[0].path.ends_with("notes.txt"));
-        assert_eq!(fs::read(&out.outputs[0].path).unwrap(), b"hello");
+        assert_eq!(fs::read(&out.outputs[0].path).unwrap(), b"hello again");
     }
     #[test]
     fn browses_extracts_chosen_entries_and_finds_damage() {

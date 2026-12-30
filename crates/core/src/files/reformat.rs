@@ -133,7 +133,19 @@ pub(crate) fn xml(text: &str, pretty: bool, indent: usize) -> Result<String, Err
         out.push_str("?>");
         out.push_str(newline);
     }
+    // The document type is kept as written, in its place before the root.
+    let mut kind = document_type(text);
     for node in document.root().children() {
+        if let Some(range) = &kind {
+            if range.contains(&node.range().start) {
+                continue;
+            }
+            if range.end <= node.range().start {
+                out.push_str(&text[range.clone()]);
+                out.push_str(newline);
+                kind = None;
+            }
+        }
         if node.is_element() {
             element(text, node, 0, newline, step, &mut out);
         } else if node.is_comment() || node.is_pi() {
@@ -144,6 +156,22 @@ pub(crate) fn xml(text: &str, pretty: bool, indent: usize) -> Result<String, Err
         out.push_str(newline);
     }
     Ok(out)
+}
+
+/// Where `<!DOCTYPE …>` stands.
+fn document_type(text: &str) -> Option<std::ops::Range<usize>> {
+    use xmlparser::Token;
+    let mut start = None;
+    for token in xmlparser::Tokenizer::from(text) {
+        match token.ok()? {
+            Token::EmptyDtd { span, .. } => return Some(span.range()),
+            Token::DtdStart { span, .. } => start = Some(span.start()),
+            Token::DtdEnd { span } => return Some(start?..span.end()),
+            Token::ElementStart { .. } => return None,
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Where the start tag ends: the first `>` outside a quoted attribute.
@@ -258,6 +286,23 @@ mod tests {
             (r#"{"p":0.1000000000000000000001}"#, true),
         ] {
             assert_eq!(has_long_numbers(text), long, "{text}");
+        }
+    }
+    #[test]
+    fn xml_keeps_its_document_type_and_shortcuts() {
+        for kind in [
+            r#"<!DOCTYPE r [<!-- a --><!ENTITY n "v1">]>"#,
+            r#"<!DOCTYPE r SYSTEM "r.dtd">"#,
+        ] {
+            let used = if kind.contains("ENTITY") { "&n;" } else { "v1" };
+            let source =
+                format!("<?xml version=\"1.0\"?><!--b-->{kind}<!--c--><r><i>{used}</i></r>");
+            assert_eq!(
+                xml(&source, true, 2).unwrap(),
+                format!(
+                    "<?xml version=\"1.0\"?>\n<!--b-->\n{kind}\n<!--c-->\n<r>\n  <i>{used}</i>\n</r>\n"
+                )
+            );
         }
     }
     #[test]

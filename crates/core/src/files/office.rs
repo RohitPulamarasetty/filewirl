@@ -67,9 +67,14 @@ impl Package {
 /// deep would otherwise overflow the stack and abort the whole process.
 pub(crate) const MAX_XML_DEPTH: usize = 400;
 
-pub(crate) fn parse(xml: &str) -> Result<Document<'_>, Error> {
-    // Measured before parsing: the parser itself recurses with the nesting.
+/// The most text a document's own shortcuts (`&name;`) may expand to.
+const MAX_XML_EXPANSION: usize = 256 * 1024 * 1024;
+
+/// Refuse XML that would exhaust the stack or memory. This runs before parsing:
+/// the parser itself recurses with the nesting.
+pub(crate) fn check_shape(xml: &str) -> Result<(), Error> {
     let mut open = 0usize;
+    let (mut longest, mut nested) = (0usize, false);
     for token in xmlparser::Tokenizer::from(xml) {
         match token {
             Ok(xmlparser::Token::ElementStart { .. }) => {
@@ -84,13 +89,41 @@ pub(crate) fn parse(xml: &str) -> Result<Document<'_>, Error> {
                 end: xmlparser::ElementEnd::Close(..) | xmlparser::ElementEnd::Empty,
                 ..
             }) => open = open.saturating_sub(1),
+            Ok(xmlparser::Token::EntityDeclaration {
+                definition: xmlparser::EntityDefinition::EntityValue(value),
+                ..
+            }) => {
+                // Its elements would escape the depth check above.
+                if value.contains('<') {
+                    return Err(Error::InvalidInput(
+                        "This document defines shortcuts that hold XML elements, which Filewirl can't read safely.".into(),
+                    ));
+                }
+                longest = longest.max(value.len());
+                nested |= value.contains('&');
+            }
             _ => {}
         }
     }
+    if longest > 0 {
+        // The parser follows at most 255 shortcuts inside another one.
+        let each = longest.saturating_mul(if nested { 256 } else { 1 });
+        if xml.matches('&').count().saturating_mul(each) > MAX_XML_EXPANSION {
+            return Err(Error::InvalidInput(
+                "This document's shortcuts would expand to far more text than it holds.".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn parse(xml: &str) -> Result<Document<'_>, Error> {
+    check_shape(xml)?;
     Document::parse_with_options(
         xml,
         ParsingOptions {
-            allow_dtd: false,
+            // Common in XML from other programs. Files it points to are never read.
+            allow_dtd: true,
             // Far above real documents; a repeated-tag bomb stops here instead
             // of taking gigabytes.
             nodes_limit: 8_000_000,

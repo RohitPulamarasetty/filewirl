@@ -26,10 +26,13 @@ The published release is 1.2.0.
 - Damaged photo details no longer stop a picture from being converted. They are left out, and the result says so.
 - A CSV that starts with Excel's `sep=;` line is read with that separator, and the line is no longer a row of the table.
 - A YAML file with labels such as `!Ref`, common in cloud templates, was refused.
+- Unpacking a `.gz` or `.tar.gz` made of several joined parts, such as rotated logs, kept only the first part and reported success. All parts are unpacked.
+- XML with a `<!DOCTYPE` line, such as an Apple property list, was refused.
 - A ZIP packed with a method Filewirl can't read was called damaged. The message names the method.
 - Colour changes take between a third and two thirds of the time on large pictures.
 - A job waiting behind another gave up after five minutes. It now waits until the other ends or you cancel it.
 - macOS: when a job finished almost at once, the card with the result stayed at the height of the progress card and its title and close button were cut off. It now grows to fit.
+- macOS: that card comes back into view when the display it was on is unplugged.
 
 ## [1.2.0] - 2026-12-30
 
