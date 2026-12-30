@@ -6,6 +6,7 @@ use super::system_video::{
     self, SystemFfmpeg, clean_command, pick_aac, pick_h264, pick_hevc, pick_prores, streams,
     system_ffmpeg,
 };
+use super::video_colour::{Colour, Goal, colour, usual};
 use super::{Context, FileToolCompleted, display_name, stem};
 use crate::system_frames::Span;
 use crate::{Cancellation, Error};
@@ -570,6 +571,14 @@ pub(crate) struct Job {
 }
 
 impl Job {
+    /// The colour steps for the film read in place of input `index`.
+    fn colour(&self, index: usize, goal: Goal) -> Colour {
+        colour(
+            &header_by(&self.program, &self.reads[index]).unwrap_or_default(),
+            goal,
+        )
+    }
+
     pub(crate) fn bundled(engine: PathBuf, inputs: &[&Path]) -> Self {
         let encoders = engine_encoders(&engine);
         Self {
@@ -1102,6 +1111,7 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> 
                     None => chain.insert(0, "fps=12".into()),
                 }
             }
+            let chain = job.colour(0, Goal::Rgb).around(chain);
             options.extend([
                 "-an".into(),
                 "-filter_complex".into(),
@@ -1332,6 +1342,7 @@ pub(crate) fn movie_for_apple(
     // MKV and AVI often don't say what shape their pixels are. The movie must:
     // on macOS 15 Apple's converter leaves the picture out when it doesn't.
     chain.push("setsar=r='if(sar,sar,1)':max=65535".into());
+    let mut chain = job.colour(0, Goal::Apple).around(chain);
     chain.push("format=yuvj420p".into());
     let (before, mut options) = if speed(ctx)?.is_some() {
         (trim_args(ctx, &job), Vec::new())
@@ -1409,6 +1420,7 @@ fn video_args(
         // and the film ends late: 26 for 24 at twice the speed.
         chain.push("fps=source_fps".into());
     }
+    let mut chain = job.colour(0, Goal::Film).around(chain);
     chain.push(
         match plan.codec {
             Codec::ProRes => "format=yuv422p10le",
@@ -1736,9 +1748,22 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     }
     let mut graph = String::new();
     let mut pads = String::new();
+    // Films with different colours are joined in one kind.
+    let one = if apple.is_some() {
+        "scale=out_color_matrix=bt709:out_range=pc,format=yuvj420p".to_string()
+    } else {
+        format!(
+            "scale=out_color_matrix={}:out_range=tv,format=yuv420p",
+            usual(width, height)
+        )
+    };
     for i in 0..inputs.len() {
+        let before = job
+            .colour(i, Goal::Rgb)
+            .before
+            .map_or(String::new(), |b| b + ",");
         graph.push_str(&format!(
-            "[{i}:v:0]scale=trunc(iw*sar/2)*2:ih,scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p[v{i}];"
+            "[{i}:v:0]{before}scale=trunc(iw*sar/2)*2:ih,scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},{one}[v{i}];"
         ));
         pads.push_str(&format!("[v{i}]"));
         if sound {
@@ -1932,6 +1957,8 @@ pub(crate) fn frames(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
         let read = job.reads[0].clone();
         let mut chain = filters(ctx, height)?;
         chain.insert(0, SQUARE_PIXELS.into());
+        let goal = if to == "jpg" { Goal::Jpeg } else { Goal::Rgb };
+        let mut chain = job.colour(0, goal).around(chain);
         let (seconds, _) = source(input);
         check_start(ctx, input, seconds)?;
         let mut options = trim_args(ctx, &job);
@@ -2001,11 +2028,17 @@ pub(crate) fn describe(path: &Path) -> Option<Vec<(String, String)>> {
 
 /// The engine's description of a file's container and streams.
 pub(crate) fn header(path: &Path) -> Option<String> {
+    let program = media_engine().or_else(|| system_ffmpeg().map(|f| f.path.clone()))?;
+    header_by(&program, path)
+}
+
+/// What `program` itself says of the file. An FFmpeg with more decoders than
+/// the bundled engine also reads labels inside the picture.
+fn header_by(program: &Path, path: &Path) -> Option<String> {
     use std::io::Read;
     let mut input = std::ffi::OsString::from("file:");
     input.push(path);
-    let program = media_engine().or_else(|| system_ffmpeg().map(|f| f.path.clone()))?;
-    let mut child = clean_command(&program)
+    let mut child = clean_command(program)
         .args([
             "-hide_banner",
             "-nostdin",

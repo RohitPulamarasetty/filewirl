@@ -57,6 +57,7 @@ mod system_video;
 mod utilities;
 pub use system_video::{CodecSupport, media_codecs};
 mod video;
+mod video_colour;
 pub use video::{system_video_outputs_with, video_codecs_with, video_outputs_with};
 mod video_mute;
 

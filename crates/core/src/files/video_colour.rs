@@ -1,0 +1,182 @@
+//! Which colour rules (matrix) a film is read and written with.
+//!
+//! A film stores brightness and two colour differences, and a label names the
+//! matrix that turns them back into red, green and blue. HD uses BT.709 and
+//! smaller films BT.601. Read by the wrong one, a pure green of 191 becomes 160
+//! or 224. FFmpeg takes everything without a label for BT.601, JPEG is always
+//! BT.601, and Apple's converter takes every Motion JPEG movie for BT.709, so
+//! each step here says which matrix it means.
+use super::system_video::{picture_size, streams};
+
+/// Where the pictures go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Goal {
+    /// A film that carries its own label.
+    Film,
+    /// The Motion JPEG movie Apple's converter reads.
+    Apple,
+    /// JPEG pictures.
+    Jpeg,
+    /// GIF or PNG, which hold red, green and blue.
+    Rgb,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Labelled,
+    /// Without a label, with what a player takes it for.
+    Plain(&'static str),
+    /// Red, green and blue already, as in a GIF.
+    Rgb,
+}
+
+/// The filters that go before and after a job's own.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Colour {
+    pub(crate) before: Option<String>,
+    pub(crate) after: Option<String>,
+}
+
+/// BT.709 for HD, as players assume for a film without a label.
+pub(crate) fn usual(width: u32, height: u32) -> &'static str {
+    if width.min(height) >= 720 {
+        "bt709"
+    } else {
+        "bt601"
+    }
+}
+
+fn source(header: &str) -> Source {
+    let Some(line) = header
+        .lines()
+        .find(|l| l.contains("Video: ") && !l.contains("(attached pic)"))
+    else {
+        return Source::Labelled;
+    };
+    // `yuv420p(tv, bt709, progressive)`, `yuv420p(pc, bt470bg/unknown/unknown)`.
+    let labels = line
+        .split('(')
+        .skip(1)
+        .filter_map(|part| part.split(')').next())
+        .flat_map(|part| part.split(", "))
+        .map(|part| part.split('/').next().unwrap_or(part).trim());
+    for label in labels {
+        match label {
+            "gbr" => return Source::Rgb,
+            "bt709" | "bt470bg" | "smpte170m" | "smpte240m" | "fcc" | "bt2020nc" | "bt2020c" => {
+                return Source::Labelled;
+            }
+            _ => {}
+        }
+    }
+    let rgb = ["rgb", "bgr", "gbr", "argb", "abgr", "0rgb", "0bgr", "pal8"];
+    if line
+        .split(", ")
+        .skip(1)
+        .any(|part| rgb.iter().any(|name| part.starts_with(name)))
+    {
+        return Source::Rgb;
+    }
+    match streams(header).video.as_deref() {
+        // Both are BT.601 at every size.
+        Some("vp8" | "mjpeg") => Source::Plain("bt601"),
+        _ => {
+            let (width, height) = picture_size(header).unwrap_or((0, 0));
+            Source::Plain(usual(width, height))
+        }
+    }
+}
+
+/// How to read the film `header` describes, and hand its pictures on as `goal`
+/// needs them.
+pub(crate) fn colour(header: &str, goal: Goal) -> Colour {
+    let from = source(header);
+    let before = match from {
+        // Said once at the start, it holds for every filter after it.
+        Source::Plain(matrix) => Some(format!(
+            "scale=in_color_matrix={matrix}:out_color_matrix={matrix}"
+        )),
+        Source::Labelled | Source::Rgb => None,
+    };
+    let after = match goal {
+        Goal::Apple => Some("scale=out_color_matrix=bt709:out_range=pc".into()),
+        Goal::Jpeg => Some("scale=out_color_matrix=bt601:out_range=pc".into()),
+        Goal::Film if from == Source::Rgb => {
+            let (width, height) = picture_size(header).unwrap_or((0, 0));
+            Some(format!(
+                "scale=out_color_matrix={}:out_range=tv",
+                usual(width, height)
+            ))
+        }
+        Goal::Film | Goal::Rgb => None,
+    };
+    Colour { before, after }
+}
+
+impl Colour {
+    /// `chain` with these steps around it.
+    pub(crate) fn around(self, mut chain: Vec<String>) -> Vec<String> {
+        if let Some(before) = self.before {
+            chain.insert(0, before);
+        }
+        chain.extend(self.after);
+        chain
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn film(pixels: &str, size: &str) -> String {
+        format!("  Stream #0:0: Video: vp9 (Profile 0), {pixels}, {size}, SAR 1:1 DAR 16:9, 24 fps")
+    }
+
+    #[test]
+    fn a_label_is_kept_and_a_missing_one_is_worked_out() {
+        for labelled in [
+            "yuv420p(tv, bt709, progressive)",
+            "yuv420p(pc, bt470bg/unknown/unknown, progressive)",
+            "yuv420p10le(tv, bt2020nc/bt2020/smpte2084)",
+        ] {
+            assert_eq!(source(&film(labelled, "1280x720")), Source::Labelled);
+            let kept = colour(&film(labelled, "1280x720"), Goal::Film);
+            assert_eq!(kept, Colour::default());
+        }
+        for plain in [
+            "yuv420p",
+            "yuv420p(tv, progressive)",
+            "yuv420p(tv, unknown/bt709/bt709)",
+        ] {
+            assert_eq!(source(&film(plain, "1280x720")), Source::Plain("bt709"));
+            assert_eq!(source(&film(plain, "720x1280")), Source::Plain("bt709"));
+            assert_eq!(source(&film(plain, "1024x576")), Source::Plain("bt601"));
+        }
+        // The codec's own tag is no colour label.
+        let phone =
+            "  Stream #0:0[0x1](und): Video: h264 (avc1 / 0x31637661), none, 1920x1080, 24 fps";
+        assert_eq!(source(phone), Source::Plain("bt709"));
+        let vp8 = "  Stream #0:0: Video: vp8, yuv420p(tv, progressive), 1920x1080, 24 fps";
+        assert_eq!(source(vp8), Source::Plain("bt601"));
+    }
+
+    #[test]
+    fn a_gif_gets_a_matrix_only_when_it_becomes_a_film() {
+        let gif = "  Stream #0:0: Video: gif, bgra, 1280x720, 10 fps, 10 tbr, 100 tbn";
+        assert_eq!(source(gif), Source::Rgb);
+        assert_eq!(colour(gif, Goal::Rgb), Colour::default());
+        let after = colour(gif, Goal::Film).after.unwrap();
+        assert!(after.contains("out_color_matrix=bt709"), "{after}");
+    }
+
+    #[test]
+    fn apple_gets_bt709_and_jpeg_bt601_from_every_film() {
+        for pixels in ["yuv420p(tv, smpte170m)", "yuv420p(tv, bt709)", "yuv420p"] {
+            let header = film(pixels, "1280x720");
+            let apple = colour(&header, Goal::Apple).around(vec!["hflip".into()]);
+            assert!(apple.last().unwrap().contains("bt709"), "{apple:?}");
+            let jpeg = colour(&header, Goal::Jpeg).around(vec!["hflip".into()]);
+            assert!(jpeg.last().unwrap().contains("bt601"), "{jpeg:?}");
+        }
+    }
+}

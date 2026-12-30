@@ -21,6 +21,7 @@ on:
       - "scripts/check-batches.py"
       - "scripts/check-large-files.py"
       - "scripts/check-file-variants.py"
+      - "scripts/check-video-colours.py"
       - "scripts/test-free-space.py"
       - "scripts/test-heic-system.py"
       - "scripts/media_audit_lib.py"
@@ -127,6 +128,8 @@ jobs:
         run: '"$PY" scripts/check-picture-variants.py "$ENGINE" --jobs 3'
       - name: Every other kind of file, as other programs write it
         run: '"$PY" scripts/check-file-variants.py "$ENGINE" --jobs 3'
+      - name: The colours of a film, in every video tool
+        run: '"$PY" scripts/check-video-colours.py "$ENGINE" --jobs 4'
       - name: Pictures of 268 megapixels and the longest sides, in every tool
         run: '"$PY" scripts/check-picture-sizes.py "$ENGINE"'
       - name: Batches of up to 1,000 files, with broken ones among them
@@ -226,6 +229,7 @@ jobs:
           fi
           "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --ffmpeg "$ff" --only "FFmpeg" --json "$RUNNER_TEMP/settings-ffmpeg.json"
           PATH="$(dirname "$ff"):$PATH" "$PY" scripts/check-file-variants.py "$ENGINE" --only video --jobs 3
+          PATH="$(dirname "$ff"):$PATH" "$PY" scripts/check-video-colours.py "$ENGINE" --jobs 4
       - name: Rows that need an installed FFmpeg or libjxl (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -234,6 +238,7 @@ jobs:
           "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --ffmpeg "$(command -v ffmpeg)" --only "FFmpeg" --json "$RUNNER_TEMP/settings-ffmpeg.json"
           "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --only "jxl" --json "$RUNNER_TEMP/settings-jxl.json"
           "$PY" scripts/check-file-variants.py "$ENGINE" --only video --jobs 3
+          "$PY" scripts/check-video-colours.py "$ENGINE" --jobs 4
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

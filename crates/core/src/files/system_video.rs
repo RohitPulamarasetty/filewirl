@@ -547,19 +547,38 @@ pub(crate) fn bridge_with_system_decoder(
     span: Span,
     cancel: &Cancellation,
 ) -> Result<tempfile::TempPath, Error> {
-    #[cfg_attr(windows, allow(unused_mut))]
-    let mut made = bridge_once(engine, input, header, span, cancel);
-    // macOS sometimes lets go of a sound file. A damaged one fails again.
+    #[cfg(windows)]
+    let made = bridge_once(engine, input, header, span, cancel);
     #[cfg(target_os = "macos")]
-    if matches!(&made, Err(Error::CodecUnavailable(why)) if why.contains(crate::avf::LET_GO)) {
-        cancel.check()?;
-        made = bridge_once(engine, input, header, span, cancel);
-    }
+    let made = again_if_let_go(cancel, || bridge_once(engine, input, header, span, cancel));
     #[cfg(target_os = "macos")]
     if let Err(Error::CodecUnavailable(why)) = &made
         && let Some(why) = beyond_apple(input, header, why)
     {
         return Err(Error::CodecUnavailable(why));
+    }
+    made
+}
+
+/// macOS sometimes lets go of a sound film, and says the same as for a damaged
+/// one. In 1,150 conversions it happened 28 times and twice again on the next
+/// try, never a third time; it can take seconds. So a few tries, further and
+/// further apart, but no long film more than twice.
+#[cfg(target_os = "macos")]
+fn again_if_let_go<T>(
+    cancel: &Cancellation,
+    mut run: impl FnMut() -> Result<T, Error>,
+) -> Result<T, Error> {
+    let began = std::time::Instant::now();
+    let mut made = run();
+    for (tried, pause) in [0, 250, 500, 1000].into_iter().enumerate() {
+        let let_go = matches!(&made, Err(Error::CodecUnavailable(why) | Error::InvalidInput(why)) if why.contains(crate::avf::LET_GO));
+        if !let_go || (tried > 0 && began.elapsed() > std::time::Duration::from_secs(30)) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(pause));
+        cancel.check()?;
+        made = run();
     }
     made
 }
@@ -656,7 +675,10 @@ fn bridge_once(
         return join_sound(engine, input, audio.as_ref(), cancel);
     }
     #[cfg(target_os = "macos")]
-    let opened = VideoReader::open_when_free(source, span, &go_on);
+    let opened = VideoReader::open(source, span, &mut || go_on()).map_err(|stop| match stop {
+        Stop::Failed(why) => why,
+        Stop::Stopped => "stopped".into(),
+    });
     #[cfg(windows)]
     let opened = VideoReader::open(source, span);
     cancel.check()?;
@@ -1028,37 +1050,37 @@ pub(crate) fn verify_with_system_decoder(path: &Path, cancel: &Cancellation) -> 
         .into_temp_path();
     std::fs::copy(path, &copy)?;
     let path: &Path = &copy;
-    let pictures = || {
-        let mut reader = VideoReader::open(path, Span::default())
-            .map_err(|why| said("opening the picture", why))?;
-        reader
+    let read = || {
+        #[cfg(target_os = "macos")]
+        let opened = VideoReader::open(path, Span::default(), &mut || cancel.check().is_ok())
+            .map_err(fail("opening the picture"));
+        #[cfg(windows)]
+        let opened = VideoReader::open(path, Span::default())
+            .map_err(|why| said("opening the picture", why));
+        let frames = opened?
             .pump(&mut std::io::sink(), &mut || cancel.check().is_ok())
-            .map_err(fail("reading the picture"))
-    };
-    let read = pictures();
-    // As in `bridge_with_system_decoder`: a sound file reads on another try.
-    #[cfg(target_os = "macos")]
-    let read = match read {
-        Err(Error::InvalidInput(why)) if why.contains(crate::avf::LET_GO) => pictures(),
-        other => other,
-    };
-    let frames = read?;
-    if frames == 0 {
-        return Err(said("reading the picture", "no pictures".into()));
-    }
-    if streams(&super::video::header(path).unwrap_or_default())
-        .audio
-        .is_some()
-    {
-        let sound = decode_audio(path, Span::default(), &mut std::io::sink(), &mut || {
-            cancel.check().is_ok()
-        })
-        .map_err(fail("reading the sound"))?;
-        if sound.is_none() {
-            return Err(said("reading the sound", "no sound found".into()));
+            .map_err(fail("reading the picture"))?;
+        if frames == 0 {
+            return Err(said("reading the picture", "no pictures".into()));
         }
-    }
-    Ok(())
+        if streams(&super::video::header(path).unwrap_or_default())
+            .audio
+            .is_some()
+        {
+            let sound = decode_audio(path, Span::default(), &mut std::io::sink(), &mut || {
+                cancel.check().is_ok()
+            })
+            .map_err(fail("reading the sound"))?;
+            if sound.is_none() {
+                return Err(said("reading the sound", "no sound found".into()));
+            }
+        }
+        Ok(())
+    };
+    #[cfg(target_os = "macos")]
+    return again_if_let_go(cancel, read);
+    #[cfg(windows)]
+    read()
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -1319,6 +1341,32 @@ mod tests {
       displaymatrix: rotation of -90.00 degrees
   Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 96 kb/s (default)
 ";
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_film_let_go_of_is_read_again_and_other_failures_are_not() {
+        let go = Cancellation::default();
+        let run = |failures: usize, why: &'static str| {
+            let mut tries = 0;
+            let made = again_if_let_go(&go, || {
+                tries += 1;
+                if tries > failures {
+                    Ok(())
+                } else {
+                    Err(Error::CodecUnavailable(format!("a.mp4: {why}.")))
+                }
+            });
+            (made.is_ok(), tries)
+        };
+        assert_eq!(run(0, crate::avf::LET_GO), (true, 1));
+        assert_eq!(run(2, crate::avf::LET_GO), (true, 3));
+        assert_eq!(run(9, crate::avf::LET_GO), (false, 5));
+        assert_eq!(run(9, "it has no pictures"), (false, 1));
+        go.cancel();
+        let made: Result<(), _> =
+            again_if_let_go(&go, || Err(Error::InvalidInput(crate::avf::LET_GO.into())));
+        assert!(matches!(made, Err(Error::Cancelled)));
+    }
 
     #[cfg(target_os = "macos")]
     #[test]

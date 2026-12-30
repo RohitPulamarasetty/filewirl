@@ -2,6 +2,7 @@
 //! one still picture (for video the window can't play) and a small waveform.
 //! Nothing is written next to the file.
 use super::media::{engine_command, waveform};
+use super::video_colour::{Goal, colour};
 use super::{FileFamily, inspect_file, video};
 use crate::system_frames::Span;
 use crate::{Cancellation, Error};
@@ -94,7 +95,7 @@ fn still(path: &Path, at: f64, cancel: &Cancellation) -> Result<Option<String>, 
         // Without a system decoder, an FFmpeg the person installed makes the still.
         if !super::system_video::system_decodes(&codec) {
             return match super::system_video::system_ffmpeg().filter(|f| f.can_decode(&codec)) {
-                Some(ffmpeg) => picture(ffmpeg.command(), path, at, cancel),
+                Some(ffmpeg) => picture(ffmpeg.command(), path, at, &text, cancel),
                 None => Ok(None),
             };
         }
@@ -109,8 +110,11 @@ fn still(path: &Path, at: f64, cancel: &Cancellation) -> Result<Option<String>, 
             Err(_) => return Ok(None),
         }
     }
-    let (path, at) = decoded.as_deref().map_or((path, at), |copy| (copy, 0.0));
-    picture(command, path, at, cancel)
+    let Some(copy) = decoded else {
+        return picture(command, path, at, &text, cancel);
+    };
+    let text = super::video::header(&copy).unwrap_or_default();
+    picture(command, &copy, 0.0, &text, cancel)
 }
 
 /// Runs an FFmpeg-style program that saves the picture at `at` seconds.
@@ -118,8 +122,12 @@ fn picture(
     mut command: std::process::Command,
     path: &Path,
     at: f64,
+    header: &str,
     cancel: &Cancellation,
 ) -> Result<Option<String>, Error> {
+    let chain = colour(header, Goal::Jpeg).around(vec![
+        "scale=trunc(iw*min(1\\,min(640/iw\\,360/ih))/2)*2:-2".into(),
+    ]);
     let output = tempfile::Builder::new()
         .prefix(&crate::scratch::temporary_prefix("still"))
         .suffix(".jpg")
@@ -137,7 +145,7 @@ fn picture(
         .arg("-i")
         .arg(local(path))
         .args(["-map", "0:v:0", "-frames:v", "1", "-vf"])
-        .arg("scale=trunc(iw*min(1\\,min(640/iw\\,360/ih))/2)*2:-2")
+        .arg(chain.join(","))
         .args(["-c:v", "mjpeg", "-q:v", "6", "-pix_fmt", "yuvj420p"])
         .args(["-update", "1", "-f", "image2"])
         .arg(local(&output))
