@@ -547,14 +547,34 @@ pub(crate) fn bridge_with_system_decoder(
     span: Span,
     cancel: &Cancellation,
 ) -> Result<tempfile::TempPath, Error> {
-    let made = bridge_once(engine, input, header, span, cancel);
+    #[cfg_attr(windows, allow(unused_mut))]
+    let mut made = bridge_once(engine, input, header, span, cancel);
     // macOS sometimes lets go of a sound file. A damaged one fails again.
     #[cfg(target_os = "macos")]
     if matches!(&made, Err(Error::CodecUnavailable(why)) if why.contains(crate::avf::LET_GO)) {
         cancel.check()?;
-        return bridge_once(engine, input, header, span, cancel);
+        made = bridge_once(engine, input, header, span, cancel);
+    }
+    #[cfg(target_os = "macos")]
+    if let Err(Error::CodecUnavailable(why)) = &made
+        && let Some(why) = beyond_apple(input, header, why)
+    {
+        return Err(Error::CodecUnavailable(why));
     }
     made
+}
+
+/// What to say when Apple's MPEG-4 decoder gives up. It reads the simpler kind
+/// only, and calls the rest damaged or gives a number (-8969).
+#[cfg(target_os = "macos")]
+fn beyond_apple(input: &Path, header: &str, why: &str) -> Option<String> {
+    let mpeg4 = streams(header).video.as_deref() == Some("mpeg4");
+    (mpeg4 && (why.contains(crate::avf::LET_GO) || why.contains("-8969"))).then(|| {
+        format!(
+            "{} couldn't be opened: macOS reads only the simpler kind of MPEG-4 video, and many DivX and Xvid films use another. Installing FFmpeg (for example `brew install ffmpeg`) adds a decoder for them.",
+            display_name(input)
+        )
+    })
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -1299,6 +1319,22 @@ mod tests {
       displaymatrix: rotation of -90.00 degrees
   Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 96 kb/s (default)
 ";
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_film_apple_cannot_read_is_not_called_damaged() {
+        let film = Path::new("old.avi");
+        let xvid = "  Stream #0:0: Video: mpeg4 (Advanced Simple Profile) (XVID / 0x44495658), yuv420p, 640x480, 25 fps";
+        for why in [crate::avf::LET_GO, "An unknown error occurred (-8969)"] {
+            let said = beyond_apple(film, xvid, why).unwrap();
+            assert!(
+                said.contains("old.avi") && !said.contains("damaged"),
+                "{said}"
+            );
+            assert_eq!(beyond_apple(film, HEADER, why), None);
+        }
+        assert_eq!(beyond_apple(film, xvid, "every decoder is busy"), None);
+    }
 
     #[test]
     fn reads_codecs_and_the_turn_from_a_header() {

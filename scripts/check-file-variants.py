@@ -511,6 +511,21 @@ for label, (name, *more) in VIDEOS.items():
         expect(abs(count - want) <= 1, f"{count} frames, not {want}")
 
 
+@case("video-mpeg4-b-frames")
+def _():
+    """Many DivX and Xvid films. macOS reads only the simpler kind, and must say so."""
+    source = saved("t.avi", lambda p: video(p, "mpeg4", options={"bf": "2"}))
+    try:
+        made = tool("video-convert", source, "webm")[0]
+    except Exception as error:
+        if sys.platform != "darwin":
+            raise
+        expect("the simpler kind of MPEG-4" in str(error), str(error)[-300:])
+        return
+    with av.open(str(made)) as c:
+        expect(sum(1 for _ in c.decode(video=0)) >= 24, "frames are missing")
+
+
 def attempt(item):
     name, f = item
     try:
@@ -519,8 +534,9 @@ def attempt(item):
     except RuntimeError as error:
         return name, "skipped", str(error)[:200]
     except Exception as error:
-        # These depend on the system or an installed FFmpeg, and say so.
-        if "codec_unavailable" in str(error) and any(k in name for k in ["av1", "h264", "h265", "mpeg4", "mjpeg", "aac"]):
+        # These depend on the system or an installed FFmpeg, and say so. macOS decodes all but AV1.
+        optional = ["av1"] if sys.platform == "darwin" else ["av1", "h264", "h265", "mpeg4", "mjpeg", "aac"]
+        if "codec_unavailable" in str(error) and any(k in name for k in optional):
             return name, "skipped", str(error)[-200:]
         return name, "FAIL", f"{type(error).__name__}: {error}".replace("\n", " ")[:330]
 
