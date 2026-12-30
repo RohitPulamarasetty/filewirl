@@ -6,7 +6,9 @@ use super::system_video::{
     self, SystemFfmpeg, clean_command, pick_aac, pick_h264, pick_hevc, pick_prores, streams,
     system_ffmpeg,
 };
-use super::video_colour::{Colour, Goal, Tools, colour, into, label, usual};
+use super::video_colour::{
+    APPLE_LABEL, Colour, Goal, Tools, colour, for_apple, into, label, usual,
+};
 use super::{Context, FileToolCompleted, display_name, stem};
 use crate::system_frames::Span;
 use crate::{Cancellation, Error};
@@ -1387,6 +1389,7 @@ pub(crate) fn movie_for_apple(
         ]
         .map(String::from),
     );
+    options.extend(APPLE_LABEL.map(String::from));
     encode(
         ctx,
         &job,
@@ -1775,7 +1778,7 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     let mut pads = String::new();
     // Films with different colours are joined in one kind.
     let one = if apple.is_some() {
-        into("bt709", "pc", job.tools("")) + ",format=yuvj420p"
+        for_apple(job.tools("")) + ",format=yuvj420p"
     } else {
         into(usual(width, height), "tv", job.tools("")) + ",format=yuv420p"
     };
@@ -1823,6 +1826,7 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
             ]
             .map(String::from),
         );
+        options.extend(APPLE_LABEL.map(String::from));
     } else {
         let encoding = encoder_args(ctx, &job.encoders, &to, &plan, height)?;
         let label = label(encoder_of(&encoding), usual(width, height));

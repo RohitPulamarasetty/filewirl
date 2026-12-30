@@ -4,7 +4,7 @@
 //! matrix that turns them back into red, green and blue. HD uses BT.709 and
 //! smaller films BT.601. Read by the wrong one, a pure green of 191 becomes 160
 //! or 224. FFmpeg takes everything without a label for BT.601, JPEG is always
-//! BT.601, and Apple's converter takes every Motion JPEG movie for BT.709, so
+//! BT.601, and Apple's converter needs BT.709 with every part of the label, so
 //! each step here says which matrix it means.
 use super::system_video::{picture_size, streams};
 
@@ -131,6 +131,23 @@ pub(crate) fn into(matrix: &str, range: &str, tools: Tools) -> String {
     }
 }
 
+/// The Motion JPEG movie Apple's converter reads. macOS 27 takes one for BT.709
+/// whatever it says. macOS 15 and 26 also convert the colours of one that
+/// doesn't name its primaries and curve, or names others: a cyan's red goes from
+/// 0 to 53. With all three named, every version keeps them. The movie's own label
+/// also needs `APPLE_LABEL`.
+pub(crate) fn for_apple(tools: Tools) -> String {
+    let made = into("bt709", "pc", tools);
+    if tools.scale_labels {
+        // Named the same on both sides, so that only the label changes.
+        made + ":in_primaries=bt709:out_primaries=bt709:in_transfer=bt709:out_transfer=bt709"
+    } else {
+        made + ":color_primaries=bt709:color_trc=bt709"
+    }
+}
+
+pub(crate) const APPLE_LABEL: [&str; 2] = ["-movflags", "+write_colr"];
+
 /// How to read the film `header` describes, and hand its pictures on as `goal`
 /// needs them.
 pub(crate) fn colour(header: &str, goal: Goal, tools: Tools) -> Colour {
@@ -158,7 +175,10 @@ pub(crate) fn colour(header: &str, goal: Goal, tools: Tools) -> Colour {
     };
     Colour {
         before,
-        after: to.map(|(matrix, range)| into(matrix, range, tools)),
+        after: match goal {
+            Goal::Apple => Some(for_apple(tools)),
+            _ => to.map(|(matrix, range)| into(matrix, range, tools)),
+        },
         matrix: to.map(|(matrix, _)| matrix),
     }
 }
@@ -297,7 +317,12 @@ mod tests {
         for pixels in ["yuv420p(tv, smpte170m)", "yuv420p(tv, bt709)", "yuv420p"] {
             let header = film(pixels, "1280x720");
             let apple = colour(&header, Goal::Apple, OURS).around(vec!["hflip".into()]);
-            assert!(apple.last().unwrap().contains("bt709"), "{apple:?}");
+            for part in ["color_matrix", "primaries", "transfer"] {
+                assert!(
+                    apple.last().unwrap().contains(&format!("out_{part}=bt709")),
+                    "{apple:?}"
+                );
+            }
             let jpeg = colour(&header, Goal::Jpeg, OURS).around(vec!["hflip".into()]);
             assert!(jpeg.last().unwrap().contains("bt601"), "{jpeg:?}");
         }
