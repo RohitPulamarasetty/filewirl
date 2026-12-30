@@ -595,7 +595,7 @@ def wirl_handoff():
                 time.sleep(1)
             try:
                 # Numbers follow the visible actions, and the last one is More tools.
-                window.keys(window.js("return [...document.querySelectorAll('.seg .key')].pop().textContent.trim()"))
+                window.keys(window.js("return String(document.querySelectorAll('.seg:not(.empty)').length)"))
             except Exception as problem:
                 # The menu can close on the press, before the release is sent.
                 if "no such window" not in str(problem):

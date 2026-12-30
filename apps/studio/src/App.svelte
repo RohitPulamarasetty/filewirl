@@ -844,7 +844,7 @@
   /** About is a pane beside the navigation, not a modal: the rail stays usable and closes it. */
   function openAbout() {
     if (!aboutDialog) return;
-    if (!aboutDialog.open) aboutDialog.show();
+    if (!aboutDialog.open) { aboutDialog.show(); aboutDialog.scrollTop = 0; }
     aboutOpen = true;
     // On narrow windows the navigation is a drawer over the page: get it out of the way.
     if (matchMedia("(max-width: 850px)").matches) sidebarCollapsed = true;
@@ -2888,30 +2888,11 @@
           <button class="selection-remove" aria-label={`Remove ${file.name} from the selection`} title="Remove from selection (the file stays on your computer)" onclick={()=>removeFile(file.id)} disabled={busy||choosing}>×</button>
         </li>{/each}
       </ul>{/if}
-      {#if !imageWorkspace}{@render imgNotices()}{/if}
+      {#if !imageWorkspace && !activity}{@render imgNotices()}{/if}
       {#if needsTool&&!activity&&suggestedTools.length}<section class="suggested-tools" aria-labelledby="suggested-heading"><h2 id="suggested-heading">Suggested for {files.length === 1 ? "this image" : `these ${files.length} images`}</h2><div class="home-chips">{#each suggestedTools as tool (tool.id)}<button class="recent-chip" disabled={busy||utilityBusy||choosing||checkingTools} onclick={()=>{noteUse(tool.id);activateImageTool(tool.id);}}><OperationIcon kind={tool.icon} size={20} />{tool.title}</button>{/each}</div></section>{/if}
       {#if needsTool&&!activity}<div class="category-intro"><button class="preview-edit" onclick={()=>{remember();openImageTool("all",()=>{});needsTool=false;if(matchMedia('(max-width: 1400px)').matches)sidebarCollapsed=true;}}>Full image editor</button><p>Choose a focused tool below, or combine edits in one workspace.</p></div><ToolCatalog bind:query={imageQuery} category="images" allowed={allowedTools} disabled={busy||utilityBusy||choosing||checkingTools} onselect={activateImageTool}/>
       {:else if activity}
-        {#if results.length}<section class="session" aria-label="Completed files">
-          <h2 class="session-title">This session</h2>
-          {#each results as result}<article>
-              <span class="file-glyph" aria-hidden="true">↗</span>
-              <div>
-                <h2>{result.name}</h2>
-                <p>
-                  {result.width} × {result.height} · {sizes(result.bytes)} · separate
-                  copy
-                </p>
-              </div>
-              <button
-                onclick={() => reveal(result.id)}
-                aria-label={`Show ${result.name} in folder`}
-              >
-                Show in folder
-              </button>
-            </article>{/each}
-        </section>{/if}
-        <HistoryWorkspace version={historyVersion} onrepeat={repeatFromHistory} disabled={busy || utilityBusy || choosing} />
+        <HistoryWorkspace version={historyVersion} onrepeat={repeatFromHistory} disabled={busy || utilityBusy || choosing} session={results} />
       {:else if !files.length}
         <DropStart icon={selectedTool?.icon ?? "convert"} title="Drop images here" label="Choose images" hovering={dropState === "hover"} note={imageInputs(heic.open).join(" · ")}>
           {#snippet actions()}<button class="choose" onclick={() => choose()} disabled={choosing}>{choosing ? "Reading…" : "Choose images"}</button>{/snippet}

@@ -193,14 +193,6 @@ h1 {
   gap: 8px;
 }
 .result-note button,
-.session button {
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  padding: 7px 10px;
-  font-size: 10px;
-  white-space: nowrap;
-}
 fieldset {
   padding: 0;
   margin: 0;
@@ -272,35 +264,6 @@ hr {
   line-height: 1.6;
   padding: 12px 15px;
   margin: 0 30px 16px;
-}
-.session {
-  padding: 0 30px 35px;
-  flex: 1;
-}
-.session article {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 19px 0;
-  border-top: 1px solid var(--line);
-}
-.session article > div {
-  min-width: 0;
-}
-.session h2 {
-  font-size: 13px;
-  letter-spacing: -0.2px;
-  margin: 0 0 6px;
-  overflow-wrap: anywhere;
-}
-.session p {
-  color: var(--muted);
-  font-size: 10px;
-  margin: 0;
-  line-height: 1.7;
-}
-.session article button {
-  margin-left: auto;
 }
 .licenses {
   text-align: left;
@@ -834,12 +797,6 @@ select {
   }
   .empty h2 {
     font-size: 32px;
-  }
-  .session {
-    padding-inline: 16px;
-  }
-  .session article {
-    flex-wrap: wrap;
   }
 }
 @media (pointer: coarse) {
