@@ -687,9 +687,10 @@ fn bridge_once(
     if let Some(size) = picture_size(header) {
         reader.trim_to(size);
     }
-    // Windows passes full-range pictures on as they are, often without a word.
+    // Windows' H.264 decoder hands full-range pictures on as they are, in packed
+    // rows too, whatever it says about them.
     #[cfg(windows)]
-    if !reader.range_known && super::video_colour::says_full_range(header) {
+    if super::video_colour::says_full_range(header) {
         reader.full_range = true;
     }
     // JPEG pictures take up to about 0.4 bytes a pixel, and 4K video is long.
