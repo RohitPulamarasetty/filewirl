@@ -6,6 +6,9 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 The published release is 1.2.0.
 
+### Fixed
+- macOS: when a job finished almost at once, the card with the result stayed at the height of the progress card and its title and close button were cut off. It now grows to fit.
+
 ## [1.2.0] - 2026-12-30
 
 ### Changed
