@@ -32,6 +32,8 @@ The published release is 1.2.0.
 
 ## [1.1.1] - 2026-12-30
 
+No longer offered. Version 1.2.0 has all of its changes.
+
 ### Fixed
 - Studio's Home page kept the processor busy while nothing was happening on computers without a graphics card. Its background no longer moves.
 - On Windows 11, a silent uninstall while Filewirl was open for the first time could stop halfway and leave the app installed.
@@ -391,8 +393,8 @@ macOS preview for Apple silicon and Intel.
 First macOS preview.
 
 [Unreleased]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.2.0...HEAD
-[1.2.0]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.1.1...v1.2.0
-[1.1.1]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.1.0...v1.1.1
+[1.2.0]: https://github.com/RohitPulamarasetty/filewirl/compare/e984d1dbb3b8734e2ee7897827581a5c795b3d2c...v1.2.0
+[1.1.1]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.1.0...e984d1dbb3b8734e2ee7897827581a5c795b3d2c
 [1.1.0]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/RohitPulamarasetty/filewirl/compare/v0.8.0...v0.9.0
