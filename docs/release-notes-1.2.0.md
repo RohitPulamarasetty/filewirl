@@ -17,6 +17,7 @@ Version 1.2.0 keeps your settings when you move around the app, gives every syst
 - **Tools keep their settings.** Opening Settings, History or another tool and coming back reset the settings of most tools. Passwords are still forgotten when you leave for another tool.
 - Verify a file and Extract GIF frames ignored dropped files.
 - One damaged picture no longer stops a whole group from opening.
+- On a Mac, a damaged HEIC photo could hold up a whole batch for good. It is now skipped with a message after a time limit.
 - Scrolling to the end of About no longer moves the page behind it.
 - A problem reported by an image tool no longer shows on the History page.
 
