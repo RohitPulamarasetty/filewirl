@@ -4,7 +4,7 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
-The published release is 1.2.0.
+The published release is 1.2.0. Builds of this source are 1.3.0 release candidates until it is published.
 
 ### Added
 - Print pictures (CMYK JPEG and TIFF), grey and table colour profiles, 16-bit and palette TIFFs, and HDR pictures open in every image tool. Colours are converted to what a screen shows.
@@ -12,7 +12,11 @@ The published release is 1.2.0.
 - ZIP archives packed with Deflate64, which Windows uses for files over 2 GB, LZMA or PPMd can be opened.
 
 ### Changed
-- Pictures can have up to 268 million pixels and 65,535 pixels on a side. It was 150 million and 30,000, which refused some photos of 3 MB and less.
+- How large a picture can be follows the computer's memory: 268 million pixels with 4 GB, 536 million with 8 GB, and more above that, with up to 65,535 pixels on a side. It was 150 million and 30,000 on every computer, which refused some photos of 3 MB and less.
+- PDFs can be up to 1 GB with 4 GB of memory, 2 GB with 8 GB and 4 GB with 16 GB.
+- Archives of any size can be packed. Unpacking stops past 64 GB only when the archive grows to over 1,000 times its own size.
+- Compressing a picture to a chosen size needs at most eight attempts for each picture size instead of about fifty.
+- A large picture saved as ICO from the command line becomes an icon of 16, 32, 48 and 256 pixels. It was refused.
 - GIFs can have up to 65,535 frames. It was 200.
 - PDF pages can be saved as pictures of up to 200 million pixels, enough for an A0 poster at 300 ppi, and all pages of a PDF at once.
 - A picture of any size and format the image tools read can be placed in a PDF. A very long one is made to fit.
@@ -22,6 +26,11 @@ The published release is 1.2.0.
 
 ### Fixed
 - Pictures with a colour profile were refused by several tools and formats.
+- Pictures with a ProPhoto profile, or another given as a plain gamma, came out dull and dark.
+- Images to PDF, PDF pages to pictures, Split an image, GIF frames and documents refused pictures over about 178 million pixels.
+- BigTIFF files were refused, and transparency in CMYK and Lab TIFFs was lost. TIFFs saved with transparency now say so, which some programs need.
+- JPGs longer than 65,500 pixels were written although almost no program opens them. The message names the limit and what to use instead.
+- Converting a document to PDF left out the colour profile of its pictures, so photos from recent phones looked dull.
 - A GIF with a frame partly outside its canvas, or without its last byte, was refused.
 - Damaged photo details no longer stop a picture from being converted. They are left out, and the result says so.
 - A CSV that starts with Excel's `sep=;` line is read with that separator, and the line is no longer a row of the table.

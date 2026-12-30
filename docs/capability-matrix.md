@@ -15,7 +15,7 @@ Reads JPEG, PNG, WebP, TIFF, BMP, ICO, GIF, SVG, AVIF, JPEG XL, JPEG 2000 and HE
 - GIF output has at most 256 colours and no partial transparency. JPEG has no transparency, so you pick a background.
 - JPEG XL is written without loss.
 - SVG scripts never run, and an SVG that needs other files is refused. Characters missing from the bundled fonts use fonts installed on your computer.
-- Limits: 1 GiB per file, 268 megapixels, 65,535 pixels on a side. An SVG is drawn at up to 100 megapixels, and a GIF's canvas can have 200.
+- Limits follow the computer's memory: 268 megapixels and 2 GB per file with 4 GB of memory, 536 megapixels and 4 GB with 8 GB, and more above that. 65,535 pixels on a side. An SVG is drawn at up to 100 megapixels, and a GIF's canvas can have 200.
 
 Camera RAW, background removal and upscaling are not supported.
 
@@ -30,7 +30,7 @@ Merge, organise, split, extract, rotate, crop, resize, compress, sign, fill, red
 - Read text in scans uses your system's recogniser and its languages. It is good with clean print and poor with handwriting. The Linux packages include Tesseract for English; install your distribution's for more languages.
 - Pages per sheet doesn't carry over links, bookmarks or form fields.
 - Repair saves the pages that can still be read. It can't bring back lost data.
-- Limits: 1 GiB per file, 4 GiB per job, 50,000 pages.
+- Limits: 1 GB per file with 4 GB of memory, 2 GB with 8 GB, 4 GB with 16 GB. At least 4 GB per job. 50,000 pages.
 
 Editing existing text, certificate signatures, PDF/A and PDF to Excel are not supported.
 
@@ -74,7 +74,7 @@ Reads MP3, M4A, AAC, WAV, FLAC, OGG, AIFF, CAF, MP4, MOV, M4V, 3GP, MKV, WebM an
 - MP4, MOV and M4A depend on your system. [Media formats](media-formats.md) explains when you need FFmpeg.
 - Subtitles can be converted, extracted and added as tracks in SRT, VTT and ASS. They can't be burned into the picture, and picture subtitles can't be turned into text.
 - Splitting and joining re-encode. Removing sound, adding sound and editing tags don't.
-- An audio or video file can be split into at most 500 parts.
+- An audio or video file can be split into at most 5,000 parts.
 - Windows' AAC encoder starts at 96 kbps, and on older versions ends at 192. Only the bitrates it has are offered. A job that asks for another gets the nearest, and the result says so. In mono every version ends at 192. It writes one or two channels at 44.1 or 48 kHz, so Studio offers those two rates there, and a recording with another rate is saved at the nearer one with a note.
 - HE-AAC is read by macOS, Windows or an installed FFmpeg. Where none can read all of it, the file is refused with the reason: on Linux without FFmpeg, and on a Mac for sound inside MKV or WebM.
 
