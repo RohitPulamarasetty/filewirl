@@ -264,14 +264,21 @@ A limit refuses the job before anything is written, names the number, and leaves
 
 ## Checks
 
+Results of commit `090f255`, where all 86 checks passed. The commits after it change documents only.
+
 | Check | What it covers | Result |
 | --- | --- | --- |
-| `scripts/check-picture-variants.py` | 77 unusual but valid pictures | 1.2.0: 39 of the first 75. Now all 77 on macOS, and all 75 made on Windows and Linux |
-| `scripts/check-file-variants.py` | 274 text, table, data, document, archive, PDF, sound and video files, written by other libraries | None failed. Skipped for a missing codec: 3 on macOS, 3 on Windows, 7 on Linux. Most of these pass once FFmpeg is installed |
+| `scripts/check-picture-variants.py` | Unusual but valid pictures | All passed: 112 on macOS, 110 on Windows and on Linux. 1.2.0 passed 39 of the first 75 |
+| `scripts/check-video-colours.py` | 176 combinations of films with known colours and video tools | All kept their colours on each system. Linux without FFmpeg can make 63 of them |
+| `scripts/check-file-variants.py` | 275 text, table, data, document, archive, PDF, sound and video files, written by other libraries | None failed. Not run for a missing codec: 2 on macOS, 5 on Windows, 8 on Linux. Most of these pass once FFmpeg is installed |
 | `scripts/sweep-all-tools.py --edges` | All 89 tools with odd file names, a second run, a locked folder, damaged input and three files at once | No problems on any system. Windows has no locked folder check |
-| Engine and command line tests | | macOS 615, Linux 608, Windows 596 passed. None failed or skipped |
+| Setting checks | 227 settings, with the result opened by another program | None failed. Passed: 224 on macOS, 213 on Windows and on Linux. The rest belong to another system or need a program that was missing |
+| Tools and formats | Each tool with each format it lists | None failed. Passed: 296 on macOS, 292 on Windows, 265 on Linux. No sample file: 21 on macOS and Windows, 32 on Linux, mostly HEIC for text recognition and old Excel files |
+| Damaged files | Valid files with bytes changed, cut or repeated | 4,260 runs on each system and 63,900 more on Windows. No crash, hang or leftover file |
+| Large input | Sizes, batches of up to 1,000 files, files over 4 GB, archives with 70,000 entries | No problems on any system |
+| Engine and command line tests | | macOS 649, Linux 638, Windows 626 passed. None failed or skipped |
 | macOS app tests | Wirl, the result card, gestures, settings | 397 passed |
-| Studio tests | | Linux 139, Windows 118 passed. 2 ignored in that run: one needs the files of a published release; the other ran every Wirl action and now runs in Desktop packages and Studio |
+| Studio tests | | macOS 142, Linux 140, Windows 119 passed. One is ignored on each: it needs the files of a published release |
 | Studio interface | 56 groups of checks in Chromium and WebKit, and every tool screen at four window sizes | All passed |
 | `scripts/check-studio.py` on the built macOS app | Studio's own window, preview, tools, cancelling and closing, through the real engine | All passed. A 2.6 MB photo of 168 million pixels converts; 1.2.0 made nothing |
 | Wirl drag | Two versions of Windows, and Dolphin, Nautilus, Thunar and PCManFM on Ubuntu 22.04 and 24.04 | All passed |
