@@ -1361,8 +1361,8 @@ pub(crate) fn movie_for_apple(
     // MKV and AVI often don't say what shape their pixels are. The movie must:
     // on macOS 15 Apple's converter leaves the picture out when it doesn't.
     chain.push("setsar=r='if(sar,sar,1)':max=65535".into());
-    let mut chain = job.colour(0, Goal::Apple).around(chain);
-    chain.push("format=yuvj420p".into());
+    let range = super::media::apple_range(ctx, &directory, o.preset.as_deref());
+    let chain = job.colour(0, Goal::Apple(range)).around(chain);
     let (before, mut options) = if speed(ctx)?.is_some() {
         (trim_args(ctx, &job), Vec::new())
     } else {
@@ -1611,7 +1611,7 @@ fn split_with_apple(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> Re
         ctx.step("encoding", i, total);
         let format = super::detect_format(input)?;
         let apple_reads = super::media::VIDEO_READS.contains(&format.as_str());
-        let copy = if apple_reads && !engine_settings {
+        let copy = if apple_reads && !engine_settings && !super::media::is_motion_jpeg(input) {
             None
         } else {
             Some(movie_for_apple(ctx, input)?)
@@ -1778,7 +1778,9 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     let mut pads = String::new();
     // Films with different colours are joined in one kind.
     let one = if apple.is_some() {
-        for_apple(job.tools("")) + ",format=yuvj420p"
+        let directory = std::fs::canonicalize(ctx.directory(&inputs[0])?)?;
+        let range = super::media::apple_range(ctx, &directory, o.preset.as_deref());
+        for_apple(job.tools(""), range)
     } else {
         into(usual(width, height), "tv", job.tools("")) + ",format=yuv420p"
     };

@@ -13,12 +13,19 @@ use super::system_video::{picture_size, streams};
 pub(crate) enum Goal {
     /// A film that carries its own label.
     Film,
-    /// The Motion JPEG movie Apple's converter reads.
-    Apple,
+    /// The Motion JPEG movie Apple's converter reads, in the range it takes.
+    Apple(Range),
     /// JPEG pictures.
     Jpeg,
     /// GIF or PNG, which hold red, green and blue.
     Rgb,
+}
+
+/// How many of the 256 steps of brightness are used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Range {
+    Full,
+    Limited,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,7 +114,7 @@ fn full_range(header: &str) -> bool {
 }
 
 /// Whether the file itself says its brightness uses all 256 steps.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub(crate) fn says_full_range(header: &str) -> bool {
     full_range(header)
 }
@@ -136,13 +143,23 @@ pub(crate) fn into(matrix: &str, range: &str, tools: Tools) -> String {
 /// doesn't name its primaries and curve, or names others: a cyan's red goes from
 /// 0 to 53. With all three named, every version keeps them. The movie's own label
 /// also needs `APPLE_LABEL`.
-pub(crate) fn for_apple(tools: Tools) -> String {
-    let made = into("bt709", "pc", tools);
-    if tools.scale_labels {
+///
+/// JPEG uses all 256 steps. `Limited` puts limited brightness in such a movie, for
+/// a Mac that hands the numbers on as they are (`media::apple_range`).
+pub(crate) fn for_apple(tools: Tools, range: Range) -> String {
+    let limited = range == Range::Limited;
+    let made = into("bt709", if limited { "tv" } else { "pc" }, tools);
+    let made = if tools.scale_labels {
         // Named the same on both sides, so that only the label changes.
         made + ":in_primaries=bt709:out_primaries=bt709:in_transfer=bt709:out_transfer=bt709"
     } else {
         made + ":color_primaries=bt709:color_trc=bt709"
+    };
+    if limited {
+        // Said to be full now, so that the encoder leaves the numbers alone.
+        made + ",format=yuv420p,scale=in_range=pc:out_range=pc,format=yuvj420p"
+    } else {
+        made + ",format=yuvj420p"
     }
 }
 
@@ -161,7 +178,7 @@ pub(crate) fn colour(header: &str, goal: Goal, tools: Tools) -> Colour {
         Source::Labelled | Source::Rgb => None,
     };
     let to = match goal {
-        Goal::Apple => Some(("bt709", "pc")),
+        Goal::Apple(_) => Some(("bt709", "pc")),
         Goal::Jpeg => Some(("bt601", "pc")),
         // A film that comes with a label an encoder can pass on stays as it is.
         Goal::Film if from == Source::Labelled && tools.encoder_labels && !full_range(header) => {
@@ -176,7 +193,7 @@ pub(crate) fn colour(header: &str, goal: Goal, tools: Tools) -> Colour {
     Colour {
         before,
         after: match goal {
-            Goal::Apple => Some(for_apple(tools)),
+            Goal::Apple(range) => Some(for_apple(tools, range)),
             _ => to.map(|(matrix, range)| into(matrix, range, tools)),
         },
         matrix: to.map(|(matrix, _)| matrix),
@@ -313,10 +330,31 @@ mod tests {
     }
 
     #[test]
+    fn limited_brightness_is_put_in_a_jpeg_once() {
+        for tools in [
+            OURS,
+            Tools {
+                scale_labels: false,
+                ..OURS
+            },
+        ] {
+            let full = for_apple(tools, Range::Full);
+            assert!(
+                full.contains("out_range=pc") && !full.contains("tv"),
+                "{full}"
+            );
+            let limited = for_apple(tools, Range::Limited);
+            assert!(limited.contains("out_range=tv"), "{limited}");
+            assert!(limited.contains("in_range=pc:out_range=pc"), "{limited}");
+        }
+    }
+
+    #[test]
     fn apple_gets_bt709_and_jpeg_bt601_from_every_film() {
         for pixels in ["yuv420p(tv, smpte170m)", "yuv420p(tv, bt709)", "yuv420p"] {
             let header = film(pixels, "1280x720");
-            let apple = colour(&header, Goal::Apple, OURS).around(vec!["hflip".into()]);
+            let apple =
+                colour(&header, Goal::Apple(Range::Full), OURS).around(vec!["hflip".into()]);
             for part in ["color_matrix", "primaries", "transfer"] {
                 assert!(
                     apple.last().unwrap().contains(&format!("out_{part}=bt709")),

@@ -8,6 +8,7 @@
 //! `avconvert` re-encodes video with Apple's presets. Both run locally,
 //! write only to a private staging file, and their output is checked before
 //! it is published.
+use super::video_colour::Range;
 use super::{Context, FileReport, FileToolCompleted, detect_format, display_name, stem};
 use crate::{Cancellation, Error};
 use serde::{Deserialize, Serialize};
@@ -1686,6 +1687,66 @@ pub(crate) fn preset(name: Option<&str>, to: &str) -> Result<&'static str, Error
     })
 }
 
+/// Whether a film's pictures are JPEGs.
+pub(crate) fn is_motion_jpeg(input: &Path) -> bool {
+    super::video::header(input)
+        .is_some_and(|text| super::system_video::streams(&text).video.as_deref() == Some("mjpeg"))
+}
+
+/// The brightness a Motion JPEG movie needs before Apple's converter saves it
+/// with `preset`. A decoder should turn a JPEG's full range into the limited one
+/// that most encoders ask for. Intel Macs hand the full range on unchanged, and
+/// the converter saves it as limited: 235 becomes 255. HEVC is saved as full
+/// range there, and is right. So this Mac is asked, with a film of one light grey.
+pub(crate) fn apple_range(ctx: &Context, directory: &Path, preset: Option<&str>) -> Range {
+    #[cfg(target_os = "macos")]
+    {
+        static KNOWN: std::sync::Mutex<Vec<(&str, Range)>> = std::sync::Mutex::new(Vec::new());
+        let Ok(preset) = self::preset(preset, "mov") else {
+            return Range::Full;
+        };
+        let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, range)) = known.iter().find(|(name, _)| *name == preset) {
+            return *range;
+        }
+        let Some(range) = measured_range(ctx, directory, preset) else {
+            return Range::Full;
+        };
+        known.push((preset, range));
+        range
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (ctx, directory, preset);
+        Range::Full
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn measured_range(ctx: &Context, directory: &Path, preset: &str) -> Option<Range> {
+    let film = tempfile::Builder::new()
+        .prefix(".filewirl-")
+        .suffix(".mov")
+        .tempfile_in(directory)
+        .ok()?;
+    // Every pixel is 235 of 255, which is 218 in limited range.
+    std::fs::write(film.path(), include_bytes!("light-grey.mov")).ok()?;
+    let go = &mut || ctx.cancel.check().is_ok();
+    if crate::avf::brightness(film.path(), go)? < 227 {
+        return Some(Range::Full);
+    }
+    if preset.contains("ProRes") {
+        return Some(Range::Limited);
+    }
+    let made = avconvert_range(ctx, film.path(), preset, "mp4", None, None).ok()?;
+    let says = super::video::header(made.path())?;
+    Some(if super::video_colour::says_full_range(&says) {
+        Range::Full
+    } else {
+        Range::Limited
+    })
+}
+
 fn avconvert(
     ctx: &Context,
     input: &Path,
@@ -1902,7 +1963,11 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         || o.mute == Some(true)
         || o.aspect.is_some()
         || o.speed.is_some_and(|s| s != 1.0);
-    let bridge = engine.is_some() && (!system_reads || engine_settings) && !quality_or_bitrate;
+    // Apple's converter shifts the colours of Motion JPEG, which older cameras record.
+    let motion_jpeg = engine.is_some() && ctx.inputs().iter().any(|i| is_motion_jpeg(i));
+    let bridge = engine.is_some()
+        && (!system_reads || engine_settings || motion_jpeg)
+        && !quality_or_bitrate;
     if wants_settings && !bridge {
         return Err(Error::CodecUnavailable(if engine.is_some() {
             // The engine is here; it just has no encoder for this container.
@@ -1926,7 +1991,10 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         ctx.step("encoding", i, total);
         let format = detect_format(input)?;
         let mut copy = None;
-        if !VIDEO_READS.contains(&format.as_str()) || engine_settings {
+        if !VIDEO_READS.contains(&format.as_str())
+            || engine_settings
+            || (bridge && is_motion_jpeg(input))
+        {
             if !bridge {
                 return Err(Error::CodecUnavailable(format!(
                     "{} is {}; the system video engine reads MP4, MOV and M4V.",

@@ -1,0 +1,20 @@
+name: Probe Intel colours
+on: { push: { branches: [probe/intel-1.3.0] } }
+permissions: { contents: write }
+env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+jobs:
+  p:
+    strategy: { fail-fast: false, matrix: { os: [macos-15-intel, macos-26-intel, macos-14, macos-15, macos-26] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: { python-version: "3.12" }
+      - run: python -m pip install -q pillow==12.0.0 av==16.0.1 numpy pypdf==6.16.1 openpyxl==3.1.5 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2 pillow-heif==1.8.1
+      - run: |
+          gh release download v1.3.0 -p '*.dmg'; at=$(hdiutil attach -nobrowse -readonly *.dmg | grep -o '/Volumes/.*')
+          cargo build --release --locked -p filewirl-cli; mkdir e; cp target/release/filewirl e/filewirl-engine; cp "$at/Filewirl.app/Contents/MacOS/filewirl-media" e/
+      - run: python scripts/check-video-colours.py $PWD/e/filewirl-engine --jobs 3
+      - if: always()
+        run: python scripts/test-settings-matrix.py --engine $PWD/e/filewirl-engine --require-media --only "system engine" | tail -20
