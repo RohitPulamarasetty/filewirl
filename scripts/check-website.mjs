@@ -63,7 +63,7 @@ for (const [page, html] of contents) {
   }
 }
 const html = contents.get("index.html");
-assert(html.includes("Everyday file tools."));
+assert(html.includes("All your file tools."));
 assert(html.includes("prepared outputs"));
 assert((await stat(resolve(web, "palette.css"))).isFile());
 assert(html.includes("demo-window") && html.includes("preview-info"));

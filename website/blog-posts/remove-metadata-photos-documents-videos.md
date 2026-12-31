@@ -7,6 +7,7 @@ category: Privacy
 tags: metadata, EXIF, GPS, PDF properties
 published: 2026-12-31
 updated: 2026-12-31
+files: EXIF, CLEAN
 order: 7
 related: local-file-processing-privacy, heic-to-jpg-mac-windows-linux, compress-pdf-offline
 ---

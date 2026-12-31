@@ -7,6 +7,7 @@ category: Guides
 tags: PDF, compression, file size
 published: 2026-12-31
 updated: 2026-12-31
+files: 9 MB, 2 MB
 order: 4
 related: local-file-processing-privacy, small-file-millions-of-pixels, convert-files-offline
 ---

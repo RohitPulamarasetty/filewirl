@@ -7,6 +7,7 @@ category: Guides
 tags: batch processing, image resizing, WebP, JPG
 published: 2026-12-31
 updated: 2026-12-31
+files: PNG, WebP
 order: 5
 related: small-file-millions-of-pixels, heic-to-jpg-mac-windows-linux, wirl-vs-studio
 ---

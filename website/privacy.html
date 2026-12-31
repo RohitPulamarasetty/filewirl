@@ -67,17 +67,17 @@
         <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><span></span></button>
       </nav>
     </header>
-    <main id="main" class="privacy-page">
-      <section class="page-hero" aria-labelledby="privacy-title">
+    <main id="main" class="editorial-page privacy-page">
+      <section class="page-hero illustrated-hero" aria-labelledby="privacy-title">
         <div class="wrap-wide">
-          <p class="eyebrow">Privacy</p>
+          <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <span aria-current="page">Privacy</span></nav>
           <h1 id="privacy-title">Privacy, explained clearly</h1>
           <p class="lede">Your files are processed on your computer. They are never sent to us.</p>
+          <div class="hero-visual compare-visual" aria-hidden="true"><div class="compare-path local-path"><span class="visual-file">File</span><span class="path-arrow">→</span><span class="visual-computer"><img src="/assets/filewirl-96.png" width="40" height="40" alt="" />Local</span></div></div>
         </div>
       </section>
-      <section class="section">
-        <div class="wrap-wide">
-          <nav class="article-index privacy-index" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#desktop-privacy">Desktop app</a></li><li><a href="#website-privacy">Website analytics</a></li><li><a href="#hosting-privacy">Hosting and downloads</a></li><li><a href="#privacy-questions">Questions</a></li></ul></nav><div class="prose">
+      <div class="wrap-wide editorial-layout">
+          <nav class="article-index privacy-index" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#desktop-privacy">Desktop app</a></li><li><a href="#website-privacy">Website analytics</a></li><li><a href="#hosting-privacy">Hosting and downloads</a></li><li><a href="#privacy-questions">Questions</a></li></ul></nav><div class="article-body">
             <h2 id="desktop-privacy">The desktop app</h2>
             <p>Filewirl Studio and Wirl open, convert and save files on your own computer. They have no accounts, no usage tracking, telemetry or crash reporting, and file contents, names and paths are never transmitted.</p>
             <p>The app makes network requests only to check for updates and to download an update you accept. These requests go to the project's release hosting and carry no file information.</p>
@@ -100,6 +100,10 @@
             <h2 id="privacy-questions">Questions</h2>
             <p>Open an issue on <a href="https://github.com/RohitPulamarasetty/filewirl/issues" rel="noopener noreferrer">GitHub</a>.</p>
           </div>
+      </div>
+      <section class="section" aria-label="Get Filewirl">
+        <div class="wrap-wide">
+          <div class="cta cta-compact"><h2>Get Filewirl.</h2><p>Free and open source. Your files stay on your computer.</p><div class="hero-actions"><a class="button button-primary" href="/download">Download Filewirl</a><a class="button button-ghost action-arrow" href="/features">Explore every tool</a></div></div>
         </div>
       </section>
     </main>

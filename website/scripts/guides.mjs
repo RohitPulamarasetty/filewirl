@@ -6,6 +6,13 @@ import { resolve } from "node:path";
 export const escape = (value) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** The banner that closes every page except the home and download pages. */
+export const closing = `<section class="section" aria-label="Get Filewirl">
+        <div class="wrap-wide">
+          <div class="cta cta-compact"><h2>Get Filewirl.</h2><p>Free and open source. Your files stay on your computer.</p><div class="hero-actions"><a class="button button-primary" href="/download">Download Filewirl</a><a class="button button-ghost action-arrow" href="/features">Explore every tool</a></div></div>
+        </div>
+      </section>`;
+
 export async function readGuides(source) {
   return JSON.parse(await readFile(resolve(source, "guides.json"), "utf8"));
 }
@@ -60,9 +67,7 @@ ${guide.facts.map(([name, text]) => `            <div><dt>${escape(name)}</dt><d
       </section>
       <section class="section" aria-labelledby="steps-title">
         <div class="wrap-wide split">
-          <div class="section-head" style="margin-bottom:0">
-            <h2 id="steps-title">How to do it</h2>
-          </div>
+          <div class="section-head"><h2 id="steps-title">How to do it</h2></div>
           <ol class="steps">
 ${guide.steps.map((step) => `            <li>${escape(step)}</li>`).join("\n")}
           </ol>
@@ -74,7 +79,7 @@ ${guide.details.map(([heading, text]) => `          <div class="prose"><h2>${esc
         </div>
       </section>
       <section class="section" aria-labelledby="questions-title">
-        <div class="wrap-wide">
+        <div class="wrap-wide split">
           <div class="section-head"><h2 id="questions-title">Questions</h2></div>
           <div class="faq-list">
 ${guide.questions.map(([question, answer]) => `            <details><summary>${escape(question)}</summary><p>${escape(answer)}</p></details>`).join("\n")}
@@ -82,13 +87,14 @@ ${guide.questions.map(([question, answer]) => `            <details><summary>${e
         </div>
       </section>
       <section class="section" aria-labelledby="related-title">
-        <div class="wrap-wide">
+        <div class="wrap-wide split">
           <div class="section-head"><h2 id="related-title">Related tasks</h2></div>
           <ul class="guide-links">
             ${related.join("\n            ")}
           </ul>
         </div>
       </section>
+      ${closing}
     </main>
 ${shell.footer}
   </body>

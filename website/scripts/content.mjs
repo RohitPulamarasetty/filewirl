@@ -4,7 +4,7 @@
 // {toolCount} (the app's tool registry, as published in features.json).
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { escape, readShell } from "./guides.mjs";
+import { closing, escape, readShell } from "./guides.mjs";
 import { screenshot } from "./blog.mjs";
 
 export async function readPages(source) {
@@ -78,10 +78,9 @@ function editorialVisual(page) {
   if (page.slug === "docs") return `<figure class="hero-visual docs-visual">
     <picture><source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-home-dark-960.webp" /><source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-home-light-960.webp" /><img src="assets/shots/studio-home-light-960.webp" width="960" height="521" alt="Studio’s file workspace and tool categories." decoding="async" /></picture>
     <figcaption>Filewirl Studio</figcaption></figure>`;
-  if (page.slug === "wirl") return `<div class="hero-visual wirl-visual">${screenshot("wirl", "The Wirl wheel open on a photo, offering WebP, Compress, PNG, Make PDF, Resize and More tools.", "Wirl on a photo")}</div>`;
+  if (page.slug === "wirl") return `<div class="hero-visual docs-visual">${screenshot("wirl", "The Wirl wheel open on a photo, offering WebP, Compress, PNG, Make PDF, Resize and More tools.", "Wirl on a photo")}</div>`;
   if (page.slug === "studio") return `<div class="hero-visual docs-visual">${screenshot("studio-editor", "Converting images in Filewirl Studio, with the preview on the left and the settings on the right.", "Convert images in Studio")}</div>`;
-  if (page.slug === "support") return "";
-  if (page.slug === "faq") return `<div class="hero-visual faq-visual" aria-hidden="true"><div class="answer-bubble question-bubble">?</div><div class="answer-bubble reply-bubble">✓</div><span class="answer-line"></span><span class="answer-line"></span></div>`;
+  if (["faq", "support"].includes(page.slug)) return `<div class="hero-visual faq-visual" aria-hidden="true"><div class="answer-bubble question-bubble">?</div><div class="answer-bubble reply-bubble">✓</div><span class="answer-line"></span><span class="answer-line"></span></div>`;
   if (page.slug === "changelog") return `<div class="hero-visual history-visual" aria-hidden="true"><div class="history-track">${page.sections.filter(s => s.heading.startsWith("Version ")).slice(0, 2).map(s => `<span class="history-node">${escape(s.heading.split(",")[0])}</span>`).join("")}</div><img src="/assets/filewirl-96.png" width="72" height="72" alt="" /></div>`;
   const desktopAlternative = ["filewirl-vs-pdf24", "offline-file-converters"].includes(page.slug);
   return `<div class="hero-visual compare-visual" aria-hidden="true"><div class="compare-path local-path"><span class="visual-file">File</span><span class="path-arrow">→</span><span class="visual-computer"><img src="/assets/filewirl-96.png" width="40" height="40" alt="" />Local</span></div><div class="compare-path hosted-path"><span class="visual-file">File</span><span class="path-arrow">→</span><span class="visual-cloud">${desktopAlternative ? "Desktop" : "Hosted"}</span></div></div>`;
@@ -129,11 +128,7 @@ ${page.sections.map((s, i) => section(s, i, catalogue, capabilities, releasePage
           <nav class="section content-section" aria-labelledby="peers-title"><div class="wrap-wide prose-wide"><h2 id="peers-title">Other comparisons</h2><ul>${peers.map((p) => `<li><a href="/${p.slug}">${escape(p.link)}</a></li>`).join("")}</ul></div></nav>` : ""}
         </div>
       </div>
-      <section class="section content-section" aria-label="Get Filewirl">
-        <div class="wrap-wide">
-          <div class="cta cta-compact"><h2>Your next file task starts here.</h2><p>Free, open-source desktop tools. No file uploads.</p><div class="hero-actions"><a class="button button-primary" href="/download">Download Filewirl</a><a class="button button-ghost action-arrow" href="/features">Explore every tool</a></div></div>
-        </div>
-      </section>
+      ${closing}
     </main>
 ${shell.footer}
   </body>
