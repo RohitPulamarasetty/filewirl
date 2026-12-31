@@ -360,19 +360,30 @@ fn take_focus(window: &tauri::WebviewWindow) {
         use windows_sys::Win32::{
             System::Threading::{AttachThreadInput, GetCurrentThreadId},
             UI::WindowsAndMessaging::{
-                BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId,
-                SetForegroundWindow,
+                BringWindowToTop, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW,
+                GetWindowThreadProcessId, IsWindowVisible, SetForegroundWindow, WS_EX_NOACTIVATE,
             },
         };
-        let target = window.clone();
-        let _ = window.run_on_main_thread(move || {
+        /// Asks once. `false` when Windows said no and it is worth asking again:
+        /// the wheel is still up, no new drag began, and nobody went to another
+        /// window meanwhile.
+        fn ask(target: &tauri::WebviewWindow, before: &std::sync::atomic::AtomicIsize) -> bool {
+            use std::sync::atomic::Ordering::Relaxed;
             let Ok(handle) = target.hwnd() else {
-                return;
+                return true;
             };
             unsafe {
                 let front = GetForegroundWindow();
-                if front == handle.0 {
-                    return;
+                let first = before.load(Relaxed);
+                if front == handle.0
+                    || IsWindowVisible(handle.0) == 0
+                    || GetWindowLongPtrW(handle.0, GWL_EXSTYLE) & WS_EX_NOACTIVATE as isize != 0
+                    || (first != 0 && !front.is_null() && front as isize != first)
+                {
+                    return true;
+                }
+                if first == 0 {
+                    before.store(front as isize, Relaxed);
                 }
                 // Only the program that had the last input may do this. After
                 // a drop that is the file manager, so its input is joined for
@@ -385,6 +396,24 @@ fn take_focus(window: &tauri::WebviewWindow) {
                 SetForegroundWindow(handle.0);
                 if joined {
                     AttachThreadInput(ours, theirs, 0);
+                }
+                GetForegroundWindow() == handle.0
+            }
+        }
+        let target = window.clone();
+        // Windows can say no while the file manager is still ending the drag.
+        // Then Escape and Enter would go there instead of to the wheel.
+        std::thread::spawn(move || {
+            let before = std::sync::Arc::new(std::sync::atomic::AtomicIsize::new(0));
+            for pause in [0, 50, 100, 200, 400, 800] {
+                std::thread::sleep(std::time::Duration::from_millis(pause));
+                let (answer, asked) = std::sync::mpsc::sync_channel(1);
+                let (wheel, before) = (target.clone(), before.clone());
+                let sent = target.run_on_main_thread(move || {
+                    let _ = answer.send(ask(&wheel, &before));
+                });
+                if sent.is_err() || asked.recv().unwrap_or(true) {
+                    return;
                 }
             }
         });
