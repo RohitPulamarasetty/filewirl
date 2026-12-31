@@ -1749,7 +1749,11 @@ fn measured_movie(ctx: &Context, directory: &Path, preset: &str) -> Option<Movie
         .tempfile_in(directory)
         .ok()?;
     // Every pixel is 235 of 255, which is 218 in limited range.
-    std::fs::write(film.path(), include_bytes!("light-grey.mov")).ok()?;
+    std::fs::write(
+        film.path(),
+        include_bytes!("../../../../assets/light-grey.mov"),
+    )
+    .ok()?;
     let go = &mut || ctx.cancel.check().is_ok();
     let unchanged = crate::avf::brightness(film.path(), go)? > 226;
     let prores = preset.contains("ProRes");
