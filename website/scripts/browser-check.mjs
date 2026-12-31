@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readPosts } from "./blog.mjs";
 import { createServer } from "node:http";
 import { readFile, stat, mkdir } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
@@ -143,7 +144,7 @@ try { parts: {
       checks.push(`${theme}: both pages at ${width}px`);
     }
   // Documentation and comparison pages on a small phone, a tablet and a laptop.
-  const contentSlugs = JSON.parse(await readFile(resolve(web, "pages.json"), "utf8")).pages.map((g) => g.slug);
+  const contentSlugs = JSON.parse(await readFile(resolve(web, "pages.json"), "utf8")).pages.map((g) => g.slug).concat((await readPosts(web)).map((p) => `blog/${p.slug}`));
   for (const theme of themes)
     for (const [width, height] of [[320, 700], [820, 1180], [1024, 768]]) {
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce" });
@@ -785,7 +786,7 @@ try { parts: {
       return Math.abs(a.top + a.height / 2 - (b.top + b.height / 2)) < 2;
     });
     assert.ok(sameLine, "Stars and downloads sit on one line");
-    assert.deepEqual(await ghPage.locator(".nav-links a[href^='/']").allTextContents(), ["Features", "Docs", "Compare", "Changelog", "Download", "About"]);
+    assert.deepEqual(await ghPage.locator(".nav-links a[href^='/']").allTextContents(), ["Features", "Wirl", "Docs", "Blog", "Compare", "Download", "About"]);
     assert.equal(await ghPage.locator("[data-status-pill]").getAttribute("href"), "https://github.com/RohitPulamarasetty/filewirl");
     assert.equal(await ghPage.locator("[data-status-pill] b").textContent(), "Open source");
     const unsafe = await ghPage.locator('a[href^="http"]:not([download])').evaluateAll((els) =>
@@ -927,6 +928,18 @@ try { parts: {
   await mobile.locator(".menu-button").tap();
   await mobile.locator("#site-menu").getByRole("link", { name: "About", exact: true }).tap();
   await mobile.waitForURL("**/about");
+  {
+    const ctx = await browser.newContext({ viewport: { width: 568, height: 320 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+    const p = await ctx.newPage();
+    await p.goto(base);
+    await ready(p);
+    await p.locator(".menu-button").tap();
+    const last = p.locator("#site-menu a").last();
+    await last.scrollIntoViewIfNeeded();
+    const box = await last.boundingBox();
+    assert(box.y >= 0 && box.y + box.height <= 320, "The last menu link can be reached on a short screen");
+    await ctx.close();
+  }
   checks.push("Mobile menu opens, lists the pages and navigates");
   {
     // Scrolling while the demonstration file travels must not strand it away from the Wirl.

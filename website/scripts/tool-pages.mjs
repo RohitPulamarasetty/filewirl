@@ -65,7 +65,11 @@ function systems(tool) {
 }
 
 /** Under /tools/ every shared link and picture has to start at the site root. */
-const rooted = (html) => html.replace(/\b(href|src)="(?!https?:|\/|#|mailto:|data:)/g, '$1="/');
+export const rooted = (html) => html.replace(/\b(href|src)="(?!https?:|\/|#|mailto:|data:)/g, '$1="/');
+
+/** Tools the wheel offers for matching files, from crates/core/src/wirl.rs. The
+    rest open from Studio, which More tools reaches with the same files. */
+const IN_WIRL = new Set("convert compress resize crop rotate combine images-pdf animation video-gif-edit pdf-merge pdf-unlock pdf-repair pdf-organize pdf-compress pdf-sign pdf-images pdf-split pdf-rotate document-convert document-merge slides-convert sheet-convert sheet-merge csv-merge data-convert data-format archive-create archive-extract archive-convert audio-convert audio-merge video-convert video-audio video-frames video-add-audio media-strip subtitle-convert subtitle-add file-join qr-create barcode-create".split(" "));
 
 function description(tool, entry, soon) {
   const full = entry.awaits ? entry.released : tool.description;
@@ -113,6 +117,7 @@ ${soon ? `          <p class="tool-soon"><strong>Coming in Filewirl ${soon}.</st
             <div><dt>Accepts</dt><dd>${escape(formats(tool.inputs))}</dd></div>
             <div><dt>Produces</dt><dd>${escape(tool.output)}</dd></div>
             <div><dt>Where it runs</dt><dd>In the Filewirl desktop app on macOS, Windows and Linux. It is not an online converter.</dd></div>
+            <div><dt>Studio and Wirl</dt><dd>${IN_WIRL.has(tool.id) ? `In Studio. <a href="/wirl">Wirl</a>, the quick-action wheel, also offers it for files that suit it.` : `In Studio. From <a href="/wirl">Wirl</a>, choose More tools to open your files there.`}</dd></div>
             <div><dt>Your files</dt><dd>Processed on your computer, with no upload and no account.</dd></div>
           </dl>
         </div>

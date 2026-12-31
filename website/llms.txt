@@ -1,8 +1,12 @@
 # Filewirl
 
-> Free, open-source desktop file tools (Apache-2.0) that convert, compress and edit images, PDFs, documents, spreadsheets, audio, video and archives offline. Files are processed on the user's computer and never uploaded; originals are preserved.
+> Filewirl is a free, offline, open-source file toolkit (Apache-2.0) for macOS, Windows and Linux. It converts, compresses, edits and organises images, PDFs, documents, spreadsheets, data files, audio, video and archives. Files are processed on the user's computer and never uploaded, no account is needed, and results are new files by default.
 
-Platform status: version 1.2.0 is available for macOS 13 or later (universal DMG, Apple silicon and Intel), 64-bit Windows 11 (installer) and 64-bit x86 Linux (AppImage, DEB and RPM). The macOS app is not notarized and the Windows installer is not signed with a Microsoft-trusted certificate, so the system may ask for confirmation on first launch; https://filewirl.app/docs#first-launch has the steps. Wirl, the quick-action wheel (up to five actions chosen for your files, plus More tools, which opens Studio with the same files), ships on all three systems. There is no 1.0 release yet. The download page and the GitHub releases list show exactly which installers are published, with sizes and SHA-256 checksums. This file is a plain summary for automated readers; it does not influence search ranking or visibility.
+It has two parts. Wirl is a wheel of quick actions that opens on the files you have selected or are dragging, without opening the full app. Studio is the main window, with every tool, previews, settings and batches.
+
+Filewirl (no "h") is not FileWhirl, an unrelated online converter.
+
+Platform status: version 1.2.0 is available for macOS 13 or later (universal DMG, Apple silicon and Intel), 64-bit Windows 11 (installer) and 64-bit x86 Linux (AppImage, DEB and RPM). The macOS app is not notarized and the Windows installer is not signed with a Microsoft-trusted certificate, so the system may ask for confirmation on first launch; https://filewirl.app/docs#first-launch has the steps. Wirl, the quick-action wheel (up to five actions chosen for your files, plus More tools, which opens Studio with the same files), ships on all three systems. The download page and the GitHub releases list show exactly which installers are published, with sizes and SHA-256 checksums. This file is a plain summary for automated readers; it does not influence search ranking or visibility.
 
 - [Home](https://filewirl.app/): What Filewirl is, the interactive Wirl demo and answered questions (privacy, formats, supported computers, licence, creator).
 - [Features](https://filewirl.app/features): Every working tool, searchable and grouped by file type.
@@ -43,15 +47,20 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 ## Documentation and comparisons
 
 <!-- pages:start -->
-- [Filewirl and iLovePDF](https://filewirl.app/filewirl-vs-ilovepdf): Compare Filewirl and iLovePDF: offline desktop processing, everyday file tools, free plan limits and supported platforms.
-- [Filewirl and iLoveIMG](https://filewirl.app/filewirl-vs-iloveimg): Compare Filewirl and iLoveIMG: offline desktop processing, everyday file tools, free plan limits and supported platforms.
-- [Filewirl and Smallpdf](https://filewirl.app/filewirl-vs-smallpdf): Compare Filewirl and Smallpdf: offline desktop processing, everyday file tools, free plan limits and supported platforms.
-- [Filewirl and CloudConvert](https://filewirl.app/filewirl-vs-cloudconvert): Compare Filewirl and CloudConvert: offline desktop processing, everyday file tools, free plan limits and supported platforms.
-- [Filewirl and PDF24](https://filewirl.app/filewirl-vs-pdf24): Compare Filewirl and PDF24 Creator: offline desktop processing, everyday file tools, free plan limits and supported platforms.
-- [Filewirl and FreeConvert](https://filewirl.app/filewirl-vs-freeconvert): Compare Filewirl and FreeConvert: offline desktop processing, everyday file tools, free plan limits and supported platforms.
-- [Offline alternatives](https://filewirl.app/offline-file-converters): Free software that converts and edits files on your own computer: Filewirl, PDF24 Creator, PDFsam Basic, HandBrake, ImageMagick and LibreOffice.
-- [Compare](https://filewirl.app/compare): Compare Filewirl with iLovePDF, iLoveIMG, Smallpdf, CloudConvert, FreeConvert and PDF24 Creator on offline processing, file types, platforms and free limits.
-- [Docs](https://filewirl.app/docs): How to install Filewirl, run your first task, where results are saved, which formats work on each system and how to fix common problems.
+- [Filewirl and iLovePDF](https://filewirl.app/filewirl-vs-ilovepdf): A free, offline, open-source alternative to iLovePDF. Compare where PDFs are processed, free limits, desktop systems and what each one does better.
+- [Filewirl and iLoveIMG](https://filewirl.app/filewirl-vs-iloveimg): Edit and convert photos on your own computer instead of online. Compare Filewirl and iLoveIMG on tools, limits, privacy and AI features.
+- [Filewirl and Smallpdf](https://filewirl.app/filewirl-vs-smallpdf): An open-source alternative to Smallpdf that keeps PDFs on your computer. Compare price, daily limits, systems and signature features.
+- [Filewirl and CloudConvert](https://filewirl.app/filewirl-vs-cloudconvert): An offline alternative to CloudConvert for everyday conversions. Compare local processing with cloud credits, formats, limits and the API.
+- [Filewirl and Convertio](https://filewirl.app/filewirl-vs-convertio): Compare Filewirl and Convertio: where files are processed, price, limits, formats and systems, and which one suits which job.
+- [Filewirl and PDF24](https://filewirl.app/filewirl-vs-pdf24): Two free desktop options compared. PDF24 Creator focuses on PDFs on Windows; Filewirl covers many file types on macOS, Windows and Linux.
+- [Filewirl and FreeConvert](https://filewirl.app/filewirl-vs-freeconvert): Convert files without an upload or a daily allowance. Compare Filewirl and FreeConvert on limits, privacy, formats and systems.
+- [Filewirl and FileWhirl](https://filewirl.app/filewirl-vs-filewhirl): Filewirl and FileWhirl have similar names but are separate products. One is an offline desktop app, the other an online converter. How to tell them apart.
+- [Offline alternatives](https://filewirl.app/offline-file-converters): Free programs that convert files on your own computer: Filewirl, HandBrake, XnConvert, File Converter, PDF24, PDFsam, ImageMagick and LibreOffice.
+- [Compare](https://filewirl.app/compare): Compare Filewirl with iLovePDF, Smallpdf, CloudConvert, Convertio, FreeConvert and PDF24 on offline use, file types, systems and free limits.
+- [Wirl](https://filewirl.app/wirl): Wirl is Filewirl's wheel of quick actions. Select or drag files, pick convert, compress, merge or extract, and get a new file without opening the full app.
+- [Studio](https://filewirl.app/studio): Studio is Filewirl's main window: 89 offline tools for images, PDFs, documents, audio, video and archives, with previews, settings and batches.
+- [Support](https://filewirl.app/support): Where to get help with Filewirl, what to include in a bug report, how to report a security problem privately, and ways to support the project.
+- [Docs](https://filewirl.app/docs): Install Filewirl, run your first task, use Wirl and Studio, process batches, find where results are saved and fix common problems on each system.
 - [FAQ](https://filewirl.app/faq): Short answers about Filewirl: whether files are uploaded, what it costs, which systems and formats work, and how installing and first launch work.
 - [Changelog](https://filewirl.app/changelog): What changed in each published Filewirl release, with links to the installers, checksums and full notes on GitHub.
 <!-- pages:end -->
@@ -195,3 +204,17 @@ No accounts, file uploads or telemetry. History is stored only on the user's com
 - [Read barcodes](https://filewirl.app/tools/read-barcodes): Find barcodes in photos and screenshots and save their numbers or text.
 - [Join file parts](https://filewirl.app/tools/join-file-parts): Put numbered parts such as .001 and .002 back into one file.
 <!-- tools:end -->
+
+## Blog
+
+<!-- blog:start -->
+- [Blog](https://filewirl.app/blog): Guides to everyday file jobs and the formats behind them.
+- [How to convert files offline, without uploading them](https://filewirl.app/blog/convert-files-offline): Your computer can do most conversions by itself. Here is what is already built in, what to add, and how to check that a tool really works offline.
+- [Why local file processing matters for privacy](https://filewirl.app/blog/local-file-processing-privacy): Uploading a file means trusting someone else's copy of it. When that is fine, when it isn't, and what to do with documents that matter.
+- [How to convert HEIC to JPG on Mac, Windows and Linux](https://filewirl.app/blog/heic-to-jpg-mac-windows-linux): Why iPhone photos arrive as HEIC, and how to turn one or a few hundred of them into JPG on each system.
+- [How to compress a PDF offline, for free](https://filewirl.app/blog/compress-pdf-offline): What makes a PDF large, how to shrink it on your own computer, and what to do when a form insists on 2 MB.
+- [How to convert and resize hundreds of images at once](https://filewirl.app/blog/batch-convert-resize-images): A practical order for batch work: decide the size, pick the format, test three pictures, then run the folder.
+- [Wirl or Studio: two ways to work with your files](https://filewirl.app/blog/wirl-vs-studio): Filewirl has a quick wheel and a full window. Which to reach for, with the same jobs done both ways.
+- [How to remove metadata from photos, documents and videos](https://filewirl.app/blog/remove-metadata-photos-documents-videos): Files carry details you can't see on the page: places, names, dates. How to find them and share a copy without them.
+- [Why a small image file can hold millions of pixels](https://filewirl.app/blog/small-file-millions-of-pixels): A 1 MB picture can need more than a gigabyte of memory to open. What file size does and doesn't tell you about an image.
+<!-- blog:end -->
