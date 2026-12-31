@@ -7,7 +7,8 @@ case "$RUNNER_OS" in
   Linux) f=Filewirl.Studio_${V}_amd64.deb;; Windows) f=Filewirl.Studio_${V}_x64-setup.exe;; macOS) f=Filewirl-$V-macos-universal.dmg;; esac
 mkdir -p public; cd public
 if curl -fsSL --retry 3 -O "$B/$f" 2>/dev/null; then curl -fsSL --retry 5 -O "$B/SHA256SUMS.txt"; echo "SOURCE: public download, no sign-in"
-else gh release download "v$V" -p "$f" -p SHA256SUMS.txt; echo "SOURCE: the draft"; fi
+elif [ "$RUNNER_OS" = Windows ]; then gh release download candidate-bb5959a -p "$f" -p "SHA256SUMS*"; mv SHA256SUMS-*.txt SHA256SUMS.txt; echo "SOURCE: the candidate"
+else gh release download "v$V" -p "$f" -p "SHA256SUMS*"; mv SHA256SUMS-*.txt SHA256SUMS.txt; echo "SOURCE: the draft"; fi
 want=$(grep -F "$f" SHA256SUMS.txt | cut -d' ' -f1)
 if command -v sha256sum >/dev/null; then got=$(sha256sum "$f" | cut -d' ' -f1); else got=$(shasum -a 256 "$f" | cut -d' ' -f1); fi
 [ -n "$want" ] && [ "$want" = "$got" ] || { echo "checksum differs"; exit 1; }; echo "file $f $got"

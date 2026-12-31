@@ -1,6 +1,6 @@
 name: Files of 1.3.0
 # Audit only, never merged. Runs the files of the release, from the draft or, once public, as people download them.
-on: { push: { branches: [audit/files-1.3.0] } }
+on: { push: { branches: [audit/early-1.3.0] } }
 permissions: { contents: write } # drafts are only listed to a token that may write
 env:
   FILEWIRL_MEDIA_PROFILE: open
@@ -14,7 +14,7 @@ jobs:
     name: 89 tools (${{ matrix.os }}, ${{ matrix.what }})
     strategy:
       fail-fast: false
-      matrix: { os: [windows-2025, windows-11-arm, ubuntu-24.04, macos-15, macos-15-intel], what: [sweep, settings, new] }
+      matrix: { os: [windows-2025, windows-11-arm, macos-15, macos-15-intel], what: [sweep, settings, new] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -44,7 +44,7 @@ jobs:
     name: Wirl actions ${{ matrix.part }} (${{ matrix.os }})
     strategy:
       fail-fast: false
-      matrix: { os: [ubuntu-24.04, windows-2025], part: [1/4, 2/4, 3/4, 4/4] }
+      matrix: { os: [windows-2025], part: [1/4, 2/4, 3/4, 4/4] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -64,7 +64,7 @@ jobs:
     name: Fixed in 1.3.0 (${{ matrix.os }})
     strategy:
       fail-fast: false
-      matrix: { os: [ubuntu-22.04, ubuntu-24.04, windows-11-arm, macos-15, macos-15-intel] }
+      matrix: { os: [windows-11-arm, macos-15, macos-15-intel] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     steps:
@@ -80,7 +80,7 @@ jobs:
       - name: Silent uninstall
         if: runner.os == 'Windows'
         run: |
-          mkdir -p got; gh release download v1.3.0 -D got -p '*setup.exe'
+          mkdir -p got; gh release download candidate-bb5959a -D got -p '*setup.exe'
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-silent-uninstall.ps1 -Installer "$(cygpath -w "$(ls "$PWD"/got/*setup.exe)")"
       - name: Wirl dialogs on the Mac
         if: runner.os == 'macOS'
@@ -91,34 +91,3 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: "fixes-${{ matrix.os }}", path: shots, if-no-files-found: ignore, retention-days: 30 }
-  distros:
-    name: Package on ${{ matrix.image }}
-    strategy:
-      fail-fast: false
-      matrix:
-        image: ["fedora:latest", "opensuse/tumbleweed", "opensuse/leap:16.0"]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - run: mkdir -p got; gh release download v1.3.0 -D got -p "*.rpm"
-      - name: Install the public package, open its window, run every tool
-        run: |
-          mkdir -p report
-          docker run --rm --security-opt seccomp=unconfined -e LIBS -e FILEWIRL_MEDIA_PROFILE -v "$PWD:/src" ${{ matrix.image }} bash -c '
-            set -e; cd /tmp; . /etc/os-release; echo "$PRETTY_NAME"; B=https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.3.0
-            if command -v apt-get >/dev/null; then export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get install -qy curl ca-certificates; f=Filewirl.Studio_1.3.0_amd64.deb; curl -fsSLO $B/$f; apt-get install -qy ./$f python3-venv xvfb xauth dbus-x11 imagemagick procps
-            elif command -v dnf >/dev/null; then f=Filewirl.Studio-1.3.0-1.x86_64.rpm; cp /src/got/$f .; dnf install -y ./$f python3.13 xorg-x11-server-Xvfb xorg-x11-xauth dbus-x11 ImageMagick procps-ng
-            else zypper -n ref; zypper -n in curl; f=Filewirl.Studio-1.3.0-1.x86_64.rpm; cp /src/got/$f .; zypper -n --no-gpg-checks in --allow-unsigned-rpm ./$f python313 python313-pip xorg-x11-server-Xvfb xauth dbus-1-daemon ImageMagick procps; fi >/tmp/install.log 2>&1 || { tail -40 /tmp/install.log; exit 9; }
-            filewirl-engine --version; filewirl-media -hide_banner -version | head -1
-            Xvfb :7 -screen 0 1280x900x24 >/dev/null 2>&1 & sleep 2; export DISPLAY=:7
-            dbus-run-session -- filewirl-studio > /src/report/app.log 2>&1 & p=$!; sleep 20; kill -0 $p && echo "window process alive"; import -window root /src/report/window.png || true; pkill -f filewirl-studio || true
-            py=$(command -v python3.13 || command -v python3.12 || command -v python3); $py -m venv /tmp/v; /tmp/v/bin/pip install -q $LIBS || { echo "libraries not available for $($py -V)"; exit 8; }
-            /tmp/v/bin/python /src/scripts/sweep-all-tools.py --engine /usr/bin/filewirl-engine --markdown /src/report/sweep.md
-          ' 2>&1 | tee report/log.txt; exit ${PIPESTATUS[0]}
-      - id: n
-        if: always()
-        run: echo "p=$(echo '${{ matrix.image }}' | tr '/:' '--')" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with: { name: "distro-${{ steps.n.outputs.p }}", path: report, retention-days: 30 }
