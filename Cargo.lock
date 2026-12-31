@@ -827,6 +827,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7eed2c4702fa172d1ce21078faa7c5203e69f5394d48cc436d25928394a867a2"
 
 [[package]]
+name = "deflate64"
+version = "0.1.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac6b926516df9c60bfa16e107b21086399f8285a44ca9711344b9e553c5146e2"
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1010,7 +1016,7 @@ dependencies = [
 
 [[package]]
 name = "filewirl-cli"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -1025,7 +1031,7 @@ dependencies = [
 
 [[package]]
 name = "filewirl-core"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "ab_glyph",
  "avif-decode",
@@ -1078,6 +1084,7 @@ dependencies = [
  "tar",
  "tempfile",
  "thiserror",
+ "tiff",
  "toml",
  "unicode-bidi",
  "unicode-normalization",
@@ -1086,6 +1093,7 @@ dependencies = [
  "xmlparser",
  "zip",
  "zune-core",
+ "zune-jpeg",
  "zune-jpegxl",
 ]
 
@@ -4171,6 +4179,7 @@ dependencies = [
  "bzip2",
  "constant_time_eq",
  "crc32fast",
+ "deflate64",
  "flate2",
  "getrandom 0.4.3",
  "hmac",
@@ -4180,6 +4189,7 @@ dependencies = [
  "memchr",
  "nix",
  "pbkdf2",
+ "ppmd-rust",
  "sha1",
  "typed-path",
  "windows-sys",

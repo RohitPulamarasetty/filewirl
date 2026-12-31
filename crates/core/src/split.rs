@@ -205,6 +205,9 @@ pub struct SplitCompleted {
     pub height: u32,
     /// Total tile bytes; filesystem overhead is excluded.
     pub bytes: u64,
+    /// Frames and pages that were left out, in sentences for the person.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SplitProgress {
@@ -295,7 +298,7 @@ pub fn split_image(
             DynamicImage::ImageRgba8(cut)
         };
         let bytes = codec::encode_at_quality(&mut image, options.format, options.quality, cancel)?;
-        let decoded = image::load_from_memory(&bytes)?;
+        let decoded = codec::read_back(&bytes)?;
         if decoded.dimensions() != (tile.width, tile.height)
             || (options.format == Format::Png && decoded.to_rgba8() != image.to_rgba8())
         {
@@ -336,6 +339,7 @@ pub fn split_image(
         width,
         height,
         bytes: bytes_total,
+        notices: info.left_out().into_iter().collect(),
     })
 }
 

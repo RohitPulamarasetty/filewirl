@@ -23,7 +23,7 @@ from pywinauto import Desktop
 
 user = ctypes.WinDLL("user32", use_last_error=True)
 user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-user.FindWindowW.restype = wintypes.HWND
+user.FindWindowW.restype = user.GetForegroundWindow.restype = wintypes.HWND
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--app", type=Path, required=True)
@@ -174,6 +174,8 @@ try:
         until("a new file", lambda: len(list(files.iterdir())) > 1, 30)
         time.sleep(1)
         shot("3-done")
+        # Else Escape and Enter go to File Explorer.
+        until("the wheel to have the keyboard", lambda: user.GetForegroundWindow() == user.FindWindowW(None, "Filewirl Wirl"), 3)
         assert (files / "photo.png").read_bytes() == original, "the original changed"
         new = [p.name for p in files.iterdir() if p.name != "photo.png"]
         print("     made:", new)

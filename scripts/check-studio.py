@@ -709,10 +709,7 @@ def main():
             assert exported.size==expected.size and exported.convert("RGBA").tobytes()==expected.convert("RGBA").tobytes()
             assert exported.info.get("icc_profile")==profile
             assert exported.getexif().get(274,1)==1 and 315 not in exported.getexif()
-        entries=set(work.iterdir())
-        rejected=subprocess.run([str(engine),"convert",str(profiled),"--to","bmp","--json"],capture_output=True,timeout=60)
-        assert rejected.returncode!=0 and set(work.iterdir())==entries
-        result=json.loads(run(engine,["convert",profiled,"--to","bmp","--colour-policy","srgb","--json"]).stdout)
+        result=json.loads(run(engine,["convert",profiled,"--to","bmp","--json"]).stdout)
         report=result["results"][0]["result"]
         assert report["colour_converted"] and not report["icc_preserved"]
         with Image.open(profiled) as original,Image.open(report["output"]) as exported:
@@ -722,11 +719,12 @@ def main():
         assert digest(profiled)==profiled_before
         multi=work / "two-pages.tiff"
         Image.new("RGB",(3,2),"red").save(multi,save_all=True,append_images=[Image.new("RGB",(3,2),"blue")])
-        multi_before=digest(multi);entries=set(work.iterdir())
-        rejected=subprocess.run([str(engine),"convert",str(multi),"--to","png","--json"],capture_output=True,timeout=60)
-        assert rejected.returncode!=0 and b"animation_requires_engine" in rejected.stdout
-        assert set(work.iterdir())==entries and digest(multi)==multi_before
-        print("Independent TIFF/BMP exports: exact TIFF pixels/ICC/orientation; explicit sRGB BMP matches LittleCMS; true multipage TIFF refused without writes.")
+        multi_before=digest(multi)
+        first=json.loads(run(engine,["convert",multi,"--to","png","--json"]).stdout)["results"][0]["result"]
+        with Image.open(first["output"]) as exported:
+            assert exported.convert("RGB").getpixel((0,0))==(255,0,0)
+        assert any("2 pages" in note for note in first["notices"]) and digest(multi)==multi_before
+        print("Independent TIFF/BMP exports: exact TIFF pixels/ICC/orientation; sRGB BMP matches LittleCMS; a multipage TIFF gives its first page and says so.")
         second = work / "photo.jpg"
         shutil.copyfile(ROOT / "website/samples/sample-jpeg.jpg", second)
         originals = {path.name: (path, digest(path)) for path in (source, second)}

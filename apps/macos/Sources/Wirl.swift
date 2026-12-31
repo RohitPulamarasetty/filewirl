@@ -156,7 +156,7 @@ struct FileInfo: Decodable, Sendable {
   let bytes: UInt64
   /// A video that certainly has no sound.
   var silent: Bool? = nil
-  /// A picture that moves or holds several, which the picture tools refuse.
+  /// A picture that moves. A moving GIF alone gets the tools that keep it moving.
   var animated: Bool? = nil
 }
 

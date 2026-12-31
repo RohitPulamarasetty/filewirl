@@ -40,7 +40,7 @@ We looked again in December 2026 at shipping a decoder for Windows and Linux. Th
 - HDR video is saved as standard 8-bit without tone mapping.
 - A bitrate is a target. Noisy footage can land above it. Windows' own H.264 encoder rarely goes below about 1,000 kbps at 720p. The result says so when it is well above the bitrate you chose.
 - HE-AAC, in `.aac`, M4A and video files, needs macOS, Windows or an installed FFmpeg. Without one the file is refused, because only the lower half of its sound could be read.
-- MPEG-4 in AVI (DivX and similar) needs FFmpeg on a Mac.
+- MPEG-4 films in AVI open on a Mac when they use the simpler kind of MPEG-4. Those with B-frames, as many DivX and Xvid films have, need FFmpeg.
 - VP9 encoding runs on the CPU.
 
 ## Replacing the engine

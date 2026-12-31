@@ -547,14 +547,53 @@ pub(crate) fn bridge_with_system_decoder(
     span: Span,
     cancel: &Cancellation,
 ) -> Result<tempfile::TempPath, Error> {
+    #[cfg(windows)]
     let made = bridge_once(engine, input, header, span, cancel);
-    // macOS sometimes lets go of a sound file. A damaged one fails again.
     #[cfg(target_os = "macos")]
-    if matches!(&made, Err(Error::CodecUnavailable(why)) if why.contains(crate::avf::LET_GO)) {
-        cancel.check()?;
-        return bridge_once(engine, input, header, span, cancel);
+    let made = again_if_let_go(cancel, || bridge_once(engine, input, header, span, cancel));
+    #[cfg(target_os = "macos")]
+    if let Err(Error::CodecUnavailable(why)) = &made
+        && let Some(why) = beyond_apple(input, header, why)
+    {
+        return Err(Error::CodecUnavailable(why));
     }
     made
+}
+
+/// macOS sometimes lets go of a sound film, and says the same as for a damaged
+/// one. In 1,150 conversions it happened 28 times and twice again on the next
+/// try, never a third time; it can take seconds. So a few tries, further and
+/// further apart, but no long film more than twice.
+#[cfg(target_os = "macos")]
+fn again_if_let_go<T>(
+    cancel: &Cancellation,
+    mut run: impl FnMut() -> Result<T, Error>,
+) -> Result<T, Error> {
+    let began = std::time::Instant::now();
+    let mut made = run();
+    for (tried, pause) in [0, 250, 500, 1000].into_iter().enumerate() {
+        let let_go = matches!(&made, Err(Error::CodecUnavailable(why) | Error::InvalidInput(why)) if why.contains(crate::avf::LET_GO));
+        if !let_go || (tried > 0 && began.elapsed() > std::time::Duration::from_secs(30)) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(pause));
+        cancel.check()?;
+        made = run();
+    }
+    made
+}
+
+/// What to say when Apple's MPEG-4 decoder gives up. It reads the simpler kind
+/// only, and calls the rest damaged or gives a number (-8969).
+#[cfg(target_os = "macos")]
+fn beyond_apple(input: &Path, header: &str, why: &str) -> Option<String> {
+    let mpeg4 = streams(header).video.as_deref() == Some("mpeg4");
+    (mpeg4 && (why.contains(crate::avf::LET_GO) || why.contains("-8969"))).then(|| {
+        format!(
+            "{} couldn't be opened: macOS reads only the simpler kind of MPEG-4 video, and many DivX and Xvid films use another. Installing FFmpeg (for example `brew install ffmpeg`) adds a decoder for them.",
+            display_name(input)
+        )
+    })
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -636,7 +675,10 @@ fn bridge_once(
         return join_sound(engine, input, audio.as_ref(), cancel);
     }
     #[cfg(target_os = "macos")]
-    let opened = VideoReader::open_when_free(source, span, &go_on);
+    let opened = VideoReader::open(source, span, &mut || go_on()).map_err(|stop| match stop {
+        Stop::Failed(why) => why,
+        Stop::Stopped => "stopped".into(),
+    });
     #[cfg(windows)]
     let opened = VideoReader::open(source, span);
     cancel.check()?;
@@ -644,6 +686,12 @@ fn bridge_once(
     #[cfg(windows)]
     if let Some(size) = picture_size(header) {
         reader.trim_to(size);
+    }
+    // Windows' H.264 decoder hands full-range pictures on as they are, in packed
+    // rows too, whatever it says about them.
+    #[cfg(windows)]
+    if super::video_colour::says_full_range(header) {
+        reader.full_range = true;
     }
     // JPEG pictures take up to about 0.4 bytes a pixel, and 4K video is long.
     let seconds = if span.single {
@@ -1008,37 +1056,37 @@ pub(crate) fn verify_with_system_decoder(path: &Path, cancel: &Cancellation) -> 
         .into_temp_path();
     std::fs::copy(path, &copy)?;
     let path: &Path = &copy;
-    let pictures = || {
-        let mut reader = VideoReader::open(path, Span::default())
-            .map_err(|why| said("opening the picture", why))?;
-        reader
+    let read = || {
+        #[cfg(target_os = "macos")]
+        let opened = VideoReader::open(path, Span::default(), &mut || cancel.check().is_ok())
+            .map_err(fail("opening the picture"));
+        #[cfg(windows)]
+        let opened = VideoReader::open(path, Span::default())
+            .map_err(|why| said("opening the picture", why));
+        let frames = opened?
             .pump(&mut std::io::sink(), &mut || cancel.check().is_ok())
-            .map_err(fail("reading the picture"))
-    };
-    let read = pictures();
-    // As in `bridge_with_system_decoder`: a sound file reads on another try.
-    #[cfg(target_os = "macos")]
-    let read = match read {
-        Err(Error::InvalidInput(why)) if why.contains(crate::avf::LET_GO) => pictures(),
-        other => other,
-    };
-    let frames = read?;
-    if frames == 0 {
-        return Err(said("reading the picture", "no pictures".into()));
-    }
-    if streams(&super::video::header(path).unwrap_or_default())
-        .audio
-        .is_some()
-    {
-        let sound = decode_audio(path, Span::default(), &mut std::io::sink(), &mut || {
-            cancel.check().is_ok()
-        })
-        .map_err(fail("reading the sound"))?;
-        if sound.is_none() {
-            return Err(said("reading the sound", "no sound found".into()));
+            .map_err(fail("reading the picture"))?;
+        if frames == 0 {
+            return Err(said("reading the picture", "no pictures".into()));
         }
-    }
-    Ok(())
+        if streams(&super::video::header(path).unwrap_or_default())
+            .audio
+            .is_some()
+        {
+            let sound = decode_audio(path, Span::default(), &mut std::io::sink(), &mut || {
+                cancel.check().is_ok()
+            })
+            .map_err(fail("reading the sound"))?;
+            if sound.is_none() {
+                return Err(said("reading the sound", "no sound found".into()));
+            }
+        }
+        Ok(())
+    };
+    #[cfg(target_os = "macos")]
+    return again_if_let_go(cancel, read);
+    #[cfg(windows)]
+    read()
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -1299,6 +1347,48 @@ mod tests {
       displaymatrix: rotation of -90.00 degrees
   Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 96 kb/s (default)
 ";
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_film_let_go_of_is_read_again_and_other_failures_are_not() {
+        let go = Cancellation::default();
+        let run = |failures: usize, why: &'static str| {
+            let mut tries = 0;
+            let made = again_if_let_go(&go, || {
+                tries += 1;
+                if tries > failures {
+                    Ok(())
+                } else {
+                    Err(Error::CodecUnavailable(format!("a.mp4: {why}.")))
+                }
+            });
+            (made.is_ok(), tries)
+        };
+        assert_eq!(run(0, crate::avf::LET_GO), (true, 1));
+        assert_eq!(run(2, crate::avf::LET_GO), (true, 3));
+        assert_eq!(run(9, crate::avf::LET_GO), (false, 5));
+        assert_eq!(run(9, "it has no pictures"), (false, 1));
+        go.cancel();
+        let made: Result<(), _> =
+            again_if_let_go(&go, || Err(Error::InvalidInput(crate::avf::LET_GO.into())));
+        assert!(matches!(made, Err(Error::Cancelled)));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_film_apple_cannot_read_is_not_called_damaged() {
+        let film = Path::new("old.avi");
+        let xvid = "  Stream #0:0: Video: mpeg4 (Advanced Simple Profile) (XVID / 0x44495658), yuv420p, 640x480, 25 fps";
+        for why in [crate::avf::LET_GO, "An unknown error occurred (-8969)"] {
+            let said = beyond_apple(film, xvid, why).unwrap();
+            assert!(
+                said.contains("old.avi") && !said.contains("damaged"),
+                "{said}"
+            );
+            assert_eq!(beyond_apple(film, HEADER, why), None);
+        }
+        assert_eq!(beyond_apple(film, xvid, "every decoder is busy"), None);
+    }
 
     #[test]
     fn reads_codecs_and_the_turn_from_a_header() {

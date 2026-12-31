@@ -1,5 +1,5 @@
 use filewirl_core::{
-    Cancellation, ColourPolicy, Error, Format, GifTransparency, Options, Request, convert, inspect,
+    Cancellation, Error, Format, GifTransparency, Options, Request, convert, inspect,
 };
 use image::{ImageEncoder, Rgba, RgbaImage};
 use std::{fs, path::Path};
@@ -41,7 +41,7 @@ fn gif(frames: usize) -> Vec<u8> {
     bytes
 }
 #[test]
-fn partial_alpha_needs_an_explicit_threshold_or_linear_light_matte() {
+fn partial_alpha_needs_an_explicit_threshold_or_matte() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("source.png");
     RgbaImage::from_fn(2, 1, |x, _| {
@@ -83,7 +83,7 @@ fn partial_alpha_needs_an_explicit_threshold_or_linear_light_matte() {
             .into_rgba8()
             .get_pixel(0, 0)
             .0,
-        [187, 187, 187, 255]
+        [127, 127, 127, 255]
     );
 }
 #[test]
@@ -113,7 +113,7 @@ fn binary_alpha_survives_colour_quantization_without_punching_opaque_holes() {
     assert_eq!(fs::read(input).unwrap(), before);
 }
 #[test]
-fn static_gif_imports_preserve_visible_pixels_and_animation_is_not_flattened() {
+fn still_gifs_keep_their_pixels_and_moving_ones_give_their_first_frame() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("source.gif");
     let original = gif(1);
@@ -128,32 +128,37 @@ fn static_gif_imports_preserve_visible_pixels_and_animation_is_not_flattened() {
     assert_eq!(image.get_pixel(1, 0).0, [0, 0, 255, 255]);
     assert_eq!(fs::read(&input).unwrap(), original);
     fs::write(&input, gif(2)).unwrap();
+    assert!(inspect(&input, &Cancellation::default()).unwrap().animated);
+    // A still format holds the first frame, and the result says so.
+    let still = run(&input, Format::Png, None).unwrap();
+    assert!(
+        still.notices[0].contains("first frame"),
+        "{:?}",
+        still.notices
+    );
+    let image = image::open(still.output).unwrap().into_rgba8();
+    assert_eq!(image.get_pixel(0, 0).0, [255, 0, 0, 255]);
+    // A new GIF would silently stop moving.
     let count = fs::read_dir(dir.path()).unwrap().count();
     assert!(matches!(
-        inspect(&input, &Cancellation::default()),
-        Err(Error::Animation)
-    ));
-    assert!(matches!(
-        run(&input, Format::Png, None),
+        run(&input, Format::Gif, None),
         Err(Error::Animation)
     ));
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), count);
 }
 #[test]
-fn bad_controls_profiles_dimensions_and_subblocks_do_not_create_outputs() {
+fn damaged_gifs_create_no_outputs() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("bad.gif");
     let original = gif(1);
-    let mut cases = vec![original[..original.len() - 1].to_vec()];
+    let mut cases = vec![original[..original.len() - 3].to_vec()];
     let mut bad = original.clone();
-    bad[6..8].copy_from_slice(&16385u16.to_le_bytes());
-    cases.push(bad);
-    let mut bad = original.clone();
-    bad[12] = 1;
+    bad[6..8].copy_from_slice(&u16::MAX.to_le_bytes());
+    bad[8..10].copy_from_slice(&u16::MAX.to_le_bytes());
     cases.push(bad);
     for block in [
         b"\x21\x01\x0c".as_slice(),
-        b"\x21\xff\x0bICCRGBG1012\0".as_slice(),
+        b"\x21\xff\x0bICCRGBG1012\x05".as_slice(),
     ] {
         let mut bad = original.clone();
         let end = bad.len() - 1;
@@ -190,7 +195,7 @@ fn bad_controls_profiles_dimensions_and_subblocks_do_not_create_outputs() {
     );
 }
 #[test]
-fn profiled_exports_require_explicit_srgb_conversion_and_keep_the_source() {
+fn profiled_exports_convert_to_srgb_and_keep_the_source() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("profile.png");
     let image = RgbaImage::from_pixel(4, 2, Rgba([180, 130, 90, 255]));
@@ -203,26 +208,7 @@ fn profiled_exports_require_explicit_srgb_conversion_and_keep_the_source() {
         .write_image(image.as_raw(), 4, 2, image::ExtendedColorType::Rgba8)
         .unwrap();
     fs::write(&input, &bytes).unwrap();
-    assert!(matches!(
-        run(&input, Format::Gif, None),
-        Err(Error::InvalidOptions(_))
-    ));
-    let output = convert(
-        &Request {
-            protocol: 1,
-            input: input.clone(),
-            to: Format::Gif,
-            options: Options {
-                colour_policy: ColourPolicy::Srgb,
-                ..Options::default()
-            },
-            output_dir: None,
-            watermark_input: None,
-        },
-        &Cancellation::default(),
-        &|_| {},
-    )
-    .unwrap();
+    let output = run(&input, Format::Gif, None).unwrap();
     assert!(output.colour_converted);
     let pixel = image::open(output.output)
         .unwrap()
@@ -236,7 +222,7 @@ fn profiled_exports_require_explicit_srgb_conversion_and_keep_the_source() {
 }
 
 #[test]
-fn comments_are_structured_offsets_are_rejected_and_cancellation_writes_nothing() {
+fn comments_are_structured_offsets_are_clipped_and_cancellation_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("comment.gif");
     let mut bytes = gif(1);
@@ -263,13 +249,43 @@ fn comments_are_structured_offsets_are_rejected_and_cancellation_writes_nothing(
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     assert_eq!(fs::read(&input).unwrap(), bytes);
     let mut offset = gif(1);
-    offset[20] = 1; // first image left offset
+    let descriptor = offset[19..].iter().position(|b| *b == 0x2c).unwrap() + 19;
+    offset[descriptor + 1] = 1; // first image left offset
     fs::write(&input, &offset).unwrap();
-    assert!(matches!(
-        inspect(&input, &Cancellation::default()),
-        Err(Error::InvalidInput(_))
-    ));
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    // Drawn where the file says, as browsers do: the left column stays empty
+    // and what falls past the right edge is cut off.
+    let output = run(&input, Format::Png, None).unwrap();
+    let image = image::open(output.output).unwrap().into_rgba8();
+    assert_eq!(image.width(), 2);
+    assert_eq!(image.get_pixel(0, 0)[3], 0);
+    assert_eq!(image.get_pixel(1, 0).0, [255, 0, 0, 255]);
+}
+
+#[test]
+fn settings_no_viewer_honours_do_not_stop_a_gif() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("odd.gif");
+    let original = gif(1);
+    let mut shape = original.clone();
+    shape[12] = 1; // pixel aspect ratio
+    let mut cases = vec![shape];
+    for block in [
+        b"\x21\xff\x0bICCRGBG1012\x01a\0".as_slice(),
+        b"\x21\xff\x0bNETSCAPE2.0\x03\x01\0\0\0\x21\xff\x0bNETSCAPE2.0\x03\x01\0\0\0".as_slice(),
+    ] {
+        let mut extra = original.clone();
+        let end = extra.len() - 1;
+        extra.splice(end..end, block.iter().copied());
+        cases.push(extra);
+    }
+    cases.push(original[..original.len() - 1].to_vec()); // no end marker
+    for bytes in cases {
+        fs::write(&input, &bytes).unwrap();
+        let output = run(&input, Format::Png, None).unwrap();
+        let image = image::open(output.output).unwrap().into_rgba8();
+        assert_eq!(image.get_pixel(0, 0).0, [255, 0, 0, 255]);
+        assert_eq!(image.get_pixel(1, 0).0, [0, 0, 255, 255]);
+    }
 }
 
 #[test]

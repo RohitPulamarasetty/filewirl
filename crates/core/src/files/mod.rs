@@ -57,6 +57,7 @@ mod system_video;
 mod utilities;
 pub use system_video::{CodecSupport, media_codecs};
 mod video;
+mod video_colour;
 pub use video::{system_video_outputs_with, video_codecs_with, video_outputs_with};
 mod video_mute;
 
@@ -66,7 +67,9 @@ pub use media::{
 };
 
 /// Inputs read into memory are bounded; archives and media stream instead.
-pub(crate) const MAX_IN_MEMORY: u64 = 2 * 1024 * 1024 * 1024;
+pub(crate) fn max_in_memory() -> u64 {
+    crate::decode_bytes()
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -669,7 +672,7 @@ pub fn recognise_file(path: &Path, cancel: &Cancellation) -> Result<FileReport, 
     match report.family {
         FileFamily::Video => report.silent = silent(path),
         FileFamily::Image => {
-            report.animated = matches!(crate::inspect(path, cancel), Err(Error::Animation));
+            report.animated = crate::inspect(path, cancel).is_ok_and(|info| info.animated);
         }
         _ => {}
     }
@@ -1329,15 +1332,15 @@ fn directory_bytes(path: &Path) -> Result<u64, Error> {
 pub(crate) fn read_bounded(path: &Path) -> Result<Vec<u8>, Error> {
     let file = crate::open_regular(path)?;
     let len = file.metadata()?.len();
-    if len > MAX_IN_MEMORY {
+    if len > max_in_memory() {
         return Err(Error::InvalidInput(format!(
             "{} is larger than {} MB, the limit for this tool.",
             display_name(path),
-            MAX_IN_MEMORY / 1024 / 1024
+            max_in_memory() / 1024 / 1024
         )));
     }
     let mut bytes = Vec::with_capacity(len as usize);
-    file.take(MAX_IN_MEMORY + 1).read_to_end(&mut bytes)?;
+    file.take(max_in_memory() + 1).read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 

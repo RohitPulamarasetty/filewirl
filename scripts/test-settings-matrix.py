@@ -2812,14 +2812,11 @@ def _():
             floor = 40 if to == "jpg" else (45 if ext == "jpg" else 55)
             assert score >= floor, (ext, to, "converted pixels differ from the reference conversion", score)
             got[f"{ext}->{to}"] = round(score, 1)
-    # Formats that cannot carry a profile refuse it unless asked to convert.
-    for to in ("avif", "jxl"):
-        text = refused("convert", inputs["png"], "--to", to)
-        assert "cannot retain an ICC profile" in text, text
+    # Formats that cannot carry a profile convert the colours, asked to or not.
     for to in ("avif", "jxl"):
         if to == "jxl" and not _optional("pillow_jxl"):
             continue
-        out = convert(inputs["png"], to, "--colour-policy", "srgb", *(["--quality", "90"] if to == "avif" else []))
+        out = convert(inputs["png"], to, *(["--quality", "90"] if to == "avif" else []))
         decoded = decode_with_av(out) if to == "avif" else Image.open(out).convert("RGB")
         score = psnr_of(decoded, reference)
         assert score >= (45 if to == "avif" else 55), (to, score)

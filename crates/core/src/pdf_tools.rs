@@ -17,8 +17,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const MAX_PDF_BYTES: u64 = 1024 * 1024 * 1024;
-pub const MAX_PDF_TOTAL_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+/// The largest PDF opened on this computer: 1 GiB, or a quarter of the memory
+/// when that is more, because its objects are held beside the file itself.
+pub fn max_pdf_bytes() -> u64 {
+    (crate::decode_bytes() / 2).min(u32::MAX.into())
+}
+/// The most one job may read, over all its PDFs.
+pub fn max_pdf_total_bytes() -> u64 {
+    crate::decode_bytes().max(4 << 30)
+}
 pub const MAX_PDF_PAGES: usize = 50_000;
 pub const MAX_PDF_INPUTS: usize = 1000;
 const MAX_RUNS: usize = 100_000;
@@ -347,10 +354,12 @@ pub(crate) fn read_pdf(
     let mut file = crate::open_regular(&path)?;
     let before = file.metadata()?;
     let size = before.len();
-    if size > MAX_PDF_BYTES || size > *budget {
-        return Err(Error::InvalidInput(
-            "Each PDF can be up to 1 GB, and one task up to 4 GB in total.".into(),
-        ));
+    if size > max_pdf_bytes() || size > *budget {
+        return Err(Error::InvalidInput(format!(
+            "On this computer each PDF can be up to {} GB, and one task up to {} GB in total.",
+            max_pdf_bytes().div_ceil(1 << 30),
+            max_pdf_total_bytes() >> 30
+        )));
     }
     *budget -= size;
     let mut bytes = Vec::with_capacity(size as usize);
@@ -605,7 +614,7 @@ fn load_all(
     cancel: &Cancellation,
     progress: &dyn Fn(PdfToolProgress),
 ) -> Result<Vec<Source>, Error> {
-    let mut budget = MAX_PDF_TOTAL_BYTES;
+    let mut budget = max_pdf_total_bytes();
     let total = request.inputs.len();
     let mut sources = Vec::with_capacity(total);
     for (index, path) in request.inputs.iter().enumerate() {
@@ -628,7 +637,7 @@ pub fn inspect_pdfs(
     if request.operation != PdfToolOperation::PdfInspect {
         return Err(options_error("Expected a PDF inspection request."));
     }
-    let mut budget = MAX_PDF_TOTAL_BYTES;
+    let mut budget = max_pdf_total_bytes();
     let mut pages = 0;
     let mut documents = Vec::with_capacity(request.inputs.len());
     for (index, path) in request.inputs.iter().enumerate() {

@@ -61,7 +61,9 @@ fetch libvpx-1.15.2.tar.gz 26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993
 DECODERS=rawvideo,vp8,vp9,mjpeg,png,gif,mp3,flac,vorbis,opus,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_s16be,pcm_s24be,pcm_u8,subrip,webvtt,ass
 ENCODERS=wrapped_avframe,libmp3lame,libopus,libvpx_vp9,alac,flac,mjpeg,png,gif,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be,subrip,webvtt
 PARSERS=vp8,vp9,mpegaudio,flac,opus,vorbis,gif
-BSFS=vp9_superframe
+# AVI keeps a film's decoding header in its first picture. Copied to MOV for the
+# system's decoder, the film needs it in the index; extract_extradata puts it there.
+BSFS=vp9_superframe,extract_extradata
 PLATFORM=()
 # Windows: FFmpeg's thin wrappers around Windows' own Media Foundation H.264 and
 # AAC encoders, in both profiles. They contain no codec of their own: the
@@ -69,7 +71,8 @@ PLATFORM=()
 # FFmpeg's wrapper source needs its Direct3D 11 header support to compile.
 # macOS and Linux get no equivalent here; see docs/media-formats.md.
 case "$(uname -s)" in
-  MINGW*|MSYS*) PLATFORM+=(--enable-mediafoundation --enable-d3d11va --enable-encoder=h264_mf,hevc_mf,aac_mf) ;;
+  # Windows' encoders leave the colour label out; the metadata filters add it.
+  MINGW*|MSYS*) BSFS+=,h264_metadata,hevc_metadata; PLATFORM+=(--enable-mediafoundation --enable-d3d11va --enable-encoder=h264_mf,hevc_mf,aac_mf) ;;
 esac
 if [[ "$PROFILE" == extended ]]; then
   DECODERS+=,h264,hevc,mpeg4,mpeg2video,prores,aac,ac3,mov_text

@@ -1,5 +1,5 @@
 use filewirl_core::{
-    Cancellation, ColourPolicy, Error, Format, Options, Request, convert, inspect, make_preview,
+    Cancellation, Error, Format, Options, Request, convert, inspect, make_preview,
 };
 use image::{DynamicImage, ImageEncoder, Rgb, RgbImage, Rgba, RgbaImage};
 use std::{fs, io::Cursor, path::Path};
@@ -131,7 +131,7 @@ fn icon_sets_contain_the_image_at_each_requested_size_without_implicit_enlargeme
     }
 }
 #[test]
-fn png_icon_profiles_are_read_and_srgb_exports_are_explicit() {
+fn png_icon_profiles_are_read_and_converted_for_icons() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("profile.ico");
     let raster = RgbaImage::from_pixel(20, 10, Rgba([180, 130, 90, 127]));
@@ -149,21 +149,9 @@ fn png_icon_profiles_are_read_and_srgb_exports_are_explicit() {
             .unwrap()
             .has_icc_profile
     );
-    assert!(matches!(
-        run(&source, Format::Ico, Options::default()),
-        Err(Error::InvalidOptions(_))
-    ));
     let retained = run(&source, Format::Png, Options::default()).unwrap();
     assert!(retained.icc_preserved);
-    let output = run(
-        &source,
-        Format::Ico,
-        Options {
-            colour_policy: ColourPolicy::Srgb,
-            ..Options::default()
-        },
-    )
-    .unwrap();
+    let output = run(&source, Format::Ico, Options::default()).unwrap();
     assert!(output.colour_converted && !output.icc_preserved);
     let image = image::open(output.output).unwrap().into_rgba8();
     let pixel = image.get_pixel(0, 0).0;

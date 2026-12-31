@@ -16,6 +16,12 @@ on:
       - "scripts/sweep-all-tools.py"
       - "scripts/test-tool-limits.py"
       - "scripts/fuzz-inputs.py"
+      - "scripts/check-picture-variants.py"
+      - "scripts/check-picture-sizes.py"
+      - "scripts/check-batches.py"
+      - "scripts/check-large-files.py"
+      - "scripts/check-file-variants.py"
+      - "scripts/check-video-colours.py"
       - "scripts/test-free-space.py"
       - "scripts/test-heic-system.py"
       - "scripts/media_audit_lib.py"
@@ -25,6 +31,10 @@ on:
     - cron: "17 3 * * 1"
 permissions:
   contents: read
+concurrency:
+  # A newer commit on a pull request replaces its older run. Runs on main finish.
+  group: tool-verification-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   # Used only to check outputs in CI; never shipped.
   VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography python-docx==1.2.0 python-pptx==1.0.2 pillow-heif==1.8.1 numpy
@@ -112,6 +122,20 @@ jobs:
           test "$n" -ge 89
       - name: Every tool, sweep
         run: '"$PY" scripts/sweep-all-tools.py --engine "$ENGINE" --markdown "$RUNNER_TEMP/tool-sweep.md"'
+      - name: Every tool with odd names, a second run and a locked folder
+        run: '"$PY" scripts/sweep-all-tools.py --engine "$ENGINE" --edges'
+      - name: Pictures of every kind other programs write
+        run: '"$PY" scripts/check-picture-variants.py "$ENGINE" --jobs 3'
+      - name: Every other kind of file, as other programs write it
+        run: '"$PY" scripts/check-file-variants.py "$ENGINE" --jobs 3'
+      - name: The colours of a film, in every video tool
+        run: '"$PY" scripts/check-video-colours.py "$ENGINE" --jobs 4'
+      - name: Pictures of 268 megapixels and the longest sides, in every tool
+        run: '"$PY" scripts/check-picture-sizes.py "$ENGINE"'
+      - name: Batches of up to 1,000 files, with broken ones among them
+        run: '"$PY" scripts/check-batches.py "$ENGINE"'
+      - name: A file over 4 GB and 70,000 small ones
+        run: TMPDIR="$RUNNER_TEMP" "$PY" scripts/check-large-files.py "$ENGINE"
       - name: Every setting, default against a different value
         run: '"$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --require-media --json "$RUNNER_TEMP/settings-matrix.json"'
       - name: That test notices every setting that stops working (Linux)
@@ -204,6 +228,8 @@ jobs:
             brew install ffmpeg; ff=$(command -v ffmpeg)
           fi
           "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --ffmpeg "$ff" --only "FFmpeg" --json "$RUNNER_TEMP/settings-ffmpeg.json"
+          PATH="$(dirname "$ff"):$PATH" "$PY" scripts/check-file-variants.py "$ENGINE" --only video --jobs 3
+          PATH="$(dirname "$ff"):$PATH" "$PY" scripts/check-video-colours.py "$ENGINE" --jobs 4
       - name: Rows that need an installed FFmpeg or libjxl (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -211,6 +237,8 @@ jobs:
           ffmpeg -hide_banner -encoders 2>/dev/null | grep -E "libx264|h264" | head -2
           "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --ffmpeg "$(command -v ffmpeg)" --only "FFmpeg" --json "$RUNNER_TEMP/settings-ffmpeg.json"
           "$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --only "jxl" --json "$RUNNER_TEMP/settings-jxl.json"
+          "$PY" scripts/check-file-variants.py "$ENGINE" --only video --jobs 3
+          "$PY" scripts/check-video-colours.py "$ENGINE" --jobs 4
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

@@ -13,6 +13,9 @@ use std::ffi::c_void;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
+use std::time::{Duration, Instant};
 
 type Object = Retained<AnyObject>;
 type Failure = String;
@@ -22,11 +25,17 @@ const DECODER_BUSY: isize = -11839;
 const BUSY: &str =
     "every video decoder is in use by other apps. Close a video that is playing, then try again";
 /// `AVErrorDecodeFailed`: a damaged picture, or the system's decoder let go of
-/// the file. A sound file then opens on another try; a damaged one never does.
+/// the file. macOS gives both the same number inside as well (-12137). A sound
+/// file opens on a later try; a damaged one never does.
 const DECODE_FAILED: isize = -11821;
 pub(crate) const LET_GO: &str = "macOS stopped decoding it. It may be damaged";
 /// How long a job waits for a busy decoder before it says so.
-const BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+const BUSY_WAIT: Duration = Duration::from_secs(10);
+/// How long macOS may take over one piece of a film. A distant key picture on a
+/// slow disk takes seconds.
+const SILENCE: Duration = Duration::from_secs(60);
+const SILENT: &str =
+    "macOS's video system stopped answering. If other videos don't play either, restart the Mac";
 type CFType = *const c_void;
 
 #[repr(C)]
@@ -156,6 +165,10 @@ const PCM: u32 = u32::from_be_bytes(*b"lpcm");
 /// A sample buffer this module owns.
 struct Owned(*const Sample);
 
+// SAFETY: Core Foundation counts references atomically, and only one thread at
+// a time holds this one.
+unsafe impl Send for Owned {}
+
 impl Drop for Owned {
     fn drop(&mut self) {
         // SAFETY: `copyNextSampleBuffer` handed over one reference.
@@ -177,14 +190,151 @@ fn settings(values: &[(&AnyObject, u32)]) -> Option<Object> {
     }
 }
 
-/// One track of a file, being decoded by `AVAssetReader`.
+#[derive(Clone, Copy)]
+enum Kind {
+    Picture,
+    Sound,
+}
+
+impl Kind {
+    /// Apple's name for the track, and the plain data wanted from it.
+    fn asked(self) -> (&'static AnyObject, Option<Object>) {
+        // SAFETY: reading Apple's constants.
+        unsafe {
+            match self {
+                Self::Picture => (
+                    AVMediaTypeVideo,
+                    settings(&[(kCVPixelBufferPixelFormatTypeKey, PACKED)]),
+                ),
+                Self::Sound => (
+                    AVMediaTypeAudio,
+                    settings(&[
+                        (AVFormatIDKey, PCM),
+                        (AVLinearPCMBitDepthKey, 16),
+                        (AVLinearPCMIsFloatKey, 0),
+                        (AVLinearPCMIsBigEndianKey, 0),
+                        (AVLinearPCMIsNonInterleaved, 0),
+                    ]),
+                ),
+            }
+        }
+    }
+}
+
+/// A track being read on a thread of its own. macOS's video system can stop
+/// answering, for every program at once and for good. A call into it can't be
+/// taken back, so the job waits here, and leaves that thread behind if it must.
 struct Track {
+    samples: Receiver<Result<Option<Owned>, Failure>>,
+    /// Pictures a second, as the file says.
+    rate: f32,
+    // After `samples`, whose end tells the thread to stop.
+    _thread: Ending,
+}
+
+/// Waits for a reading thread to put Apple's decoder away. A process that exits
+/// meanwhile takes the decoder's own memory from under it, and can crash.
+struct Ending(Receiver<()>);
+
+/// Whether a thread that macOS never answered is still there.
+static LEFT_BEHIND: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn left_behind() -> bool {
+    LEFT_BEHIND.load(Ordering::Relaxed)
+}
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        // Nothing is ever sent: the thread's end closes the channel.
+        if self.0.recv_timeout(Duration::from_secs(5)) == Err(RecvTimeoutError::Timeout) {
+            LEFT_BEHIND.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+impl Track {
+    /// `None` when the file has no such track that macOS can see.
+    fn open(
+        path: &Path,
+        kind: Kind,
+        span: Span,
+        go: &mut dyn FnMut() -> bool,
+    ) -> Result<Option<Self>, Stop> {
+        let path = path.to_path_buf();
+        let (alive, ended) = sync_channel::<()>(0);
+        // Before the other two, so that it is dropped after them.
+        let thread = Ending(ended);
+        // A piece or two ahead, no more: each holds one of the decoder's buffers.
+        let (sample, samples) = sync_channel(1);
+        let (opened, open) = sync_channel(1);
+        std::thread::spawn(move || {
+            let _alive = alive;
+            let track = autoreleasepool(|_| {
+                let (kind, wanted) = kind.asked();
+                let wanted = wanted.ok_or("macOS is out of memory.")?;
+                let track = Reading::open(&path, kind, &wanted, span)?;
+                Ok(track.map(|track| {
+                    // SAFETY: a plain getter.
+                    let rate: f32 = unsafe { msg_send![&*track.track, nominalFrameRate] };
+                    (track, rate)
+                }))
+            });
+            let (track, told) = match track {
+                Ok(Some((track, rate))) => (Some(track), Ok(Some(rate))),
+                Ok(None) => (None, Ok(None)),
+                Err(why) => (None, Err(why)),
+            };
+            if opened.send(told).is_err() {
+                return;
+            }
+            while let Some(track) = &track {
+                let next = autoreleasepool(|_| track.next());
+                let last = !matches!(next, Ok(Some(_)));
+                if sample.send(next).is_err() || last {
+                    return;
+                }
+            }
+        });
+        let rate = answer(&open, SILENCE, go)?;
+        Ok(rate.map(|rate| Self {
+            samples,
+            rate,
+            _thread: thread,
+        }))
+    }
+
+    /// The next decoded piece, or `None` at the end.
+    fn next(&self, go: &mut dyn FnMut() -> bool) -> Result<Option<Owned>, Stop> {
+        answer(&self.samples, SILENCE, go)
+    }
+}
+
+/// Waits for the reading thread, as long as `go` agrees and at most `limit`.
+fn answer<T>(
+    from: &Receiver<Result<T, Failure>>,
+    limit: Duration,
+    go: &mut dyn FnMut() -> bool,
+) -> Result<T, Stop> {
+    // Doesn't run while the Mac sleeps, so waking up is no silence.
+    let end = Instant::now() + limit;
+    loop {
+        match from.recv_timeout(Duration::from_millis(100)) {
+            Ok(said) => return said.map_err(Stop::Failed),
+            Err(RecvTimeoutError::Timeout) if !go() => return Err(Stop::Stopped),
+            Err(RecvTimeoutError::Timeout) if Instant::now() < end => {}
+            Err(_) => return Err(Stop::Failed(SILENT.into())),
+        }
+    }
+}
+
+/// One track of a file, being decoded by `AVAssetReader`.
+struct Reading {
     reader: Object,
     output: Object,
     track: Object,
 }
 
-impl Track {
+impl Reading {
     /// `None` when the file has no such track that macOS can see.
     fn open(
         path: &Path,
@@ -283,7 +433,7 @@ impl Track {
     }
 }
 
-impl Drop for Track {
+impl Drop for Reading {
     fn drop(&mut self) {
         // SAFETY: allowed in every state; it stops decoding ahead.
         unsafe {
@@ -365,35 +515,34 @@ pub(crate) struct VideoReader {
 
 impl VideoReader {
     /// Opens the file, waiting a while when other programs hold every decoder.
-    pub(crate) fn open_when_free(
+    pub(crate) fn open(
         path: &Path,
         span: Span,
-        go: &dyn Fn() -> bool,
-    ) -> Result<Self, Failure> {
-        let end = std::time::Instant::now() + BUSY_WAIT;
+        go: &mut dyn FnMut() -> bool,
+    ) -> Result<Self, Stop> {
+        let end = Instant::now() + BUSY_WAIT;
         loop {
-            match Self::open(path, span) {
-                Err(why) if why == BUSY && go() && std::time::Instant::now() < end => {
-                    std::thread::sleep(std::time::Duration::from_millis(200));
+            match Self::open_now(path, span, go) {
+                Err(Stop::Failed(why)) if why == BUSY && go() && Instant::now() < end => {
+                    std::thread::sleep(Duration::from_millis(200));
                 }
                 result => return result,
             }
         }
     }
 
-    pub(crate) fn open(path: &Path, span: Span) -> Result<Self, Failure> {
+    fn open_now(path: &Path, span: Span, go: &mut dyn FnMut() -> bool) -> Result<Self, Stop> {
+        let failed = |why: &str| Stop::Failed(why.into());
         autoreleasepool(|_| {
             // SAFETY: reading Apple's constants, then plain getters on the
             // first decoded picture, which `first` keeps alive.
             unsafe {
-                let wanted = settings(&[(kCVPixelBufferPixelFormatTypeKey, PACKED)])
-                    .ok_or("macOS is out of memory.")?;
-                let track = Track::open(path, AVMediaTypeVideo, &wanted, span)?
-                    .ok_or("This file has no video track macOS can open.")?;
+                let track = Track::open(path, Kind::Picture, span, go)?
+                    .ok_or_else(|| failed("This file has no video track macOS can open."))?;
                 let (first, picture) = loop {
                     let sample = track
-                        .next()?
-                        .ok_or("It has no pictures macOS can decode.")?;
+                        .next(go)?
+                        .ok_or_else(|| failed("It has no pictures macOS can decode."))?;
                     let picture = CMSampleBufferGetImageBuffer(sample.0);
                     if !picture.is_null() {
                         break (sample, picture);
@@ -404,9 +553,9 @@ impl VideoReader {
                     CVPixelBufferGetHeight(picture),
                 );
                 if width == 0 || height == 0 || width > 16_384 || height > 16_384 {
-                    return Err("The video's size isn't one Filewirl can handle.".into());
+                    return Err(failed("The video's size isn't one Filewirl can handle."));
                 }
-                let rate: f32 = msg_send![&*track.track, nominalFrameRate];
+                let rate = track.rate;
                 let format = CMSampleBufferGetFormatDescription(first.0);
                 let shown = if format.is_null() {
                     width as f64
@@ -451,7 +600,7 @@ impl VideoReader {
             let more = autoreleasepool(|_| {
                 let sample = match self.first.take() {
                     Some(sample) => sample,
-                    None => match self.track.next().map_err(Stop::Failed)? {
+                    None => match self.track.next(go)? {
                         Some(sample) => sample,
                         None => return Ok(false),
                     },
@@ -554,22 +703,7 @@ pub(crate) fn decode_audio(
     out: &mut dyn Write,
     go: &mut dyn FnMut() -> bool,
 ) -> Result<Option<(u32, u32)>, Stop> {
-    let track = autoreleasepool(|_| {
-        // SAFETY: reading Apple's constants.
-        let wanted = unsafe {
-            settings(&[
-                (AVFormatIDKey, PCM),
-                (AVLinearPCMBitDepthKey, 16),
-                (AVLinearPCMIsFloatKey, 0),
-                (AVLinearPCMIsBigEndianKey, 0),
-                (AVLinearPCMIsNonInterleaved, 0),
-            ])
-        }
-        .ok_or("macOS is out of memory.")?;
-        // SAFETY: reading Apple's constant.
-        Track::open(path, unsafe { AVMediaTypeAudio }, &wanted, span)
-    })
-    .map_err(Stop::Failed)?;
+    let track = Track::open(path, Kind::Sound, span, go)?;
     let Some(track) = track else {
         return Ok(None);
     };
@@ -580,7 +714,7 @@ pub(crate) fn decode_audio(
             return Err(Stop::Stopped);
         }
         let more = autoreleasepool(|_| {
-            let Some(sample) = track.next().map_err(Stop::Failed)? else {
+            let Some(sample) = track.next(go)? else {
                 return Ok(false);
             };
             // SAFETY: everything read here is borrowed from the live sample,
@@ -640,7 +774,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("broken é.mp4");
         std::fs::write(&path, b"not a video").unwrap();
-        assert!(VideoReader::open(&path, Span::default()).is_err());
+        assert!(VideoReader::open(&path, Span::default(), &mut || true).is_err());
     }
 
     #[test]
@@ -656,5 +790,34 @@ mod tests {
         assert_eq!(said(DECODER_BUSY), BUSY);
         assert_eq!(said(DECODE_FAILED), LET_GO);
         assert!(!said(-11833).is_empty() && said(-11833) != BUSY);
+    }
+
+    #[test]
+    fn a_silent_system_ends_the_job_and_cancel_ends_it_at_once() {
+        // Kept, and never spoken through.
+        let (_silent, hear) = sync_channel::<Result<u8, Failure>>(1);
+        let limit = Duration::from_millis(300);
+        let began = Instant::now();
+        let said = answer(&hear, limit, &mut || true);
+        assert!(matches!(said, Err(Stop::Failed(why)) if why == SILENT));
+        assert!(began.elapsed() >= limit);
+        let began = Instant::now();
+        let said = answer(&hear, SILENCE, &mut || false);
+        assert!(matches!(said, Err(Stop::Stopped)));
+        assert!(began.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_job_waits_for_its_reading_thread() {
+        let (alive, ended) = sync_channel::<()>(0);
+        let thread = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(alive);
+        });
+        let began = Instant::now();
+        drop(Ending(ended));
+        assert!(began.elapsed() >= Duration::from_millis(250));
+        thread.join().unwrap();
+        assert!(!left_behind());
     }
 }

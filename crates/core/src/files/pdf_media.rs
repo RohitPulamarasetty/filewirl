@@ -9,9 +9,6 @@ use image::{DynamicImage, GrayAlphaImage, GrayImage, RgbImage, RgbaImage};
 use lopdf::{Document, Object, ObjectId, Stream};
 use std::collections::HashSet;
 
-/// One decoded picture can't exceed this many pixels.
-const MAX_PIXELS: u64 = 150_000_000;
-
 /// A picture found in a PDF: its suggested file extension and bytes.
 pub(crate) struct Picture {
     pub ext: &'static str,
@@ -109,7 +106,7 @@ fn undo_outer(stream: &Stream, keep_last: bool) -> Option<Vec<u8>> {
             );
         }
     }
-    copy.decompressed_content_with_limit(crate::MAX_DECODE_BYTES as usize)
+    copy.decompressed_content_with_limit(crate::decode_bytes() as usize)
         .ok()
 }
 
@@ -139,7 +136,7 @@ fn picture(doc: &Document, stream: &Stream) -> Option<Picture> {
     }
     let width = int(doc, stream, b"Width")?;
     let height = int(doc, stream, b"Height")?;
-    if width == 0 || height == 0 || width * height > MAX_PIXELS {
+    if width == 0 || height == 0 || width * height > crate::max_pixels() {
         return None;
     }
     let data = undo_outer(stream, false)?;
@@ -233,13 +230,11 @@ fn soft_mask(doc: &Document, stream: &Stream, width: u64, height: u64) -> Option
     let id = stream.dict.get(b"SMask").ok()?.as_reference().ok()?;
     let mask = doc.get_object(id).ok()?.as_stream().ok()?;
     let (w, h) = (int(doc, mask, b"Width")?, int(doc, mask, b"Height")?);
-    if w == 0 || h == 0 || w.checked_mul(h)? > MAX_PIXELS {
+    if w == 0 || h == 0 || w.checked_mul(h)? > crate::max_pixels() {
         return None;
     }
     let values = if matches!(filters(mask).last().map(Vec::as_slice), Some(b"DCTDecode")) {
-        let jpeg =
-            image::load_from_memory_with_format(&undo_outer(mask, true)?, image::ImageFormat::Jpeg)
-                .ok()?;
+        let jpeg = crate::codec::read_back(&undo_outer(mask, true)?).ok()?;
         if (u64::from(jpeg.width()), u64::from(jpeg.height())) != (w, h) {
             return None;
         }
@@ -269,10 +264,10 @@ fn with_mask(doc: &Document, stream: &Stream, jpeg: &[u8]) -> Option<Vec<u8>> {
     stream.dict.get(b"SMask").ok()?;
     let width = int(doc, stream, b"Width")?;
     let height = int(doc, stream, b"Height")?;
-    if width.checked_mul(height)? > MAX_PIXELS {
+    if width.checked_mul(height)? > crate::max_pixels() {
         return None;
     }
-    let colour = image::load_from_memory_with_format(jpeg, image::ImageFormat::Jpeg).ok()?;
+    let colour = crate::codec::read_back(jpeg).ok()?;
     if (u64::from(colour.width()), u64::from(colour.height())) != (width, height) {
         return None;
     }

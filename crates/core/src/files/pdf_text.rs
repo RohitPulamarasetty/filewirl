@@ -15,6 +15,7 @@ use hayro::hayro_interpret::{
 };
 use hayro::kurbo::{BezPath, Point, Rect};
 use std::fmt::Write as _;
+use unicode_normalization::UnicodeNormalization;
 
 pub(crate) const WRITES: &[&str] = &["txt", "md", "json"];
 
@@ -177,6 +178,17 @@ fn right_to_left(c: char) -> bool {
     matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}')
 }
 
+/// Some Indian and South-East Asian vowels are drawn in two parts, one on each
+/// side of their letter, and a PDF names each part. Join them again.
+fn joined(text: String) -> String {
+    let parts = |c| matches!(c, '\u{0900}'..='\u{0DFF}' | '\u{1000}'..='\u{109F}');
+    if text.chars().any(parts) {
+        text.nfc().collect()
+    } else {
+        text
+    }
+}
+
 /// PDFs place right-to-left text as it looks, left to right across the line.
 /// Put the pieces of a line back into reading order.
 fn reading_order(mut pieces: Vec<String>) -> String {
@@ -221,31 +233,40 @@ fn reading_order(mut pieces: Vec<String>) -> String {
     pieces.concat()
 }
 
+/// Whether `next` is on the line of `last`, not back at the start of another.
+fn continues(last: &Placed, next: &Placed) -> bool {
+    (next.y - last.y).abs() <= 0.3 * last.size.max(next.size)
+        && next.x >= last.end - 0.5 * last.size
+}
+
 /// Lines of (text, baseline, em size) in the order the producer drew them: a new line starts when
 /// the baseline moves or the pen jumps back, and a space is added when the
 /// gap between glyphs is wide enough to be one.
 fn lines(glyphs: &[Placed]) -> Vec<(String, f64, f64)> {
     let mut out: Vec<(Vec<String>, f64, f64)> = Vec::new();
     let mut previous: Option<&Placed> = None;
+    // How far the line has come. A mark drawn back under its letter ends before
+    // the letter does, and what follows is not a gap.
+    let mut reach = f64::MIN;
     for g in glyphs {
-        let same_line = previous.is_some_and(|p| {
-            (g.y - p.y).abs() <= 0.3 * p.size.max(g.size) && g.x >= p.end - 0.5 * p.size
-        });
+        let same_line = previous.is_some_and(|p| continues(p, g));
         if same_line {
             let p = previous.unwrap();
             let line = &mut out.last_mut().unwrap().0;
             let spaced = g.text.starts_with(' ') || line.last().is_some_and(|t| t.ends_with(' '));
-            if !spaced && g.x - p.end > 0.2 * p.size.max(g.size) {
+            if !spaced && g.x - reach > 0.2 * p.size.max(g.size) {
                 line.push(" ".into());
             }
             line.push(g.text.clone());
         } else {
             out.push((vec![g.text.clone()], g.y, g.size));
+            reach = f64::MIN;
         }
+        reach = reach.max(g.end);
         previous = Some(g);
     }
     out.into_iter()
-        .map(|(pieces, y, size)| (reading_order(pieces), y, size))
+        .map(|(pieces, y, size)| (joined(reading_order(pieces)), y, size))
         .collect()
 }
 
@@ -303,17 +324,20 @@ pub(crate) fn page_words(pdf: &Pdf, page_number: u32) -> Vec<Word> {
             let (top, bottom) = (fraction(ay.min(by), height), fraction(ay.max(by), height));
             if right > left && bottom > top {
                 words.push(Word {
-                    text,
+                    text: joined(text),
                     area: [left, top, right - left, bottom - top].map(|v| v as f32),
                     line,
                 });
             }
         };
+        let mut reach = f64::MIN;
         for g in glyphs {
-            let same_line = previous.is_some_and(|p| {
-                (g.y - p.y).abs() <= 0.3 * p.size.max(g.size) && g.x >= p.end - 0.5 * p.size
-            });
-            let gap = previous.is_some_and(|p| g.x - p.end > 0.2 * p.size.max(g.size));
+            let same_line = previous.is_some_and(|p| continues(p, g));
+            if !same_line {
+                reach = f64::MIN;
+            }
+            let gap = previous.is_some_and(|p| g.x - reach > 0.2 * p.size.max(g.size));
+            reach = reach.max(g.end);
             let blank = g.text.trim().is_empty();
             if !same_line || gap || blank {
                 close(&mut open, line);
@@ -489,6 +513,25 @@ mod tests {
                 "{angle}: {text:?}"
             );
         }
+    }
+
+    /// As Windows' own font draws "క్యం": a mark goes back under its letter.
+    #[test]
+    fn a_mark_drawn_back_under_its_letter_leaves_no_gap() {
+        let glyph = |text: &str, x: f64, end: f64| Placed {
+            text: text.into(),
+            x,
+            y: 0.0,
+            end,
+            size: 10.0,
+        };
+        let line = [
+            glyph("a", 0.0, 8.0),
+            glyph("b", 3.5, 4.5),
+            glyph("c", 8.0, 12.0),
+            glyph("d", 15.0, 19.0),
+        ];
+        assert_eq!(lines(&line)[0].0, "abc d");
     }
 
     #[test]

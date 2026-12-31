@@ -133,7 +133,7 @@ fn profiled_alpha_resampling_does_not_mix_hidden_rgb() {
 }
 
 #[test]
-fn profiled_jpeg_background_is_composited_in_linear_source_colour() {
+fn see_through_parts_look_the_same_on_a_jpeg_background() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("alpha.png");
     let profile = ColorProfile::new_adobe_rgb().encode().unwrap();
@@ -153,7 +153,7 @@ fn profiled_jpeg_background_is_composited_in_linear_source_colour() {
     .unwrap();
     let (image, retained) = decoded(&output.output);
     for channel in &image.get_pixel(8, 8).0[..3] {
-        assert!(channel.abs_diff(186) <= 2);
+        assert!(channel.abs_diff(127) <= 2);
     }
     assert_eq!(retained, profile);
     assert_eq!(fs::read(path).unwrap(), original);
@@ -194,35 +194,36 @@ fn target_size_can_downscale_profiled_images_without_dropping_the_profile() {
 }
 
 #[test]
-fn unsupported_profile_edits_fail_before_writing_outputs() {
+fn a_damaged_profile_does_not_stop_the_picture() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("unsupported.png");
+    let path = dir.path().join("damaged.png");
     let mut profile = ColorProfile::new_srgb();
     profile.green_colorant = profile.red_colorant;
     let original = fixture(
         &path,
-        &RgbaImage::from_pixel(16, 16, Rgba([1, 2, 3, 128])),
+        &RgbaImage::from_pixel(16, 16, Rgba([180, 130, 90, 255])),
         &profile.encode().unwrap(),
     );
     assert!(
-        !inspect(&path, &Cancellation::default())
+        inspect(&path, &Cancellation::default())
             .unwrap()
             .colour_editable
     );
-    for (format, options) in [
-        (
-            Format::Png,
-            Options {
-                width: Some(8),
-                ..Options::default()
-            },
-        ),
-        (Format::Jpeg, Options::default()),
-    ] {
-        assert!(matches!(run(&path, format, options), Err(Error::Colour)));
-        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
-        assert_eq!(fs::read(&path).unwrap(), original);
-    }
+    // Colours are read as sRGB, as browsers do with a profile that can't work.
+    let done = run(
+        &path,
+        Format::Png,
+        Options {
+            width: Some(8),
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    let image = image::open(done.output).unwrap().into_rgba8();
+    assert_eq!(image.dimensions(), (8, 8));
+    assert_eq!(image.get_pixel(4, 4).0, [180, 130, 90, 255]);
+    run(&path, Format::Jpeg, Options::default()).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), original);
 }
 
 #[test]

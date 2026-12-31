@@ -1,16 +1,29 @@
 use serde::{Deserialize, Serialize};
 use std::{fmt, path::PathBuf, str::FromStr};
 
-pub const MAX_SVG_INPUT_BYTES: u64 = 32 * 1024 * 1024;
-pub const MAX_SVG_NODES: u32 = 20_000;
-pub const MAX_SVG_DEPTH: u32 = 32;
+pub const MAX_SVG_INPUT_BYTES: u64 = 128 * 1024 * 1024;
+pub const MAX_SVG_NODES: u32 = 1_000_000;
+pub const MAX_SVG_DEPTH: u32 = 256;
 pub const MAX_SVG_PIXELS: u64 = 100_000_000;
-pub const MAX_SVG_EXPANDED_NODES: u64 = 100_000;
-pub const MAX_INPUT_BYTES: u64 = 1024 * 1024 * 1024;
-pub const MAX_PIXELS: u64 = 150_000_000;
-pub const MAX_GIF_PIXELS: u64 = 40_000_000;
-pub const MAX_DIMENSION: u32 = 30_000;
-pub const MAX_DECODE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+pub const MAX_SVG_EXPANDED_NODES: u64 = 2_000_000;
+/// The most pixels whose two 8-bit RGBA copies, which an edit needs at once,
+/// fit in [`decode_bytes`]: 268 million on any computer, more with more memory.
+pub fn max_pixels() -> u64 {
+    decode_bytes() / 8
+}
+/// The largest picture file read or written. TIFF, BMP and WebP store sizes in
+/// 32 bits, so nothing is over 4 GiB.
+pub fn max_input_bytes() -> u64 {
+    decode_bytes().min(u32::MAX.into())
+}
+pub const MAX_GIF_PIXELS: u64 = 200_000_000;
+/// The longest side JPEG and GIF can store. Memory follows from the number of
+/// pixels, not from the side.
+pub const MAX_DIMENSION: u32 = 65_535;
+/// Memory for one decoded picture on this computer.
+pub fn decode_bytes() -> u64 {
+    crate::resources::picture_memory()
+}
 /// Largest typed request a worker reads. Large enough for thousands of paths.
 pub const MAX_WORKER_REQUEST: usize = 4 * 1024 * 1024;
 
@@ -412,7 +425,8 @@ pub enum WebpCompression {
     Lossless,
     Lossy,
 }
-pub const MAX_LOSSY_WEBP_PIXELS: u64 = 150_000_000;
+/// WebP stores at most 16,383 pixels on each side.
+pub const MAX_LOSSY_WEBP_PIXELS: u64 = 16_383 * 16_383;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
@@ -675,7 +689,7 @@ impl Options {
                 || v.height == 0
                 || v.width > MAX_DIMENSION
                 || v.height > MAX_DIMENSION
-                || u64::from(v.width) * u64::from(v.height) > MAX_PIXELS
+                || u64::from(v.width) * u64::from(v.height) > max_pixels()
         }) {
             return Err(Error::InvalidOptions(
                 "Canvas dimensions exceed the supported image bounds.".into(),
@@ -729,11 +743,12 @@ impl Options {
         }
         if self
             .target_bytes
-            .is_some_and(|n| n == 0 || n > MAX_INPUT_BYTES)
+            .is_some_and(|n| n == 0 || n > max_input_bytes())
         {
-            return Err(Error::InvalidOptions(
-                "Target size must be positive and at most 128 MiB.".into(),
-            ));
+            return Err(Error::InvalidOptions(format!(
+                "Target size must be from 1 byte to {} GB.",
+                max_input_bytes().div_ceil(1 << 30)
+            )));
         }
         let maximum_quality = self.quality.unwrap_or(match to {
             Format::Avif => crate::codec::AVIF_QUALITY,
@@ -882,7 +897,8 @@ pub struct ExtractedFrame {
     pub delay_ms: u32,
 }
 
-pub const MAX_FRAME_EXPORT_BYTES: u64 = 512 * 1024 * 1024;
+/// Stops a small file from filling a drive; a full drive is reported by itself.
+pub const MAX_FRAME_EXPORT_BYTES: u64 = 64 * 1024 * 1024 * 1024;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExportedAnimationFrames {
     pub output: PathBuf,
@@ -974,6 +990,32 @@ pub struct ImageInfo {
     pub has_icc_profile: bool,
     pub colour_editable: bool,
     pub orientation_normalized: bool,
+    /// The picture moves. Tools for still pictures use its first frame.
+    pub animated: bool,
+    /// Pictures stored in the file, such as the pages of a TIFF scan.
+    pub pictures: u32,
+}
+/// What tools for one still picture leave out of a file.
+pub(crate) fn left_out(animated: bool, pictures: u32) -> Option<String> {
+    if animated {
+        Some("This picture moves. Only its first frame was used.".into())
+    } else if pictures > 1 {
+        Some(format!(
+            "This file holds {pictures} pages or pictures. Only the first was used."
+        ))
+    } else {
+        None
+    }
+}
+impl ImageInfo {
+    pub(crate) fn left_out(&self) -> Option<String> {
+        left_out(self.animated, self.pictures)
+    }
+    /// The same for one of several files, which has to be named.
+    pub(crate) fn left_out_of(&self, path: &std::path::Path) -> Option<String> {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        self.left_out().map(|note| format!("{name}: {note}"))
+    }
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct Completed {
@@ -994,6 +1036,9 @@ pub struct Completed {
     pub metadata_retained: Vec<String>,
     pub icc_preserved: bool,
     pub colour_converted: bool,
+    /// What the result leaves out or changes, in sentences for the person.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<String>,
 }
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -1017,22 +1062,23 @@ pub enum Error {
     CodecUnavailable(String),
     #[error("This operation was cancelled.")]
     Cancelled,
-    #[error("This file is too large for the current image limits.")]
-    TooLarge,
     #[error(
-        "This isn't a picture Filewirl can open. It reads still JPEG, PNG, WebP, AVIF, HEIC, JPEG XL, JPEG 2000, single-page TIFF, sRGB BMP, ICO, GIF and self-contained SVG images."
+        "Working on this file would need more memory than Filewirl may use. Choose a smaller size or a smaller file. Nothing was saved."
+    )]
+    TooLarge,
+    /// A limit the message names, with what can be done instead.
+    #[error("{0}")]
+    OverLimit(String),
+    #[error(
+        "This isn't a picture Filewirl can open. It reads JPEG, PNG, WebP, AVIF, HEIC, JPEG XL, JPEG 2000, TIFF, BMP, ICO, GIF and self-contained SVG pictures."
     )]
     Unsupported,
     #[error(
-        "This picture is animated or holds several images, which this tool can't edit. For an animated GIF, use Edit a GIF or Extract GIF frames."
+        "This GIF moves, and this tool would keep only its first frame. Use Edit a GIF to resize or shrink it, or Extract GIF frames."
     )]
     Animation,
     #[error(
-        "The file name ends in a different format from what the file holds. Rename it with the right extension."
-    )]
-    ExtensionMismatch,
-    #[error(
-        "This colour profile, bit depth or colour-managed transformation is not supported yet."
+        "This picture stores its colours in a way Filewirl can't read. Open it in the program that made it and save it as RGB."
     )]
     Colour,
     #[error(
@@ -1146,16 +1192,28 @@ pub fn ran_out_of_memory(status: std::process::ExitStatus) -> bool {
     return false;
 }
 impl Error {
+    /// A picture with more pixels than fit in memory, or a side no format holds.
+    pub(crate) fn picture_size(width: u32, height: u32) -> Self {
+        Self::OverLimit(format!(
+            "This picture is {width} × {height} pixels. Filewirl works with pictures of up to {} million pixels and {MAX_DIMENSION} pixels a side.",
+            max_pixels() / 1_000_000
+        ))
+    }
+    pub(crate) fn result_size(width: u32, height: u32) -> Self {
+        Self::OverLimit(format!(
+            "The result would be {width} × {height} pixels. Filewirl makes pictures of up to {} million pixels and {MAX_DIMENSION} pixels a side.",
+            max_pixels() / 1_000_000
+        ))
+    }
     pub fn code(&self) -> &'static str {
         match self {
             Self::InvalidInput(_) => "invalid_input",
             Self::InvalidOptions(_) => "invalid_options",
             Self::CodecUnavailable(_) => "codec_unavailable",
             Self::Cancelled => "cancelled",
-            Self::TooLarge | Self::OutOfMemory => "resource_limit",
+            Self::TooLarge | Self::OverLimit(_) | Self::OutOfMemory => "resource_limit",
             Self::Unsupported => "unsupported",
             Self::Animation => "animation_requires_engine",
-            Self::ExtensionMismatch => "extension_mismatch",
             Self::Colour => "unsupported_colour",
             Self::TargetTooSmall => "target_unreachable",
             Self::InputChanged => "input_changed",
@@ -1210,5 +1268,23 @@ mod access_messages {
     fn a_refused_folder_says_so() {
         assert!(said(libc::EACCES).starts_with("Access was refused."));
         assert!(said(libc::EROFS).contains("can only be read"));
+    }
+}
+
+#[cfg(test)]
+mod limit_tests {
+    /// Studio checks sizes while they are typed, against the same numbers.
+    #[test]
+    fn studio_accepts_exactly_the_sizes_the_engine_does() {
+        let page = include_str!("../../../apps/studio/src/limits.ts").replace('_', "");
+        for (name, value) in [
+            ("MAXSIDE", u64::from(super::MAX_DIMENSION)),
+            ("MAXBORDER", u64::from(super::MAX_DIMENSION / 2)),
+            ("MINPIXELLIMIT", crate::resources::MIN_PICTURE_MEMORY / 8),
+            ("MAXPAGESIDE", u64::from(crate::pdf_render::MAX_EXPORT_EDGE)),
+            ("MAXPAGEPIXELS", crate::pdf_render::MAX_EXPORT_PIXELS),
+        ] {
+            assert!(page.contains(&format!("{name} = {value};")), "{name}");
+        }
     }
 }

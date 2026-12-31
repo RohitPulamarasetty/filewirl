@@ -1,5 +1,5 @@
 use crate::colour::{RgbTransfer, encoded, linear, luminance};
-use crate::{Adjustments, Cancellation, Error, MAX_DECODE_BYTES};
+use crate::{Adjustments, Cancellation, Error, decode_bytes};
 use image::DynamicImage;
 
 pub(crate) fn apply(
@@ -12,7 +12,7 @@ pub(crate) fn apply(
         return Ok(image);
     }
     let alpha = image.color().has_alpha();
-    if u64::from(image.width()) * u64::from(image.height()) * 8 > MAX_DECODE_BYTES {
+    if u64::from(image.width()) * u64::from(image.height()) * 8 > decode_bytes() {
         return Err(Error::TooLarge);
     }
     let weights = colour.map_or_else(
@@ -43,23 +43,35 @@ pub(crate) fn apply(
     if settings.auto_levels {
         auto_levels(&mut rgba, cancel)?;
     }
+    // Only 256 values can come in, so each is made linear once.
+    let light_in: [[f32; 256]; 3] = std::array::from_fn(|i| {
+        std::array::from_fn(|v| {
+            let v = v as u8;
+            colour.map_or_else(|| linear(f32::from(v) / 255.), |c| c.linear(i, v))
+                * exposure
+                * balance[i]
+        })
+    });
+    // Without colour the three channels come out the same.
+    let one_grey = colour.is_none() && saturation == 0. && sepia == 0.;
     for row in rgba.rows_mut() {
         if settings.colour_neutral() {
             break;
         }
         cancel.check()?;
         for pixel in row {
-            let channels: [f32; 3] = std::array::from_fn(|i| {
-                colour.map_or_else(|| linear(pixel[i] as f32 / 255.), |c| c.linear(i, pixel[i]))
-                    * exposure
-                    * balance[i]
-            });
+            let channels: [f32; 3] = std::array::from_fn(|i| light_in[i][usize::from(pixel[i])]);
             let mut y = light(channels, weights);
             let mut channels = channels;
             if highlights != 0. || shadows != 0. {
                 let gain = tone_gain(y, highlights, shadows);
                 channels = channels.map(|v| v * gain);
                 y *= gain;
+            }
+            if one_grey {
+                let value = encoded((y - 0.18) * contrast + 0.18);
+                pixel.0[..3].fill(value);
+                continue;
             }
             let mut saturation = saturation;
             if vibrance != 0. {

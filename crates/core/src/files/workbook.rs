@@ -146,6 +146,15 @@ pub(crate) fn open(bytes: &[u8]) -> Result<Workbook<'_>, Error> {
         }
         return Ok(Sheets::Xlsb(book));
     }
+    // Tried last, so without this a damaged Excel file was called one that
+    // lacks an OpenDocument part.
+    let excel = zip::ZipArchive::new(Cursor::new(bytes))
+        .is_ok_and(|zip| zip.file_names().flatten().any(|n| n.starts_with("xl/")));
+    if excel {
+        return Err(Error::InvalidInput(
+            "This Excel file is damaged. Open it in Excel, which can often repair it, and save a new copy.".into(),
+        ));
+    }
     check_ods(bytes)?;
     calamine::Ods::new(Cursor::new(bytes))
         .map(Sheets::Ods)

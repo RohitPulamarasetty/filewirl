@@ -25,6 +25,18 @@ pub(crate) fn parse(bytes: &[u8], format: &str) -> Result<Value, Error> {
     parse_with(bytes, format, None)
 }
 
+fn unlabel(value: &mut serde_yaml_ng::Value) {
+    use serde_yaml_ng::Value as Yaml;
+    while let Yaml::Tagged(inner) = value {
+        *value = std::mem::take(&mut inner.value);
+    }
+    match value {
+        Yaml::Sequence(items) => items.iter_mut().for_each(unlabel),
+        Yaml::Mapping(map) => map.values_mut().for_each(unlabel),
+        _ => {}
+    }
+}
+
 /// As `parse`, reading delimited text with `delimiter` instead of guessing it.
 pub(crate) fn parse_with(
     bytes: &[u8],
@@ -47,13 +59,15 @@ pub(crate) fn parse_with(
         "yaml" => {
             let docs: Vec<Value> = serde_yaml_ng::Deserializer::from_str(&text)
                 .map(|d| {
-                    if !text.contains("<<") {
+                    if !text.contains("<<") && !text.contains('!') {
                         return serde::Deserialize::deserialize(d).map_err(|e| invalid("YAML", e));
                     }
-                    // `<<: *name` copies a block in; apply it before converting.
+                    // `<<: *name` copies a block in, and `!name` only labels a
+                    // value for the program that wrote it.
                     let mut value: serde_yaml_ng::Value =
                         serde::Deserialize::deserialize(d).map_err(|e| invalid("YAML", e))?;
                     value.apply_merge().map_err(|e| invalid("YAML", e))?;
+                    unlabel(&mut value);
                     serde_json::to_value(value).map_err(|e| invalid("YAML", e))
                 })
                 .collect::<Result<_, _>>()?;
@@ -163,7 +177,13 @@ fn problem_in(text: &str, format: &str) -> Option<DataProblem> {
             }
         }
         _ => {
-            if let Err(e) = roxmltree::Document::parse(text) {
+            let options = roxmltree::ParsingOptions {
+                allow_dtd: true,
+                ..Default::default()
+            };
+            if super::office::check_shape(text).is_ok()
+                && let Err(e) = roxmltree::Document::parse_with_options(text, options)
+            {
                 let pos = e.pos();
                 let message = e
                     .to_string()
@@ -1169,11 +1189,11 @@ pub(crate) fn base64(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), 
             use std::io::{Read, Write};
             let mut file = crate::open_regular(input)?;
             let len = file.metadata()?.len();
-            if len > super::MAX_IN_MEMORY {
+            if len > super::max_in_memory() {
                 return Err(Error::InvalidInput(format!(
                     "{} is larger than {} MB, the limit for this tool.",
                     display_name(input),
-                    super::MAX_IN_MEMORY / 1024 / 1024
+                    super::max_in_memory() / 1024 / 1024
                 )));
             }
             let mut stage = ctx.stage(input)?;
@@ -1311,10 +1331,50 @@ mod tests {
         assert_eq!(place("{\n  \"a\": 1,\n}", "json"), Some((3, 1)));
         assert_eq!(place("{\"a\":1}\n\n{oops}\n", "jsonl"), Some((3, 2)));
         assert_eq!(place("a = 1\nb = = 2\n", "toml").unwrap().0, 2);
+        let labelled = parse(b"a: !Ref x\nb: !!str 1\nc: [!x {d: !y 2}]\n", "yaml").unwrap();
+        assert_eq!(
+            labelled,
+            serde_json::json!({"a": "x", "b": "1", "c": [{"d": 2}]})
+        );
         assert_eq!(place("a: 1\nb: [1, 2\nc: 3\n", "yaml").unwrap().0, 3);
         assert_eq!(place("<a>\n  <b></c>\n</a>", "xml").unwrap().0, 2);
         for (text, format) in [("a: 1", "yaml"), ("a = 1", "toml"), ("<a/>", "xml")] {
             assert_eq!(place(text, format), None);
+        }
+    }
+    #[test]
+    fn xml_with_a_document_type_is_read_but_cannot_expand_without_end() {
+        let read = |text: &str| parse(text.as_bytes(), "xml");
+        assert_eq!(
+            read(r#"<!DOCTYPE r [<!ENTITY n "v1">]><r><i>&n;</i></r>"#).unwrap(),
+            serde_json::json!({"r": {"i": "v1"}})
+        );
+        assert_eq!(
+            read(r#"<!DOCTYPE plist PUBLIC "-//A//DTD 1.0//EN" "http://example.invalid/a.dtd"><plist><b>1</b></plist>"#)
+                .unwrap(),
+            serde_json::json!({"plist": {"b": "1"}})
+        );
+        // One long shortcut used many times, shortcuts in shortcuts, a file
+        // from the disk, and elements hidden from the depth check.
+        let long = format!(
+            r#"<!DOCTYPE r [<!ENTITY n "{}">]><r>{}</r>"#,
+            "x".repeat(100_000),
+            "&n;".repeat(100_000)
+        );
+        let laughs = format!(
+            r#"<!DOCTYPE r [<!ENTITY a "{}"><!ENTITY b "{}">]><r>{}</r>"#,
+            "x".repeat(10_000),
+            "&a;".repeat(200),
+            "&b;".repeat(1000)
+        );
+        let file = r#"<!DOCTYPE r [<!ENTITY n SYSTEM "file:///etc/hosts">]><r>&n;</r>"#.to_string();
+        let hidden = format!(
+            r#"<!DOCTYPE r [<!ENTITY n "{}{}">]><r>&n;</r>"#,
+            "<a>".repeat(100_000),
+            "</a>".repeat(100_000)
+        );
+        for text in [long, laughs, file, hidden] {
+            assert!(read(&text).is_err(), "{}", &text[..40]);
         }
     }
     #[test]

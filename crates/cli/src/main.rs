@@ -30,7 +30,8 @@ struct Cli {
 enum Command {
     /// Show exact currently implemented conversion capabilities.
     Capabilities,
-    /// Show how many files a batch would process at once on this computer.
+    /// Show how many files a batch would process at once on this computer, and
+    /// the largest picture and PDF it takes.
     Resources {
         #[arg(long, default_value = "automatic")]
         performance: PerformanceMode,
@@ -123,8 +124,8 @@ enum Command {
     /// Save an explicitly selected GIF frame as a new composited PNG.
     ExtractFrame {
         input: PathBuf,
-        /// One-based frame number, 1–200.
-        #[arg(long, value_parser=clap::value_parser!(u16).range(1..=200))]
+        /// One-based frame number.
+        #[arg(long, value_parser=clap::value_parser!(u16).range(1..))]
         frame: u16,
         #[arg(long)]
         output_dir: Option<PathBuf>,
@@ -478,8 +479,6 @@ fn emit(value: &Value) {
 }
 #[global_allocator]
 static MEMORY: filewirl_core::memory::Capped = filewirl_core::memory::Capped;
-/// Past any legitimate job: inputs and decoded pictures are limited to 2 GB.
-const MEMORY_CEILING: u64 = 8 * 1024 * 1024 * 1024;
 fn out_of_memory() {
     emit(
         &json!({"protocol":1,"event":"failed","error":"resource_limit","message":"This file needs more memory than Filewirl allows. Nothing was saved."}),
@@ -496,14 +495,18 @@ fn main() -> ExitCode {
             .expect("start the engine thread");
         return thread.join().unwrap_or(ExitCode::FAILURE);
     }
-    engine()
+    let code = engine();
+    // The usual way out would free what macOS's video system still holds.
+    #[cfg(target_os = "macos")]
+    if filewirl_core::video_system_stuck() {
+        // SAFETY: ends the process; every reply is flushed when written.
+        unsafe { libc::_exit(i32::from(code != ExitCode::SUCCESS)) }
+    }
+    code
 }
 
 fn engine() -> ExitCode {
-    filewirl_core::memory::limit(
-        usize::try_from(MEMORY_CEILING).unwrap_or(usize::MAX),
-        out_of_memory,
-    );
+    filewirl_core::memory::limit(filewirl_core::resources::process_ceiling(), out_of_memory);
     // Before anything else: this process may be a picture decoder child.
     filewirl_core::isolate_decoders();
     let cli = Cli::parse();
@@ -761,12 +764,15 @@ fn engine() -> ExitCode {
                 "cpus": system.cpus,
                 "total_memory": system.total_memory,
                 "available_memory": system.available_memory,
+                "max_picture_pixels": filewirl_core::max_pixels(),
+                "max_picture_bytes": filewirl_core::max_input_bytes(),
+                "max_pdf_bytes": filewirl_core::max_pdf_bytes(),
             }));
             ExitCode::SUCCESS
         }
         Command::Capabilities => {
             emit(
-                &json!({"protocol":1,"tools":filewirl_core::tool_capabilities(),"system_media":filewirl_core::files::system_media_available(),"ocr_languages":filewirl_core::ocr_languages(),"svg_input":{"input_only":true,"rasterization":"natural_dimensions_96_dpi_before_pixel_edits","max_input_bytes":filewirl_core::MAX_SVG_INPUT_BYTES,"max_pixels":filewirl_core::MAX_SVG_PIXELS,"max_xml_nodes":filewirl_core::MAX_SVG_NODES,"max_depth":filewirl_core::MAX_SVG_DEPTH,"max_expanded_nodes":filewirl_core::MAX_SVG_EXPANDED_NODES,"font":"Filewirl Sans","external_resources":false,"embedded_images":false,"animation":false},"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.extract_frames","output_format":"png","timing_manifest":true,"max_output_bytes":filewirl_core::MAX_FRAME_EXPORT_BYTES,"exclusive_folder_commit":true,"platforms":["macos","windows","linux"]},{"id":"gif.inspect","max_frames":200,"max_canvas_pixels":12000000,"max_composited_pixels":100000000,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::inputs(),"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::inputs(),"writes_files":false,"field_limit":256}]}),
+                &json!({"protocol":1,"tools":filewirl_core::tool_capabilities(),"system_media":filewirl_core::files::system_media_available(),"ocr_languages":filewirl_core::ocr_languages(),"svg_input":{"input_only":true,"rasterization":"natural_dimensions_96_dpi_before_pixel_edits","max_input_bytes":filewirl_core::MAX_SVG_INPUT_BYTES,"max_pixels":filewirl_core::MAX_SVG_PIXELS,"max_xml_nodes":filewirl_core::MAX_SVG_NODES,"max_depth":filewirl_core::MAX_SVG_DEPTH,"max_expanded_nodes":filewirl_core::MAX_SVG_EXPANDED_NODES,"font":"Filewirl Sans","external_resources":false,"embedded_images":true,"animation":false},"capabilities":capabilities(),"file_tools":[{"id":"file.sha256","algorithm":"sha256","streaming":true,"writes_files":false}],"animation_tools":[{"id":"gif.extract_frames","output_format":"png","timing_manifest":true,"max_output_bytes":filewirl_core::MAX_FRAME_EXPORT_BYTES,"exclusive_folder_commit":true,"platforms":["macos","windows","linux"]},{"id":"gif.inspect","max_frames":65535,"max_canvas_pixels":filewirl_core::MAX_GIF_PIXELS,"writes_files":false},{"id":"gif.extract_frame","output_format":"png","explicit_frame":true,"preserves_animation":false}],"image_tools":[{"id":"image.palette","input_formats":Format::inputs(),"min_colours":1,"max_colours":16,"colour_space":"srgb","alpha_weighted":true,"writes_files":false},{"id":"image.metadata","input_formats":Format::inputs(),"writes_files":false,"field_limit":256}]}),
             );
             ExitCode::SUCCESS
         }
@@ -1074,11 +1080,21 @@ fn engine() -> ExitCode {
                 match convert(&request, &cancel, &|_| {}) {
                     Ok(result) => Slot {
                         ok: true,
-                        line: Some(format!(
-                            "Saved {} ({} bytes)",
-                            safe_message(result.output.display()),
-                            result.output_bytes
-                        )),
+                        line: Some(
+                            std::iter::once(format!(
+                                "Saved {} ({} bytes)",
+                                safe_message(result.output.display()),
+                                result.output_bytes
+                            ))
+                            .chain(
+                                result
+                                    .notices
+                                    .iter()
+                                    .map(|n| format!("  {}", safe_message(n))),
+                            )
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                        ),
                         json: json!({"ok":true,"result":result}),
                     },
                     Err(error) => Slot {

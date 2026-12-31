@@ -218,7 +218,27 @@ fn from_data(d: &Data) -> Cell {
     }
 }
 
+/// Excel lets a table name its separator on a line of its own, `sep=;`. Gives
+/// that separator and where the table itself starts.
+fn separator_line(text: &str) -> Option<(u8, usize)> {
+    let line = text.lines().next()?;
+    let quoted = line.trim_matches('"');
+    match quoted
+        .get(..4)?
+        .eq_ignore_ascii_case("sep=")
+        .then(|| &quoted.as_bytes()[4..])?
+    {
+        [mark] if mark.is_ascii_punctuation() || *mark == b'\t' => {
+            Some((*mark, (line.len() + 1).min(text.len())))
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn delimiter_for(format: &str, sample: &str) -> u8 {
+    if let Some((mark, _)) = separator_line(sample) {
+        return mark;
+    }
     if format == "tsv" {
         return b'\t';
     }
@@ -263,6 +283,7 @@ pub(crate) fn delimiter_for(format: &str, sample: &str) -> u8 {
 }
 
 pub(crate) fn read_delimited(text: &str, delimiter: u8) -> Result<Vec<Vec<String>>, Error> {
+    let text = &text[separator_line(text).map_or(0, |(_, start)| start)..];
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
         .flexible(true)
@@ -418,6 +439,17 @@ pub(crate) fn read_table(path: &Path, settings: &ReadSettings) -> Result<Table, 
                     rows.pop();
                 }
                 sheets.push(Sheet { name, rows });
+            }
+            if let Ok(package) = super::office::Package::open(bytes.clone()) {
+                let names = package.names();
+                let mut parts = super::doc::left_out_of(&names);
+                if names.iter().any(|name| name.starts_with("Pictures/")) {
+                    parts.insert(super::doc::LeftOut::Pictures);
+                }
+                notices.extend(
+                    super::doc::left_out_notice(&parts)
+                        .map(|notice| format!("{}: {notice}", display_name(path))),
+                );
             }
             if formulas > 0 {
                 notices.push(if formulas == 1 {
@@ -801,6 +833,12 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 ctx.publish(done, &bytes, input, "xlsx", name.as_deref())?;
             }
             "json" => {
+                for sheet in sheets.iter().filter(|s| header && s.rows.len() == 1) {
+                    done.notices.push(format!(
+                        "“{}” has one row. It was read as the column names, so its list is empty.",
+                        sheet.name
+                    ));
+                }
                 let value = json(&sheets, header);
                 let bytes = serde_json::to_vec_pretty(&value).map_err(|_| Error::InvalidOutput)?;
                 ctx.publish(done, &bytes, input, "json", name.as_deref())?;
@@ -1108,6 +1146,11 @@ mod tests {
         assert_eq!(Cell::infer("TRUE"), Cell::Bool(true));
         assert_eq!(Cell::infer("e"), Cell::Text("e".into()));
         assert_eq!(delimiter_for("csv", "a;b;c\n1;2;3"), b';');
+        // Excel's own way to name it, which is no row of the table.
+        let named = "sep=|\r\na|b,c\r\n1|2\r\n";
+        assert_eq!(delimiter_for("csv", named), b'|');
+        assert_eq!(read_delimited(named, b'|').unwrap()[0], ["a", "b,c"]);
+        assert_eq!(read_delimited("sep=x\n1", b',').unwrap().len(), 2);
     }
     #[test]
     fn csv_to_xlsx_and_back_keeps_values() {

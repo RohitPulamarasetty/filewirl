@@ -309,12 +309,12 @@ pub(crate) fn encode(
     let mut sizes = sizes.to_vec();
     sizes.sort_unstable();
     let dimensions: Vec<(u32, u32)> = if sizes.is_empty() {
+        // A larger picture becomes an icon of the sizes Windows asks for.
         if image.width() > 256 || image.height() > 256 {
-            return Err(Error::InvalidOptions(
-                "ICO images must fit within 256 pixels. Choose icon sizes or resize first.".into(),
-            ));
+            vec![(16, 16), (32, 32), (48, 48), (256, 256)]
+        } else {
+            vec![image.dimensions()]
         }
-        vec![image.dimensions()]
     } else {
         sizes
             .iter()

@@ -1,7 +1,7 @@
 //! Permanent hiding of chosen areas. Pixels inside an area are replaced in the
 //! image itself, never covered by a layer, so the original detail is not in
 //! the saved file. Embedded EXIF thumbnails are never copied to outputs.
-use crate::{Cancellation, Error, MAX_DECODE_BYTES, RedactStyle, Redaction};
+use crate::{Cancellation, Error, RedactStyle, Redaction, decode_bytes};
 use image::{DynamicImage, GenericImage, GenericImageView, Rgba, Rgba32FImage};
 
 pub(crate) fn apply(
@@ -23,7 +23,7 @@ pub(crate) fn apply(
     }
     for area in areas {
         cancel.check()?;
-        if u64::from(area.width) * u64::from(area.height) * 16 > MAX_DECODE_BYTES {
+        if u64::from(area.width) * u64::from(area.height) * 16 > decode_bytes() {
             return Err(Error::TooLarge);
         }
         let mut region = image

@@ -5,9 +5,9 @@
 //! installed system font and embedded as a subset, so any script a font on
 //! this computer can draw works; it is placed upright on rotated pages.
 use crate::Error;
-use crate::files::pdf_fonts::{Fonts, Style};
+use crate::files::pdf_fonts::{Fonts, Shaped, Style, clusters, show, visual_runs};
 use lopdf::content::{Content, Operation};
-use lopdf::{Dictionary, Document, Object, ObjectId, Stream, StringFormat, dictionary};
+use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -198,12 +198,9 @@ pub(crate) fn validate(stamp: &PdfStamp) -> Result<(), Error> {
     Ok(())
 }
 
-/// Glyph id, shaped advance and nominal advance, in 1/1000 em.
-type Glyph = (u16, f32, f32);
-
 /// A shaped line of text, ready to draw.
 pub(crate) struct Line {
-    runs: Vec<(Option<usize>, Vec<Glyph>)>,
+    pub(crate) runs: Vec<(usize, Vec<Shaped>)>,
     /// Width in 1/1000 em.
     pub(crate) width: f32,
 }
@@ -230,38 +227,38 @@ pub(crate) fn shape_styled(
         width: 0.0,
     };
     let whole = fonts.find(text, style, None);
-    let mut pieces: Vec<(Option<usize>, String)> = Vec::new();
-    if whole.is_some() {
-        pieces.push((whole, text.to_owned()));
-    } else {
+    let mut pieces: Vec<(usize, String)> = Vec::new();
+    for (backward, run) in visual_runs(text) {
+        let first = pieces.len();
+        if let Some(font) = whole {
+            pieces.push((font, run.to_owned()));
+            continue;
+        }
         let mut current = None;
-        for c in text.chars() {
-            let s = c.to_string();
-            let font = if c.is_whitespace() {
+        for cluster in clusters(run) {
+            let font = if cluster.trim().is_empty() {
                 current.or_else(|| fonts.find(" ", style, None))
             } else {
-                fonts.find(&s, style, current)
+                fonts.find(cluster, style, current)
             };
-            if font.is_none() {
+            let Some(font) = font else {
                 *replaced += 1;
                 continue;
-            }
-            current = font;
-            match pieces.last_mut() {
-                Some((f, run)) if *f == font => run.push(c),
-                _ => pieces.push((font, s)),
+            };
+            current = Some(font);
+            match pieces[first..].last_mut() {
+                Some((f, run)) if *f == font => run.push_str(cluster),
+                _ => pieces.push((font, cluster.to_owned())),
             }
         }
+        if backward {
+            pieces[first..].reverse();
+        }
     }
-    for (font, run) in pieces {
-        let Some(i) = font else { continue };
-        let glyphs: Vec<(u16, f32, f32)> = fonts
-            .shape(i, &run)
-            .into_iter()
-            .map(|g| (g.gid, g.advance, g.nominal))
-            .collect();
-        line.width += glyphs.iter().map(|g| g.1).sum::<f32>();
-        line.runs.push((Some(i), glyphs));
+    for (i, run) in pieces {
+        let glyphs = fonts.shape(i, &run);
+        line.width += glyphs.iter().map(|g| g.advance).sum::<f32>();
+        line.runs.push((i, glyphs));
     }
     line
 }
@@ -276,28 +273,11 @@ pub(crate) fn resource_name(prefix: &str, font: usize) -> Vec<u8> {
 
 pub(crate) fn text_ops(line: &Line, size: f32, prefix: &str, ops: &mut Vec<Operation>) {
     for (font, glyphs) in &line.runs {
-        let Some(i) = font else { continue };
         ops.push(Operation::new(
             "Tf",
-            vec![Object::Name(resource_name(prefix, *i)), size.into()],
+            vec![Object::Name(resource_name(prefix, *font)), size.into()],
         ));
-        let mut array = Vec::new();
-        let mut bytes = Vec::new();
-        for &(gid, advance, nominal) in glyphs {
-            bytes.extend(gid.to_be_bytes());
-            let adjust = nominal - advance;
-            if adjust.abs() > 0.01 {
-                array.push(Object::String(
-                    std::mem::take(&mut bytes),
-                    StringFormat::Hexadecimal,
-                ));
-                array.push(Object::Real(f64::from(adjust)));
-            }
-        }
-        if !bytes.is_empty() {
-            array.push(Object::String(bytes, StringFormat::Hexadecimal));
-        }
-        ops.push(Operation::new("TJ", vec![Object::Array(array)]));
+        show(glyphs.iter().copied(), size, ops);
     }
 }
 

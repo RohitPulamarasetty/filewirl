@@ -505,6 +505,41 @@ let placed = FeedbackGeometry.frame(size: NSSize(width: 360, height: 110), in: a
 check(area.contains(placed) && placed.maxX == area.maxX - 14, "Notification sits inside the pointer's display")
 let tiny = FeedbackGeometry.frame(size: NSSize(width: 360, height: 110), in: NSRect(x: 0, y: 0, width: 300, height: 90))
 check(tiny.width <= 272 && tiny.height <= 62, "Notification shrinks on tiny displays")
+let taller = FeedbackGeometry.resized(placed, toHeight: 126)
+check(taller.maxY == placed.maxY && taller.height == 126, "A taller result grows down from the same top edge")
+check(taller.minX == placed.minX && taller.width == placed.width, "A new height leaves the card where it is")
+check(FeedbackGeometry.resized(taller, toHeight: 110) == placed, "The card returns to its first frame")
+// A job that ends while its card still slides in: the card grows to the result.
+@MainActor
+func runLoop(for seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+for wait in [0.0, 0.05, 0.15] {
+  let card = FeedbackPanel()
+  card.processing(file: "a.docx", stage: "Converting…") {}
+  runLoop(for: wait)
+  let top = card.frame.maxY
+  card.finished(FeedbackOutcome(results: [converted(100, 50, "a.pdf")]))
+  // Past the end of both animations, so a late one cannot put the old frame back.
+  runLoop(for: 0.6)
+  let needed = card.contentView!.fittingSize.height
+  check(abs(card.frame.height - needed) < 1, "After \(wait) s the card is \(card.frame.height) high and needs \(needed)")
+  check(abs(card.frame.maxY - top) < 1, "The card keeps its top edge")
+  card.close()
+}
+// A display that goes away must not take a card with it: errors stay until closed.
+do {
+  let card = FeedbackPanel()
+  card.finished(FeedbackOutcome(results: [], failures: ["a.pdf: damaged"]))
+  runLoop(for: 0.4)
+  let seen = { NSScreen.screens.contains { $0.visibleFrame.contains(card.frame) } }
+  let first = card.frame
+  NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+  check(card.frame == first, "A card that is still in view stays where it is")
+  card.setFrame(card.frame.offsetBy(dx: 90_000, dy: 0), display: false)
+  NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+  runLoop(for: 0.1)
+  check(seen(), "A card left outside every display comes back")
+  card.close()
+}
 // Studio-only PDF actions follow the shared rules.
 let onePDF = PdfInfo(pages: 3, bytes: 10)
 let lockedPDF = PdfInfo(pages: 0, bytes: 10, locked: true)

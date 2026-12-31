@@ -1,6 +1,6 @@
 //! Bounded row caching for raster transforms that cannot afford a full float copy.
 use crate::colour::{RgbTransfer, encoded, linear};
-use crate::{Cancellation, Error, MAX_DECODE_BYTES, MAX_DIMENSION, MAX_PIXELS};
+use crate::{Cancellation, Error, MAX_DIMENSION, max_pixels};
 use image::{DynamicImage, GenericImageView, RgbImage, RgbaImage};
 use std::collections::{HashMap, VecDeque};
 
@@ -60,6 +60,8 @@ fn weights(input: u32, output: u32, cancel: &Cancellation) -> Result<Weights, Er
     Ok(result)
 }
 
+const CACHE_BYTES: u64 = 32 * 1024 * 1024;
+
 pub(crate) fn resize(
     img: &DynamicImage,
     width: u32,
@@ -73,20 +75,14 @@ pub(crate) fn resize(
         || height == 0
         || width > MAX_DIMENSION
         || height > MAX_DIMENSION
-        || pixels > MAX_PIXELS
+        || pixels > max_pixels()
     {
         return Err(Error::TooLarge);
     }
-    // Account conservatively for the source, destination, filter tables, row
-    // buffers and cache bookkeeping. No float allocation scales with source area.
-    let fixed = (u64::from(img.width()) * u64::from(img.height()) + pixels) * 4 + 8 * 1024 * 1024;
-    let available = MAX_DECODE_BYTES.checked_sub(fixed).ok_or(Error::TooLarge)?;
+    // Source and result are each within `max_pixels`, so both fit the budget.
+    // Only this cache grows with the width: 32 MiB holds 32 of the widest rows.
     let row_bytes = u64::from(width) * 16;
-    let cache_limit = available.min(32 * 1024 * 1024);
-    if cache_limit < row_bytes {
-        return Err(Error::TooLarge);
-    }
-    let cache_rows = (cache_limit / row_bytes).min(u64::from(img.height())) as usize;
+    let cache_rows = (CACHE_BYTES / row_bytes).min(u64::from(img.height())) as usize;
     let x_weights = weights(img.width(), width, cancel)?;
     let y_weights = weights(img.height(), height, cancel)?;
     let lut: [[f32; 256]; 3] = std::array::from_fn(|channel| {

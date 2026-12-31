@@ -100,7 +100,7 @@ pub fn read_pdf_text(
         return Err(options_error("Choose a page to read or text to find."));
     }
     let wanted = request.find.as_ref().map(Query::new).transpose()?;
-    let mut budget = crate::MAX_PDF_BYTES;
+    let mut budget = crate::max_pdf_bytes();
     let (_, _, bytes) = pdf_tools::read_pdf(&request.input, &mut budget, cancel)?;
     let pdf = pdf_text::open(bytes, request.password.as_deref())?;
     let total = pdf.pages().len();

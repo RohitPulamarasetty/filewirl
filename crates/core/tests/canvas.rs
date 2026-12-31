@@ -180,7 +180,7 @@ fn oversized_frames_and_invalid_canvas_settings_write_nothing() {
         (
             None,
             Some(Border {
-                width: 8192,
+                width: MAX_DIMENSION / 2,
                 colour: [255; 4],
             }),
         ),

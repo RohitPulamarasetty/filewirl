@@ -3,10 +3,8 @@ use super::doc::{Block, Doc};
 use image::{ImageDecoder, ImageFormat, ImageReader, metadata::Orientation};
 use std::{io::Cursor, sync::Arc};
 
-/// Larger pictures are left out rather than decoded into memory.
-const MAX_PIXELS: u64 = 40_000_000;
 /// All the pictures of one document together.
-const MAX_BYTES: usize = 256 * 1024 * 1024;
+const MAX_BYTES: usize = 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Picture {
@@ -50,54 +48,51 @@ impl Picture {
     }
 }
 
-/// Keep JPEG and PNG as they are and turn other raster formats into PNG.
-/// `None` for what can't be drawn, such as EMF, WMF or SVG.
+/// Keep JPEG and PNG as they are and turn everything else into PNG.
+/// `None` for what can't be drawn, such as EMF or WMF.
 fn load(bytes: Vec<u8>, picture: &Picture) -> Option<Picture> {
-    let format = image::guess_format(&bytes).ok()?;
-    let mut decoder = ImageReader::with_format(Cursor::new(&bytes), format)
-        .into_decoder()
-        .ok()?;
-    let (w, h) = decoder.dimensions();
-    if w == 0 || h == 0 || u64::from(w) * u64::from(h) > MAX_PIXELS {
-        return None;
-    }
-    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    let upright = orientation == Orientation::NoTransforms;
-    let color = decoder.original_color_type();
-    let grey = color == image::ExtendedColorType::L8;
-    let keep = upright
-        && match format {
-            ImageFormat::Jpeg => grey || color == image::ExtendedColorType::Rgb8,
-            ImageFormat::Png => true,
-            _ => false,
-        };
-    if keep {
-        drop(decoder);
-        return Some(Picture {
-            jpeg: format == ImageFormat::Jpeg,
-            grey: grey && format == ImageFormat::Jpeg,
-            pixels: (w, h),
-            data: Arc::new(bytes),
-            source: picture.source.clone(),
-            shown: picture.shown,
-            alt: picture.alt.clone(),
-        });
-    }
-    let mut decoded = image::DynamicImage::from_decoder(decoder).ok()?;
-    decoded.apply_orientation(orientation);
-    let mut png = Vec::new();
-    image::DynamicImage::ImageRgba8(decoded.to_rgba8())
-        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
-        .ok()?;
-    Some(Picture {
-        jpeg: false,
-        grey: false,
-        pixels: (decoded.width(), decoded.height()),
-        data: Arc::new(png),
+    let kept = |jpeg, grey, pixels, data| Picture {
+        jpeg,
+        grey,
+        pixels,
+        data: Arc::new(data),
         source: picture.source.clone(),
         shown: picture.shown,
         alt: picture.alt.clone(),
-    })
+    };
+    if let Some((jpeg, grey, pixels)) = as_it_is(&bytes) {
+        return Some(kept(jpeg, grey, pixels, bytes));
+    }
+    let (image, _) = crate::codec::srgb_from_bytes(&bytes, &crate::Cancellation::default()).ok()?;
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgba8(image.to_rgba8())
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .ok()?;
+    Some(kept(false, false, (image.width(), image.height()), png))
+}
+
+/// Whether every program shows these bytes the right way up and in the right
+/// colours: JPEG or not, grey or not, and the size.
+fn as_it_is(bytes: &[u8]) -> Option<(bool, bool, (u32, u32))> {
+    let format = image::guess_format(bytes).ok()?;
+    let jpeg = match format {
+        ImageFormat::Jpeg => true,
+        ImageFormat::Png => false,
+        _ => return None,
+    };
+    let mut decoder = ImageReader::with_format(Cursor::new(bytes), format)
+        .into_decoder()
+        .ok()?;
+    let (w, h) = decoder.dimensions();
+    let upright = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let colour = decoder.original_color_type();
+    let grey = jpeg && colour == image::ExtendedColorType::L8;
+    (w > 0
+        && h > 0
+        && u64::from(w) * u64::from(h) <= crate::max_pixels()
+        && upright == Orientation::NoTransforms
+        && (!jpeg || grey || colour == image::ExtendedColorType::Rgb8))
+        .then_some((jpeg, grey, (w, h)))
 }
 
 /// Load every placeholder through `read`, counting the ones that can't be kept.

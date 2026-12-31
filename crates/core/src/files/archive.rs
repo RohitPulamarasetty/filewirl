@@ -10,19 +10,30 @@
 //! is written into a private staging folder and published as a whole.
 use super::{Context, FileReport, FileToolCompleted, clock, detect_format, display_name, stem};
 use crate::{Cancellation, Error};
-use flate2::{Compression, read::GzDecoder, write::GzEncoder};
+use flate2::{Compression, bufread::GzDecoder, write::GzEncoder};
 use std::{
     collections::HashSet,
     fs::{self, File, OpenOptions},
-    io::{self, BufReader, BufWriter, Read, Seek, Write},
+    io::{self, BufRead, BufReader, BufWriter, Read, Seek, Write},
     path::{Component, Path, PathBuf},
     time::SystemTime,
 };
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-const MAX_TOTAL: u64 = 64 * 1024 * 1024 * 1024;
+/// Every archive may unpack to this much, however well it is packed.
+const FREE_TOTAL: u64 = 64 * 1024 * 1024 * 1024;
 const MAX_ENTRIES: usize = 1_000_000;
+/// Past [`FREE_TOTAL`] an archive may unpack to this many times its own size.
+/// Real data stays far below; an archive made to fill a disk doesn't.
 const MAX_RATIO: u64 = 1000;
+
+/// The most this archive may unpack to.
+fn allowance(archive: &Path) -> u64 {
+    allowance_of(fs::metadata(archive).map_or(0, |m| m.len()))
+}
+fn allowance_of(packed: u64) -> u64 {
+    FREE_TOTAL.max(packed.saturating_mul(MAX_RATIO))
+}
 
 pub(crate) const READS: &[&str] = &[
     "zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz", "gz", "bz2", "xz",
@@ -33,11 +44,34 @@ pub(crate) const REPACKS: &[&str] = &["zip", "7z", "tar", "tar.gz", "tar.bz2", "
 /// Single compressed files, written back without their extension.
 const SINGLE: &[&str] = &["gz", "bz2", "xz"];
 
+/// Reads every part of a gzip file. Log rotation and parallel packers write
+/// several one after another. Padding after the last part is left alone, as
+/// gzip itself does.
+struct GzParts<R: BufRead>(Option<GzDecoder<R>>);
+
+impl<R: BufRead> Read for GzParts<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        while !buf.is_empty()
+            && let Some(part) = &mut self.0
+        {
+            let read = part.read(buf)?;
+            if read > 0 {
+                return Ok(read);
+            }
+            let mut rest = self.0.take().unwrap().into_inner();
+            if rest.fill_buf()?.first() == Some(&0x1f) {
+                self.0 = Some(GzDecoder::new(rest));
+            }
+        }
+        Ok(0)
+    }
+}
+
 /// A decompressing reader for a TAR variant or a single compressed file.
 fn decoder(format: &str, file: File) -> Box<dyn Read> {
     let file = BufReader::new(file);
     match format {
-        "tar.gz" | "gz" => Box::new(GzDecoder::new(file)),
+        "tar.gz" | "gz" => Box::new(GzParts(Some(GzDecoder::new(file)))),
         "tar.bz2" | "bz2" => Box::new(bzip2::read::MultiBzDecoder::new(file)),
         "tar.xz" | "xz" => Box::new(lzma_rust2::XzReader::new(file, true)),
         _ => Box::new(file),
@@ -57,6 +91,21 @@ fn password_error(e: zip::result::ZipError, given: bool) -> Error {
 
 fn damaged() -> Error {
     Error::InvalidInput("This archive is damaged or incomplete and can't be read.".into())
+}
+
+/// ZIP allows many packing methods. One that can't be read is not damage.
+fn known_method(method: zip::CompressionMethod) -> Result<(), Error> {
+    use zip::CompressionMethod as M;
+    let name = match method {
+        M::Stored | M::Deflated | M::Deflate64 | M::Bzip2 | M::Aes | M::Lzma | M::Ppmd | M::Xz => {
+            return Ok(());
+        }
+        M::ZSTD | M::ZSTD_DEPRECATED => "Zstandard",
+        _ => "a rare method",
+    };
+    Err(Error::CodecUnavailable(format!(
+        "This ZIP is packed with {name}, which Filewirl can't read. Unpack it with the program that made it."
+    )))
 }
 
 /// Readers report broken data as file errors the system never raised.
@@ -229,6 +278,7 @@ const SPACE_CHECK_EVERY: u64 = 64 * 1024 * 1024;
 
 struct Budget {
     total: u64,
+    most: u64,
     entries: usize,
     /// Folder on the volume that receives the output, when that volume is watched.
     volume: Option<PathBuf>,
@@ -236,9 +286,10 @@ struct Budget {
 }
 impl Budget {
     /// A budget that counts bytes and entries only (nothing is written to disk).
-    fn new() -> Self {
+    fn new(most: u64) -> Self {
         Budget {
             total: 0,
+            most,
             entries: 0,
             volume: None,
             checked_at: 0,
@@ -247,10 +298,10 @@ impl Budget {
 
     /// A budget that also stops before the output volume has less than
     /// `SPACE_RESERVE` left, so a hostile or huge archive cannot fill the disk.
-    fn writing_to(folder: &Path) -> Self {
+    fn writing_to(folder: &Path, most: u64) -> Self {
         Budget {
             volume: Some(folder.to_path_buf()),
-            ..Budget::new()
+            ..Budget::new(most)
         }
     }
 
@@ -283,7 +334,7 @@ impl Budget {
     fn spend(&mut self, bytes: usize) -> Result<(), Error> {
         self.total += bytes as u64;
         self.room()?;
-        if self.total > MAX_TOTAL {
+        if self.total > self.most {
             return Err(Error::InvalidInput(TOO_MUCH.into()));
         }
         Ok(())
@@ -455,7 +506,7 @@ fn extract_zip(
 ) -> Result<usize, Error> {
     let file = crate::open_regular(input)?;
     let mut zip = ZipArchive::new(BufReader::new(file)).map_err(super::office::zip_error)?;
-    let mut budget = Budget::writing_to(root);
+    let mut budget = Budget::writing_to(root, allowance(input));
     let (mut files, mut skipped) = (0, 0);
     let mut used = HashSet::new();
     for i in 0..zip.len() {
@@ -468,6 +519,7 @@ fn extract_zip(
             if safe_path(&name).is_some_and(|p| packing_notes(&p) || !select.takes(&p)) {
                 continue;
             }
+            known_method(raw.compression())?;
             raw.encrypted()
         };
         let mut entry = match (encrypted, password) {
@@ -495,12 +547,7 @@ fn extract_zip(
             skipped += 1;
             continue;
         }
-        let (size, packed) = (entry.size(), entry.compressed_size().max(1));
-        if size > 1024 * 1024 * 1024 && size / packed > MAX_RATIO {
-            return Err(Error::InvalidInput(
-                "This archive looks like a compression bomb and wasn't extracted.".into(),
-            ));
-        }
+        let size = entry.size();
         let executable = entry.unix_mode().is_some_and(|m| m & 0o111 != 0);
         let modified = zip_modified(entry.last_modified());
         let (out, _) = create_entry(root, &relative, executable, &mut used)?;
@@ -538,8 +585,8 @@ fn extract_tar(
     cancel: &Cancellation,
     notices: &mut Vec<String>,
 ) -> Result<usize, Error> {
-    let mut archive = tar::Archive::new(Counted::new(reader, cancel));
-    let mut budget = Budget::writing_to(root);
+    let mut archive = tar::Archive::new(Counted::new(reader, allowance(input), cancel));
+    let mut budget = Budget::writing_to(root, allowance(input));
     let (mut files, mut skipped) = (0, 0);
     let mut used = HashSet::new();
     for entry in archive
@@ -627,7 +674,7 @@ fn extract_7z(
     notices: &mut Vec<String>,
 ) -> Result<usize, Error> {
     let mut reader = sevenz_reader(input, password)?;
-    let mut budget = Budget::writing_to(root);
+    let mut budget = Budget::writing_to(root, allowance(input));
     let (mut files, mut skipped) = (0, 0);
     let mut used = HashSet::new();
     let mut failure = None;
@@ -723,7 +770,7 @@ pub(crate) fn extract(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
             // One compressed file: write it beside the archive without its extension.
             let mut decoder = decoder(&format, crate::open_regular(input)?);
             let mut stage = ctx.stage(input)?;
-            let mut budget = Budget::writing_to(stage.path());
+            let mut budget = Budget::writing_to(stage.path(), allowance(input));
             copy_bounded(&mut *decoder, stage.as_file_mut(), &mut budget, ctx.cancel)?;
             let name = stem(input);
             let (base, ext) = match name.rsplit_once('.') {
@@ -1014,7 +1061,9 @@ impl<'a> Sink<'a> {
         reader: &mut dyn Read,
         cancel: &Cancellation,
     ) -> Result<(), Error> {
-        let mut budget = Budget::new();
+        // The size of a file being packed needs no limit, and entries copied from
+        // another archive are counted by the caller.
+        let mut budget = Budget::new(u64::MAX);
         match self {
             Sink::Zip(zip, options) => {
                 let mut opts = if size >= 0xFFFF_FFFF {
@@ -1038,7 +1087,7 @@ impl<'a> Sink<'a> {
                     entry.has_last_modified_date = true;
                     entry.last_modified_date = nt_time(mtime);
                 }
-                let counted = Counted::new(reader.take(size), cancel);
+                let counted = Counted::new(reader.take(size), u64::MAX, cancel);
                 writer
                     .push_archive_entry(entry, Some(counted))
                     .map_err(|e| {
@@ -1050,7 +1099,7 @@ impl<'a> Sink<'a> {
                     })?;
             }
             Sink::Tar(b) => {
-                let mut counted = Counted::new(reader, cancel);
+                let mut counted = Counted::new(reader, u64::MAX, cancel);
                 append_tar(b, name, size, mtime, executable, &mut counted).map_err(|e| {
                     if cancel.check().is_err() {
                         Error::Cancelled
@@ -1104,11 +1153,11 @@ struct Counted<'c, R> {
     left: u64,
 }
 impl<'c, R> Counted<'c, R> {
-    fn new(inner: R, cancel: &'c Cancellation) -> Self {
+    fn new(inner: R, most: u64, cancel: &'c Cancellation) -> Self {
         Self {
             inner,
             cancel,
-            left: MAX_READ,
+            left: most.saturating_add(HEADERS),
         }
     }
 }
@@ -1127,9 +1176,9 @@ impl<R: Read> Read for Counted<'_, R> {
 }
 
 const CANCELLED: &str = "cancelled";
-const TOO_MUCH: &str = "This archive expands to more than 64 GB.";
-/// The files in an archive plus the headers and padding around them.
-const MAX_READ: u64 = MAX_TOTAL + MAX_ENTRIES as u64 * 2048;
+const TOO_MUCH: &str = "This archive expands to more than 64 GB and to over 1,000 times its own size, so it may be made to fill the disk. It wasn't unpacked.";
+/// Room for the headers and padding around the files.
+const HEADERS: u64 = MAX_ENTRIES as u64 * 2048;
 
 /// Why an archive stopped being readable. The TAR reader wraps the errors of
 /// the reader below it, so the reason is looked for along the chain.
@@ -1319,7 +1368,7 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
         let mut sink = Sink::new(&to, stage.reopen()?, level, None)?;
         let mut skipped = 0;
         let mut used = HashSet::new();
-        let mut budget = Budget::writing_to(stage.path());
+        let mut budget = Budget::writing_to(stage.path(), allowance(input));
         match format.as_str() {
             "zip" => {
                 let mut zip = ZipArchive::new(BufReader::new(crate::open_regular(input)?))
@@ -1327,10 +1376,11 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
                 for i in 0..zip.len() {
                     ctx.cancel.check()?;
                     budget.entry()?;
-                    let encrypted = zip
-                        .by_index_raw(i)
-                        .map_err(super::office::zip_error)?
-                        .encrypted();
+                    let encrypted = {
+                        let raw = zip.by_index_raw(i).map_err(super::office::zip_error)?;
+                        known_method(raw.compression())?;
+                        raw.encrypted()
+                    };
                     let mut entry = match (encrypted, secret) {
                         (false, _) => zip.by_index(i).map_err(super::office::zip_error)?,
                         (true, Some(p)) => zip
@@ -1423,7 +1473,8 @@ pub(crate) fn convert(ctx: &Context, done: &mut FileToolCompleted) -> Result<(),
             }
             "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
                 let source = decoder(&format, crate::open_regular(input)?);
-                let mut archive = tar::Archive::new(Counted::new(source, ctx.cancel));
+                let mut archive =
+                    tar::Archive::new(Counted::new(source, allowance(input), ctx.cancel));
                 for entry in archive.entries()? {
                     ctx.cancel.check()?;
                     budget.entry()?;
@@ -1551,7 +1602,7 @@ fn contents(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Error> {
         }
         "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
             let source = decoder(&format, crate::open_regular(input)?);
-            let mut archive = tar::Archive::new(Counted::new(source, ctx.cancel));
+            let mut archive = tar::Archive::new(Counted::new(source, allowance(input), ctx.cancel));
             for entry in archive.entries()? {
                 ctx.cancel.check()?;
                 let entry = entry.map_err(|e| unreadable(&e))?;
@@ -1594,7 +1645,7 @@ fn read_everything(
     secret: Option<&str>,
     cancel: &Cancellation,
 ) -> Result<usize, Error> {
-    let mut budget = Budget::new();
+    let mut budget = Budget::new(allowance(input));
     let short =
         || Error::InvalidInput("The archive is damaged: an entry's size doesn't match.".into());
     let mut files = 0;
@@ -1605,10 +1656,11 @@ fn read_everything(
             for i in 0..zip.len() {
                 cancel.check()?;
                 budget.entry()?;
-                let encrypted = zip
-                    .by_index_raw(i)
-                    .map_err(super::office::zip_error)?
-                    .encrypted();
+                let encrypted = {
+                    let raw = zip.by_index_raw(i).map_err(super::office::zip_error)?;
+                    known_method(raw.compression())?;
+                    raw.encrypted()
+                };
                 let mut entry = match (encrypted, secret) {
                     (false, _) => zip.by_index(i).map_err(super::office::zip_error)?,
                     (true, Some(p)) => zip
@@ -1662,7 +1714,7 @@ fn read_everything(
         }
         "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
             let source = decoder(format, crate::open_regular(input)?);
-            let mut archive = tar::Archive::new(Counted::new(source, cancel));
+            let mut archive = tar::Archive::new(Counted::new(source, allowance(input), cancel));
             for entry in archive.entries().map_err(|_| damaged())? {
                 cancel.check()?;
                 budget.entry()?;
@@ -1714,6 +1766,7 @@ pub(crate) fn test(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), Er
                     ""
                 }
             ),
+            Err(Error::CodecUnavailable(why)) => format!("Not checked. {why}"),
             Err(Error::InvalidInput(why)) => format!("Damaged or unreadable. {why}"),
             Err(Error::Io(e))
                 if matches!(
@@ -1794,7 +1847,7 @@ fn list(
         }
         "tar" | "tar.gz" | "tar.bz2" | "tar.xz" => {
             let source = decoder(format, File::open(path)?);
-            let mut archive = tar::Archive::new(Counted::new(source, cancel));
+            let mut archive = tar::Archive::new(Counted::new(source, allowance(path), cancel));
             for entry in archive.entries()? {
                 cancel.check()?;
                 let entry = entry.map_err(|e| unreadable(&e))?;
@@ -1812,9 +1865,8 @@ fn list(
             }
         }
         "gz" | "bz2" | "xz" => {
-            let d = Counted::new(decoder(format, File::open(path)?), cancel);
-            let n = io::copy(&mut d.take(MAX_TOTAL), &mut io::sink())
-                .map_err(|e| cancel.check().err().unwrap_or_else(|| e.into()))?;
+            let d = Counted::new(decoder(format, File::open(path)?), allowance(path), cancel);
+            let n = io::copy(&mut { d }, &mut io::sink()).map_err(|e| unreadable(&e))?;
             items.push(format!("1 file · {}", human(n)));
             count = 1;
         }
@@ -1900,7 +1952,7 @@ mod tests {
         assert!(low.contains("enough free space"), "{low}");
         // A real folder is measured and a huge archive of zeros is refused when it would not fit.
         let dir = tempfile::tempdir().unwrap();
-        let mut budget = Budget::writing_to(dir.path());
+        let mut budget = Budget::writing_to(dir.path(), FREE_TOTAL);
         assert!(budget.room().is_ok());
     }
 
@@ -1945,14 +1997,25 @@ mod tests {
     }
 
     #[test]
+    fn only_archives_that_expand_beyond_reason_are_refused() {
+        const GIB: u64 = 1 << 30;
+        assert_eq!(allowance_of(100), 64 * GIB);
+        // A 300 GB backup packed to 120 GB, and a mostly empty 1 TB disk image.
+        assert!(allowance_of(120 * GIB) > 300 * GIB);
+        assert!(allowance_of(2 * GIB) > 1024 * GIB);
+        // 10 MB that unpack to a terabyte.
+        assert!(allowance_of(10 << 20) < 1024 * GIB);
+    }
+
+    #[test]
     fn repacking_stops_at_the_expansion_limit() {
         let dir = tempfile::tempdir().unwrap();
         let cancel = Cancellation::default();
         for to in WRITES {
             let file = File::create(dir.path().join(to)).unwrap();
             let mut sink = Sink::new(to, file, 1, None).unwrap();
-            let mut budget = Budget::new();
-            budget.total = MAX_TOTAL - 10;
+            let mut budget = Budget::new(FREE_TOTAL);
+            budget.total = FREE_TOTAL - 10;
             let body = [0u8; 4000];
             let error = repack(
                 &mut sink,
@@ -2274,6 +2337,53 @@ mod tests {
         ));
         assert!(matches!(out, Err(Error::CodecUnavailable(m)) if m.contains("RAR")));
     }
+    /// Windows packs files over 2 GB with Deflate64. For short data its stream
+    /// is the same as Deflate's, so only the method number has to change.
+    #[test]
+    fn every_zip_method_is_read_or_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut zip = ZipWriter::new(io::Cursor::new(Vec::new()));
+        zip.start_file("a.txt", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(b"packed on Windows").unwrap();
+        let plain = zip.finish().unwrap().into_inner();
+        let central = plain.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+        for (method, expected) in [
+            (9u8, None),
+            (93, Some("Zstandard")),
+            (6, Some("a rare method")),
+        ] {
+            let mut bytes = plain.clone();
+            bytes[8] = method;
+            bytes[central + 10] = method;
+            let path = dir.path().join(format!("{method}.zip"));
+            fs::write(&path, bytes).unwrap();
+            for tool in ["archive-extract", "archive-test"] {
+                let done = run(&request(
+                    tool,
+                    vec![path.clone()],
+                    FileToolOptions::default(),
+                ));
+                match expected {
+                    Some(name) if tool == "archive-extract" => {
+                        assert!(
+                            matches!(done, Err(Error::CodecUnavailable(m)) if m.contains(name))
+                        );
+                    }
+                    Some(_) => {
+                        let found = &done.unwrap().preview[0].1;
+                        assert!(found.starts_with("Not checked."), "{found}");
+                    }
+                    None if tool == "archive-extract" => {
+                        let made = fs::read(done.unwrap().outputs[0].path.join("a.txt")).unwrap();
+                        assert_eq!(made, b"packed on Windows");
+                    }
+                    None => assert!(done.unwrap().preview[0].1.starts_with("No damage")),
+                }
+            }
+        }
+    }
+
     #[test]
     fn hostile_zip_entries_are_contained() {
         let dir = tempfile::tempdir().unwrap();
@@ -2314,7 +2424,10 @@ mod tests {
         let path = dir.path().join("notes.txt.gz");
         let mut gz = GzEncoder::new(File::create(&path).unwrap(), Compression::default());
         gz.write_all(b"hello").unwrap();
-        gz.finish().unwrap();
+        // A second part, then the padding some tapes and tools leave.
+        let mut gz = GzEncoder::new(gz.finish().unwrap(), Compression::default());
+        gz.write_all(b" again").unwrap();
+        gz.finish().unwrap().write_all(&[0; 512]).unwrap();
         let out = run(&request(
             "archive-extract",
             vec![path],
@@ -2322,7 +2435,7 @@ mod tests {
         ))
         .unwrap();
         assert!(out.outputs[0].path.ends_with("notes.txt"));
-        assert_eq!(fs::read(&out.outputs[0].path).unwrap(), b"hello");
+        assert_eq!(fs::read(&out.outputs[0].path).unwrap(), b"hello again");
     }
     #[test]
     fn browses_extracts_chosen_entries_and_finds_damage() {
@@ -2514,7 +2627,7 @@ mod tests {
         let walk = |left: u64| -> Result<usize, Error> {
             let mut archive = tar::Archive::new(Counted {
                 left,
-                ..Counted::new(&tar[..], &cancel)
+                ..Counted::new(&tar[..], FREE_TOTAL, &cancel)
             });
             let mut files = 0;
             for entry in archive.entries()? {
@@ -2523,7 +2636,7 @@ mod tests {
             }
             Ok(files)
         };
-        assert_eq!(walk(MAX_READ).unwrap(), 2);
+        assert_eq!(walk(FREE_TOTAL).unwrap(), 2);
         let refused = walk(4096).unwrap_err().to_string();
         assert!(refused.contains("more than 64 GB"), "{refused}");
     }

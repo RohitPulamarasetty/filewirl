@@ -227,8 +227,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         var others: [FileInfo] = []
         var imageFormats: [String: String] = [:]
         let studio = studioURL != nil
+        let alone = files.count == 1
         let facts = try await Engine.each(files) { file in
-          try await Self.recognise(file, active: process, studio: studio)
+          try await Self.recognise(file, alone: alone, active: process, studio: studio)
         }
         for (file, fact) in zip(files, facts) {
           switch fact {
@@ -307,7 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     case pdf(PdfInfo)
     case other(FileInfo)
   }
-  private static func recognise(_ file: URL, active: ActiveProcess, studio: Bool) async throws -> Fact {
+  private static func recognise(_ file: URL, alone: Bool, active: ActiveProcess, studio: Bool) async throws -> Fact {
     let ext = file.pathExtension.lowercased()
     // A first part carries the whole file's signature, so go by the name.
     if WirlAction.isNumberedPart(ext) {
@@ -325,14 +326,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
       default: return .other(info)
       }
     }
-    do {
-      return .image(try await Engine.inspect(file, active: active))
-    } catch EngineFailure.message(let message) {
-      // The picture tools refuse a moving picture, which has tools of its own.
-      guard !active.wasCancelled, let info = try? await Engine.inspectFile(file, active: active), info.animated == true
-      else { throw EngineFailure.message(message) }
-      return .other(info)
+    let picture = try await Engine.inspect(file, active: active)
+    // A moving GIF on its own has tools that keep it moving. Among other
+    // pictures it is used as its first frame.
+    if alone, picture.animated == true, picture.format == "gif" {
+      return .other(try await Engine.inspectFile(file, active: active))
     }
+    return .image(picture)
   }
   /// A protected PDF still gets a wheel when Studio can ask for its password.
   private static func pdfInfo(_ file: URL, active: ActiveProcess, studio: Bool) async throws -> PdfInfo {

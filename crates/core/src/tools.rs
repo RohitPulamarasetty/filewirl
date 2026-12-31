@@ -961,6 +961,8 @@ mod tests {
             has_alpha: true,
             has_icc_profile: false,
             colour_editable: true,
+            animated: false,
+            pictures: 1,
             orientation_normalized: false,
             icon_images: Vec::new(),
         };

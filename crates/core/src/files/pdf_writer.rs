@@ -10,7 +10,7 @@ use crate::Error;
 use lopdf::{
     Document, Object, Stream, StringFormat, content::Content, content::Operation, dictionary,
 };
-use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+use unicode_normalization::UnicodeNormalization;
 
 // Advance widths in 1/1000 em for characters 32–126 (Adobe core font metrics).
 const HELVETICA: [u16; 95] = [
@@ -145,6 +145,8 @@ struct Glyph {
     width: f32,
     /// Advance in points the PDF's width table gives the glyph.
     nominal: f32,
+    /// How far from its place on the line it is drawn, in points.
+    shift: (f32, f32),
 }
 
 fn std_glyph(font: Font, byte: u8, size: f32) -> Glyph {
@@ -154,6 +156,7 @@ fn std_glyph(font: Font, byte: u8, size: f32) -> Glyph {
         code: u16::from(byte),
         width,
         nominal: width,
+        shift: (0., 0.),
     }
 }
 
@@ -163,10 +166,6 @@ fn style(font: Font) -> pdf_fonts::Style {
         italic: matches!(font, Font::Italic | Font::BoldItalic),
         mono: font == Font::Mono,
     }
-}
-
-fn is_rtl(c: char) -> bool {
-    matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}' | '\u{10800}'..='\u{10FFF}' | '\u{1E800}'..='\u{1EFFF}')
 }
 
 /// Display order of words with these bidi levels (rule L2 of UAX #9).
@@ -326,9 +325,10 @@ impl Writer<'_> {
             .into_iter()
             .map(|g| Glyph {
                 face: Face::Embedded(font),
-                code: g.gid,
+                code: g.code,
                 width: g.advance * size / 1000.0,
                 nominal: g.nominal * size / 1000.0,
+                shift: (g.shift.0 * size / 1000.0, g.shift.1 * size / 1000.0),
             })
             .collect()
     }
@@ -347,18 +347,7 @@ impl Writer<'_> {
             .nfc()
             .filter(|c| !matches!(c, '\u{200B}' | '\u{FEFF}' | '\u{00AD}'))
             .collect();
-        // A base character with its combining marks stays together.
-        let mut clusters: Vec<&str> = Vec::new();
-        let mut start = 0;
-        for (i, c) in text.char_indices() {
-            if i > 0 && !is_combining_mark(c) && !pdf_fonts::ignorable(c) {
-                clusters.push(&text[start..i]);
-                start = i;
-            }
-        }
-        if start < text.len() {
-            clusters.push(&text[start..]);
-        }
+        let clusters = pdf_fonts::clusters(&text);
         let standard = |cluster: &str| cluster.chars().all(|c| win_ansi(c).is_some());
         let plain = |cluster: &str, out: &mut Vec<Glyph>| {
             out.extend(
@@ -480,7 +469,7 @@ impl Writer<'_> {
                 }
             }
         }
-        if words.iter().any(|w| w.text.chars().any(is_rtl)) {
+        if words.iter().any(|w| w.text.chars().any(pdf_fonts::is_rtl)) {
             let mut joined = String::new();
             let mut starts = Vec::new();
             for w in &words {
@@ -681,33 +670,24 @@ impl Writer<'_> {
         ops.push(Operation::new("Td", vec![x.into(), y.into()]));
         for run in glyphs.chunk_by(|a, b| a.face == b.face) {
             let face = run[0].face;
-            let format = match face {
-                Face::Std(_) => StringFormat::Literal,
-                Face::Embedded(_) => StringFormat::Hexadecimal,
-            };
             ops.push(Operation::new(
                 "Tf",
                 vec![Object::Name(face.name()), size.into()],
             ));
-            let mut array = Vec::new();
-            let mut bytes = Vec::new();
-            for g in run {
-                match face {
-                    Face::Std(_) => bytes.push(g.code as u8),
-                    Face::Embedded(_) => bytes.extend(g.code.to_be_bytes()),
-                }
-                // Shaping can change an advance (kerning, joining forms);
-                // TJ moves the next glyph to where shaping put it.
-                let adjust = (g.nominal - g.width) * 1000.0 / size;
-                if adjust.abs() > 0.01 {
-                    array.push(Object::String(std::mem::take(&mut bytes), format));
-                    array.push(Object::Real(f64::from(adjust)));
-                }
+            if let Face::Std(_) = face {
+                let bytes = run.iter().map(|g| g.code as u8).collect();
+                let text = Object::String(bytes, StringFormat::Literal);
+                ops.push(Operation::new("TJ", vec![Object::Array(vec![text])]));
+                continue;
             }
-            if !bytes.is_empty() {
-                array.push(Object::String(bytes, format));
-            }
-            ops.push(Operation::new("TJ", vec![Object::Array(array)]));
+            let em = 1000.0 / size;
+            let glyphs = run.iter().map(|g| pdf_fonts::Shaped {
+                code: g.code,
+                advance: g.width * em,
+                nominal: g.nominal * em,
+                shift: (g.shift.0 * em, g.shift.1 * em),
+            });
+            pdf_fonts::show(glyphs, size, ops);
         }
         ops.push(Operation::new("ET", vec![]));
         if colour.is_some() {
@@ -988,10 +968,24 @@ fn image_object(pdf: &mut Document, picture: &Picture) -> Result<lopdf::ObjectId
     };
     if picture.jpeg {
         dict.set("Filter", "DCTDecode");
+        // PDF viewers go by the colours named here, not by those in the JPEG.
+        if let Some(icc) = crate::codec::jpeg_profile(&picture.data, picture.grey) {
+            let profile = pdf.add_object(Stream::new(
+                dictionary! {
+                    "N"=>if picture.grey { 1 } else { 3 },"Alternate"=>space(picture.grey)
+                },
+                icc,
+            ));
+            dict.set(
+                "ColorSpace",
+                vec![Object::Name(b"ICCBased".to_vec()), profile.into()],
+            );
+        }
         return Ok(pdf.add_object(Stream::new(dict, picture.data.to_vec())));
     }
-    let rgba = image::load_from_memory(&picture.data)
+    let rgba = crate::codec::srgb_from_bytes(&picture.data, &crate::Cancellation::default())
         .map_err(|_| Error::InvalidInput("A picture in this document is damaged.".into()))?
+        .0
         .to_rgba8();
     let mut colour = Vec::with_capacity(rgba.len() / 4 * 3);
     let mut alpha = Vec::with_capacity(rgba.len() / 4);
@@ -1019,6 +1013,49 @@ fn image_object(pdf: &mut Document, picture: &Picture) -> Result<lopdf::ObjectId
 mod tests {
     use super::*;
     use crate::files::doc::from_markdown;
+
+    /// Photos from phones and cameras often use more colours than sRGB. Without
+    /// their profile they look dull in the PDF.
+    #[test]
+    fn pictures_keep_the_colours_their_profile_gives_them() {
+        use image::ImageEncoder;
+        let icc = moxcms::ColorProfile::new_display_p3().encode().unwrap();
+        let red = [255u8, 0, 0].repeat(64);
+        let picture = |jpeg: bool| {
+            let mut data = Vec::new();
+            let rgb = image::ExtendedColorType::Rgb8;
+            if jpeg {
+                let mut e = image::codecs::jpeg::JpegEncoder::new(&mut data);
+                e.set_icc_profile(icc.clone()).unwrap();
+                e.write_image(&red, 8, 8, rgb).unwrap();
+            } else {
+                let mut e = image::codecs::png::PngEncoder::new(&mut data);
+                e.set_icc_profile(icc.clone()).unwrap();
+                e.write_image(&[120, 200, 90].repeat(64), 8, 8, rgb)
+                    .unwrap();
+            }
+            Picture {
+                jpeg,
+                pixels: (8, 8),
+                data: std::sync::Arc::new(data),
+                ..Default::default()
+            }
+        };
+        let mut pdf = Document::with_version("1.7");
+        let id = image_object(&mut pdf, &picture(true)).unwrap();
+        let space = pdf.get_object(id).unwrap().as_stream().unwrap();
+        let space = space.dict.get(b"ColorSpace").unwrap().as_array().unwrap();
+        let profile = pdf.get_object(space[1].as_reference().unwrap()).unwrap();
+        assert_eq!(profile.as_stream().unwrap().content, icc);
+        let id = image_object(&mut pdf, &picture(false)).unwrap();
+        let stored = pdf.get_object(id).unwrap().as_stream().unwrap();
+        let first = &stored.decompressed_content().unwrap()[..3];
+        // Display P3 (120, 200, 90) is this green in sRGB.
+        for (value, expected) in first.iter().zip([89u8, 203, 71]) {
+            assert!(value.abs_diff(expected) <= 1, "{first:?}");
+        }
+    }
+
     #[test]
     fn writes_a_valid_multi_page_pdf_with_links_and_replacements() {
         let mut md = String::from(

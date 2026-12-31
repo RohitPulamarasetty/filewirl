@@ -1,16 +1,16 @@
 use crate::colour::{RgbTransfer, encoded, linear};
-use crate::{Border, Cancellation, Canvas, Error, MAX_DECODE_BYTES, MAX_DIMENSION, MAX_PIXELS};
+use crate::{Border, Cancellation, Canvas, Error, MAX_DIMENSION, decode_bytes, max_pixels};
 use image::{DynamicImage, Rgba, RgbaImage};
 
 fn bounds(input: (u32, u32), width: u32, height: u32) -> Result<(), Error> {
     let output_pixels = u64::from(width) * u64::from(height);
     let input_pixels = u64::from(input.0) * u64::from(input.1);
+    if width > MAX_DIMENSION || height > MAX_DIMENSION || output_pixels > max_pixels() {
+        return Err(Error::result_size(width, height));
+    }
     if width == 0
         || height == 0
-        || width > MAX_DIMENSION
-        || height > MAX_DIMENSION
-        || output_pixels > MAX_PIXELS
-        || ((input_pixels + output_pixels) * 4).max(input_pixels * 8) > MAX_DECODE_BYTES
+        || ((input_pixels + output_pixels) * 4).max(input_pixels * 8) > decode_bytes()
     {
         return Err(Error::TooLarge);
     }

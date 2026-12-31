@@ -360,19 +360,30 @@ fn take_focus(window: &tauri::WebviewWindow) {
         use windows_sys::Win32::{
             System::Threading::{AttachThreadInput, GetCurrentThreadId},
             UI::WindowsAndMessaging::{
-                BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId,
-                SetForegroundWindow,
+                BringWindowToTop, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW,
+                GetWindowThreadProcessId, IsWindowVisible, SetForegroundWindow, WS_EX_NOACTIVATE,
             },
         };
-        let target = window.clone();
-        let _ = window.run_on_main_thread(move || {
+        /// Asks once. `false` when Windows said no and it is worth asking again:
+        /// the wheel is still up, no new drag began, and nobody went to another
+        /// window meanwhile.
+        fn ask(target: &tauri::WebviewWindow, before: &std::sync::atomic::AtomicIsize) -> bool {
+            use std::sync::atomic::Ordering::Relaxed;
             let Ok(handle) = target.hwnd() else {
-                return;
+                return true;
             };
             unsafe {
                 let front = GetForegroundWindow();
-                if front == handle.0 {
-                    return;
+                let first = before.load(Relaxed);
+                if front == handle.0
+                    || IsWindowVisible(handle.0) == 0
+                    || GetWindowLongPtrW(handle.0, GWL_EXSTYLE) & WS_EX_NOACTIVATE as isize != 0
+                    || (first != 0 && !front.is_null() && front as isize != first)
+                {
+                    return true;
+                }
+                if first == 0 {
+                    before.store(front as isize, Relaxed);
                 }
                 // Only the program that had the last input may do this. After
                 // a drop that is the file manager, so its input is joined for
@@ -385,6 +396,24 @@ fn take_focus(window: &tauri::WebviewWindow) {
                 SetForegroundWindow(handle.0);
                 if joined {
                     AttachThreadInput(ours, theirs, 0);
+                }
+                GetForegroundWindow() == handle.0
+            }
+        }
+        let target = window.clone();
+        // Windows can say no while the file manager is still ending the drag.
+        // Then Escape and Enter would go there instead of to the wheel.
+        std::thread::spawn(move || {
+            let before = std::sync::Arc::new(std::sync::atomic::AtomicIsize::new(0));
+            for pause in [0, 50, 100, 200, 400, 800] {
+                std::thread::sleep(std::time::Duration::from_millis(pause));
+                let (answer, asked) = std::sync::mpsc::sync_channel(1);
+                let (wheel, before) = (target.clone(), before.clone());
+                let sent = target.run_on_main_thread(move || {
+                    let _ = answer.send(ask(&wheel, &before));
+                });
+                if sent.is_err() || asked.recv().unwrap_or(true) {
+                    return;
                 }
             }
         });
@@ -739,14 +768,11 @@ fn recognise(paths: &[PathBuf]) -> Result<(Vec<WirlFile>, Vec<u32>), String> {
                     WirlFile {
                         editable: info.colour_editable,
                         alpha: info.has_alpha,
+                        animated: info.animated,
                         family: filewirl_core::files::FileFamily::Image,
                         ..WirlFile::new(&format)
                     }
                 }
-                Err(filewirl_core::Error::Animation) => WirlFile {
-                    animated: true,
-                    ..WirlFile::new(&filewirl_core::files::detect_format(path).unwrap_or_default())
-                },
                 Err(_) => WirlFile::unreadable(),
             }
         } else {
@@ -874,7 +900,14 @@ fn perform(
                 progress(index, files.len());
                 let options = rules::image_options(*format, &fact.format, *rotate);
                 match runner::convert(file, *format, &options, None, None, job, |_| {}) {
-                    Ok(done) => run.made.push(done.output),
+                    Ok(done) => {
+                        run.made.push(done.output);
+                        for notice in done.notices {
+                            if !run.notices.contains(&notice) {
+                                run.notices.push(notice);
+                            }
+                        }
+                    }
                     // Stopping on request is not a failure of the file.
                     Err(_) if job.cancelled() => break,
                     Err(message) => run.failures.push(Failure {
@@ -903,7 +936,10 @@ fn perform(
             job,
             |_, _, _| {},
         )
-        .map(|done| vec![done.output]),
+        .map(|done| {
+            notices = done.notices;
+            vec![done.output]
+        }),
         WirlOperation::Combine => runner::combine_images(
             &filewirl_core::CombineRequest {
                 protocol: 1,
@@ -915,7 +951,10 @@ fn perform(
             job,
             |_, _, _| {},
         )
-        .map(|done| vec![done.output]),
+        .map(|done| {
+            notices = done.notices;
+            vec![done.output]
+        }),
         WirlOperation::PdfMerge | WirlOperation::PdfCompress | WirlOperation::PdfToImages => {
             let images = *operation == WirlOperation::PdfToImages;
             let mut request = filewirl_core::PdfToolRequest::new(
@@ -945,7 +984,10 @@ fn perform(
                     .map(|(source, &last)| filewirl_core::PdfPageRun(source as u16, 1, last, 0))
                     .collect();
             }
-            runner::edit_pdfs(&request, job, |_, _, _| {}).map(|done| vec![done.output])
+            runner::edit_pdfs(&request, job, |_, _, _| {}).map(|done| {
+                notices = done.notes;
+                vec![done.output]
+            })
         }
         WirlOperation::FileTool { tool, to } => runner::run_file_tool(
             &filewirl_core::files::FileToolRequest {
@@ -1553,16 +1595,12 @@ mod tests {
         assert_eq!(actual.skipped, ["removed.txt"]);
     }
 
-    /// Every quick action Wirl offers, through the real worker. Needs the
-    /// engine: FILEWIRL_TEST_ENGINE=target/debug/filewirl cargo test -- --ignored
+    /// Every quick action Wirl offers, through the real worker.
     #[test]
-    #[ignore = "needs a built engine"]
     fn every_offered_quick_action_runs_in_the_worker() {
-        let engine = std::env::var_os("FILEWIRL_TEST_ENGINE").expect("FILEWIRL_TEST_ENGINE");
-        let beside = std::env::current_exe()
-            .unwrap()
-            .with_file_name("filewirl-engine");
-        std::fs::copy(engine, &beside).unwrap();
+        if !super::super::test_engine::install_engine() {
+            return;
+        }
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().canonicalize().unwrap();
         let write = |name: &str, bytes: &[u8]| {

@@ -297,7 +297,7 @@
       </dl>
     {/if}
     <p class="help">Delays are stored GIF timings. Players may lengthen short delays. Frame numbers start at 1.</p>
-    <p class="help">Saves a new file beside the GIF, with a numbered suffix on conflicts. Frame extraction omits animation, comments and source metadata. Playback uses a transparent canvas; background disposal clears to transparency. All-frame export creates one folder with PNGs and a frames.json timing manifest, up to 512 MiB.</p>
+    <p class="help">Saves a new file beside the GIF, with a numbered suffix on conflicts. Frame extraction omits animation, comments and source metadata. Playback uses a transparent canvas; background disposal clears to transparency. All-frame export creates one folder with PNGs and a frames.json timing manifest.</p>
     <p class="tw-assure">Processed on this device. Your original GIF is never changed.</p>
   </section>
   {/if}
@@ -306,7 +306,7 @@
 
 {#if !selected}
 <section class="heading"><div><span class="heading-icon"><OperationIcon kind="frames" size={36} /></span><h1 tabindex="-1">Extract GIF frames</h1><p>Choose a frame. Keep its composited appearance in a new PNG.</p></div></section>
-{#if !selected}<DropStart icon="frames" {hovering} title="Drop a GIF here" label="Choose a GIF" text="or choose from your computer. Inspect its frames and timing. New PNGs are saved; the original stays as it is." note="GIF only · up to 200 frames, 12 million canvas pixels and 100 million composited pixels. Unsupported visual extensions and colour profiles are rejected.">
+{#if !selected}<DropStart icon="frames" {hovering} title="Drop a GIF here" label="Choose a GIF" text="or choose from your computer. Inspect its frames and timing. New PNGs are saved; the original stays as it is." note="GIF only.">
     {#snippet actions()}<button class="choose" onclick={choose} disabled={busy}>Choose GIF</button>{/snippet}
   </DropStart>{/if}
 {@render animationBody()}

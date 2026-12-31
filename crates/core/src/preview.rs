@@ -1,5 +1,5 @@
 use crate::colour::{RgbTransfer, encoded, linear};
-use crate::{Cancellation, Error, MAX_DECODE_BYTES};
+use crate::{Cancellation, Error, decode_bytes};
 use image::{DynamicImage, GenericImageView, Rgba, RgbaImage};
 
 // Area sampling keeps only one pixel accumulator, plus the bounded output.
@@ -20,7 +20,7 @@ pub(crate) fn thumbnail(
         || height > image.height()
         || u64::from(image.width()) * u64::from(image.height()) * 4
             + u64::from(width) * u64::from(height) * 8
-            > MAX_DECODE_BYTES
+            > decode_bytes()
     {
         return Err(Error::TooLarge);
     }

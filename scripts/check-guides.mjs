@@ -1,10 +1,12 @@
 // Every registered tool has a guide page, and the guides match the app:
 //   - one page per tool in the engine's registry, at the address the
 //     app's Guide button opens (a test in workspace.rs checks the same list)
-//   - every message a guide quotes exists in the app's source
+//   - every message a guide quotes exists in the app's source, or goes from the
+//     guide with the next release (the website describes the published one)
 //   - the registry's name and formats are the ones on the page
 // Run: node scripts/check-guides.mjs
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { readToolText, slug } from "../website/scripts/tool-pages.mjs";
@@ -24,6 +26,10 @@ for (const folder of ["crates/core/src", "crates/cli/src", "apps/studio/src-taur
 const plain = (text) => text.replace(/\\\n\s*/g, "").replace(/\\"/g, '"').replace(/’/g, "'").replace(/\{\{/g, "{").replace(/\}\}/g, "}");
 source = plain(source);
 
+const python = process.platform === "win32" ? "python" : "python3";
+const edits = JSON.parse(execFileSync(python, [join(root, "scripts/apply-release-text.py"), "--edits"], { encoding: "utf8" }));
+const leaving = (quote) => edits.some(([, before, after]) => before.includes(quote) && !after.includes(quote));
+
 const text = await readToolText(join(root, "website"));
 let quoted = 0;
 for (const tool of catalogue) {
@@ -38,7 +44,7 @@ for (const tool of catalogue) {
     const message = problem.match(/^“(.*)”$/)?.[1];
     if (!message) continue;
     quoted++;
-    assert(source.includes(plain(message)), `${tool.id} quotes “${message}”, which the app never says`);
+    assert(source.includes(plain(message)) || leaving(problem), `${tool.id} quotes “${message}”, which the app never says`);
   }
 }
 console.log(`Guides: ${catalogue.length} tools, each with a page; ${quoted} quoted messages found in the app.`);

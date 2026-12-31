@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MAX_SIDE } from "./limits";
   import { intoView } from "./intoView";
   import { watchSize } from "./watchSize";
   import { outputDefault, startDestination } from "./outputDefault.svelte";
@@ -29,7 +30,7 @@
   type FileItem = { id: string; name: string; info: { width: number; height: number; editable: boolean; format: string; bytes?: number } };
   type Tile = { row: number; column: number; x: number; y: number; width: number; height: number };
   type Plan = { width: number; height: number; columns: number; rows: number; tiles: Tile[] };
-  type Saved = { id: string; name: string; tiles: number; columns: number; rows: number; bytes: number };
+  type Saved = { id: string; name: string; tiles: number; columns: number; rows: number; bytes: number; notices?: string[] };
   let { files, onchoose, onclear, onsaved, active = true, busy = $bindable(false), preset, hovering = false } = $props<{
     hovering?: boolean;
     files: FileItem[];
@@ -96,7 +97,7 @@
   const formValid = $derived(
     (mode === "grid"
       ? [columns, rows].every((v) => Number.isInteger(v) && v >= 1 && v <= 1000)
-      : [tileWidth, tileHeight].every((v) => Number.isInteger(v) && v >= 1 && v <= 16384)) &&
+      : [tileWidth, tileHeight].every((v) => Number.isInteger(v) && v >= 1 && v <= MAX_SIDE)) &&
     quality >= 1 && quality <= 100 && !/[\\/:*?"<>|\u0000-\u001f]/.test(name),
   );
 
@@ -244,6 +245,7 @@
         <div class="combine-saved" role="group" aria-label="Saved tiles">
           <strong>{saved.name}</strong>
           <p>{saved.tiles} tiles · {saved.columns} × {saved.rows} · {bytes(saved.bytes)}</p>
+          {#each saved.notices ?? [] as notice}<p>{notice}</p>{/each}
           {#if savedSignature !== signature}<p>Saved with earlier settings. Split again to apply your changes.</p>{/if}
           <div><button onclick={() => access("open_result")}>Open folder</button><button onclick={() => access("reveal_result")}>Show in folder</button></div>
         </div>
@@ -262,8 +264,8 @@
           </div>
         {:else}
           <div class="field-grid">
-            <Stepper compact label="Tile width (px)" min={1} max={16384} defaultValue={512} bind:value={tileWidth} />
-            <Stepper compact label="Tile height (px)" min={1} max={16384} defaultValue={512} bind:value={tileHeight} />
+            <Stepper compact label="Tile width (px)" min={1} max={MAX_SIDE} defaultValue={512} bind:value={tileWidth} />
+            <Stepper compact label="Tile height (px)" min={1} max={MAX_SIDE} defaultValue={512} bind:value={tileHeight} />
           </div>
           <p class="help">Tiles at the right and bottom edges keep whatever is left over.</p>
         {/if}

@@ -1,3 +1,4 @@
+import { MAX_SIDE } from "./limits.ts";
 /**
  * Offline tool search. Everyday wording, synonyms, typos, plurals, partial
  * words, format pairs, sizes, dimensions, grids and page ranges map onto the
@@ -574,7 +575,7 @@ function understand(text: string) {
   if (scale && Number(scale[1]) > 0 && !size) found.push({ id: "resize", params: { percent: Number(scale[1]) }, summary: `${scale[1]}% size`, boost: 7 });
   else if (/\bhalf (the )?size\b|\bhalve\b/.test(text)) found.push({ id: "resize", params: { percent: 50 }, summary: "50% size", boost: 7 });
   const pixels = /\b(\d{2,5})\s*(?:px|pixels?)\b(?:\s*wide)?/.exec(text) ?? /\bwidth\s*(?:of|to|=|:)?\s*(\d{2,5})\b/.exec(text) ?? /\b(\d{2,5})\s*wide\b/.exec(text);
-  if (pixels && !dims && Number(pixels[1]) <= 16384) found.push({ id: "resize", params: { width: Number(pixels[1]) }, summary: `${pixels[1]} px wide`, boost: 7 });
+  if (pixels && !dims && Number(pixels[1]) <= MAX_SIDE) found.push({ id: "resize", params: { width: Number(pixels[1]) }, summary: `${pixels[1]} px wide`, boost: 7 });
 
   // PDF pages. Page requests select pages; nothing is deleted until the user saves.
   const pages = documents ? pageRange(text) : undefined;

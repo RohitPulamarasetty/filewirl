@@ -421,9 +421,20 @@ async function dragAndDrop(page, id, where) {
     return { choice: await window.__TAURI_INTERNALS__.invoke(command, { extensions: window.__extensions }) };
   }, [kind]);
   await send({ state: "loading" });
-  await send({ state: "accepted", ...files });
+  // Timed inside the page: the first paint of a full workspace can block it for
+  // seconds on a slow computer, long after the file was listed, and a question
+  // from outside waits for that.
   const name = (files.files ?? files.choice.files ?? files.choice.documents)[0].name;
-  if (!(await page.locator("main").getByText(name).first().waitFor({ state: "attached", timeout: 2000 }).then(() => true, () => false))) problems.push(`${where}: dropped files do not appear`);
+  const took = await page.evaluate(([k, m, name]) => new Promise((done) => {
+    const main = document.querySelector("main"), began = performance.now();
+    const listed = () => main.textContent.includes(name);
+    const seen = new MutationObserver(() => { if (listed()) { seen.disconnect(); done(performance.now() - began); } });
+    seen.observe(main, { subtree: true, childList: true, characterData: true });
+    setTimeout(() => { seen.disconnect(); done(listed() ? 0 : null); }, 10_000);
+    window.__native.drop(k, m);
+  }), [kind, { state: "accepted", ...files }, name]);
+  if (took === null) problems.push(`${where}: dropped files do not appear`);
+  else if (took > 2000) problems.push(`${where}: dropped files take ${Math.round(took)} ms to appear`);
 }
 
 /** Escape closes search and an open list, and focus comes back. */

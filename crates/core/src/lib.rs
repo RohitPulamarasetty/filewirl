@@ -31,6 +31,13 @@ mod isolate;
 mod label;
 pub mod memory;
 pub use isolate::isolate_decoders;
+
+/// Whether macOS's video system never answered a thread of this process.
+#[cfg(target_os = "macos")]
+pub fn video_system_stuck() -> bool {
+    avf::left_behind()
+}
+
 mod metadata;
 mod naming;
 mod ocr;
@@ -57,6 +64,7 @@ pub use pdf_tools::*;
 mod preview;
 mod streamed_resize;
 mod svg;
+mod tiff_in;
 mod tools;
 mod types;
 pub use tools::{CATEGORIES, ToolCapability, compatible_tools, tool_capabilities};

@@ -10,7 +10,6 @@ use lopdf::{Document, Object, ObjectId, Stream};
 use std::io::Cursor;
 
 /// Pictures with more pixels than this are left alone to bound memory.
-const MAX_PIXELS: u64 = 150_000_000;
 /// Pictures smaller than this (in stored bytes) aren't worth re-saving.
 const MIN_BYTES: usize = 8 * 1024;
 
@@ -74,7 +73,7 @@ fn decode(doc: &Document, stream: &Stream) -> Option<DynamicImage> {
     let n = channels(doc, dict.get(b"ColorSpace").ok()?)?;
     let width = u32::try_from(integer(doc, stream, b"Width")?).ok()?;
     let height = u32::try_from(integer(doc, stream, b"Height")?).ok()?;
-    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MAX_PIXELS {
+    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > crate::max_pixels() {
         return None;
     }
     let filters: Vec<&[u8]> = match dict.get(b"Filter").ok() {

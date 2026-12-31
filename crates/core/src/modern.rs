@@ -5,10 +5,13 @@
 //! colour profile are known from headers alone. Pixels are decoded only when
 //! read, after the shared size limits have accepted the header, and arrive as
 //! 8-bit RGB or RGBA with orientation already applied. Higher bit depths are
-//! rounded to 8 bits. HDR transfer functions, CMYK and colour descriptions that
-//! cannot be represented as an RGB profile are refused rather than guessed.
-use crate::{Error, MAX_DECODE_BYTES, MAX_DIMENSION, MAX_PIXELS};
-use image::{ColorType, DynamicImage, ImageDecoder, ImageResult, RgbImage, RgbaImage};
+//! rounded to 8 bits, except for HDR, which keeps them until it is fitted to a
+//! standard screen.
+use crate::colour::{SourceColour, inks_to_screen};
+use crate::{Error, MAX_DIMENSION, decode_bytes, max_pixels};
+use image::{
+    ColorType, DynamicImage, ImageDecoder, ImageResult, RgbImage, RgbaImage, metadata::Orientation,
+};
 
 type Decode<'a> = Box<dyn FnOnce() -> Result<DynamicImage, Error> + 'a>;
 
@@ -18,18 +21,68 @@ pub(crate) struct LazyDecoder<'a> {
     height: u32,
     alpha: bool,
     icc: Option<Vec<u8>>,
+    /// 16 bits per colour are handed over instead of 8.
+    deep: bool,
+    /// The turn still to be applied; most formats here arrive upright.
+    turn: Orientation,
     decode: Decode<'a>,
+}
+impl<'a> LazyDecoder<'a> {
+    /// An opaque 8-bit picture already in screen colours.
+    pub(crate) fn new(
+        width: u32,
+        height: u32,
+        turn: Orientation,
+        decode: impl FnOnce() -> Result<DynamicImage, Error> + 'a,
+    ) -> Self {
+        Self {
+            width,
+            height,
+            alpha: false,
+            icc: None,
+            deep: false,
+            turn,
+            decode: Box::new(decode),
+        }
+    }
+    pub(crate) fn maybe_clear(
+        width: u32,
+        height: u32,
+        turn: Orientation,
+        alpha: bool,
+        decode: impl FnOnce() -> Result<DynamicImage, Error> + 'a,
+    ) -> Self {
+        Self {
+            alpha,
+            ..Self::new(width, height, turn, decode)
+        }
+    }
+    /// An upright 8-bit picture in screen colours that may be see-through.
+    pub(crate) fn with_alpha(
+        width: u32,
+        height: u32,
+        decode: impl FnOnce() -> Result<DynamicImage, Error> + 'a,
+    ) -> Self {
+        Self {
+            alpha: true,
+            ..Self::new(width, height, Orientation::NoTransforms, decode)
+        }
+    }
 }
 impl ImageDecoder for LazyDecoder<'_> {
     fn dimensions(&self) -> (u32, u32) {
         (self.width, self.height)
     }
     fn color_type(&self) -> ColorType {
-        if self.alpha {
-            ColorType::Rgba8
-        } else {
-            ColorType::Rgb8
+        match (self.alpha, self.deep) {
+            (true, false) => ColorType::Rgba8,
+            (false, false) => ColorType::Rgb8,
+            (true, true) => ColorType::Rgba16,
+            (false, true) => ColorType::Rgb16,
         }
+    }
+    fn orientation(&mut self) -> ImageResult<Orientation> {
+        Ok(self.turn)
     }
     fn icc_profile(&mut self) -> ImageResult<Option<Vec<u8>>> {
         Ok(self.icc.clone())
@@ -48,6 +101,20 @@ impl ImageDecoder for LazyDecoder<'_> {
         })?;
         if (image.width(), image.height()) != (width, height) {
             return Err(codec_error("The decoded size differs from the header."));
+        }
+        if self.deep {
+            let samples = if alpha {
+                image.into_rgba16().into_raw()
+            } else {
+                image.into_rgb16().into_raw()
+            };
+            if samples.len() * 2 != buf.len() {
+                return Err(codec_error("Unexpected decoded buffer size."));
+            }
+            for (sample, out) in samples.iter().zip(buf.as_chunks_mut::<2>().0) {
+                *out = sample.to_ne_bytes();
+            }
+            return Ok(());
         }
         let bytes = if alpha {
             image.into_rgba8().into_raw()
@@ -92,9 +159,9 @@ fn admit(width: u32, height: u32) -> Result<(), Error> {
         || height == 0
         || width > MAX_DIMENSION
         || height > MAX_DIMENSION
-        || u64::from(width) * u64::from(height) > MAX_PIXELS
+        || u64::from(width) * u64::from(height) > max_pixels()
     {
-        return Err(Error::TooLarge);
+        return Err(Error::picture_size(width, height));
     }
     Ok(())
 }
@@ -384,30 +451,15 @@ impl ItemProperties {
         }
         image
     }
-    /// An RGB profile for the item's colour, or a refusal for colour that
-    /// cannot be shown faithfully as standard-range RGB.
-    pub(crate) fn profile(&self) -> Result<Option<Vec<u8>>, Error> {
-        if let Some(icc) = &self.icc {
-            return Ok(Some(icc.clone()));
-        }
-        let Some((primaries, transfer, _)) = self.nclx else {
-            return Ok(None);
-        };
-        // HDR (PQ, HLG) would need tone mapping; refuse instead of clipping.
-        if matches!(transfer, 16 | 18) {
-            return Err(Error::Colour);
-        }
-        // sRGB-like transfers: BT.709/601 camera curves and sRGB itself.
-        if !matches!(transfer, 1 | 2 | 6 | 13 | 14 | 15) {
-            return Err(Error::Colour);
-        }
-        match primaries {
-            1 | 2 => Ok(None),
-            12 => moxcms::ColorProfile::new_display_p3()
-                .encode()
-                .map(Some)
-                .map_err(|_| Error::Colour),
-            _ => Err(Error::Colour),
+    /// What the item's samples mean. An embedded profile comes before numbers.
+    pub(crate) fn colour(&self) -> SourceColour {
+        match (&self.icc, self.nclx) {
+            (Some(icc), _) => SourceColour::from_icc(Some(icc.clone())),
+            (None, Some((primaries, transfer, _))) => SourceColour::from_cicp(
+                u8::try_from(primaries).unwrap_or(2),
+                u8::try_from(transfer).unwrap_or(2),
+            ),
+            (None, None) => SourceColour::Screen,
         }
     }
 }
@@ -415,18 +467,12 @@ impl ItemProperties {
 // AVIF -------------------------------------------------------------------------------
 
 pub(crate) fn avif(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
-    // Image sequences usually carry a still cover image too; decoding only
-    // that would silently drop the animation.
-    if let Some(Ok((_, ftyp))) = Boxes(bytes).next()
-        && ftyp.len() >= 8
-        && (ftyp[..4] == *b"avis" || ftyp[8..].as_chunks::<4>().0.iter().any(|b| b == b"avis"))
-    {
-        return Err(Error::Animation);
-    }
     let properties = item_properties(bytes)?;
     admit(properties.width, properties.height)?;
     items_within(bytes)?;
-    let icc = properties.profile()?;
+    let colour = properties.colour();
+    let deep = matches!(colour, SourceColour::Hdr { .. });
+    let icc = colour.icc().map(<[u8]>::to_vec);
     if let Some(tiles) = grid(bytes)? {
         let (width, height) = properties.display_size();
         return Ok(LazyDecoder {
@@ -434,6 +480,8 @@ pub(crate) fn avif(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
             height,
             alpha: tiles.alpha.is_some(),
             icc,
+            deep,
+            turn: Orientation::NoTransforms,
             decode: Box::new(move || Ok(properties.apply(tiles.assemble(&properties)?))),
         });
     }
@@ -463,6 +511,8 @@ pub(crate) fn avif(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
         height,
         alpha,
         icc,
+        deep,
+        turn: Orientation::NoTransforms,
         decode: Box::new(move || {
             let image = av1_pixels(&data)?;
             if (image.width(), image.height()) != (properties.width, properties.height) {
@@ -495,19 +545,17 @@ pub(crate) fn av1_in_process(data: &[u8]) -> Result<DynamicImage, Error> {
         }
         avif_decode::Image::Rgb16(i) => {
             let (w, h) = (i.width() as u32, i.height() as u32);
-            let raw = i
-                .pixels()
-                .flat_map(|p| [p.r, p.g, p.b].map(|v| eight(v, 16)))
-                .collect();
-            DynamicImage::ImageRgb8(RgbImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?)
+            let raw = i.pixels().flat_map(|p| [p.r, p.g, p.b]).collect();
+            DynamicImage::ImageRgb16(
+                image::ImageBuffer::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?,
+            )
         }
         avif_decode::Image::Rgba16(i) => {
             let (w, h) = (i.width() as u32, i.height() as u32);
-            let raw = i
-                .pixels()
-                .flat_map(|p| [p.r, p.g, p.b, p.a].map(|v| eight(v, 16)))
-                .collect();
-            DynamicImage::ImageRgba8(RgbaImage::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?)
+            let raw = i.pixels().flat_map(|p| [p.r, p.g, p.b, p.a]).collect();
+            DynamicImage::ImageRgba16(
+                image::ImageBuffer::from_raw(w, h, raw).ok_or(Error::InvalidOutput)?,
+            )
         }
         avif_decode::Image::Gray8(i) => {
             let (w, h) = (i.width() as u32, i.height() as u32);
@@ -795,30 +843,24 @@ fn grid(file: &[u8]) -> Result<Option<Grid>, Error> {
 // JPEG XL ----------------------------------------------------------------------------
 
 pub(crate) fn jxl(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
-    let tracker = jxl_oxide::AllocTracker::with_limit(MAX_DECODE_BYTES as usize * 4);
+    let tracker = jxl_oxide::AllocTracker::with_limit(decode_bytes() as usize * 4);
     let mut image = jxl_oxide::JxlImage::builder()
         .alloc_tracker(tracker)
         .read(bytes)
         .map_err(|_| invalid("The JPEG XL image could not be read."))?;
     let (coded_w, coded_h) = (image.width(), image.height());
     admit(coded_w, coded_h)?;
-    if image.hdr_type().is_some() {
-        return Err(Error::Colour);
-    }
+    let deep = false;
     let format = image.pixel_format();
     if format.has_black() {
         return Err(Error::Colour);
     }
-    if image.num_loaded_keyframes() > 1 {
-        return Err(Error::Animation);
-    }
     let alpha = format.has_alpha();
     let gray = format.is_grayscale();
-    // Images described by well-known encodings render as sRGB; an embedded
-    // ICC profile is kept and handed to the shared colour path.
+    // Images described by well-known encodings, HDR ones included, render as
+    // sRGB; an embedded ICC profile is handed to the shared colour path.
     let icc = match image.original_icc() {
-        Some(icc) if !gray => Some(icc.to_vec()),
-        Some(_) => return Err(Error::Colour),
+        Some(icc) => Some(icc.to_vec()),
         None => {
             if !gray {
                 image.request_color_encoding(jxl_oxide::EnumColourEncoding::srgb(
@@ -839,6 +881,8 @@ pub(crate) fn jxl(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
         height,
         alpha,
         icc,
+        deep,
+        turn: Orientation::NoTransforms,
         decode: Box::new(move || {
             let render = image
                 .render_frame(0)
@@ -895,12 +939,29 @@ pub(crate) fn jp2(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
     let (width, height) = (header.width(), header.height());
     admit(width, height)?;
     let alpha = header.has_alpha();
+    let deep = false;
+    let mut inks = None;
     let icc = match header.color_space() {
-        hayro_jpeg2000::ColorSpace::Gray | hayro_jpeg2000::ColorSpace::RGB => None,
+        hayro_jpeg2000::ColorSpace::Gray
+        | hayro_jpeg2000::ColorSpace::RGB
+        | hayro_jpeg2000::ColorSpace::Unknown {
+            num_channels: 1 | 3,
+        } => None,
         hayro_jpeg2000::ColorSpace::Icc {
             profile,
-            num_channels: 3,
+            num_channels: 1 | 3,
         } => Some(profile.clone()),
+        hayro_jpeg2000::ColorSpace::Icc {
+            profile,
+            num_channels: 4,
+        } => {
+            inks = Some(Some(profile.clone()));
+            None
+        }
+        hayro_jpeg2000::ColorSpace::CMYK => {
+            inks = Some(None);
+            None
+        }
         _ => return Err(Error::Colour),
     };
     let channels = header.color_space().num_channels() as usize + usize::from(alpha);
@@ -910,6 +971,8 @@ pub(crate) fn jp2(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
         height,
         alpha,
         icc,
+        deep,
+        turn: Orientation::NoTransforms,
         decode: Box::new(move || {
             let image = hayro_jpeg2000::Image::new(bytes, &settings)
                 .map_err(|_| invalid("The JPEG 2000 image could not be read."))?;
@@ -921,6 +984,25 @@ pub(crate) fn jp2(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
             let pixels = width as usize * height as usize;
             if samples.len() != pixels * channels {
                 return Err(invalid("The JPEG 2000 image has an unexpected layout."));
+            }
+            if let Some(profile) = inks {
+                let ink: Vec<u8> = samples
+                    .chunks_exact(channels)
+                    .flat_map(|p| &p[..4])
+                    .copied()
+                    .collect();
+                let mut image =
+                    RgbImage::from_raw(width, height, inks_to_screen(&ink, profile.as_deref())?)
+                        .map(DynamicImage::ImageRgb8)
+                        .ok_or(Error::InvalidOutput)?;
+                if alpha {
+                    let mut clear = image.into_rgba8();
+                    for (p, from) in clear.pixels_mut().zip(samples.chunks_exact(channels)) {
+                        p.0[3] = from[4];
+                    }
+                    image = DynamicImage::ImageRgba8(clear);
+                }
+                return Ok(image);
             }
             Ok(match channels {
                 1 => DynamicImage::ImageLuma8(
@@ -1495,17 +1577,45 @@ fn declares_alpha(file: &[u8]) -> Result<bool, Error> {
     Ok(false)
 }
 
+/// What the pixels the platform codec returns mean. ImageIO draws into the
+/// space it is given, so it does the conversions that need more than a matrix.
+pub(crate) fn heif_colour(properties: &ItemProperties) -> SourceColour {
+    match properties.colour() {
+        colour @ (SourceColour::Matrix(_) | SourceColour::Table(_)) => colour,
+        _ if cfg!(target_os = "macos") => SourceColour::Screen,
+        colour => colour,
+    }
+}
+
+/// Whether the file is an image sequence, not only a still picture.
+pub(crate) fn is_sequence(bytes: &[u8]) -> bool {
+    declares(bytes, &[b"avis"])
+        || (declares(bytes, &HEIF_SEQUENCES) && !declares(bytes, &[b"mif1", b"heic", b"heix"]))
+}
+/// Whether a JPEG XL file shows several pictures one after another.
+pub(crate) fn jxl_is_animated(bytes: &[u8]) -> bool {
+    contained(|| {
+        jxl_oxide::JxlImage::builder()
+            .alloc_tracker(jxl_oxide::AllocTracker::with_limit(
+                decode_bytes() as usize * 4,
+            ))
+            .read(bytes)
+            .map(|image| image.num_loaded_keyframes() > 1)
+            .map_err(|_| Error::Unsupported)
+    })
+    .unwrap_or(false)
+}
+
 /// HEIC/HEIF still images. Headers are read here; pixels come from the
 /// platform codec, which callers run only in the worker process.
 pub(crate) fn heif(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
-    if declares(bytes, &HEIF_SEQUENCES) && !declares(bytes, &[b"mif1", b"heic", b"heix"]) {
-        return Err(Error::Animation);
-    }
     let properties = item_properties(bytes)?;
     admit(properties.width, properties.height)?;
     // Platform decoders fill missing data with blank pixels; refuse a cut file.
     items_within(bytes)?;
-    let icc = properties.profile()?;
+    let colour = heif_colour(&properties);
+    let deep = matches!(colour, SourceColour::Hdr { .. });
+    let icc = colour.icc().map(<[u8]>::to_vec);
     let alpha = declares_alpha(bytes)?;
     if !crate::system_codec::heif_available() {
         return Err(crate::system_codec::unavailable());
@@ -1517,6 +1627,8 @@ pub(crate) fn heif(bytes: &[u8]) -> Result<LazyDecoder<'_>, Error> {
         height,
         alpha,
         icc,
+        deep,
+        turn: Orientation::NoTransforms,
         decode: Box::new(move || {
             // ImageIO applies the clean aperture itself.
             let (stored_width, stored_height) = properties.clean_size();

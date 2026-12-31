@@ -31,7 +31,7 @@
   type FileItem={id:string;name:string;info:{width:number;height:number;editable:boolean;format:string}};
   type Placement={input_index:number;x:number;y:number;width:number;height:number;clip:number[]};
   type Page={width:number;height:number;placements:Placement[]};
-  type Saved={id:string;name:string;pages:number;images:number;bytes:number;files:number;directory:boolean};
+  type Saved={id:string;name:string;pages:number;images:number;bytes:number;files:number;directory:boolean;notices?:string[]};
   let {files,onchoose,onclear,onsaved,busy=$bindable(false),smoke=false,hovering=false}=$props<{hovering?:boolean;files:FileItem[];onchoose:(append?:boolean)=>void;onclear?:()=>void;onsaved?:(saved:Saved)=>void;busy?:boolean;smoke?:boolean}>();
   let order=$state<string[]>([]), rotations=$state<Record<string,number>>({}), removed=$state<string[]>([]);
   let paper=$state("a4"),orientation=$state("auto"),margin=$state(10),fit=$state("fit"),columns=$state(1),rows=$state(1),gap=$state(5);
@@ -143,7 +143,7 @@
       {#if mode==="folder"}<button class="crop-reset" onclick={folder}>{directory?`Change ${directory.name}`:"Choose output folder"}</button>{/if}
       <p class="help">Originals and existing files are never replaced. Source EXIF/GPS data is omitted. SVG text uses Filewirl Sans; outline text before import to keep exact lettering.</p>
     </fieldset>
-      {#if saved&&showResult}<ResultView outputs={[saved]} openLabel="Open PDF" size={`${saved.pages} page${saved.pages===1?"":"s"}${saved.files>1?` · ${saved.files} PDFs`:""} · ${formatBytes(saved.bytes)}`} onopen={()=>access("open_result")} onreveal={()=>access("reveal_result")} onagain={()=>(saved=null)}/>{/if}
+      {#if saved&&showResult}<ResultView outputs={[saved]} openLabel="Open PDF" size={`${saved.pages} page${saved.pages===1?"":"s"}${saved.files>1?` · ${saved.files} PDFs`:""} · ${formatBytes(saved.bytes)}`} onopen={()=>access("open_result")} onreveal={()=>access("reveal_result")} notices={saved.notices ?? []} onagain={()=>(saved=null)}/>{/if}
     </section>
     {/snippet}
     {#snippet wsFooter()}

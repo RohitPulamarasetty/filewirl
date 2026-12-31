@@ -129,6 +129,8 @@ final class FeedbackPanel: NSPanel {
   private var remaining: TimeInterval = FeedbackPanel.dismissDelay
   private var hovering = false
   private var dismissing = false
+  /// Where the card comes to rest. While it moves, `frame` is only a step on the way.
+  private var resting: NSRect?
   private static let width: CGFloat = 360
 
   init() {
@@ -238,6 +240,9 @@ final class FeedbackPanel: NSPanel {
     headline.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     meta.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     refreshAppearance()
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(displaysChanged),
+      name: NSApplication.didChangeScreenParametersNotification, object: nil)
   }
 
   // MARK: States
@@ -364,11 +369,19 @@ final class FeedbackPanel: NSPanel {
     let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     if wasVisible {
       // Keep the panel on the display it appeared on; only its height may change.
-      var updated = self.frame
-      updated.origin.y += updated.height - frame.height
-      updated.size.height = frame.height
-      setFrame(updated, display: true, animate: !reduce)
+      let updated = FeedbackGeometry.resized(resting ?? self.frame, toHeight: frame.height)
+      if updated != resting {
+        resting = updated
+        // Through the animator, so it replaces a move that is still running.
+        // A plain setFrame would be undone by that move's next step.
+        NSAnimationContext.runAnimationGroup { context in
+          context.duration = reduce ? 0 : 0.22
+          context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+          animator().setFrame(updated, display: true)
+        }
+      }
     } else {
+      resting = frame
       setFrame(reduce ? frame : frame.offsetBy(dx: 24, dy: 0), display: false)
       alphaValue = 0
       orderFrontRegardless()
@@ -405,6 +418,21 @@ final class FeedbackPanel: NSPanel {
         self.outcome = nil
       }
     })
+  }
+
+  /// macOS may move the card when a display is added, removed or resized. One
+  /// left outside every display is brought back, since an error stays until closed.
+  @objc private func displaysChanged() {
+    resting = nil
+    guard isVisible, !dismissing,
+      !NSScreen.screens.contains(where: { $0.visibleFrame.contains(frame) })
+    else { return }
+    let back = targetFrame()
+    resting = back
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = 0
+      animator().setFrame(back, display: true)
+    }
   }
 
   private func refreshAppearance() {
@@ -486,6 +514,10 @@ enum FeedbackGeometry {
     return NSRect(
       x: area.maxX - width - inset, y: area.maxY - height - inset, width: max(width, 0),
       height: max(height, 0))
+  }
+  /// The same place with another height. The top edge stays where it is.
+  static func resized(_ frame: NSRect, toHeight height: CGFloat) -> NSRect {
+    NSRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
   }
 }
 

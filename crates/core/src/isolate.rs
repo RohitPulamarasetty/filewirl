@@ -18,6 +18,8 @@ use std::{
 const FLAG: &str = "--filewirl-decode-av1";
 const RGB: u8 = 3;
 const RGBA: u8 = 4;
+/// Added to the channels when each sample takes two bytes.
+const DEEP: u8 = 0x10;
 
 static HOST: OnceLock<PathBuf> = OnceLock::new();
 
@@ -37,13 +39,15 @@ pub fn isolate_decoders() {
 fn serve() -> Option<()> {
     let mut data = Vec::new();
     std::io::stdin()
-        .take(crate::MAX_INPUT_BYTES)
+        .take(crate::max_input_bytes())
         .read_to_end(&mut data)
         .ok()?;
     let image = crate::modern::av1_in_process(&data).ok()?;
     let (channels, width, height) = match &image {
         DynamicImage::ImageRgb8(i) => (RGB, i.width(), i.height()),
         DynamicImage::ImageRgba8(i) => (RGBA, i.width(), i.height()),
+        DynamicImage::ImageRgb16(i) => (RGB | DEEP, i.width(), i.height()),
+        DynamicImage::ImageRgba16(i) => (RGBA | DEEP, i.width(), i.height()),
         _ => return None,
     };
     let mut out = std::io::stdout().lock();
@@ -89,15 +93,31 @@ fn read_pixels(mut out: impl Read) -> Option<DynamicImage> {
     out.read_exact(&mut header).ok()?;
     let width = u32::from_le_bytes(header[1..5].try_into().ok()?);
     let height = u32::from_le_bytes(header[5..].try_into().ok()?);
-    let channels = header[0];
+    let (channels, deep) = (header[0] & !DEEP, header[0] & DEEP != 0);
     if !matches!(channels, RGB | RGBA)
         || width > crate::MAX_DIMENSION
         || height > crate::MAX_DIMENSION
-        || u64::from(width) * u64::from(height) > crate::MAX_PIXELS
+        || u64::from(width) * u64::from(height) > crate::max_pixels()
     {
         return None;
     }
-    let mut raw = vec![0; width as usize * height as usize * usize::from(channels)];
+    let samples = width as usize * height as usize * usize::from(channels);
+    if deep {
+        let mut raw = vec![0; samples * 2];
+        out.read_exact(&mut raw).ok()?;
+        let raw = raw
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| u16::from_ne_bytes(*b))
+            .collect();
+        return if channels == RGB {
+            image::ImageBuffer::from_raw(width, height, raw).map(DynamicImage::ImageRgb16)
+        } else {
+            image::ImageBuffer::from_raw(width, height, raw).map(DynamicImage::ImageRgba16)
+        };
+    }
+    let mut raw = vec![0; samples];
     out.read_exact(&mut raw).ok()?;
     if channels == RGB {
         RgbImage::from_raw(width, height, raw).map(DynamicImage::ImageRgb8)
