@@ -7,7 +7,7 @@ const root = resolve(import.meta.dirname, ".."),
   web = resolve(root, "website");
 const guides = JSON.parse(await readFile(resolve(web, "guides.json"), "utf8")).guides;
 const content = JSON.parse(await readFile(resolve(web, "pages.json"), "utf8")).pages;
-const pages = ["index.html", "features.html", "download.html", "about.html", "privacy.html", ...[...guides, ...content].map((g) => `${g.slug}.html`)];
+const pages = ["index.html", "features.html", "download.html", "about.html", "privacy.html", "blog.html", ...[...guides, ...content].map((g) => `${g.slug}.html`)];
 const contents = new Map(
   await Promise.all(
     pages.map(async (page) => [
@@ -23,7 +23,7 @@ for (const [page, html] of contents) {
   assert(html.includes('lang="en"'));
   assert(html.includes("Copyright © 2026 Rohit Kumar Pulamarasetty."));
   assert(
-    html.indexOf('src="theme.js"') < html.indexOf('href="styles.css"'),
+    html.search(/src="\/?theme\.js"/) < html.search(/href="\/?styles\.css"/),
     "Appearance must run before CSS",
   );
   assert(html.includes('class="theme-toggle"'), "Appearance control missing");
@@ -52,7 +52,7 @@ for (const [page, html] of contents) {
   for (const [, set] of html.matchAll(/\bsrcset="([^"]+)"/g))
     for (const candidate of set.split(",")) {
       const path = candidate.trim().split(/\s+/)[0];
-      assert((await stat(resolve(web, path))).isFile(), `Missing ${path}`);
+      assert((await stat(resolve(web, path.replace(/^\//, "")))).isFile(), `Missing ${path}`);
       count++;
     }
   for (const picture of html.match(/<picture>[\s\S]*?<\/picture>/g) ?? []) {
@@ -63,7 +63,7 @@ for (const [page, html] of contents) {
   }
 }
 const html = contents.get("index.html");
-assert(html.includes("All your file tools."));
+assert(html.includes("Everyday file tools."));
 assert(html.includes("prepared outputs"));
 assert((await stat(resolve(web, "palette.css"))).isFile());
 assert(html.includes("demo-window") && html.includes("preview-info"));

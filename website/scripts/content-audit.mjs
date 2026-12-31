@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 const web = resolve(import.meta.dirname, "..");
 const dist = join(mkdtempSync(join(tmpdir(), "fw-content-")), "out");
 execFileSync(process.execPath, [join(web, "scripts/prepare-site.mjs"), dist], { env: { ...process.env, VERCEL_ENV: "production" }, stdio: "pipe" });
-const pages = readdirSync(dist).filter((f) => f.endsWith(".html") && f !== "404.html");
+const pages = readdirSync(dist, { recursive: true }).map((f) => f.replaceAll("\\", "/")).filter((f) => f.endsWith(".html") && f !== "404.html" && !f.startsWith("tools/"));
 const problems = [];
 const note = (page, msg) => problems.push(`${page}: ${msg}`);
 const strip = (h) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/g, " ").replace(/\s+/g, " ").trim();

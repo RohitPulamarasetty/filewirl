@@ -5,6 +5,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { escape, readShell } from "./guides.mjs";
+import { screenshot } from "./blog.mjs";
 
 export async function readPages(source) {
   return JSON.parse(await readFile(resolve(source, "pages.json"), "utf8"));
@@ -59,6 +60,7 @@ function section(s, index, catalogue, capabilities, releasePage = false) {
   if (s.list) parts.push(`<ul>${s.list.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>`);
   for (const p of s.after ?? []) parts.push(`<p>${inline(p)}</p>`);
   if (s.table) parts.push(table(s.table.head, s.table.rows.map((r) => r.map(inline)), s.table.matrix === true));
+  if (s.shot) parts.push(screenshot(...s.shot));
   if (s.formats) parts.push(formatTable(catalogue, capabilities));
   if (s.faq) parts.push(`<div class="faq-list">${s.faq.map(([q, a]) => `<details><summary>${escape(q)}</summary><p>${inline(a)}</p></details>`).join("")}</div>`);
   if (s.cards) parts.push(`<ul class="compare-list">${s.cards.map(([href, name, text]) => `<li><a href="${escape(href)}">${escape(name)}</a><p>${escape(text)}</p></li>`).join("")}</ul>`);
@@ -76,6 +78,9 @@ function editorialVisual(page) {
   if (page.slug === "docs") return `<figure class="hero-visual docs-visual">
     <picture><source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="assets/shots/studio-home-dark-960.webp" /><source data-scheme="light" media="(prefers-color-scheme: light)" srcset="assets/shots/studio-home-light-960.webp" /><img src="assets/shots/studio-home-light-960.webp" width="960" height="521" alt="Studio’s file workspace and tool categories." decoding="async" /></picture>
     <figcaption>Filewirl Studio</figcaption></figure>`;
+  if (page.slug === "wirl") return `<div class="hero-visual wirl-visual">${screenshot("wirl", "The Wirl wheel open on a photo, offering WebP, Compress, PNG, Make PDF, Resize and More tools.", "Wirl on a photo")}</div>`;
+  if (page.slug === "studio") return `<div class="hero-visual docs-visual">${screenshot("studio-editor", "Converting images in Filewirl Studio, with the preview on the left and the settings on the right.", "Convert images in Studio")}</div>`;
+  if (page.slug === "support") return "";
   if (page.slug === "faq") return `<div class="hero-visual faq-visual" aria-hidden="true"><div class="answer-bubble question-bubble">?</div><div class="answer-bubble reply-bubble">✓</div><span class="answer-line"></span><span class="answer-line"></span></div>`;
   if (page.slug === "changelog") return `<div class="hero-visual history-visual" aria-hidden="true"><div class="history-track">${page.sections.filter(s => s.heading.startsWith("Version ")).slice(0, 2).map(s => `<span class="history-node">${escape(s.heading.split(",")[0])}</span>`).join("")}</div><img src="/assets/filewirl-96.png" width="72" height="72" alt="" /></div>`;
   const desktopAlternative = ["filewirl-vs-pdf24", "offline-file-converters"].includes(page.slug);

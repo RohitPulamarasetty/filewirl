@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { readPosts } from "../website/scripts/blog.mjs";
 import { slug as toolSlug } from "../website/scripts/tool-pages.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -31,7 +32,11 @@ const pages = [
   ...guides.map((g) => [`${g.slug}.html`, `/${g.slug}`]),
   ...content.map((g) => [`${g.slug}.html`, `/${g.slug}`]),
   ...features.categories.flatMap((c) => c.tools).map((t) => [`tools/${toolSlug(t.name)}.html`, `/tools/${toolSlug(t.name)}`]),
+  ["blog.html", "/blog"],
+  ...(await readPosts(web)).map((p) => [`blog/${p.slug}.html`, `/blog/${p.slug}`]),
 ];
+// Articles and three pages have a preview picture of their own.
+const card = (path) => (path.startsWith("/blog/") ? `social/${path.slice(6)}` : ["/blog", "/wirl", "/studio"].includes(path) ? `social${path}` : "og-image");
 const upcoming = new Set(features.categories.flatMap((c) => c.tools).filter((t) => t.status === "upcoming").map((t) => `/tools/${toolSlug(t.name)}`));
 const token = "abcdefghijklmnopqrstuvwxyz0123456789";
 const analytics = "G-ABCDEF1234";
@@ -74,8 +79,8 @@ async function verify(output, origin, { production, otherOrigin }) {
     const url = origin + path;
     assert(block.includes(`<link rel="canonical" href="${url}" />`), `${file}: canonical`);
     assert(block.includes(`property="og:url" content="${url}"`), `${file}: og:url`);
-    assert(block.includes(`property="og:image" content="${origin}/assets/og-image.jpg"`), `${file}: og:image`);
-    assert(block.includes(`name="twitter:image" content="${origin}/assets/og-image.jpg"`), `${file}: twitter:image`);
+    assert(block.includes(`property="og:image" content="${origin}/assets/${card(path)}.jpg"`), `${file}: og:image`);
+    assert(block.includes(`name="twitter:image" content="${origin}/assets/${card(path)}.jpg"`), `${file}: twitter:image`);
     assert(block.includes(`<link rel="author" href="${origin}/about#creator" />`), `${file}: author link`);
     assert(block.includes('property="og:image:width" content="1200"') && block.includes('property="og:image:height" content="630"'));
     assert(!block.includes(otherOrigin), `${file}: discovery block still names ${otherOrigin}`);

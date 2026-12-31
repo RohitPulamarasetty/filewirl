@@ -108,10 +108,10 @@ try {
   for (const icon of (await json(join(dist, "site.webmanifest"))).icons) await stat(join(dist, icon.src.slice(1)));
 
   // Comparison pages cite their sources with a date and use no other pictures.
-  const { checked } = await json(join(web, "pages.json"));
+  const { checked, pages: written } = await json(join(web, "pages.json"));
   for (const [file, html] of pages)
     if (/^(filewirl-vs-|offline-file)/.test(file)) {
-      if (!html.includes(">Sources</h2>") || !html.includes(checked)) bad(file, "sources or check date missing");
+      if (!html.includes(">Sources</h2>") || !html.includes(written.find((p) => `${p.slug}.html` === file)?.checked ?? checked)) bad(file, "sources or check date missing");
       for (const [, src] of html.matchAll(/<img[^>]*?src="([^"]+)"/g)) if (!/^\/?assets\//.test(src)) bad(file, `foreign image ${src}`);
     }
 } finally {
