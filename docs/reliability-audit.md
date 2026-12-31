@@ -212,6 +212,8 @@ Apple's decoder sometimes lets go of a good film and gives the same error as for
 
 On one of those Macs the video system stopped answering for every program, and the job waited for ever. A job now ends with a message after a minute without an answer, and Cancel works during that minute.
 
+GitHub's Macs are virtual machines, and after about 670 video jobs in a row each further one took 30 seconds or more there. Every sampled job was waiting in Apple's code for video in virtual machines (`VTParavirtualizationIsRunningInGuest`), before Filewirl's part began. That code isn't used on a real Mac, and no job failed. The dropouts and the stop above were also seen only on these machines.
+
 ### R33 Escape did not close Wirl's result
 
 Once in a run of the drag test, File Explorer still had the keyboard after a drop, so Escape and Enter went there and the result stayed up. Wirl asked Windows for the keyboard once, while the drag was ending, and Windows can refuse then. It now asks up to six times in a second and a half, and stops when another window comes to the front or a new drag begins.
