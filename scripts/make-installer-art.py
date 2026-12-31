@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Rohit Kumar Pulamarasetty
 # SPDX-License-Identifier: Apache-2.0
-"""Make the Windows installer pictures and the smaller Linux icons from the official logo.
+"""Make the Windows installer pictures from the logo (build-brand.mjs draws the icons).
 
-    make-installer-art.py    rewrite apps/studio/src-tauri/{windows/*.bmp,icons/*.png}
+    make-installer-art.py    rewrite apps/studio/src-tauri/windows/*.bmp
 
 NSIS wants 24-bit BMP files: 164x314 beside the welcome and finish pages and
 150x57 above the others. Needs Pillow; the results are committed.
@@ -43,9 +43,6 @@ def header():
 def main():
     sidebar().save(TAURI / "windows/sidebar.bmp")
     header().save(TAURI / "windows/header.bmp")
-    (TAURI / "icons").mkdir(exist_ok=True)
-    for size in (32, 128, 256):
-        logo(size).save(TAURI / f"icons/{size}x{size}.png", optimize=True)
 
 
 if __name__ == "__main__":
