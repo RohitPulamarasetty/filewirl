@@ -169,7 +169,7 @@ try {
         await round();
       }
     } catch (e) {
-      problems.push(`${tool.id}: ${e.message.split("\n").slice(0, 2).join(" ")}`);
+      problems.push(`${tool.id}: ${e.message.split("\n").slice(0, 12).join(" ")}`);
     }
   }
   }));
