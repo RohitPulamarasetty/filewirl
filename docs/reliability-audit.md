@@ -43,6 +43,8 @@ Severity: Critical loses or exposes data, High stops ordinary work, Medium has a
 | [R33](#r33-escape-did-not-close-wirls-result) | Wirl | Low | Windows | Fixed |
 | [R34](#r34-a-waiting-job-could-be-overtaken) | Engine | Medium | All | Fixed |
 | [R35](#r35-pull-requests-tested-another-media-engine) | Tests | Low | Linux | Fixed |
+| [R36](#r36-videos-too-bright-on-intel-macs-and-motion-jpeg-shifted) | Video | High | macOS | Fixed |
+| [R37](#r37-changing-speed-failed-with-an-older-ffmpeg) | Video | Medium | Linux | Fixed |
 
 ### R1 The result card is cut off
 
@@ -205,7 +207,7 @@ A film stores its colours by one of two rules, and a label says which. Filewirl 
 
 One module (`video_colour.rs`) now says both rules for conversions, joins, splits, frames and previews. A film without a label is read as players read it: BT.709 for HD, BT.601 for the rest.
 
-`scripts/check-video-colours.py` writes 16 films and GIFs with known colours, runs them through the video tools in 176 combinations and reads each result by the rules it declares. A difference over 10 of 255 fails. It runs on all three systems, with and without FFmpeg.
+`scripts/check-video-colours.py` writes 18 films and GIFs with known colours, runs them through the video tools in 198 combinations, or 234 on macOS, and reads each result by the rules it declares. A difference over 10 of 255 fails. It runs on all three systems, with and without FFmpeg.
 
 ### R32 A sound video called damaged, or never finished, on a Mac
 
@@ -230,6 +232,23 @@ Jobs of the Mac app, Studio and the command line take turns. A waiting one looke
 Pull requests built the Windows and Linux packages with the internal media engine, which has more formats than the published one. So the new tests of every Wirl action and Studio request met the published one only when the release was built, and stopped there on Linux: MP4 with H.264 and AAC needs an installed FFmpeg, as the app said.
 
 Pull requests now build with the published engine. The tests accept that message where FFmpeg is missing, and run once more with FFmpeg, where nothing may be refused.
+
+### R36 Videos too bright on Intel Macs, and Motion JPEG shifted
+
+Found by running the colour check on the finished disk image on an Intel Mac. The check had only run on Apple silicon.
+
+- MP4, MOV and M4V files made there without FFmpeg from WebM, MKV, AVI or a GIF, or with a crop, turn, flip, new shape or join, came out too bright, so light grey became white. The movie handed to Apple's converter is Motion JPEG, which uses all 256 steps of brightness. The decoder on Intel Macs hands those on unchanged, and the converter saves them as the limited range. HEVC is saved as full range there and was right.
+- On every Mac without FFmpeg, a Motion JPEG film from an older camera, saved as MP4 with no other change, went straight to Apple's converter, which took it for BT.709: a green of 191 became 161.
+
+- ProRes made without FFmpeg from the same films had wrong colours too. On Apple silicon with macOS 15 and 26 the converter saves full-range pictures 255/219 times too bright, so a grey of 191 became 223. That includes a full-range MP4 or MOV with no other change. On Intel the brightness was right, but the converter read the movie as BT.601: a cyan of 0, 191, 191 became 27, 195, 177. macOS 27 on Apple silicon is right.
+
+Filewirl now asks the Mac it runs on, with a film of a single light grey of 4 KB, and prepares the movie for the answer. Films that the converter would shift take the same route as WebM. The media engine has one more filter for this, `colorchannelmixer`. The colour check has two Motion JPEG films, and HEVC and ProRes on macOS, and Tool verification runs on an Intel Mac too.
+
+### R37 Changing speed failed with an older FFmpeg
+
+With the FFmpeg 4.4 of Ubuntu 22.04 installed, a video saved as MP4 at another speed was refused as damaged. Filewirl used a name for the film's own frame rate that this version doesn't know. It now gives the rate itself. Found by the new run with FFmpeg in R35, which uses that version.
+
+Without FFmpeg, the message for M4A and AAC sound on Linux didn't say that installing it helps. It does now.
 
 ## Limits that stay
 
@@ -271,7 +290,7 @@ A limit refuses the job before anything is written, names the number, and leaves
 
 ## Checks
 
-Results of commit `090f255`, where all 86 checks passed. The commits after it change documents and tests only.
+Results of commit `090f255`, where all 86 checks passed. Later commits change documents and tests, and what R36 describes, which was checked again.
 
 | Check | What it covers | Result |
 | --- | --- | --- |

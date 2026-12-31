@@ -8,6 +8,7 @@
 //! `avconvert` re-encodes video with Apple's presets. Both run locally,
 //! write only to a private staging file, and their output is checked before
 //! it is published.
+use super::video_colour::Movie;
 use super::{Context, FileReport, FileToolCompleted, detect_format, display_name, stem};
 use crate::{Cancellation, Error};
 use serde::{Deserialize, Serialize};
@@ -1276,8 +1277,13 @@ fn encode_audio(
         return Ok(());
     }
     if !available_audio_outputs().contains(&to) {
+        let more = if matches!(to, "m4a" | "aac") {
+            " For AAC, install FFmpeg."
+        } else {
+            ""
+        };
         return Err(Error::CodecUnavailable(format!(
-            "Saving {} isn't available on this computer. WAV and FLAC work everywhere.",
+            "Saving {} isn't available on this computer. WAV and FLAC work everywhere.{more}",
             to.to_uppercase()
         )));
     }
@@ -1686,6 +1692,90 @@ pub(crate) fn preset(name: Option<&str>, to: &str) -> Result<&'static str, Error
     })
 }
 
+/// Whether Apple's converter would shift the colours of a film it can open, so
+/// that it needs the engine's movie first. It takes the Motion JPEG of older
+/// cameras for BT.709, and some Macs save full-range films too bright as ProRes.
+pub(crate) fn needs_movie(ctx: &Context, input: &Path, preset: Option<&str>) -> bool {
+    let Some(text) = super::video::header(input) else {
+        return false;
+    };
+    if super::system_video::streams(&text).video.as_deref() == Some("mjpeg") {
+        return true;
+    }
+    preset == Some("prores")
+        && super::video_colour::says_full_range(&text)
+        && ctx
+            .directory(input)
+            .is_ok_and(|directory| apple_movie(ctx, directory.as_ref(), preset) != Movie::Plain)
+}
+
+/// The Motion JPEG movie from which Apple's converter saves the right colours with
+/// `preset`. It depends on the Mac, so this one is asked, with a film of one light
+/// grey, once for each preset.
+pub(crate) fn apple_movie(ctx: &Context, directory: &Path, preset: Option<&str>) -> Movie {
+    #[cfg(target_os = "macos")]
+    {
+        static KNOWN: std::sync::Mutex<Vec<(&str, Movie)>> = std::sync::Mutex::new(Vec::new());
+        let Ok(preset) = self::preset(preset, "mov") else {
+            return Movie::Plain;
+        };
+        let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, movie)) = known.iter().find(|(name, _)| *name == preset) {
+            return *movie;
+        }
+        let Some(movie) = measured_movie(ctx, directory, preset) else {
+            return Movie::Plain;
+        };
+        known.push((preset, movie));
+        movie
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (ctx, directory, preset);
+        Movie::Plain
+    }
+}
+
+/// A decoder should turn a JPEG's full range into the limited one that most
+/// encoders ask for. Intel Macs hand the full range on unchanged. The converter
+/// saves that as limited, so 235 becomes 255, but HEVC as full range, which is
+/// right, and ProRes with the right brightness and the matrix of BT.601. On Apple
+/// silicon, macOS 15 and 26 save ProRes 255/219 times too bright.
+#[cfg(target_os = "macos")]
+fn measured_movie(ctx: &Context, directory: &Path, preset: &str) -> Option<Movie> {
+    let film = tempfile::Builder::new()
+        .prefix(".filewirl-")
+        .suffix(".mov")
+        .tempfile_in(directory)
+        .ok()?;
+    // Every pixel is 235 of 255, which is 218 in limited range.
+    std::fs::write(film.path(), include_bytes!("light-grey.mov")).ok()?;
+    let go = &mut || ctx.cancel.check().is_ok();
+    let unchanged = crate::avf::brightness(film.path(), go)? > 226;
+    let prores = preset.contains("ProRes");
+    if prores && unchanged {
+        return Some(Movie::Bt601);
+    }
+    if !prores && !unchanged {
+        return Some(Movie::Plain);
+    }
+    let ext = if prores { "mov" } else { "mp4" };
+    let made = avconvert_range(ctx, film.path(), preset, ext, None, None).ok()?;
+    if prores {
+        return Some(if crate::avf::brightness(made.path(), go)? > 226 {
+            Movie::Dark
+        } else {
+            Movie::Plain
+        });
+    }
+    let says = super::video::header(made.path())?;
+    Some(if super::video_colour::says_full_range(&says) {
+        Movie::Plain
+    } else {
+        Movie::Limited
+    })
+}
+
 fn avconvert(
     ctx: &Context,
     input: &Path,
@@ -1902,7 +1992,10 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         || o.mute == Some(true)
         || o.aspect.is_some()
         || o.speed.is_some_and(|s| s != 1.0);
-    let bridge = engine.is_some() && (!system_reads || engine_settings) && !quality_or_bitrate;
+    let shifts = |input: &Path| needs_movie(ctx, input, o.preset.as_deref());
+    let shifted = engine.is_some() && ctx.inputs().iter().any(|i| shifts(i));
+    let bridge =
+        engine.is_some() && (!system_reads || engine_settings || shifted) && !quality_or_bitrate;
     if wants_settings && !bridge {
         return Err(Error::CodecUnavailable(if engine.is_some() {
             // The engine is here; it just has no encoder for this container.
@@ -1926,7 +2019,7 @@ pub(crate) fn video_convert(ctx: &Context, done: &mut FileToolCompleted) -> Resu
         ctx.step("encoding", i, total);
         let format = detect_format(input)?;
         let mut copy = None;
-        if !VIDEO_READS.contains(&format.as_str()) || engine_settings {
+        if !VIDEO_READS.contains(&format.as_str()) || engine_settings || (bridge && shifts(input)) {
             if !bridge {
                 return Err(Error::CodecUnavailable(format!(
                     "{} is {}; the system video engine reads MP4, MOV and M4V.",

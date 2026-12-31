@@ -249,3 +249,49 @@ jobs:
             ${{ runner.temp }}/defects
           if-no-files-found: ignore
           retention-days: 14
+
+  # Apple's decoders and encoders behave differently on Intel Macs, so what goes
+  # through them is checked there too.
+  intel:
+    name: macOS Intel
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build the engine (release)
+        run: |
+          brew install nasm
+          cargo build --release --locked -p filewirl-cli
+      - name: Restore the media engine
+        id: media
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            media-engine
+            media-sources
+          key: media-macOS-x86_64-open-${{ hashFiles('scripts/build-media-engine.sh') }}
+      - name: Build the open-formats media engine
+        if: steps.media.outputs.cache-hit != 'true'
+        run: scripts/build-media-engine.sh media-engine media-sources
+      - name: Lay the engines side by side
+        run: |
+          mkdir engine
+          cp target/release/filewirl media-engine/filewirl-media engine/
+          echo "ENGINE=$PWD/engine/filewirl" >> "$GITHUB_ENV"
+          brew install python@3.12 >/dev/null
+          "$(brew --prefix)/bin/python3.12" -m venv "$RUNNER_TEMP/verify"
+          echo "PY=$RUNNER_TEMP/verify/bin/python" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/verify/bin/python" -m pip install -q $VERIFY_LIBRARIES
+      - name: Every tool, sweep
+        run: '"$PY" scripts/sweep-all-tools.py --engine "$ENGINE"'
+      - name: The colours of a film, in every video tool
+        run: '"$PY" scripts/check-video-colours.py "$ENGINE" --jobs 3'
+      - name: Sound and video as other programs write it
+        run: '"$PY" scripts/check-file-variants.py "$ENGINE" --only video --jobs 3'
+      - name: Every setting that Apple's converter handles
+        run: '"$PY" scripts/test-settings-matrix.py --engine "$ENGINE" --require-media --only "system engine"'

@@ -437,8 +437,11 @@ jobs:
       - name: The same Wirl actions and Studio requests, with FFmpeg installed (Linux)
         if: runner.os == 'Linux'
         run: |
+          # FFmpeg 4.4, the oldest that a supported system comes with.
           sudo apt-get install -y --no-install-recommends ffmpeg
           FILEWIRL_TEST_ENGINE_DIR="$RUNNER_TEMP/test-engine" cargo test --locked --manifest-path apps/studio/src-tauri/Cargo.toml workspace::
+          "$RUNNER_TEMP/verify/bin/python" -m pip install -q numpy
+          "$RUNNER_TEMP/verify/bin/python" scripts/check-video-colours.py "$RUNNER_TEMP/test-engine/filewirl-engine" --jobs 4
       # The repository is public, so workflow artifacts are too. Installers go
       # only to a draft release, which collaborators alone can see: "extended"
       # ones are internal, and "open" ones await the redistribution review.
