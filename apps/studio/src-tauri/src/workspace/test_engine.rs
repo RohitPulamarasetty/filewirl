@@ -25,3 +25,11 @@ fn copy_engine() -> bool {
     }
     true
 }
+
+/// Whether a job was refused for a format the published Linux package leaves
+/// to an installed FFmpeg. With FFmpeg there, no refusal counts.
+pub(super) fn asks_for_ffmpeg(message: &str) -> bool {
+    let installed = std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|d| d.join("ffmpeg").is_file()));
+    cfg!(target_os = "linux") && !installed && message.to_lowercase().contains("install ffmpeg")
+}

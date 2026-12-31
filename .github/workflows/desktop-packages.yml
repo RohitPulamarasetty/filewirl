@@ -32,7 +32,8 @@ jobs:
     # A cold media-engine build alone takes 12 minutes on Windows.
     timeout-minutes: 90
     env:
-      FILEWIRL_MEDIA_PROFILE: ${{ inputs.profile || 'extended' }}
+      # Pull requests test what is published.
+      FILEWIRL_MEDIA_PROFILE: ${{ inputs.profile || 'open' }}
       # Used only to check outputs in CI; never shipped.
       VERIFY_LIBRARIES: pillow==12.0.0 pypdf==6.16.1 openpyxl==3.1.5 av==16.0.1 py7zr==1.1.4 psutil==7.2.2 cryptography
     defaults:
@@ -431,6 +432,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { $code = $LASTEXITCODE }
           Start-Process -FilePath "$dir/uninstall.exe" -ArgumentList '/S' -Wait
           exit $code
+      # Last but for the upload: with FFmpeg installed the engine behaves differently.
+      # Without it, the step above accepts the message that names it; here nothing may be refused.
+      - name: The same Wirl actions and Studio requests, with FFmpeg installed (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # FFmpeg 4.4, the oldest that a supported system comes with.
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          FILEWIRL_TEST_ENGINE_DIR="$RUNNER_TEMP/test-engine" cargo test --locked --manifest-path apps/studio/src-tauri/Cargo.toml workspace::
+          "$RUNNER_TEMP/verify/bin/python" -m pip install -q numpy
+          "$RUNNER_TEMP/verify/bin/python" scripts/check-video-colours.py "$RUNNER_TEMP/test-engine/filewirl-engine" --jobs 4
       # The repository is public, so workflow artifacts are too. Installers go
       # only to a draft release, which collaborators alone can see: "extended"
       # ones are internal, and "open" ones await the redistribution review.

@@ -55,9 +55,9 @@ def film(path, codec, size, matrix, full=False, label=True):
             k = 2 if n else 1
             plane[i // 4 * h // 3 // k:(i // 4 + 1) * h // 3 // k, i % 4 * w // 4 // k:(i % 4 + 1) * w // 4 // k] = round(value)
     with av.open(str(path), "w") as out:
-        fast = {"crf": "8"} if codec == "libx264" else {"crf": "8", "b": "0", "deadline": "realtime", "cpu-used": "8"} if codec == "libvpx-vp9" else {"b": "6M", "deadline": "realtime"}
+        fast = {"q": "2"} if codec == "mjpeg" else {"crf": "8"} if codec == "libx264" else {"crf": "8", "b": "0", "deadline": "realtime", "cpu-used": "8"} if codec == "libvpx-vp9" else {"b": "6M", "deadline": "realtime"}
         stream = out.add_stream(codec, rate=24, options=fast)
-        stream.width, stream.height, stream.pix_fmt = w, h, "yuvj420p" if full and codec == "libx264" else "yuv420p"
+        stream.width, stream.height, stream.pix_fmt = w, h, "yuvj420p" if full and codec in ("libx264", "mjpeg") else "yuv420p"
         about = stream.codec_context
         if label:
             about.colorspace = about.color_primaries = about.color_trc = 1 if matrix == "bt709" else 6
@@ -95,16 +95,18 @@ def patches(path):
     with av.open(str(path)) as c:
         frame = [f for f in c.decode(video=0)][3]
     h, w, name = frame.height, frame.width, frame.format.name
-    if not name.startswith(("yuv420p", "yuvj420p", "yuv444p", "yuvj444p")) or "10" in name:
+    if name not in ("yuv420p", "yuvj420p", "yuv444p", "yuvj444p", "yuv422p10le"):
         raise AssertionError(f"this check can't read {name}")
     planes = [np.frombuffer(p, np.uint8).reshape(-1, p.line_size) for p in frame.planes]
+    if "10" in name:
+        planes = [p.view("<u2") / 4 for p in planes]
     full = int(frame.color_range) == 2 or "j" in name
     matrix = {1: "bt709", 5: "bt601", 6: "bt601"}.get(int(frame.colorspace), "bt709" if min(w, h) >= 720 else "bt601")
-    k = 1 if "444" in name else 2
+    k, down = 1 if "444" in name else 2, 2 if "420" in name else 1
     found = []
     for i in range(12):
         y, x = (2 * (i // 4) + 1) * h // 6, (2 * (i % 4) + 1) * w // 8
-        found.append(shown(planes[0][y, x], planes[1][y // k, x // k], planes[2][y // k, x // k], matrix, full))
+        found.append(shown(planes[0][y, x], planes[1][y // down, x // k], planes[2][y // down, x // k], matrix, full))
     return f"{name} matrix {int(frame.colorspace)} range {int(frame.color_range)}", found
 
 
@@ -115,15 +117,20 @@ SOURCES = {
     "h264-hd-full": ("libx264", HD, "bt709", True), "h264-hd-plain": ("libx264", HD, "bt709", False, False), "h264-sd-plain": ("libx264", SD, "bt601", False, False),
     "vp9-hd-709": ("libvpx-vp9", HD, "bt709"), "vp9-sd-601": ("libvpx-vp9", SD, "bt601"), "vp9-hd-601": ("libvpx-vp9", HD, "bt601"), "vp9-hd-full": ("libvpx-vp9", HD, "bt709", True),
     "vp9-hd-plain": ("libvpx-vp9", HD, "bt709", False, False), "vp8-hd": ("libvpx", HD, "bt601", False, False), "vp8-sd": ("libvpx", SD, "bt601", False, False),
+    # Older cameras. JPEG is BT.601 in full range, at every size.
+    "mjpeg-hd": ("mjpeg", HD, "bt601", True, False), "mjpeg-sd": ("mjpeg", SD, "bt601", True, False),
     "gif-hd": (None, HD), "gif-sd": (None, SD),
 }
 JOBS = [("video-convert", "mp4", {}), ("video-convert", "mp4", {"aspect": True}), ("video-convert", "mov", {"flip": "horizontal"}), ("video-convert", "webm", {}),
         ("video-convert", "webm", {"flip": "horizontal"}), ("video-convert", "mkv", {"preset": "480p"}), ("video-convert", "gif", {}),
         ("video-frames", "png", {}), ("video-frames", "jpg", {}), ("video-merge", "mp4", {}), ("video-merge", "webm", {})]
+if sys.platform == "darwin":
+    # Apple's converter picks the range by what it saves.
+    JOBS += [("video-convert", "mp4", {"preset": "hevc-1080p", "flip": "horizontal"}), ("video-convert", "mov", {"preset": "prores"}), ("video-convert", "mov", {"preset": "prores", "flip": "horizontal"})]
 films = {}
 for name, (codec, size, *more) in SOURCES.items():
     if args.only in name:
-        path = films[name] = pathlib.Path(WORK.name) / f"{name}.{'gif' if codec is None else 'mp4' if codec == 'libx264' else 'webm'}"
+        path = films[name] = pathlib.Path(WORK.name) / f"{name}.{'gif' if codec is None else 'mov' if codec == 'mjpeg' else 'mp4' if codec == 'libx264' else 'webm'}"
         moving_gif(path, size) if codec is None else film(path, codec, size, *more)
 
 

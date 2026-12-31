@@ -39,7 +39,7 @@ The published release is 1.2.0. Builds of this source are 1.3.0 release candidat
 - A CSV that starts with Excel's `sep=;` line is read with that separator, and the line is no longer a row of the table.
 - A YAML file with labels such as `!Ref`, common in cloud templates, was refused.
 - Unpacking a `.gz` or `.tar.gz` made of several joined parts, such as rotated logs, kept only the first part and reported success. All parts are unpacked.
-- Videos keep their colours. On a Mac without FFmpeg and on Windows, many MP4 and MOV files came out with greens and purples visibly off, or too bright. So did JPG frames, and GIFs of some HD videos, on every system.
+- Videos keep their colours. On a Mac without FFmpeg and on Windows, many MP4 and MOV files came out with greens and purples visibly off, or too bright. So did JPG frames, and GIFs of some HD videos, on every system. Motion JPEG videos from older cameras keep theirs on a Mac too, and so does ProRes.
 - A job that waits for another one is no longer overtaken by jobs started later.
 - Windows: Escape and Enter reach Wirl's result after a drop, even when File Explorer kept the keyboard at first.
 - macOS: a good video was sometimes called damaged when Apple's decoder let go of it. Filewirl tries again. If macOS's video system stops answering, the job ends with a message instead of waiting for ever.
@@ -122,7 +122,7 @@ No longer offered. Version 1.2.0 has all of its changes.
 - On newer versions of Windows, M4A at 64 kbps failed with "The completed output failed validation". On older ones, AAC and M4A could be saved at another bitrate than the one chosen, without a word. Both were always saved in stereo at 48 kHz, whatever *Channels* and *Sample rate* said. Mono and 44.1 kHz are kept now, and only rates that encoder has are offered. Only the bitrates Windows has are offered now.
 - *Add audio to video* and *Add subtitles to video* offered formats that could never hold the film as it is, such as WebM for a phone's video, and then refused. Only those that can are offered now.
 - On a Mac, a video job failed with "Cannot Decode" when other apps held every video decoder. It waits up to ten seconds for one now, and then says what is wrong. If macOS lets go of a sound film part way, the job starts it once more before it calls the film damaged.
-- A video saved as MP4 or MOV at another speed on Windows, or through an installed FFmpeg, ended up to two pictures late.
+- A video saved as MP4 or MOV at another speed on Windows, or through an installed FFmpeg, ended up to two pictures late. With the FFmpeg of Ubuntu 22.04 it was refused as damaged.
 - HE-AAC sound, common in radio recordings and small downloads, lost everything above about 11 kHz, and sometimes became mono, without a word. It is read whole now by macOS, Windows or an installed FFmpeg. Where nothing can, the file is refused and the reason given.
 - A tool opened right after Filewirl starts stays open, with the files chosen in it. The app could go back to Home and forget them once it had finished starting.
 - *Blur and redact*, *Redact PDF* and *Sign and add to PDF*: an area or mark added with the button goes beside the last one. It lay exactly on top, so a second press seemed to do nothing.

@@ -665,6 +665,21 @@ impl VideoReader {
     }
 }
 
+/// The limited-range brightness macOS gives the middle of a film's first picture.
+pub(crate) fn brightness(path: &Path, go: &mut dyn FnMut() -> bool) -> Option<u8> {
+    let span = Span {
+        single: true,
+        ..Span::default()
+    };
+    let mut film = VideoReader::open(path, span, go).ok()?;
+    let mut frame = Vec::new();
+    film.pump(&mut frame, go).ok()?;
+    // Every second byte is brightness.
+    let row = film.layout.row(film.width);
+    let at = film.height as usize / 2 * row + row / 4 * 2;
+    frame.get(at).copied()
+}
+
 /// The colour matrix a picture is labelled with. Unlabelled video follows the
 /// usual rule: HD is BT.709.
 ///
