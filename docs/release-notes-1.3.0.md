@@ -6,6 +6,7 @@ Version 1.3.0 opens files that earlier versions refused for their size, colours 
 
 ### Changed
 
+- **A clearer icon.** The page and orbit are now flat on a violet-blue tile, with heavier drawings for small sizes, so Filewirl can be found in the Dock, the taskbar and a row of browser tabs.
 - **Picture size follows your computer.** 268 million pixels with 4 GB of memory, 536 million with 8 GB, and more above that. The old limit of 150 million refused some photos of 3 MB and less.
 - **Print, HDR and 16-bit pictures open in every image tool**, with CMYK, grey, ProPhoto and table colour profiles. The result says when colours had to be converted.
 - **More PDF at once.** Save every page as a picture, up to A0 at 300 ppi, and place a picture of any size and format in a page.
