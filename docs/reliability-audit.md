@@ -248,6 +248,8 @@ Filewirl now asks the Mac it runs on, with a film of a single light grey of 4 KB
 
 With the FFmpeg 4.4 of Ubuntu 22.04 installed, a video saved as MP4 at another speed was refused as damaged. Filewirl used a name for the film's own frame rate that this version doesn't know. It now gives the rate itself. Found by the new run with FFmpeg in R35, which uses that version.
 
+The colour check, now part of that run, found 8 of 198 results with the wrong brightness: JPG frames of films in BT.709, where light grey became darker, and MP4 or MOV from a full-range WebM, where it became white. This version's `scale` leaves the range alone when the pixel format stays the same or the matrix changes. Filewirl now goes through red, green and blue with an installed FFmpeg.
+
 Without FFmpeg, the message for M4A and AAC sound on Linux didn't say that installing it helps. It does now.
 
 ## Limits that stay
