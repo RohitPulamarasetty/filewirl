@@ -138,7 +138,7 @@ S: Choose an archive | Enter the password if asked | Select entries | Extract to
 O: Contents = look at the list and take out everything or only some files | Password = asked for when the archive is protected | Save to = beside the archive, or a folder you choose
 E: project.zip | Password if asked | A new folder named project with the contents
 L: RAR is not supported | Entries that would write outside the destination folder are refused
-T: “That password doesn't open this archive” = check capitals and the keyboard language. | “RAR isn't supported” = extract it with another app, then pack it as ZIP or 7Z here. | “This archive looks like a compression bomb” = a tiny file would unpack to an enormous one, so Filewirl stopped. | “This archive is damaged or incomplete” = download it again and compare its checksum.
+T: “That password doesn't open this archive” = check capitals and the keyboard language. | “RAR isn't supported” = extract it with another app, then pack it as ZIP or 7Z here. | “This archive expands to more than 64 GB and to over 1,000 times its own size” = a tiny file would unpack to an enormous one, so Filewirl stopped. | “This archive is damaged or incomplete” = download it again and compare its checksum.
 R: archive-test | archive-convert
 Q: Is it safe with untrusted archives? Unsafe paths are blocked, but scan the extracted files as you would any download.
 Q: Are existing files overwritten? No, extraction goes into a new folder.
@@ -273,7 +273,7 @@ S: Choose a video | Set the time range and how many frames per second | Export
 O: Save = one picture at a moment you choose, or a series | Pictures per second = for a series, with a start and an end | Save as = JPG or PNG | Size = full size, or a smaller width
 E: demo.mp4 | One picture a second, PNG | A numbered folder of PNG pictures
 L: A high frame rate over a long range creates very many files | Which videos can be decoded depends on your system's codecs
-T: “Choose a shorter range or fewer per second for the rest” = one job saves up to 3,000 pictures.
+T: “Choose a shorter range or fewer per second for the rest” = one job saves up to 99,999 pictures.
 R: animation | images-pdf | video-convert
 Q: PNG or JPG? PNG is exact; JPG is much smaller.
 Q: Is the video changed? No.

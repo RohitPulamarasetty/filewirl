@@ -59,7 +59,7 @@
         ["Can SVG be turned into PNG?", "Yes, for self-contained static SVG files. Files that load outside resources or run scripts are declined."],
         ["Is anything overwritten?", "No. Converted files are new, and a name that already exists gets a number such as (2). The originals stay byte for byte as they were."],
         ["Why was my 16-bit image refused?", "PNG output needs 8 bits per channel, and deeper input is refused rather than quietly reduced. JPEG, WebP, AVIF and HEIC accept it as 8 bits."],
-        ["Is there a size limit for pictures?", "Pictures can be up to 150 million pixels and 30,000 pixels on a side. ICO files hold square sizes from 1 to 256 pixels."]
+        ["Is there a size limit for pictures?", "Pictures can be up to 268 million pixels on a computer with 4 GB of memory, 536 million with 8 GB and more above that, and 65,535 pixels on a side. ICO files hold square sizes from 1 to 256 pixels."]
       ],
       "related": ["heic-to-jpg", "compress-images", "images-to-pdf", "png-to-ico", "crop-images"]
     },
@@ -123,7 +123,7 @@
       ],
       "questions": [
         ["Will resizing stretch my picture?", "Not when proportions are kept, which is the default."],
-        ["How large an image can it handle?", "Up to 150 million pixels and 30,000 pixels on a side."],
+        ["How large an image can it handle?", "Up to 268 million pixels, or more with over 4 GB of memory, and 65,535 pixels on a side."],
         ["Is the size limit guaranteed?", "If no quality fits within the limit, nothing is saved, so you never get a file larger than the limit you set. Raise the limit or allow smaller dimensions and try again."],
         ["Are photo details such as location kept?", "Not by default. Saved copies drop EXIF and XMP details unless you choose to keep the artist, camera, capture time or GPS data in the Metadata panel."],
         ["Can I resize many pictures at once?", "Yes. Add them together and the same settings apply to each. Every result is a separate copy, and two pictures with the same name from different folders do not overwrite each other."]
@@ -225,7 +225,7 @@
         ["Protection and file name", "The merged file is saved without a password even when an input needed one to open. Add one afterwards with Protect PDF. A File name box under Advanced sets the name; the default is automatic."]
       ],
       "questions": [
-        ["Is there a page or file limit?", "There is no paid tier. Each input can be up to 1 GB."],
+        ["Is there a page or file limit?", "There is no paid tier. Each PDF can be up to 1 GB on a computer with 4 GB of memory, and more above that."],
         ["Can I reorder single pages?", "Yes. Use Organize pages to move, rotate, repeat or delete them."],
         ["Does merging reduce quality?", "No picture is re-saved. The optional Compress losslessly setting only repacks the file's internal data, so pages look as they did in the sources."],
         ["Is anything overwritten if I merge twice?", "No. A second run saves a new file with a number added to the name, and earlier results stay as they were."],
@@ -324,7 +324,7 @@
       "details": [
         ["Resolution", "150 DPI reads well on screen. Use 300 for printing. Higher values make much larger files."],
         ["Pictures already inside", "To pull out the photos embedded in a document at their original quality, use Extract media instead."],
-        ["Very large pages", "If a page would come out wider or taller than 12,000 pixels, or larger than 100 million pixels in all, Filewirl asks you to choose a lower resolution instead of failing partway through."]
+        ["Very large pages", "If a page would come out wider or taller than 30,000 pixels, or larger than 200 million pixels in all, Filewirl asks you to choose a lower resolution instead of failing partway through."]
       ],
       "questions": [
         ["How many pages at once?", "Up to 1,000 in one run."],
@@ -584,7 +584,7 @@
       "details": [
         ["Pages from several PDFs", "Add more than one PDF and their pages share a single board, colour-marked by source file, so you can interleave them. Merge PDF is quicker when you only need whole files in order."],
         ["Turning pages", "Rotation is in 90 degree steps for the pages you select. Rotate PDF turns every page, or chosen ones, without reordering. Extract PDF pages keeps a selection and drops the rest."],
-        ["Limits", "The result needs at least one page and can have up to 50,000. Each PDF can be up to 1 GB, and password-protected files open once you type their password."]
+        ["Limits", "The result needs at least one page and can have up to 50,000. Each PDF can be up to 1 GB, or more on a computer with over 4 GB of memory, and password-protected files open once you type their password."]
       ],
       "questions": [
         ["Can I undo a deleted page?", "Yes. Undo, redo and Reset work until you save, and nothing on disk changes before then."],

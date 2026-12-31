@@ -4,7 +4,9 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
-The published release is 1.2.0. Builds of this source are 1.3.0 release candidates until it is published.
+The published release is 1.3.0.
+
+## [1.3.0] - 2026-12-31
 
 ### Added
 - Print pictures (CMYK JPEG and TIFF), grey and table colour profiles, 16-bit and palette TIFFs, and HDR pictures open in every image tool. Colours are converted to what a screen shows.
@@ -437,7 +439,8 @@ macOS preview for Apple silicon and Intel.
 
 First macOS preview.
 
-[Unreleased]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/RohitPulamarasetty/filewirl/compare/e984d1dbb3b8734e2ee7897827581a5c795b3d2c...v1.2.0
 [1.1.1]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.1.0...e984d1dbb3b8734e2ee7897827581a5c795b3d2c
 [1.1.0]: https://github.com/RohitPulamarasetty/filewirl/compare/v1.0.0...v1.1.0

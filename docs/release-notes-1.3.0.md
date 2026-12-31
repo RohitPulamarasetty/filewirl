@@ -1,7 +1,5 @@
 ## Filewirl 1.3.0
 
-> **Status:** not published.
-
 Version 1.3.0 opens files that earlier versions refused for their size, colours or structure. It adds no tools.
 
 ### Changed

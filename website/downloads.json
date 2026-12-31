@@ -11,7 +11,7 @@
       "quick": {
         "heading": "Install Filewirl",
         "text": "Paste this into Terminal. It checks the installer script against its published checksum, downloads Filewirl, checks that too, and puts it in Applications. macOS shows no first-launch prompt for files downloaded this way, so the checksums do the checking.",
-        "command": "curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo \"99f83755a6957fa66cd0dd99dc43b897f3dcf546a448999955e0239ea80dc31b  filewirl-install.sh\" | shasum -a 256 -c - && sh filewirl-install.sh"
+        "command": "curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo \"0012c9d7fbd0c8025d8ab2748c8423dd8ac3001ec0ee2fdb0415d39fe069462c  filewirl-install.sh\" | shasum -a 256 -c - && sh filewirl-install.sh"
       },
       "install": [
         [
@@ -34,10 +34,10 @@
       "artifacts": [
         {
           "verified": true,
-          "version": "1.2.0",
-          "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl-1.2.0-macos-universal.dmg",
-          "sha256": "a650a942b83a6093270b057bf902b0bd75c00d84c693b197c328234115831f01",
-          "bytes": 69291008,
+          "version": "1.3.0",
+          "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.3.0/Filewirl-1.3.0-macos-universal.dmg",
+          "sha256": "9907ec96a84ea0698b9c5b3a7f120722b434755c3ce6f763455b88db43961ea1",
+          "bytes": 63793664,
           "format": "DMG",
           "architecture": "Apple silicon & Intel",
           "arch": [
@@ -59,7 +59,7 @@
       "quick": {
         "heading": "Install Filewirl",
         "text": "Paste this into PowerShell. It downloads the installer and starts it only if it matches the published checksum. Windows shows no SmartScreen prompt for files downloaded this way, so the checksum does the checking.",
-        "command": "$f=\"$env:TEMP\\Filewirl-1.2.0-setup.exe\"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio_1.2.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq \"4a078f01a376912c9b18dcfcc64b1a04409f3105fbee6ed919cf87c8fac9956a\") { Start-Process $f } else { Write-Error \"The download did not match its checksum. Nothing was installed.\" }"
+        "command": "$f=\"$env:TEMP\\Filewirl-1.3.0-setup.exe\"; curl.exe -fsSL -o $f https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.3.0/Filewirl.Studio_1.3.0_x64-setup.exe; if ((Get-FileHash $f).Hash -eq \"34808e213bc5ba42e8d1ebcbf6d005bedfc935d10eca3ba69a26a88123f6cd4f\") { Start-Process $f } else { Write-Error \"The download did not match its checksum. Nothing was installed.\" }"
       },
       "install": [
         [
@@ -82,10 +82,10 @@
       "artifacts": [
         {
           "verified": true,
-          "version": "1.2.0",
-          "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio_1.2.0_x64-setup.exe",
-          "sha256": "4a078f01a376912c9b18dcfcc64b1a04409f3105fbee6ed919cf87c8fac9956a",
-          "bytes": 25053858,
+          "version": "1.3.0",
+          "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.3.0/Filewirl.Studio_1.3.0_x64-setup.exe",
+          "sha256": "34808e213bc5ba42e8d1ebcbf6d005bedfc935d10eca3ba69a26a88123f6cd4f",
+          "bytes": 25188958,
           "format": "Installer (.exe)",
           "architecture": "64-bit (x64)",
           "arch": [
@@ -106,7 +106,7 @@
       "quick": {
         "heading": "Install Filewirl",
         "text": "Paste this into a terminal. It checks the installer script, then installs the DEB or RPM for your distribution, or the AppImage if you have neither, after checking its checksum. Installing a DEB or RPM asks for your password.",
-        "command": "curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo \"99f83755a6957fa66cd0dd99dc43b897f3dcf546a448999955e0239ea80dc31b  filewirl-install.sh\" | sha256sum -c - && sh filewirl-install.sh"
+        "command": "curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo \"0012c9d7fbd0c8025d8ab2748c8423dd8ac3001ec0ee2fdb0415d39fe069462c  filewirl-install.sh\" | sha256sum -c - && sh filewirl-install.sh"
       },
       "install": [
         [
@@ -129,10 +129,10 @@
       "artifacts": [
         {
           "verified": true,
-          "version": "1.2.0",
-          "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio_1.2.0_amd64.AppImage",
-          "sha256": "b28592bac49aba6bc222dad0dac6284de72abbabcb58cf01988896d066ba3c16",
-          "bytes": 113056248,
+          "version": "1.3.0",
+          "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.3.0/Filewirl.Studio_1.3.0_amd64.AppImage",
+          "sha256": "67445cdab45755dd41da06ca3427f0228e96027fe7cf539169af2ebb90b16ba6",
+          "bytes": 113117688,
           "format": "AppImage",
           "architecture": "x86-64",
           "arch": [
@@ -143,10 +143,10 @@
         },
         {
           "verified": true,
-          "version": "1.2.0",
-          "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio_1.2.0_amd64.deb",
-          "sha256": "cc4e3179fe6179ca64beca5ec912d711e5ef56324f666edfee645667fdf22cf7",
-          "bytes": 37623214,
+          "version": "1.3.0",
+          "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.3.0/Filewirl.Studio_1.3.0_amd64.deb",
+          "sha256": "0e466c32fa73692103f636a000c22efccce09d39cc3654ca9d9aaf229548de84",
+          "bytes": 37670106,
           "format": "DEB (Debian, Ubuntu)",
           "architecture": "x86-64",
           "arch": [
@@ -157,10 +157,10 @@
         },
         {
           "verified": true,
-          "version": "1.2.0",
-          "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio-1.2.0-1.x86_64.rpm",
-          "sha256": "df4d1a8bbaa5f88424f0dfcd42b458ebaa6d360b93eea37a451815ecf5a0f8e3",
-          "bytes": 37616612,
+          "version": "1.3.0",
+          "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.3.0/Filewirl.Studio-1.3.0-1.x86_64.rpm",
+          "sha256": "9019c70813fb2461970c4435a35eae926e64c620bd86a74398f202f102ba45b8",
+          "bytes": 37670659,
           "format": "RPM (Fedora, openSUSE)",
           "architecture": "x86-64",
           "arch": [
@@ -174,6 +174,80 @@
   ],
   "source_archive": "https://github.com/RohitPulamarasetty/filewirl/archive/refs/heads/main.zip",
   "older": [
+    {
+      "version": "1.2.0",
+      "published": "2026-12-30",
+      "notes": "https://github.com/RohitPulamarasetty/filewirl/releases/tag/v1.2.0",
+      "platforms": {
+        "macos": [
+          {
+            "verified": true,
+            "version": "1.2.0",
+            "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl-1.2.0-macos-universal.dmg",
+            "sha256": "a650a942b83a6093270b057bf902b0bd75c00d84c693b197c328234115831f01",
+            "bytes": 69291008,
+            "format": "DMG",
+            "architecture": "Apple silicon & Intel",
+            "arch": [
+              "arm64",
+              "x64"
+            ]
+          }
+        ],
+        "windows": [
+          {
+            "verified": true,
+            "version": "1.2.0",
+            "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio_1.2.0_x64-setup.exe",
+            "sha256": "4a078f01a376912c9b18dcfcc64b1a04409f3105fbee6ed919cf87c8fac9956a",
+            "bytes": 25053858,
+            "format": "Installer (.exe)",
+            "architecture": "64-bit (x64)",
+            "arch": [
+              "x64"
+            ]
+          }
+        ],
+        "linux": [
+          {
+            "verified": true,
+            "version": "1.2.0",
+            "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio_1.2.0_amd64.AppImage",
+            "sha256": "b28592bac49aba6bc222dad0dac6284de72abbabcb58cf01988896d066ba3c16",
+            "bytes": 113056248,
+            "format": "AppImage",
+            "architecture": "x86-64",
+            "arch": [
+              "x64"
+            ]
+          },
+          {
+            "verified": true,
+            "version": "1.2.0",
+            "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio_1.2.0_amd64.deb",
+            "sha256": "cc4e3179fe6179ca64beca5ec912d711e5ef56324f666edfee645667fdf22cf7",
+            "bytes": 37623214,
+            "format": "DEB (Debian, Ubuntu)",
+            "architecture": "x86-64",
+            "arch": [
+              "x64"
+            ]
+          },
+          {
+            "verified": true,
+            "version": "1.2.0",
+            "url": "https://github.com/RohitPulamarasetty/filewirl/releases/download/v1.2.0/Filewirl.Studio-1.2.0-1.x86_64.rpm",
+            "sha256": "df4d1a8bbaa5f88424f0dfcd42b458ebaa6d360b93eea37a451815ecf5a0f8e3",
+            "bytes": 37616612,
+            "format": "RPM (Fedora, openSUSE)",
+            "architecture": "x86-64",
+            "arch": [
+              "x64"
+            ]
+          }
+        ]
+      }
+    },
     {
       "version": "1.1.0",
       "published": "2026-12-29",

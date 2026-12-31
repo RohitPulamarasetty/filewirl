@@ -42,7 +42,7 @@ U: Put a page into a slide or chat message | Make thumbnails of documents | Give
 S: Choose a PDF | Select the pages, format and DPI | Export
 O: Image format = PNG for sharp text, JPEG for smaller files | Resolution = low, medium, high, or an exact DPI | Pages to save = all, or the ones you list | JPEG quality = shown when you pick JPEG
 E: brochure.pdf with 8 pages | JPEG, 150 DPI | A folder named brochure-images with eight pictures
-L: The pictures are no longer selectable text | Very high DPI on large pages is limited to keep memory use safe, and up to 1,000 pages are exported at once
+L: The pictures are no longer selectable text | Very high DPI on large pages is limited to keep memory use safe, and up to 50,000 pages are exported at once
 T: “Choose a lower resolution” = the page is very large, so this resolution would make an enormous picture.
 R: images-pdf | pdf-extract
 Q: Which DPI should I pick? 150 suits screens; 300 suits printing.
@@ -165,7 +165,7 @@ S: Choose a PDF and a picture | Set scale, opacity and pages | Save
 O: Picture = a logo or stamp from your computer | Size = as a share of the page width | Opacity = 25% by default, so the page stays readable | Pages = all, or only some
 E: offer.pdf and logo.png | Top right, 20% of the width | offer-watermarked.pdf with the logo on every page
 L: A picture stamp can be removed with editing software | Large logo files make the PDF bigger
-T: “Choose a readable PNG or JPEG picture up to 8192 pixels a side” = convert or resize the logo first. | The logo has a white box = use a PNG with a transparent background.
+T: The logo has a white box = use a PNG with a transparent background.
 R: pdf-watermark | watermark
 Q: Does transparency in my PNG work? Yes.
 Q: Is this a digital signature? No.

@@ -5,7 +5,7 @@ S: Choose one or more images | Pick the output format | Adjust quality, backgrou
 O: Format = JPG, PNG, WebP, AVIF, GIF, HEIC, TIFF, BMP, JPEG XL or ICO | Quality = small, balanced, best, or an exact number from 1 to 100 | Set a size limit = keeps lowering quality until each file fits the limit you type | JPEG background = the colour that replaces transparency, white unless you change it | Colour profile = keep the photo's own profile or convert it to sRGB | Custom filenames = build names from the original name, size and a counter
 E: IMG_2041.heic from a phone | Format JPG, quality Balanced | IMG_2041.jpg next to the original, at the same pixel size, with camera and location data left out
 L: Saving HEIC works on macOS; Windows needs the Microsoft HEIF and HEVC extensions, and Linux needs libheif with an HEVC encoder | An SVG becomes a flat picture at its pixel size; it is not saved as a vector again | JPEG has no transparency, so transparent areas are filled with the background colour you pick
-T: “This image stores more than 8 bits per colour” = the chosen format would have to be saved with fewer colours than the file has. Save as JPG, WebP, AVIF or HEIC, which always hold 8 bits. | “GIF supports only binary transparency” = GIF has no half-transparent pixels. Pick a background colour, or save as PNG or WebP. | “ICO images must fit within 256 pixels” = choose icon sizes, or use Create icons.
+T: “GIF supports only binary transparency” = GIF has no half-transparent pixels. Pick a background colour, or save as PNG or WebP.
 R: compress | resize | icons | images-pdf
 Q: Is camera and location data carried over? By default it is removed. You can choose to keep authorship, camera details, capture time or GPS separately.
 Q: Does converting a JPEG to PNG restore quality? No. PNG stores the decoded pixels exactly, but detail already lost to JPEG compression does not come back.
@@ -116,7 +116,7 @@ S: Choose images | Read the listed EXIF and GPS fields | Choose what to keep | S
 O: Inspect metadata = lists what the photo carries before you change anything | Keep artist, copyright and description = off by default | Keep camera, lens and exposure = off by default | Keep capture dates = off by default | Keep GPS data = off by default, so a location leaves the copy unless you ask for it
 E: IMG_2041.jpg with a GPS position | Remove everything | IMG_2041-1.jpg that shows the same picture and no longer says where it was taken
 L: Removing metadata does not hide things visible in the picture, such as a street sign | Some maker-specific data is not listed individually, though it is dropped with the rest
-T: “A selected metadata field is too large or has an unsupported value” = one of the groups you wanted to keep can't be copied safely. Turn that group off. | “This JPEG XL file stores its EXIF compressed” = Filewirl can't read that block yet. Convert the picture instead; the copy leaves it out.
+T: “This JPEG XL file stores its EXIF compressed” = Filewirl can't read that block yet. Convert the picture instead; the copy leaves it out.
 R: media-strip | pdf-properties | redact
 Q: Does viewing metadata change the file? No. Inspection is read-only.
 Q: Is location removed by default? Yes, new copies drop it unless you choose to keep it.
@@ -152,7 +152,7 @@ S: Choose a square image | Tick the sizes to include | Save the ICO file
 O: Icon sizes = one or several sizes, up to 256 pixels, inside a single ICO file | Allow enlargement = off by default, because an icon larger than its picture looks blurred | Choose output folder = keep a set of icons together
 E: logo.png, 1024 × 1024 | Sizes 16, 32, 48 and 256 | logo.ico with four pictures inside
 L: A non-square picture is fitted inside the square | Fine detail disappears at 16 pixels, so simple shapes work best | It creates ICO files, not macOS ICNS
-T: Windows still shows the old icon = Windows keeps icons in a cache. Rename the file, or sign out and in again. | “ICO images must fit within 256 pixels” = choose sizes up to 256.
+T: Windows still shows the old icon = Windows keeps icons in a cache. Rename the file, or sign out and in again.
 R: convert | resize | crop
 Q: Can I start from an SVG? Yes, it is rendered to pixels at each size.
 Q: Which sizes should a favicon have? 16, 32 and 48 pixels cover browser tabs and search results.
@@ -163,7 +163,7 @@ U: Put before and after shots side by side | Stack phone screenshots into one lo
 S: Choose two or more images and order them | Pick a layout, spacing and background | Add labels if wanted | Save the single picture
 O: Arrangement = a row, a column, a grid or a contact sheet with labels | Image size = make every picture the same height or width | Image fit = show the whole picture, or fill the cell and trim | Spacing and background = the gap between pictures and its colour, or transparent | Save as = PNG, JPEG or WebP
 E: before.png and after.png | One row, 20 pixels between them | before-combined.png with both side by side
-L: A very large sheet can exceed the 150 megapixel limit | Pictures of different shapes are fitted or cropped according to the sizing option
+L: A very large sheet can exceed the picture size limit | Pictures of different shapes are fitted or cropped according to the sizing option
 T: “Choose at least two images to combine” = add another picture. | “Choose a smaller size, less spacing or fewer images” = the sheet would be over the size limit. Do what it says, or make two sheets.
 R: split | images-pdf | canvas
 Q: Can I change the order? Yes, reorder the list before saving.
