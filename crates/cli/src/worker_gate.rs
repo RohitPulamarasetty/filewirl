@@ -101,9 +101,18 @@ fn acquire_line(
     cancel: &Cancellation,
     slots: usize,
 ) -> Result<Lease, Error> {
-    let files = (0..slots.clamp(1, MAX_SLOTS))
+    let slots = slots.clamp(1, MAX_SLOTS);
+    // The front of the line. Only the one there looks for a slot; else a job
+    // that has just come could take each one that frees, and others wait on.
+    let front = open_lock(directory, &format!("{line}-next-{slots}"), 0)?;
+    let _front = wait(&[front], cancel)?;
+    let files = (0..slots)
         .map(|slot| open_lock(directory, line, slot))
         .collect::<Result<Vec<_>, _>>()?;
+    wait(&files, cancel)
+}
+/// The first of `files` that frees.
+fn wait(files: &[File], cancel: &Cancellation) -> Result<Lease, Error> {
     // No time limit: a long film ahead in the line is no reason to fail. The
     // system frees the lock if its owner dies, and the wait can be cancelled.
     loop {
@@ -194,5 +203,30 @@ mod tests {
         std::os::unix::fs::symlink(&p, d.path().join("processing.lock")).unwrap();
         assert!(acquire_in(d.path(), &Cancellation::default(), 1).is_err());
         assert_eq!(fs::read(p).unwrap(), b"preserved");
+    }
+
+    #[test]
+    fn a_job_that_just_came_does_not_overtake_one_that_waits() {
+        let d = tempfile::tempdir().unwrap();
+        let go = Cancellation::default();
+        let running = acquire_in(d.path(), &go, 1).unwrap();
+        let path = d.path().to_path_buf();
+        let (send, order) = std::sync::mpsc::channel();
+        let first = {
+            let (send, path) = (send.clone(), path.clone());
+            thread::spawn(move || {
+                let lease = acquire_in(&path, &Cancellation::default(), 1).unwrap();
+                send.send("waited").unwrap();
+                drop(lease);
+            })
+        };
+        thread::sleep(Duration::from_millis(200));
+        drop(running);
+        // Asks the moment the slot is free, long before the other looks again.
+        let lease = acquire_in(&path, &go, 1).unwrap();
+        send.send("just came").unwrap();
+        drop(lease);
+        first.join().unwrap();
+        assert_eq!(order.recv().unwrap(), "waited");
     }
 }
