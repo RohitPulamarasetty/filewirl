@@ -97,7 +97,7 @@ CONFIGURE=(
   "--enable-encoder=$ENCODERS"
   "--enable-parser=$PARSERS"
   "--enable-bsf=$BSFS"
-  --enable-filter=scale,crop,pad,transpose,hflip,vflip,fps,format,setsar,setpts,trim,overlay,concat,split,palettegen,paletteuse,null,anull,aresample,aformat,atempo,volume,afade,loudnorm,silenceremove,atrim,asetpts,amix
+  --enable-filter=scale,colorchannelmixer,crop,pad,transpose,hflip,vflip,fps,format,setsar,setpts,trim,overlay,concat,split,palettegen,paletteuse,null,anull,aresample,aformat,atempo,volume,afade,loudnorm,silenceremove,atrim,asetpts,amix
   "--extra-cflags=-I$PREFIX/include" "--extra-ldflags=-L$PREFIX/lib" --extra-libs=-lm
   --pkg-config-flags=--static
 )

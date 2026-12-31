@@ -591,6 +591,18 @@ impl Job {
         )
     }
 
+    /// The first film's own pictures a second, for the `fps` filter. The one of
+    /// FFmpeg 4.4, which Ubuntu 22.04 has, doesn't know `source_fps`.
+    fn own_rate(&self) -> Option<String> {
+        if media_engine().is_some_and(|ours| ours == self.program) {
+            return Some("source_fps".into());
+        }
+        let text = header_by(&self.program, &self.reads[0])?;
+        let found = summary(&text);
+        let (_, rate) = found.iter().find(|(name, _)| name == "Frame rate")?;
+        exact_rate(rate.split(' ').next()?.parse().ok()?)
+    }
+
     fn tools(&self, encoder: &str) -> Tools {
         Tools {
             scale_labels: media_engine().is_some_and(|ours| ours == self.program),
@@ -1361,8 +1373,8 @@ pub(crate) fn movie_for_apple(
     // MKV and AVI often don't say what shape their pixels are. The movie must:
     // on macOS 15 Apple's converter leaves the picture out when it doesn't.
     chain.push("setsar=r='if(sar,sar,1)':max=65535".into());
-    let mut chain = job.colour(0, Goal::Apple).around(chain);
-    chain.push("format=yuvj420p".into());
+    let movie = super::media::apple_movie(ctx, &directory, o.preset.as_deref());
+    let chain = job.colour(0, Goal::Apple(movie)).around(chain);
     let (before, mut options) = if speed(ctx)?.is_some() {
         (trim_args(ctx, &job), Vec::new())
     } else {
@@ -1418,6 +1430,17 @@ fn frame_clock(ctx: &Context, job: &Job, encoder: &str) -> Vec<String> {
     ["-enc_time_base:v", "-1"].map(String::from).into()
 }
 
+/// A rate as FFmpeg prints it, with two decimals, as the fraction it stands for.
+fn exact_rate(printed: f64) -> Option<String> {
+    if !(1.0..=1000.0).contains(&printed) {
+        return None;
+    }
+    let broadcast = [24u32, 30, 48, 60, 120, 240]
+        .into_iter()
+        .find(|whole| (printed - f64::from(*whole) * 1000.0 / 1001.0).abs() < 0.006);
+    Some(broadcast.map_or_else(|| printed.to_string(), |whole| format!("{whole}000/1001")))
+}
+
 /// Everything after the input for one converted video.
 fn video_args(
     ctx: &Context,
@@ -1434,7 +1457,7 @@ fn video_args(
     if speed(ctx)?.is_some() && o.fps.is_none() && clock.is_empty() {
         // Left to the encoder's clock, up to two pictures too many are written
         // and the film ends late: 26 for 24 at twice the speed.
-        chain.push("fps=source_fps".into());
+        chain.extend(job.own_rate().map(|rate| format!("fps={rate}")));
     }
     let colour = job.film_colour(0, encoder);
     let label = colour.matrix.map_or_else(Vec::new, |m| label(encoder, m));
@@ -1611,7 +1634,10 @@ fn split_with_apple(ctx: &Context, done: &mut FileToolCompleted, to: &str) -> Re
         ctx.step("encoding", i, total);
         let format = super::detect_format(input)?;
         let apple_reads = super::media::VIDEO_READS.contains(&format.as_str());
-        let copy = if apple_reads && !engine_settings {
+        let copy = if apple_reads
+            && !engine_settings
+            && !super::media::needs_movie(ctx, input, ctx.options().preset.as_deref())
+        {
             None
         } else {
             Some(movie_for_apple(ctx, input)?)
@@ -1778,7 +1804,9 @@ pub(crate) fn merge(ctx: &Context, done: &mut FileToolCompleted) -> Result<(), E
     let mut pads = String::new();
     // Films with different colours are joined in one kind.
     let one = if apple.is_some() {
-        for_apple(job.tools("")) + ",format=yuvj420p"
+        let directory = std::fs::canonicalize(ctx.directory(&inputs[0])?)?;
+        let movie = super::media::apple_movie(ctx, &directory, o.preset.as_deref());
+        for_apple(job.tools(""), movie)
     } else {
         into(usual(width, height), "tv", job.tools("")) + ",format=yuv420p"
     };
@@ -2155,6 +2183,20 @@ mod tests {
     use crate::files::tests_support::{request, run};
     use image::{Rgba, RgbaImage};
     use std::path::PathBuf;
+
+    #[test]
+    fn a_printed_rate_becomes_the_exact_one() {
+        for (printed, exact) in [
+            (23.98, "24000/1001"),
+            (29.97, "30000/1001"),
+            (59.94, "60000/1001"),
+            (25.0, "25"),
+            (12.5, "12.5"),
+        ] {
+            assert_eq!(exact_rate(printed).as_deref(), Some(exact));
+        }
+        assert_eq!(exact_rate(0.0), None);
+    }
 
     #[test]
     fn a_missed_bitrate_is_reported() {
