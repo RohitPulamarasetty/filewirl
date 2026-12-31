@@ -5,7 +5,10 @@
 //! Without an engine only the deserialisation is checked. With
 //! `FILEWIRL_TEST_ENGINE_DIR`, a folder holding `filewirl-engine` and
 //! `filewirl-media`, each request also runs and its output is read back.
-use super::{test_engine::install_engine, *};
+use super::{
+    test_engine::{asks_for_ffmpeg, install_engine},
+    *,
+};
 use base64::engine::general_purpose::STANDARD;
 use filewirl_core::{Cancellation, files::FileToolRequest};
 use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId, Stream, dictionary};
@@ -1115,9 +1118,13 @@ fn run_requests(wanted: impl Fn(&Value) -> bool) {
             ran += 1;
             continue;
         }
-        let done = studio
-            .call(command, args.clone())
-            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        let done = match studio.call(command, args.clone()) {
+            Err(e) if asks_for_ffmpeg(&e) => {
+                ran += 1;
+                continue;
+            }
+            done => done.unwrap_or_else(|e| panic!("{name}: {e}")),
+        };
         match command {
             "signature_save" => {
                 let list = done.as_array().unwrap();

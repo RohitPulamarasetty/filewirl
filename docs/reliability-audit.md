@@ -42,6 +42,7 @@ Severity: Critical loses or exposes data, High stops ordinary work, Medium has a
 | [R32](#r32-a-sound-video-called-damaged-or-never-finished-on-a-mac) | Video | High | macOS | Fixed |
 | [R33](#r33-escape-did-not-close-wirls-result) | Wirl | Low | Windows | Fixed |
 | [R34](#r34-a-waiting-job-could-be-overtaken) | Engine | Medium | All | Fixed |
+| [R35](#r35-pull-requests-tested-another-media-engine) | Tests | Low | Linux | Fixed |
 
 ### R1 The result card is cut off
 
@@ -224,6 +225,12 @@ The test now checks who has the keyboard. The fault is rare: neither the old nor
 
 Jobs of the Mac app, Studio and the command line take turns. A waiting one looked 25 times a second whether it was its turn, and one that had just started could take the place first. With three started side by side, some waited 20 to 46 seconds while 30 others ran. The one at the front of the line now keeps its place.
 
+### R35 Pull requests tested another media engine
+
+Pull requests built the Windows and Linux packages with the internal media engine, which has more formats than the published one. So the new tests of every Wirl action and Studio request met the published one only when the release was built, and stopped there on Linux: MP4 with H.264 and AAC needs an installed FFmpeg, as the app said.
+
+Pull requests now build with the published engine. The tests accept that message where FFmpeg is missing, and run once more with FFmpeg, where nothing may be refused.
+
 ## Limits that stay
 
 Every remaining limit, what it is for and what happens there. "Memory" limits are the ones in R18.
@@ -264,7 +271,7 @@ A limit refuses the job before anything is written, names the number, and leaves
 
 ## Checks
 
-Results of commit `090f255`, where all 86 checks passed. The commits after it change documents only.
+Results of commit `090f255`, where all 86 checks passed. The commits after it change documents and tests only.
 
 | Check | What it covers | Result |
 | --- | --- | --- |
