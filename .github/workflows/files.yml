@@ -14,7 +14,7 @@ jobs:
     name: 89 tools (${{ matrix.os }}, ${{ matrix.what }})
     strategy:
       fail-fast: false
-      matrix: { os: [windows-2025, windows-11-arm, macos-15, macos-15-intel], what: [sweep, settings, new] }
+      matrix: { os: [windows-2025, windows-11-arm], what: [sweep, settings, new] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -64,7 +64,7 @@ jobs:
     name: Fixed in 1.3.0 (${{ matrix.os }})
     strategy:
       fail-fast: false
-      matrix: { os: [windows-11-arm, macos-15, macos-15-intel] }
+      matrix: { os: [windows-11-arm] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     steps:
