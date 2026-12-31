@@ -40,6 +40,8 @@ Severity: Critical loses or exposes data, High stops ordinary work, Medium has a
 | [R30](#r30-old-avi-films-called-damaged-on-a-mac) | Video | Medium | macOS | Fixed |
 | [R31](#r31-videos-changed-colour) | Video | High | All | Fixed |
 | [R32](#r32-a-sound-video-called-damaged-or-never-finished-on-a-mac) | Video | High | macOS | Fixed |
+| [R33](#r33-escape-did-not-close-wirls-result) | Wirl | Low | Windows | Fixed |
+| [R34](#r34-a-waiting-job-could-be-overtaken) | Engine | Medium | All | Fixed |
 
 ### R1 The result card is cut off
 
@@ -209,6 +211,16 @@ One module (`video_colour.rs`) now says both rules for conversions, joins, split
 Apple's decoder sometimes lets go of a good film and gives the same error as for a damaged one. In about 1,150 conversions on GitHub's Macs it happened 28 times, and twice again on the next try, after which Filewirl gave up. It now tries up to five times, further and further apart. A damaged film is still refused in a few seconds.
 
 On one of those Macs the video system stopped answering for every program, and the job waited for ever. A job now ends with a message after a minute without an answer, and Cancel works during that minute.
+
+### R33 Escape did not close Wirl's result
+
+Once in a run of the drag test, File Explorer still had the keyboard after a drop, so Escape and Enter went there and the result stayed up. Wirl asked Windows for the keyboard once, while the drag was ending, and Windows can refuse then. It now asks up to six times in a second and a half, and stops when another window comes to the front or a new drag begins.
+
+The test now checks who has the keyboard. The fault is rare: neither the old nor the new version showed it in 60 further runs each, so the screenshot of the failed run is the evidence for its cause.
+
+### R34 A waiting job could be overtaken
+
+Jobs of the Mac app, Studio and the command line take turns. A waiting one looked 25 times a second whether it was its turn, and one that had just started could take the place first. With three started side by side, some waited 20 to 46 seconds while 30 others ran. The one at the front of the line now keeps its place.
 
 ## Limits that stay
 

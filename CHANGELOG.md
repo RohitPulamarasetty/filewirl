@@ -40,6 +40,8 @@ The published release is 1.2.0. Builds of this source are 1.3.0 release candidat
 - A YAML file with labels such as `!Ref`, common in cloud templates, was refused.
 - Unpacking a `.gz` or `.tar.gz` made of several joined parts, such as rotated logs, kept only the first part and reported success. All parts are unpacked.
 - Videos keep their colours. On a Mac without FFmpeg and on Windows, many MP4 and MOV files came out with greens and purples visibly off, or too bright. So did JPG frames, and GIFs of some HD videos, on every system.
+- A job that waits for another one is no longer overtaken by jobs started later.
+- Windows: Escape and Enter reach Wirl's result after a drop, even when File Explorer kept the keyboard at first.
 - macOS: a good video was sometimes called damaged when Apple's decoder let go of it. Filewirl tries again. If macOS's video system stops answering, the job ends with a message instead of waiting for ever.
 - macOS: AVI films in plain MPEG-4 were called damaged. They open now. The kinds macOS can't read, such as many Xvid films, are named as that.
 - XML with a `<!DOCTYPE` line, such as an Apple property list, was refused.
