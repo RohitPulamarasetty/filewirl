@@ -135,13 +135,16 @@ fn parameter(matrix: &str) -> &str {
 }
 
 /// Turns pictures into `matrix` and labels them.
+///
+/// The `scale` of FFmpeg 4.4 leaves the range as it was when the pixel format stays
+/// the same or the matrix changes. From red, green and blue it gets both right.
 pub(crate) fn into(matrix: &str, range: &str, tools: Tools) -> String {
     let scale = format!("scale=out_color_matrix={matrix}:out_range={range}");
     if tools.scale_labels {
         scale
     } else {
         let name = parameter(matrix);
-        format!("{scale},setparams=colorspace={name}:range={range}")
+        format!("format=gbrp,{scale},setparams=colorspace={name}:range={range}")
     }
 }
 
@@ -284,6 +287,13 @@ mod tests {
                 .unwrap()
                 .ends_with("setparams=colorspace=bt709:range=tv")
         );
+        // Without this FFmpeg 4.4 keeps the range of a film that uses all 256 steps.
+        let full = colour(
+            &film("yuv420p(pc, bt709)", "1280x720"),
+            Goal::Film,
+            installed,
+        );
+        assert!(full.after.unwrap().starts_with("format=gbrp,scale="));
         let vp8 = "  Stream #0:0: Video: vp8, yuv420p, 1920x1080, 24 fps";
         let made = colour(vp8, Goal::Jpeg, installed);
         assert_eq!(
