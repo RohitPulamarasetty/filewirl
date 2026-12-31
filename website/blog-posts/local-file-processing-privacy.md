@@ -7,6 +7,7 @@ category: Privacy
 tags: privacy, online converters, sensitive documents
 published: 2026-12-31
 updated: 2026-12-31
+files: SCAN, PDF
 order: 2
 related: remove-metadata-photos-documents-videos, convert-files-offline, compress-pdf-offline
 ---

@@ -12,6 +12,7 @@ const update = () => {
     shown += match;
   }
   for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.category === category));
+  document.querySelector("#posts").classList.toggle("is-filtered", shown < cards.length);
   document.querySelector("#no-posts").hidden = shown > 0;
   document.querySelector("#post-count").textContent = `${shown} ${shown === 1 ? "article" : "articles"}`;
 };

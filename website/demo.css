@@ -431,11 +431,7 @@ html.file-dragging, html.file-dragging * { cursor: grabbing !important; }
 .wirl-demo { padding-top: 0; }
 .demo-intro { text-align: center;
   margin-bottom: 38px; }
-.demo-intro h2 { font-size: clamp(30px, 4vw, 48px);
-  line-height: 1.15;
-  letter-spacing: -0.012em;
-  font-weight: 550;
-  margin: 0 0 15px; }
+.demo-intro h2 { margin: 0; }
 .demo-intro > p:last-child { color: var(--muted);
   margin: 0; }
 .demo-window { position: relative;
@@ -576,12 +572,6 @@ html.file-dragging, html.file-dragging * { cursor: grabbing !important; }
   .demo-section { padding-block: 46px 54px; }
   .demo-intro { text-align: left;
     margin-bottom: 27px; }
-  .demo-intro h2 { max-width: 340px;
-    font-size: 34px;
-    line-height: 1.12; }
-  .demo-intro > p:last-child { font-size: 14px;
-    line-height: 1.7;
-    max-width: 270px; }
   .demo-window { border-radius: 11px; }
   .window-titlebar { height: 40px;
     padding-inline: 12px; }

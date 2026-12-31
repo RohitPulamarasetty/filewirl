@@ -7,6 +7,7 @@ category: Guides
 tags: offline conversion, file formats, macOS, Windows, Linux
 published: 2026-12-31
 updated: 2026-12-31
+files: DOCX, PDF
 order: 1
 related: local-file-processing-privacy, heic-to-jpg-mac-windows-linux, wirl-vs-studio
 ---

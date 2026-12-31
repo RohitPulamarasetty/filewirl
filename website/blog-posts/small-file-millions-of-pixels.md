@@ -7,6 +7,7 @@ category: Explained
 tags: pixels, megapixels, image compression, memory
 published: 2026-12-31
 updated: 2026-12-31
+files: 1 MB, 400 MP
 order: 8
 related: batch-convert-resize-images, compress-pdf-offline, heic-to-jpg-mac-windows-linux
 ---
