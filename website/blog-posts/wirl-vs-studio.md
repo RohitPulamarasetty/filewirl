@@ -7,6 +7,7 @@ category: Using Filewirl
 tags: Wirl, Studio, workflow, quick actions
 published: 2026-12-31
 updated: 2026-12-31
+files: FILE, COPY
 order: 6
 related: convert-files-offline, batch-convert-resize-images, compress-pdf-offline
 ---

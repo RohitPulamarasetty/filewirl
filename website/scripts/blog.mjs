@@ -5,10 +5,10 @@
 // know stops the build, so an article never goes out half formatted.
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { escape, readShell } from "./guides.mjs";
+import { closing, escape, readShell } from "./guides.mjs";
 import { rooted, slug } from "./tool-pages.mjs";
 
-const REQUIRED = ["title", "heading", "description", "summary", "category", "tags", "published", "updated", "related"];
+const REQUIRED = ["title", "heading", "description", "summary", "category", "tags", "files", "published", "updated", "related"];
 export const CATEGORIES = ["Guides", "Privacy", "Using Filewirl", "Explained"];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -98,17 +98,14 @@ const head = (title, description, extra = "") => `<!doctype html>
     <script src="/site.js" defer></script>${extra}
   </head>`;
 
+/** Two files and the logo between them, as on the task guides. */
+const files = (from, to) => `<div class="hero-visual guide-visual" aria-hidden="true"><div class="guide-file-pair"><span class="visual-file guide-input">${escape(from)}</span><span class="guide-connector"><img src="/assets/filewirl-96.png" width="48" height="48" alt="" /></span><span class="visual-file guide-output">${escape(to)}</span></div><div class="guide-device-label">On your computer</div></div>`;
+
 const card = (post, level = 2) => `<li class="post-card" data-category="${slug(post.category)}" data-text="${escape([post.heading, post.summary, post.category, ...post.tags].join(" ").toLowerCase())}">
               <p class="post-meta"><span>${escape(post.category)}</span><time datetime="${post.published}">${day(post.published)}</time><span>${post.minutes} min read</span></p>
               <h${level}><a href="/blog/${post.slug}">${escape(post.heading)}</a></h${level}>
               <p>${escape(post.summary)}</p>
             </li>`;
-
-const cta = `<section class="section content-section" aria-label="Get Filewirl">
-        <div class="wrap-wide">
-          <div class="cta cta-compact"><h2>Try it on your own files.</h2><p>Filewirl is free and open source, for macOS, Windows and Linux.</p><div class="hero-actions"><a class="button button-primary" href="/download">Download Filewirl</a><a class="button button-ghost action-arrow" href="/features">Explore every tool</a></div></div>
-        </div>
-      </section>`;
 
 function renderPost(post, posts, shell) {
   const { html, headings } = renderBody(post.body);
@@ -117,12 +114,13 @@ function renderPost(post, posts, shell) {
   <body>
 ${rooted(shell.header).replace('<a href="/blog"', '<a href="/blog" aria-current="page"')}
     <main id="main" class="editorial-page article-page">
-      <section class="page-hero article-hero" aria-labelledby="page-title">
+      <section class="page-hero illustrated-hero article-hero" aria-labelledby="page-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/blog">Blog</a> / <span aria-current="page">${escape(post.heading)}</span></nav>
           <h1 id="page-title">${escape(post.heading)}</h1>
           <p class="lede">${escape(post.summary)}</p>
           <p class="post-meta"><span>By <a href="/about#creator" rel="author">Rohit Kumar Pulamarasetty</a></span><span>Published <time datetime="${post.published}">${day(post.published)}</time></span>${post.updated !== post.published ? `<span>Updated <time datetime="${post.updated}">${day(post.updated)}</time></span>` : ""}<span>${post.minutes} min read</span></p>
+          ${files(...post.files.split(",").map((f) => f.trim()))}
         </div>
       </section>
       <div class="wrap-wide editorial-layout">
@@ -136,15 +134,15 @@ ${rooted(shell.header).replace('<a href="/blog"', '<a href="/blog" aria-current=
           <p class="post-tags"><a href="/blog#${slug(post.category)}">${escape(post.category)}</a>${post.tags.map((t) => `<span>${escape(t)}</span>`).join("")}</p>
         </article>
       </div>
-      <section class="section content-section" aria-labelledby="related-title">
+      <section class="section" aria-labelledby="related-title">
         <div class="wrap-wide">
-          <h2 id="related-title">Read next</h2>
+          <div class="section-head"><h2 id="related-title">Read next</h2></div>
           <ul class="post-list">
             ${related.map((p) => card(p, 3)).join("\n            ")}
           </ul>
         </div>
       </section>
-      ${cta}
+      ${closing}
     </main>
 ${rooted(shell.footer)}
   </body>
@@ -158,17 +156,18 @@ function renderIndex(posts, shell) {
   <body>
 ${rooted(shell.header).replace('<a href="/blog"', '<a href="/blog" aria-current="page"')}
     <main id="main" class="editorial-page blog-page">
-      <section class="page-hero" aria-labelledby="page-title">
+      <section class="page-hero illustrated-hero" aria-labelledby="page-title">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <span aria-current="page">Blog</span></nav>
           <h1 id="page-title">Working with files, explained.</h1>
           <p class="lede">Guides to everyday file jobs and the formats behind them. Most of the advice works with any program, not only Filewirl.</p>
+          ${files("PDF", "JPG")}
         </div>
       </section>
       <section class="section" aria-label="Articles">
         <div class="wrap-wide">
-          <div class="post-tools" data-post-tools hidden>
-            <label class="search-label"><span class="sr-only">Search articles</span><input id="post-search" type="search" placeholder="Such as HEIC or PDF" autocomplete="off" /></label>
+          <div class="directory-bar post-tools" data-post-tools hidden>
+            <label class="search-label"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="m15 15 5 5" /></svg><input id="post-search" type="search" aria-label="Search articles" placeholder="Search articles…" autocomplete="off" /></label>
             <div class="format-browser" role="group" aria-label="Categories"><button type="button" class="format-choice" data-category="all" aria-pressed="true">All</button>${used.map((c) => `<button type="button" class="format-choice" id="${slug(c)}" data-category="${slug(c)}" aria-pressed="false">${escape(c)}</button>`).join("")}</div>
           </div>
           <p id="post-count" role="status"></p>
@@ -179,7 +178,7 @@ ${rooted(shell.header).replace('<a href="/blog"', '<a href="/blog" aria-current=
           <p class="post-feed"><a href="/feed.xml">RSS feed</a></p>
         </div>
       </section>
-      ${cta}
+      ${closing}
     </main>
 ${rooted(shell.footer)}
   </body>

@@ -4,7 +4,7 @@
 // the build, so the page list can never drift from the app.
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { escape, readShell } from "./guides.mjs";
+import { closing, escape, readShell } from "./guides.mjs";
 
 export const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
@@ -102,13 +102,13 @@ function render(tool, category, entry, related, shell, soon) {
   <body>
 ${rooted(shell.header)}
     <main id="main" class="task-guide tool-reference">
-      <section class="page-hero tool-hero" aria-labelledby="tool-title" style="--group:${category.hue}">
+      <section class="page-hero illustrated-hero tool-hero" aria-labelledby="tool-title" style="--group:${category.hue}">
         <div class="wrap-wide">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Filewirl</a> / <a href="/features">Tools</a> / <a href="/features?category=${category.id}">${escape(category.name)}</a> / <span aria-current="page">${escape(tool.name)}</span></nav>
-          <span class="tool-operation-icon tool-hero-icon" aria-hidden="true">${tool.icon_svg.replaceAll("op-sheen-row-", "op-sheen-hero-")}</span>
           <h1 id="tool-title">${escape(tool.name)}</h1>
           <p class="lede">${escape(entry.intro)}</p>
 ${soon ? `          <p class="tool-soon"><strong>Coming in Filewirl ${soon}.</strong> This tool is not in the current download.</p>\n` : entry.awaits ? `          <p class="tool-soon"><strong>Some options described here arrive in Filewirl ${entry.awaits}.</strong> The current download has the basic tool.</p>\n` : ""}          <p class="guide-cta">${soon ? `<a class="button button-ghost" href="/changelog">See what is released</a>` : `<a class="button button-primary" href="/download">Download Filewirl</a>${tool.guide ? ` <a class="button button-ghost" href="/${tool.guide}">Step-by-step guide</a>` : ""}`}</p>
+          <div class="hero-visual tool-visual" aria-hidden="true"><span class="tool-operation-icon tool-hero-icon">${tool.icon_svg.replaceAll("op-sheen-row-", "op-sheen-hero-")}</span><div class="guide-device-label">On your computer</div></div>
         </div>
       </section>
       <section class="section" aria-label="At a glance">
@@ -183,19 +183,20 @@ ${systems(tool).map(([name, text]) => `            <div><dt>${escape(name)}</dt>
       <section class="section" aria-labelledby="questions-title">
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="questions-title">Questions</h2></div>
-          <div class="tool-faq">
-${entry.faq.map(([q, a]) => `            <h3>${escape(q)}</h3>\n            <p>${escape(a)}</p>`).join("\n")}
+          <div class="faq-list">
+${entry.faq.map(([q, a]) => `            <details><summary>${escape(q)}</summary><p>${escape(a)}</p></details>`).join("\n")}
           </div>
         </div>
       </section>
       <section class="section" aria-labelledby="related-title">
         <div class="wrap-wide split">
           <div class="section-head"><h2 id="related-title">Related tools</h2></div>
-          <ul class="tool-list tool-related">
+          <ul class="guide-links">
 ${related.map((other) => `            <li><a href="/tools/${slug(other.name)}">${escape(other.name)}</a></li>`).join("\n")}
           </ul>
         </div>
       </section>
+      ${closing}
     </main>
 ${rooted(shell.footer)}
   </body>

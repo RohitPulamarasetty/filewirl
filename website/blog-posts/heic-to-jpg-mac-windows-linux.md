@@ -7,6 +7,7 @@ category: Guides
 tags: HEIC, JPG, iPhone photos, batch conversion
 published: 2026-12-31
 updated: 2026-12-31
+files: HEIC, JPG
 order: 3
 related: batch-convert-resize-images, remove-metadata-photos-documents-videos, small-file-millions-of-pixels
 ---
