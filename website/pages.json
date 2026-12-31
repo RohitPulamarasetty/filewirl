@@ -5,7 +5,7 @@
       "slug": "filewirl-vs-ilovepdf",
       "link": "Filewirl and iLovePDF",
       "title": "Filewirl vs iLovePDF: offline and online PDF tools",
-      "description": "Compare Filewirl and iLovePDF: offline desktop processing, everyday file tools, free plan limits and supported platforms.",
+      "description": "A free, offline, open-source alternative to iLovePDF. Compare where PDFs are processed, free limits, desktop systems and what each one does better.",
       "heading": "Filewirl compared with iLovePDF",
       "lede": "Filewirl brings PDF tools together with image, document, spreadsheet, archive and media tasks in one offline desktop app, with no plan-based quota.",
       "type": "WebPage",
@@ -109,7 +109,7 @@
       "slug": "filewirl-vs-iloveimg",
       "link": "Filewirl and iLoveIMG",
       "title": "Filewirl vs iLoveIMG: offline and online image tools",
-      "description": "Compare Filewirl and iLoveIMG: offline desktop processing, everyday file tools, free plan limits and supported platforms.",
+      "description": "Edit and convert photos on your own computer instead of online. Compare Filewirl and iLoveIMG on tools, limits, privacy and AI features.",
       "heading": "Filewirl compared with iLoveIMG",
       "lede": "Filewirl brings image conversion and editing together with PDF, office file, archive and media tools. Process photos and batches locally.",
       "type": "WebPage",
@@ -217,7 +217,7 @@
       "slug": "filewirl-vs-smallpdf",
       "link": "Filewirl and Smallpdf",
       "title": "Filewirl vs Smallpdf: where your PDFs are processed",
-      "description": "Compare Filewirl and Smallpdf: offline desktop processing, everyday file tools, free plan limits and supported platforms.",
+      "description": "An open-source alternative to Smallpdf that keeps PDFs on your computer. Compare price, daily limits, systems and signature features.",
       "heading": "Filewirl compared with Smallpdf",
       "lede": "Filewirl merges, splits, compresses and protects PDFs locally, with no plan-based quota, alongside tools for other everyday file types.",
       "type": "WebPage",
@@ -315,7 +315,7 @@
       "slug": "filewirl-vs-cloudconvert",
       "link": "Filewirl and CloudConvert",
       "title": "Filewirl vs CloudConvert: local or cloud conversion",
-      "description": "Compare Filewirl and CloudConvert: offline desktop processing, everyday file tools, free plan limits and supported platforms.",
+      "description": "An offline alternative to CloudConvert for everyday conversions. Compare local processing with cloud credits, formats, limits and the API.",
       "heading": "Filewirl compared with CloudConvert",
       "lede": "Filewirl covers everyday conversions locally, with no daily credits, cloud uploads or hosted API required.",
       "type": "WebPage",
@@ -406,10 +406,121 @@
       "group": "compare"
     },
     {
+      "slug": "filewirl-vs-convertio",
+      "link": "Filewirl and Convertio",
+      "checked": "31 December 2026",
+      "title": "Filewirl vs Convertio: desktop or cloud file conversion",
+      "description": "Compare Filewirl and Convertio: where files are processed, price, limits, formats and systems, and which one suits which job.",
+      "heading": "Filewirl compared with Convertio",
+      "lede": "Convertio converts files on its servers and covers a very wide range of formats. Filewirl does everyday conversions on your own computer, free and offline.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "The short answer",
+          "paragraphs": [
+            "Choose Filewirl if you would rather not upload your files, convert often, or want to edit, merge and organise files as well. Choose Convertio if you need a rare format, are on a phone or a borrowed computer, or only have one file to convert."
+          ]
+        },
+        {
+          "heading": "Side by side",
+          "table": {
+            "head": [
+              "Feature",
+              "Filewirl",
+              "Convertio"
+            ],
+            "rows": [
+              [
+                "How you use it",
+                "Desktop app",
+                "Website, with an API"
+              ],
+              [
+                "Where files are processed",
+                "On your computer",
+                "On Convertio's servers"
+              ],
+              [
+                "Works offline",
+                "Yes",
+                "No"
+              ],
+              [
+                "Price",
+                "Free, open source",
+                "Paid plans with monthly credits; see its pricing page"
+              ],
+              [
+                "File size",
+                "Depends on the tool and your computer",
+                "1 GB without signing up; more on paid plans"
+              ],
+              [
+                "Formats",
+                "Common formats, listed for each tool",
+                "More than 300, by its own count"
+              ],
+              [
+                "Account",
+                "None",
+                "Not needed to start"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "Why Filewirl stands out",
+          "list": [
+            "Files never leave your computer, so there is nothing to delete afterwards.",
+            "No credits or conversion quota.",
+            "It also merges, signs and redacts PDFs, crops and watermarks pictures, renames files and finds duplicates.",
+            "[Wirl](/wirl) converts files you have selected without opening the full app."
+          ]
+        },
+        {
+          "heading": "What Convertio adds",
+          "list": [
+            "Fonts, vector formats and many less common types.",
+            "It runs in a browser, so there is nothing to install.",
+            "An API for developers."
+          ]
+        },
+        {
+          "heading": "Good to know",
+          "list": [
+            "Filewirl is a desktop app; there is no browser or phone version.",
+            "HEIC photos and phone video use codecs from your operating system. The [documentation](/docs) lists the differences.",
+            "Convertio says it deletes uploaded files at once and converted files after 24 hours."
+          ]
+        },
+        {
+          "heading": "Sources",
+          "paragraphs": [
+            "Statements about Convertio come from the pages below, read on 31 December 2026. Plans and limits change, so check them before you decide. Filewirl is not affiliated with, endorsed by or sponsored by Convertio; the name belongs to its owner."
+          ],
+          "links": [
+            [
+              "Convertio",
+              "https://convertio.co/"
+            ],
+            [
+              "Convertio pricing",
+              "https://convertio.co/pricing/"
+            ]
+          ]
+        }
+      ],
+      "parent": [
+        "Compare",
+        "/compare"
+      ],
+      "group": "compare"
+    },
+    {
       "slug": "filewirl-vs-pdf24",
       "link": "Filewirl and PDF24",
       "title": "Filewirl vs PDF24: two free ways to work on PDFs",
-      "description": "Compare Filewirl and PDF24 Creator: offline desktop processing, everyday file tools, free plan limits and supported platforms.",
+      "description": "Two free desktop options compared. PDF24 Creator focuses on PDFs on Windows; Filewirl covers many file types on macOS, Windows and Linux.",
       "heading": "Filewirl compared with PDF24",
       "lede": "Filewirl combines PDF work with images, documents, archives, audio and video in one app across macOS, Windows and Linux.",
       "type": "WebPage",
@@ -507,7 +618,7 @@
       "slug": "filewirl-vs-freeconvert",
       "link": "Filewirl and FreeConvert",
       "title": "Filewirl vs FreeConvert: converting without an upload",
-      "description": "Compare Filewirl and FreeConvert: offline desktop processing, everyday file tools, free plan limits and supported platforms.",
+      "description": "Convert files without an upload or a daily allowance. Compare Filewirl and FreeConvert on limits, privacy, formats and systems.",
       "heading": "Filewirl compared with FreeConvert",
       "lede": "Filewirl handles everyday file conversions and repeated batches on your own computer, without a daily allowance.",
       "type": "WebPage",
@@ -598,12 +709,103 @@
       "group": "compare"
     },
     {
+      "slug": "filewirl-vs-filewhirl",
+      "link": "Filewirl and FileWhirl",
+      "checked": "31 December 2026",
+      "title": "Filewirl vs FileWhirl: two different file converters",
+      "description": "Filewirl and FileWhirl have similar names but are separate products. One is an offline desktop app, the other an online converter. How to tell them apart.",
+      "heading": "Filewirl and FileWhirl are not the same",
+      "lede": "One letter separates the names. Filewirl, without an h, is a free, open-source desktop app. FileWhirl, with an h, is an online converter from a different company.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "Which one are you looking for?",
+          "paragraphs": [
+            "If someone recommended an app you install that works offline, with a wheel of quick actions called Wirl, that is Filewirl. You are on its official website, filewirl.app, and its code is [on GitHub](https://github.com/RohitPulamarasetty/filewirl).",
+            "If you used a website or an Android app to convert a file, that was probably FileWhirl. The two projects are not connected, and neither can help with the other's support questions."
+          ]
+        },
+        {
+          "heading": "Side by side",
+          "table": {
+            "head": [
+              "Feature",
+              "Filewirl",
+              "FileWhirl"
+            ],
+            "rows": [
+              [
+                "What it is",
+                "Desktop app for macOS, Windows and Linux",
+                "Website and Android app"
+              ],
+              [
+                "Where files are processed",
+                "On your computer, always",
+                "Some tools run in the browser; most video, audio and office conversions run on its servers"
+              ],
+              [
+                "Price",
+                "Free",
+                "Free with a daily limit; paid Pro plan"
+              ],
+              [
+                "Limits",
+                "No plan limits",
+                "Free: 10 server conversions a day, up to 100 MB each"
+              ],
+              [
+                "Source code",
+                "Public, Apache-2.0",
+                "Not listed on its home page"
+              ],
+              [
+                "Made by",
+                "Rohit Kumar Pulamarasetty, independent developer",
+                "TRANSCRIPTAI PTY LTD"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "Which suits you",
+          "list": [
+            "Filewirl suits private files, large batches, regular use and working without a connection.",
+            "FileWhirl suits a single conversion on a phone or a computer where you can't install anything."
+          ]
+        },
+        {
+          "heading": "Other spellings",
+          "paragraphs": [
+            "People also write “File Wirl” or “filewirl app”. Both mean Filewirl. Download it only from filewirl.app or its GitHub releases."
+          ]
+        },
+        {
+          "heading": "Sources",
+          "paragraphs": [
+            "Statements about FileWhirl come from its home page, read on 31 December 2026. They can change, so check them before you decide. Filewirl is not affiliated with, endorsed by or sponsored by FileWhirl; the name belongs to its owner."
+          ],
+          "links": [
+            [
+              "FileWhirl",
+              "https://filewhirl.com/"
+            ]
+          ]
+        }
+      ],
+      "parent": [
+        "Compare",
+        "/compare"
+      ],
+      "group": "compare"
+    },
+    {
       "slug": "offline-file-converters",
       "link": "Offline alternatives",
-      "title": "Offline File Converters: free alternatives to online tools",
-      "description": "Free software that converts and edits files on your own computer: Filewirl, PDF24 Creator, PDFsam Basic, HandBrake, ImageMagick and LibreOffice.",
+      "title": "Free offline alternatives to online file converters",
+      "description": "Free programs that convert files on your own computer: Filewirl, HandBrake, XnConvert, File Converter, PDF24, PDFsam, ImageMagick and LibreOffice.",
       "heading": "Offline alternatives to online file converters",
-      "lede": "If you would rather not upload a file, these free programs work on your own computer. Each is better than the others at something.",
+      "lede": "If you would rather not upload a file, these free programs do the work on your own computer. Each is better than the others at something.",
       "type": "WebPage",
       "sections": [
         {
@@ -636,6 +838,16 @@
                 "Windows, macOS, Linux"
               ],
               [
+                "XnConvert",
+                "Large image batches with more than 80 actions; free for private use, paid for companies",
+                "Windows 10 and 11, macOS, Linux"
+              ],
+              [
+                "File Converter",
+                "Converting from the Explorer right-click menu; Office files need Microsoft Office",
+                "Windows"
+              ],
+              [
                 "ImageMagick",
                 "Scripted image conversion from the command line",
                 "Cross-platform"
@@ -652,13 +864,14 @@
           "heading": "Choose by task",
           "paragraphs": [
             "Use HandBrake for detailed video encoding settings, or LibreOffice to edit a document in its original layout. Filewirl is useful when your work spans several formats and you want one place for tasks such as compressing images, merging PDFs and extracting archives.",
+            "XnConvert reads more than 500 image formats and can watch a folder, which suits photographers with unusual files. File Converter is the closest in spirit to [Wirl](/wirl): both act on files you have selected, without a full window. ImageMagick is the one to learn if you want to script the work.",
             "Check support for both the input and output format on your operating system before committing to a workflow. For example, Filewirl's [video format guide](/video-converter) distinguishes system codecs from formats that work on every platform. Try a representative copy first and check the result in the app that will open it. For video, check the audio track as well as resolution and playback."
           ]
         },
         {
           "heading": "Sources",
           "paragraphs": [
-            "Read on 16 December 2026. Filewirl is not affiliated with these projects."
+            "XnConvert, File Converter and HandBrake were read on 31 December 2026, the others on 16 December 2026. Filewirl is not affiliated with these projects."
           ],
           "links": [
             [
@@ -680,6 +893,14 @@
             [
               "LibreOffice",
               "https://www.libreoffice.org/discover/libreoffice/"
+            ],
+            [
+              "XnConvert",
+              "https://www.xnview.com/en/xnconvert/"
+            ],
+            [
+              "File Converter",
+              "https://file-converter.io/"
             ]
           ]
         }
@@ -694,7 +915,7 @@
       "slug": "compare",
       "link": "Compare",
       "title": "Compare Filewirl with online and offline file tools",
-      "description": "Compare Filewirl with iLovePDF, iLoveIMG, Smallpdf, CloudConvert, FreeConvert and PDF24 Creator on offline processing, file types, platforms and free limits.",
+      "description": "Compare Filewirl with iLovePDF, Smallpdf, CloudConvert, Convertio, FreeConvert and PDF24 on offline use, file types, systems and free limits.",
       "heading": "One toolkit. More of your everyday file work.",
       "lede": "Filewirl brings images, PDFs, documents, spreadsheets, archives, audio and video into one free desktop workspace. Compare the way these products work, not just the number of tools.",
       "type": "CollectionPage",
@@ -837,9 +1058,9 @@
               "Explore the released tool catalogue."
             ],
             [
-              "/docs",
-              "Get started",
-              "Learn the desktop workflow."
+              "/wirl",
+              "Quick actions",
+              "Convert or compress selected files without opening the app."
             ]
           ]
         },
@@ -867,6 +1088,11 @@
               "Everyday conversion on your computer, without daily credits."
             ],
             [
+              "/filewirl-vs-convertio",
+              "Filewirl and Convertio",
+              "Local conversion compared with a cloud service for 300 formats."
+            ],
+            [
               "/filewirl-vs-pdf24",
               "Filewirl and PDF24",
               "PDF and other file categories in one app for three desktop systems."
@@ -875,6 +1101,11 @@
               "/filewirl-vs-freeconvert",
               "Filewirl and FreeConvert",
               "Repeated conversions and batches without a daily allowance."
+            ],
+            [
+              "/filewirl-vs-filewhirl",
+              "Filewirl and FileWhirl",
+              "Similar names, separate products. How to tell them apart."
             ],
             [
               "/offline-file-converters",
@@ -952,10 +1183,240 @@
       ]
     },
     {
+      "slug": "wirl",
+      "link": "Wirl",
+      "title": "Wirl: quick file actions without opening an app | Filewirl",
+      "description": "Wirl is Filewirl's wheel of quick actions. Select or drag files, pick convert, compress, merge or extract, and get a new file without opening the full app.",
+      "heading": "Wirl: file actions, right where your files are.",
+      "lede": "Wirl is a small wheel that opens on the files you have selected. Pick an action and the result is saved as a new file. The full app stays closed.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "What Wirl is for",
+          "paragraphs": [
+            "Most file jobs are small. You need a JPG instead of a PNG, one PDF instead of three, or the contents of a ZIP. Opening an app, finding the tool and loading the file takes longer than the job itself.",
+            "Wirl skips that. It looks at the files you chose, works out what can be done with them and shows up to five actions around a wheel. The sixth position is always More tools, which opens [Studio](/studio) with the same files loaded.",
+            "You can [try the wheel on the home page](/#wirl) with a sample picture."
+          ]
+        },
+        {
+          "heading": "What it offers for each kind of file",
+          "paragraphs": [
+            "The wheel changes with the type and number of files. These are examples; you see the ones that suit your selection and work on your computer."
+          ],
+          "table": {
+            "head": [
+              "You select",
+              "Wirl can offer"
+            ],
+            "rows": [
+              [
+                "A photo or picture",
+                "WebP, JPEG or PNG copy, Compress, Resize, Crop, Make PDF"
+              ],
+              [
+                "Several pictures",
+                "Make PDF, Combine, Compress"
+              ],
+              [
+                "A PDF",
+                "Compress, Sign, To images, Split, Organise"
+              ],
+              [
+                "Several PDFs",
+                "Merge"
+              ],
+              [
+                "A Word or text document",
+                "To PDF, Plain text"
+              ],
+              [
+                "A spreadsheet or CSV",
+                "To Excel, To CSV, To JSON, Combine"
+              ],
+              [
+                "An archive",
+                "Extract, To ZIP"
+              ],
+              [
+                "A recording",
+                "To MP3, To M4A, To WAV, Trim, Join, Remove metadata"
+              ],
+              [
+                "A video",
+                "To MP4, Audio only, To GIF, Thumbnail, Trim"
+              ],
+              [
+                "A JSON or YAML file",
+                "Format, To JSON, To YAML"
+              ]
+            ]
+          },
+          "after": [
+            "An action that needs a choice, such as a size or a crop area, ends in three dots and opens in Studio with your files ready. The others run straight away."
+          ]
+        },
+        {
+          "heading": "How to open it",
+          "id": "open",
+          "table": {
+            "head": [
+              "System",
+              "Ways to open Wirl"
+            ],
+            "rows": [
+              [
+                "macOS",
+                "The menu bar icon, or the Finder service for selected files. You can also turn on opening it while you drag files; that is off until you choose it."
+              ],
+              [
+                "Windows",
+                "Hold Shift while you drag files, or use “Quick actions with Filewirl” in the Explorer menu (under Show more options) or Send to."
+              ],
+              [
+                "Linux",
+                "Hold Shift while you drag files on X11, or use the menu in Dolphin or Nautilus. On Wayland, use the file manager menu, because most drags there are hidden from other programs."
+              ]
+            ]
+          },
+          "after": [
+            "On Windows and Linux, Filewirl has to be running for the drag gesture, either open or in the tray. Settings › Wirl and startup changes how it opens. The wheel also works with the keyboard: arrow keys move, Enter chooses and Esc closes."
+          ]
+        },
+        {
+          "heading": "What happens to your files",
+          "list": [
+            "They are processed on your computer, like everything in Filewirl. Nothing is uploaded.",
+            "Results are new files. If a name is taken, the new file gets a number.",
+            "If one file in a batch is damaged, the others still finish, and Wirl names the one that failed."
+          ]
+        },
+        {
+          "heading": "When to use Studio instead",
+          "paragraphs": [
+            "Open Studio when you want to see a preview, set an exact quality or size, or apply the same settings to a large batch. [Wirl or Studio: two ways to work with your files](/blog/wirl-vs-studio) compares them with examples."
+          ]
+        }
+      ],
+      "group": "product"
+    },
+    {
+      "slug": "studio",
+      "link": "Studio",
+      "title": "Filewirl Studio: every file tool in one window",
+      "description": "Studio is Filewirl's main window: {toolCount} offline tools for images, PDFs, documents, audio, video and archives, with previews, settings and batches.",
+      "heading": "Studio: every tool, with room to work.",
+      "lede": "Studio is the main Filewirl window. It has all {toolCount} tools, with previews, detailed settings and batches, and it works offline.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "How a job works in Studio",
+          "steps": [
+            "Drop one file, many files or a folder on the window. Or search for the job in everyday words, such as “png to jpg” or “under 200 KB”.",
+            "Choose the tool. Studio suggests the ones that open your files.",
+            "Set what matters to you, and check the preview.",
+            "Run it. Results are saved beside the originals or in a folder you choose."
+          ],
+          "shot": [
+            "studio-search",
+            "Searching for a tool in Filewirl Studio by typing the words png to jpg.",
+            "Search runs on your computer and understands ordinary words."
+          ]
+        },
+        {
+          "heading": "What you can do",
+          "list": [
+            "[Images](/features?category=images): convert, compress to a size, resize, crop, watermark, redact, combine and clean metadata.",
+            "[PDFs](/features?category=pdfs): merge, split, reorder, compress, sign, fill in forms, redact, protect and repair.",
+            "[Documents and slides](/features?category=documents): convert Word, OpenDocument, Markdown, HTML and EPUB files, and read text in scans.",
+            "[Spreadsheets](/features?category=spreadsheets) and [data](/features?category=data): Excel, CSV, JSON, YAML, TOML and XML.",
+            "[Audio](/features?category=audio) and [video](/features?category=video): convert, trim, join, split, take the sound out and add subtitles.",
+            "[Archives](/features?category=archives) and [file utilities](/features?category=utilities): ZIP, 7Z and TAR, checksums, duplicates, renaming, QR codes and barcodes."
+          ]
+        },
+        {
+          "heading": "Previews and exact settings",
+          "paragraphs": [
+            "Picture tools show the result beside the original, with both sizes, before you save. PDF tools work on page thumbnails you can drag. Where a tool can aim at a file size, you type the limit and it finds the best quality that fits.",
+            "A tool keeps its settings while you look at another page. When you close Filewirl, it forgets the chosen files, the tool settings and any passwords."
+          ]
+        },
+        {
+          "heading": "Batches",
+          "id": "batches",
+          "paragraphs": [
+            "Most tools take many files at once and apply the same settings to each. A damaged file is named and left out, and the rest continue. If you cancel, files that were already finished are kept. [How to convert and resize hundreds of images](/blog/batch-convert-resize-images) walks through one."
+          ]
+        },
+        {
+          "heading": "Studio or Wirl?",
+          "paragraphs": [
+            "Use [Wirl](/wirl) for a quick job on files you have already selected. Use Studio when you need a preview, exact settings or a large batch. They share the same engine, so a file converted either way follows the same rules."
+          ]
+        }
+      ],
+      "group": "product"
+    },
+    {
+      "slug": "support",
+      "link": "Support",
+      "title": "Filewirl Support: get help, report a bug or contribute",
+      "description": "Where to get help with Filewirl, what to include in a bug report, how to report a security problem privately, and ways to support the project.",
+      "heading": "Help with Filewirl",
+      "lede": "Filewirl is maintained by one developer and helped by the people who report problems. This page shows the quickest way to an answer.",
+      "type": "WebPage",
+      "sections": [
+        {
+          "heading": "Find an answer",
+          "list": [
+            "[Installing and first launch](/docs#first-launch), including the macOS and Windows messages.",
+            "[Troubleshooting](/docs#troubleshooting) for files that will not open.",
+            "[Questions and answers](/faq) about privacy, price, formats and systems.",
+            "The [tool directory](/features). Each tool's page lists its error messages and what to do about them."
+          ]
+        },
+        {
+          "heading": "Report a problem",
+          "paragraphs": [
+            "Open an [issue on GitHub](https://github.com/RohitPulamarasetty/filewirl/issues/new/choose). A good report says:"
+          ],
+          "list": [
+            "your Filewirl version and operating system",
+            "the tool, the settings and the kind of file",
+            "what you expected, and what happened instead, with the exact message"
+          ],
+          "after": [
+            "Issues are public. Please don't attach private files. A small file made for the report is more useful anyway."
+          ]
+        },
+        {
+          "heading": "Suggest a tool or a format",
+          "paragraphs": [
+            "Use the feature request form on GitHub and describe the job you are trying to do. The [roadmap](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/roadmap.md) shows what is already wanted."
+          ]
+        },
+        {
+          "heading": "Report a security problem",
+          "paragraphs": [
+            "Please don't open a public issue. The [security policy](https://github.com/RohitPulamarasetty/filewirl/security/policy) explains how to report it privately."
+          ]
+        },
+        {
+          "heading": "Help the project",
+          "list": [
+            "Try Filewirl on your computer and say how it went. The [testing guide](https://github.com/RohitPulamarasetty/filewirl/blob/main/docs/testing-guide.md) takes about 15 minutes, and real Windows and Linux desktops are the most useful.",
+            "Send a fix. [Contributing](https://github.com/RohitPulamarasetty/filewirl/blob/main/CONTRIBUTING.md) explains how to set up a build.",
+            "Support the work through [GitHub Sponsors](https://github.com/sponsors/RohitPulamarasetty/) or [Buy Me a Coffee](https://www.buymeacoffee.com/rohitpulamarasetty). Nothing in the app is locked either way."
+          ]
+        }
+      ],
+      "group": "docs"
+    },
+    {
       "slug": "docs",
       "link": "Docs",
-      "title": "Filewirl Documentation: install, use and troubleshoot",
-      "description": "How to install Filewirl, run your first task, where results are saved, which formats work on each system and how to fix common problems.",
+      "title": "Filewirl Documentation: install, Wirl, Studio, fixes",
+      "description": "Install Filewirl, run your first task, use Wirl and Studio, process batches, find where results are saved and fix common problems on each system.",
       "heading": "Get started with Filewirl",
       "lede": "Install Filewirl, run your first task with one of {toolCount} tools, check format support and troubleshoot.",
       "type": "WebPage",
@@ -990,6 +1451,35 @@
             "Open Filewirl Studio.",
             "Drop files on the window, or search for a task in everyday words, such as png to jpg.",
             "Choose settings and save. Results are new files beside the originals, or in a folder you choose."
+          ]
+        },
+        {
+          "heading": "Use Wirl for quick actions",
+          "id": "wirl",
+          "paragraphs": [
+            "Wirl is a wheel of actions for files you have selected. It saves a new file without opening the full window."
+          ],
+          "list": [
+            "macOS: select files in Finder and use the Filewirl service, or start from the menu bar icon.",
+            "Windows: hold Shift while you drag files, or choose Quick actions with Filewirl in the Explorer menu.",
+            "Linux: hold Shift while you drag files on X11, or use the Dolphin or Nautilus menu."
+          ],
+          "after": [
+            "The [Wirl page](/wirl) lists what it offers for each kind of file. Settings › Wirl and startup changes how it opens."
+          ]
+        },
+        {
+          "heading": "Use Studio for everything else",
+          "id": "studio",
+          "paragraphs": [
+            "[Studio](/studio) is the main window. It has every tool, with previews and exact settings. Press ⌘K on a Mac, or Ctrl+K on Windows and Linux, to search for a tool from anywhere."
+          ]
+        },
+        {
+          "heading": "Process many files at once",
+          "id": "batches",
+          "paragraphs": [
+            "Add several files or a whole folder to a tool, choose the settings once and run it. A damaged file is named and left out, and the others continue. If you cancel, finished files are kept."
           ]
         },
         {
@@ -1055,12 +1545,15 @@
               "Something else",
               "[Report it on GitHub](https://github.com/RohitPulamarasetty/filewirl/issues). Do not attach private files."
             ]
-          ]
+          ],
+          "id": "troubleshooting"
         },
         {
           "heading": "More",
           "list": [
             "[Step-by-step guides](/features#guides) for common jobs.",
+            "[Blog](/blog): longer guides and explanations.",
+            "[Support](/support): report a problem or ask for a tool.",
             "[Questions and answers](/faq).",
             "[Changelog](/changelog).",
             "[Testing guide and developer documentation on GitHub](https://github.com/RohitPulamarasetty/filewirl/tree/main/docs)."
@@ -1083,11 +1576,19 @@
           "faq": [
             [
               "What is Filewirl?",
-              "A free, open-source desktop app that converts, compresses and edits images, PDFs, documents, spreadsheets, audio, video and archives on your computer."
+              "A free, open-source file toolkit for your desktop. It converts, compresses, edits and organises images, PDFs, documents, spreadsheets, audio, video and archives on your own computer, on macOS, Windows and Linux."
+            ],
+            [
+              "Is Filewirl only for PDFs?",
+              "No. PDFs are one of nine groups of tools. The others cover images, documents and slides, spreadsheets, data, archives, audio, video and file utilities."
+            ],
+            [
+              "What is the difference between Wirl and Studio?",
+              "[Wirl](/wirl) is a wheel of quick actions for files you have selected, and it works without opening the full app. [Studio](/studio) is the main window, with every tool, previews, exact settings and batches."
             ],
             [
               "Does Filewirl upload my files?",
-              "No. Files are processed on your computer. The app sends no telemetry; it connects only to check for and download updates."
+              "No. Files are processed on your computer. The app sends no telemetry; it connects only to check for and download updates. [Privacy](/privacy) has the details."
             ],
             [
               "What does it cost?",
@@ -1104,6 +1605,18 @@
             [
               "Does it work without the internet?",
               "Yes. Only update checks and downloading the app itself need a connection."
+            ],
+            [
+              "Do I need an account?",
+              "No. There is nothing to sign up for. Download it, open it and use it."
+            ],
+            [
+              "Is Filewirl the same as FileWhirl?",
+              "No. The names are close, but they are separate projects by different people. Filewirl, without an h, is this open-source desktop app. FileWhirl is an online converter. [How to tell them apart](/filewirl-vs-filewhirl)."
+            ],
+            [
+              "What is a private alternative to online file converters?",
+              "Any converter that runs on your own computer. Filewirl covers many file types in one app; HandBrake, LibreOffice and others are strong at one job. [Compare the free options](/offline-file-converters)."
             ]
           ]
         },
@@ -1131,6 +1644,22 @@
         {
           "heading": "Files and formats",
           "faq": [
+            [
+              "What happens to my original files?",
+              "They stay as they are. Results are saved as new files, and a name that is already taken gets a number. The one exception is Rename files, which can rename the originals if you choose that, and asks first."
+            ],
+            [
+              "Can Filewirl process several files at once?",
+              "Yes. Most tools take many files or a folder and apply the same settings to each. If one file is damaged, the others still finish."
+            ],
+            [
+              "How do I compress a PDF offline?",
+              "Open Compress PDF in Studio, add the file, choose a level and save. To meet a limit such as 2 MB, use Compress PDF to a size. The [PDF guide](/blog/compress-pdf-offline) explains which to pick."
+            ],
+            [
+              "Can I convert HEIC photos without uploading them?",
+              "Yes, with [HEIC to JPG](/heic-to-jpg). It works directly on a Mac. Windows needs Microsoft's HEIF and HEVC extensions, and Linux needs libheif."
+            ],
             [
               "Can it read scanned pages?",
               "Yes. Read text in scans makes a searchable PDF, or saves the words as text or a Word document. It uses the recogniser of your system. The Linux packages include one for English; install Tesseract for other languages."

@@ -1,5 +1,9 @@
 {
   "origin": "https://filewirl.app",
   "name": "Filewirl",
+  "alternateNames": ["File Wirl", "Filewirl app"],
+  "category": "Free, offline and open-source file toolkit",
+  "tagline": "Your files. Your device. Your control.",
+  "description": "Filewirl is a free, open-source desktop toolkit that converts, compresses, edits and organises images, PDFs, documents, spreadsheets, audio, video and archives offline. Files are processed on your computer and never uploaded. It runs on macOS, Windows and Linux.",
   "repository": "https://github.com/RohitPulamarasetty/filewirl"
 }

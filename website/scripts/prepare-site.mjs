@@ -10,6 +10,7 @@ import { readFile, writeFile, cp, mkdir, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { writeGuides } from "./guides.mjs";
 import { writeContentPages } from "./content.mjs";
+import { writeBlog } from "./blog.mjs";
 const source = resolve(import.meta.dirname, "..");
 const read = async (name) => JSON.parse(await readFile(resolve(source, name), "utf8"));
 const config = await read("site-config.json");
@@ -55,6 +56,7 @@ if (output !== source) {
     "site.js",
     "catalogue.js",
     "search.js",
+    "blog.js",
     "download.js",
     "downloads.json",
     "github-stats.json",
@@ -93,6 +95,7 @@ if (output !== source) {
 const guides = await writeGuides(source, output, origin);
 const content = await writeContentPages(source, output, origin);
 const tools = await writeToolPages(source, output, origin);
+const posts = await writeBlog(source, output, origin);
 const pages = [
   ["index.html", "/", "WebPage", null],
   ["features.html", "/features", "CollectionPage", "Features"],
@@ -102,11 +105,15 @@ const pages = [
   ...guides.map((g) => [`${g.slug}.html`, `/${g.slug}`, "WebPage", g.link, ["Guides", "/features#guides"], g]),
   ...content.map((p) => [`${p.slug}.html`, `/${p.slug}`, p.type, p.link, p.parent]),
   ...tools.map((t) => [t.file, t.path, "WebPage", t.link, t.parent, t.details]),
+  ["blog.html", "/blog", "CollectionPage", "Blog"],
+  ...posts.map((p) => [`blog/${p.slug}.html`, `/blog/${p.slug}`, "WebPage", p.heading, ["Blog", "/blog"]]),
 ];
-const GROUPS = { "/": "home", "/features": "tool", "/download": "download", "/about": "about", "/privacy": "privacy", "/compare": "compare", "/docs": "docs", "/faq": "docs", "/changelog": "release" };
+const GROUPS = { "/": "home", "/features": "tool", "/download": "download", "/about": "about", "/privacy": "privacy", "/compare": "compare", "/docs": "docs", "/faq": "docs", "/changelog": "release", "/blog": "blog", "/wirl": "product", "/studio": "product", "/support": "docs" };
 const social = `${origin}/assets/og-image.jpg`;
 const socialAlt =
   "Filewirl: all your file tools, on your computer. Free and open source, for macOS, Windows and Linux.";
+// Pages with a card of their own; scripts/social-cards.mjs draws them.
+const cardFor = (path) => (path.startsWith("/blog/") ? path.slice(6) : ["/blog", "/wirl", "/studio"].includes(path) ? path.slice(1) : null);
 const creator = {
   name: "Rohit Kumar Pulamarasetty",
   sameAs: [
@@ -150,6 +157,10 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
     html.match(/<meta\s+name="description"\s+content="([^"]*)"/)[1],
   );
   const url = origin + path;
+  const post = posts.find((p) => path === `/blog/${p.slug}`);
+  const card = cardFor(path);
+  const picture = card ? `${origin}/assets/social/${card}.jpg` : social;
+  const pictureAlt = card ? `${post?.heading ?? title}. Filewirl.` : socialAlt;
   // The questions page: the markup is read from the visible questions, so the two always agree.
   const asked = path === "/faq" ? [...html.matchAll(/<details><summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)].map(([, q, a]) => [plain(q), plain(a.replace(/<\/(p|li)>/g, " "))]) : [];
   const person = { "@type": "Person", "@id": `${origin}/about#creator`, name: creator.name, url: `${origin}/about#creator`, sameAs: creator.sameAs, ...(path === "/about" ? { mainEntityOfPage: { "@id": `${url}#webpage` } } : {}) };
@@ -159,6 +170,8 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
       "@id": `${origin}/#website`,
       url: origin + "/",
       name: "Filewirl",
+      alternateName: config.alternateNames,
+      description: config.tagline,
       inLanguage: "en",
       publisher: { "@id": `${origin}/#organization` },
     },
@@ -176,10 +189,11 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
       "@id": `${origin}/#software`,
       name: "Filewirl",
       url: origin + "/",
-      description:
-        "Filewirl is a free, open-source desktop app that converts, compresses and edits images, PDFs, documents, spreadsheets, audio, video and archives offline. Files are processed on your computer and never uploaded.",
+      alternateName: config.alternateNames,
+      slogan: config.tagline,
+      description: config.description,
       applicationCategory: "UtilitiesApplication",
-      applicationSubCategory: "File conversion and file management",
+      applicationSubCategory: config.category,
       operatingSystem: available.length
         ? available.map(({ platform }) => platform.name).join(", ")
         : "macOS",
@@ -198,6 +212,9 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
         "Convert documents, slides, spreadsheets and data files",
         "Create and extract ZIP, 7Z and TAR archives",
         "Convert, trim and join audio and video",
+        "Rename, compare and check files, and find duplicates",
+        "Wirl: quick actions for selected files, without opening the full app",
+        "Studio: previews, settings and batches",
         "Works offline; files are never uploaded",
         "Originals are never changed",
       ],
@@ -224,7 +241,7 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
       description,
       inLanguage: "en",
       isPartOf: { "@id": `${origin}/#website` },
-      primaryImageOfPage: { "@type": "ImageObject", url: social, width: 1200, height: 630 },
+      primaryImageOfPage: { "@type": "ImageObject", url: picture, width: 1200, height: 630 },
       ...(crumb ? { breadcrumb: { "@id": `${url}#breadcrumb` } } : {}),
       ...(path === "/" ? { about: { "@id": `${origin}/#software` } } : {}),
     },
@@ -251,6 +268,39 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
               name,
               acceptedAnswer: { "@type": "Answer", text },
             })),
+          },
+        ]
+      : []),
+    ...(post
+      ? [
+          {
+            "@type": "BlogPosting",
+            "@id": `${url}#article`,
+            headline: post.heading,
+            description,
+            image: picture,
+            datePublished: post.published,
+            dateModified: post.updated,
+            author: { "@id": person["@id"] },
+            publisher: { "@id": `${origin}/#organization` },
+            mainEntityOfPage: { "@id": `${url}#webpage` },
+            articleSection: post.category,
+            keywords: post.tags.join(", "),
+            wordCount: post.words,
+            inLanguage: "en",
+          },
+        ]
+      : []),
+    ...(path === "/blog"
+      ? [
+          {
+            "@type": "Blog",
+            "@id": `${url}#blog`,
+            url,
+            name: "Filewirl Blog",
+            inLanguage: "en",
+            publisher: { "@id": `${origin}/#organization` },
+            blogPost: posts.map((p) => ({ "@type": "BlogPosting", headline: p.heading, url: `${origin}/blog/${p.slug}`, datePublished: p.published, dateModified: p.updated, author: { "@id": person["@id"] } })),
           },
         ]
       : []),
@@ -291,23 +341,33 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
     '    <link rel="license" href="https://www.apache.org/licenses/LICENSE-2.0" />',
     meta("property", "og:site_name", "Filewirl"),
     meta("property", "og:locale", "en_US"),
-    meta("property", "og:type", "website"),
+    meta("property", "og:type", post ? "article" : "website"),
+    ...(post
+      ? [
+          meta("property", "article:published_time", post.published),
+          meta("property", "article:modified_time", post.updated),
+          meta("property", "article:author", `${origin}/about#creator`),
+          meta("property", "article:section", post.category),
+          ...post.tags.map((t) => meta("property", "article:tag", t)),
+        ]
+      : []),
     meta("property", "og:url", url),
     meta("property", "og:title", title),
     meta("property", "og:description", description),
-    meta("property", "og:image", social),
+    meta("property", "og:image", picture),
     meta("property", "og:image:type", "image/jpeg"),
     meta("property", "og:image:width", 1200),
     meta("property", "og:image:height", 630),
-    meta("property", "og:image:alt", socialAlt),
+    meta("property", "og:image:alt", pictureAlt),
     meta("name", "twitter:card", "summary_large_image"),
     meta("name", "twitter:title", title),
     meta("name", "twitter:description", description),
-    meta("name", "twitter:image", social),
-    meta("name", "twitter:image:alt", socialAlt),
-    meta("name", "content-group", guide ? "tool" : GROUPS[path] ?? (path.startsWith("/filewirl-vs-") || path === "/offline-file-converters" ? "compare" : "other")),
+    meta("name", "twitter:image", picture),
+    meta("name", "twitter:image:alt", pictureAlt),
+    meta("name", "content-group", guide ? "tool" : post ? "blog" : GROUPS[path] ?? (path.startsWith("/filewirl-vs-") || path === "/offline-file-converters" ? "compare" : "other")),
     ...(gaId && !preview ? [meta("name", "ga-measurement-id", gaId), '    <script src="/analytics.js" defer></script>'] : []),
     '    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />',
+    '    <link rel="alternate" type="application/rss+xml" title="Filewirl Blog" href="/feed.xml" />',
     '    <link rel="manifest" href="/site.webmanifest" />',
     `    <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": graph })}</script>`,
     "    <!-- discovery:end -->",
@@ -327,14 +387,17 @@ for (const [file, path, pageType, crumb, parent, guide] of pages) {
 }
 // Only materially edited routes get a date; do not manufacture a new date on each build.
 const changedRoutes = new Map([
-  ...["/", "/compare", "/filewirl-vs-ilovepdf", "/filewirl-vs-iloveimg", "/filewirl-vs-smallpdf", "/filewirl-vs-cloudconvert", "/filewirl-vs-freeconvert", "/filewirl-vs-pdf24", "/download", "/docs", "/faq", "/about", "/features", "/changelog"].map((r) => [r, "2026-12-23"]),
-  ["/offline-file-converters", "2026-12-19"],
-  ...tools.map((t) => [t.path, "2026-12-25"]),
-  ...["/sign-pdf", "/fill-pdf-form", "/redact-pdf", "/repair-pdf", "/barcode-generator", "/subtitle-tools", "/scan-to-searchable-pdf", "/pdf-pages-per-sheet", "/filewirl-vs-pdf24"].map((r) => [r, "2026-12-25"]),
+  ...pages.map(([, path]) => [path, "2026-12-31"]).filter(([path]) => !guides.some((g) => path === `/${g.slug}`)),
+  ["/privacy", null],
+  ...["/filewirl-vs-ilovepdf", "/filewirl-vs-iloveimg", "/filewirl-vs-smallpdf", "/filewirl-vs-cloudconvert", "/filewirl-vs-freeconvert"].map((r) => [r, "2026-12-23"]),
+  ["/filewirl-vs-pdf24", "2026-12-25"],
+  ["/changelog", "2026-12-30"],
+  ...["/sign-pdf", "/fill-pdf-form", "/redact-pdf", "/repair-pdf", "/barcode-generator", "/subtitle-tools", "/scan-to-searchable-pdf", "/pdf-pages-per-sheet"].map((r) => [r, "2026-12-25"]),
+  ...posts.map((p) => [`/blog/${p.slug}`, p.updated]),
 ]);
 await writeFile(
   resolve(output, "sitemap.xml"),
-  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.map(([, path]) => `<url><loc>${origin + path}</loc>${changedRoutes.has(path) ? `<lastmod>${changedRoutes.get(path)}</lastmod>` : ""}</url>`).join("\n")}</urlset>\n`,
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.map(([, path]) => `<url><loc>${origin + path}</loc>${changedRoutes.get(path) ? `<lastmod>${changedRoutes.get(path)}</lastmod>` : ""}</url>`).join("\n")}</urlset>\n`,
 );
 await writeFile(
   resolve(output, "robots.txt"),

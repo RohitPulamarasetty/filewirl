@@ -6,6 +6,7 @@
 // out of order, orphan pages, thin or copied page text, crawl rules, and
 // sitemap or llms.txt entries that do not match the pages.
 import assert from "node:assert/strict";
+import { readPosts } from "../website/scripts/blog.mjs";
 import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
@@ -16,6 +17,7 @@ const config = JSON.parse(await read("site-config.json"));
 const origin = new URL(config.origin).origin;
 const { guides } = JSON.parse(await read("guides.json"));
 const content = JSON.parse(await read("pages.json")).pages;
+const posts = await readPosts(web);
 const pages = [
   ["index.html", "/"],
   ["features.html", "/features"],
@@ -26,6 +28,8 @@ const pages = [
   ...content.map((g) => [`${g.slug}.html`, `/${g.slug}`]),
   // One reference page per tool.
   ...JSON.parse(await read("features.json")).categories.flatMap((c) => c.tools).map((t) => t.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")).map((s) => [`tools/${s}.html`, `/tools/${s}`]),
+  ["blog.html", "/blog"],
+  ...posts.map((p) => [`blog/${p.slug}.html`, `/blog/${p.slug}`]),
 ];
 const plain = (html) =>
   html
@@ -74,7 +78,7 @@ for (const [file, path] of pages) {
   assert(description.length >= 70 && description.length <= 160, `${where}: description is ${description.length} characters`);
   assert.equal((html.match(/<link rel="canonical"/g) ?? []).length, 1, `${where}: exactly one canonical`);
   assert(html.includes(`<link rel="canonical" href="${origin + path}" />`), `${where}: canonical must be ${origin + path}`);
-  assert(!/hreflang|rel="alternate"/.test(html), `${where}: the site is English only, so hreflang must not be present`);
+  assert(!/hreflang/.test(html), `${where}: the site is English only, so hreflang must not be present`);
   assert(!/noindex/i.test(html.match(/<meta name="robots"[^>]*>/)?.[0] ?? ""), `${where}: source pages must be indexable`);
   assert(/<html lang="en"/.test(html) && html.includes('name="viewport"'));
   assert.equal((html.match(/<meta name="description"/g) ?? []).length, 1);
@@ -144,6 +148,19 @@ for (const g of guides) {
   assert(found.has("/features"), `/${g.slug} is not linked from /features`);
   assert(found.size >= 3, `/${g.slug} has only ${found.size} internal links in (${[...found]})`);
 }
+
+// Articles: linked from the index and one other page, with the author, dates and a preview picture of their own.
+const feed = await read("feed.xml");
+for (const p of posts) {
+  const html = await read(`blog/${p.slug}.html`);
+  const nodes = JSON.parse(html.match(/ld\+json">([\s\S]*?)<\/script>/)[1])["@graph"];
+  const article = nodes.find((n) => n["@type"] === "BlogPosting");
+  assert(article && article.headline === p.heading && article.datePublished === p.published && article.author["@id"].endsWith("#creator"), `${p.slug}: article markup`);
+  assert(html.includes('property="og:type" content="article"') && html.includes(`datetime="${p.published}"`), `${p.slug}: dates`);
+  assert(inbound.get(`/blog/${p.slug}`).has("/blog") && inbound.get(`/blog/${p.slug}`).size >= 2, `/blog/${p.slug} needs more internal links`);
+  assert(feed.includes(`<link>${origin}/blog/${p.slug}</link>`), `${p.slug} is not in the feed`);
+}
+for (const card of ["blog", "wirl", "studio", ...posts.map((p) => p.slug)]) assert.deepEqual(dimensions(await readFile(join(web, `assets/social/${card}.jpg`)), card), [1200, 630], `assets/social/${card}.jpg; run website/scripts/social-cards.mjs`);
 
 // Crawl rules and discovery files.
 const sitemap = await read("sitemap.xml");
