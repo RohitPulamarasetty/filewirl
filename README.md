@@ -4,7 +4,7 @@
 
 <h1 align="center">Filewirl</h1>
 
-<p align="center"><b>Free file tools that run on your own computer.</b><br>For macOS, Windows and Linux.</p>
+<p align="center"><b>The free, offline and open-source file toolkit.</b><br>Your files. Your device. Your control.</p>
 
 <p align="center">
   <a href="https://github.com/RohitPulamarasetty/filewirl/releases/latest"><img src="https://img.shields.io/github/v/release/RohitPulamarasetty/filewirl?label=release&color=4f46e5" alt="Latest release"></a>
@@ -18,6 +18,9 @@
   <a href="https://filewirl.app/">Website</a> ·
   <a href="https://filewirl.app/download">Download</a> ·
   <a href="https://filewirl.app/features">Tools</a> ·
+  <a href="https://filewirl.app/wirl">Wirl</a> ·
+  <a href="https://filewirl.app/docs">Docs</a> ·
+  <a href="https://filewirl.app/blog">Blog</a> ·
   <a href="docs/capability-matrix.md">Formats</a> ·
   <a href="docs/development.md">Building</a> ·
   <a href="CHANGELOG.md">Changelog</a>
@@ -32,9 +35,9 @@
 
 Filewirl is a desktop app with 89 tools for images, PDFs, documents, spreadsheets, archives, audio and video. It works offline: nothing is uploaded, and there is no account, watermark or paid tier.
 
-Converting a photo or merging two PDFs shouldn't mean handing a private file to a website, or installing a different program for each job. Filewirl puts those jobs in one window and does them on your computer.
+Converting a photo or merging two PDFs shouldn't mean handing a private file to a website, or installing a different program for each job. Filewirl does those jobs on your computer. For a quick one, select the files and open **Wirl**, a small wheel of actions. For previews, exact settings and big batches, open **Studio**.
 
-**Contents:** [Install](#install) · [Tools](#tools) · [How it treats your files](#how-it-treats-your-files) · [Studio and Wirl](#studio-and-wirl) · [Keyboard](#keyboard) · [Command line](#command-line) · [Privacy](#privacy) · [Limits](#good-to-know) · [Build](#build-from-source) · [Documentation](#documentation) · [Contributing](#contributing)
+**Contents:** [Install](#install) · [Wirl and Studio](#wirl-and-studio) · [Tools](#tools) · [How it treats your files](#how-it-treats-your-files) · [Keyboard](#keyboard) · [Command line](#command-line) · [Privacy](#privacy) · [Limits](#good-to-know) · [Build](#build-from-source) · [Documentation](#documentation) · [Contributing](#contributing)
 
 ## Install
 
@@ -79,6 +82,32 @@ curl -fsSL -o filewirl-install.sh https://filewirl.app/install.sh && echo "99f83
 
 </details>
 
+## Wirl and Studio
+
+There are two ways to use Filewirl, and both run the same tools.
+
+**Wirl** is a small wheel of quick actions for the files you have selected. On macOS it lives in the menu bar. On Windows and Linux, hold Shift while you drag files, or use the file manager's menu. Actions that need settings open in Studio with the files already loaded.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/wirl-dark.png">
+    <img src="assets/screenshots/wirl-light.png" width="320" alt="The Wirl wheel, offering WebP, Compress, PNG, Make PDF, Resize and More tools for a photo">
+  </picture>
+</p>
+
+**Studio** is the main window. Pick a tool or search for what you want to do, drop your files, check the preview and save.
+
+Drop one file, many files or a folder on any page. Files that belong to the open page are added there, and everything else goes to the tools that open it. The bar at the top shows what is chosen, and lets you add files, take one off or clear them all.
+
+A tool keeps its settings while you look at another page. When you close Filewirl, it forgets the chosen files, the tool settings and any passwords. It remembers your theme and other preferences, favourite and recent tools, the layout of Combine images and Split image, saved signatures and image looks, and History if that is on.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="website/assets/shots/studio-editor-dark-1600.webp">
+  <img src="website/assets/shots/studio-editor-light-1600.webp" alt="Converting an image in Studio, with the preview on the left and the settings on the right" width="92%">
+</picture>
+</p>
+
 ## Tools
 
 | | |
@@ -120,30 +149,6 @@ Most tools take many files at once and show a preview before you save.
 - **Results are checked before you get them.** An image is decoded again, a PDF is reopened and an archive is listed before the file receives its final name.
 - **A failed or cancelled job leaves nothing behind.** In a batch, one damaged file doesn't stop the others, and files finished before you cancel are kept.
 - **Private details are left out.** Saved photos lose their location and camera data unless you choose to keep them.
-
-## Studio and Wirl
-
-**Studio** is the main window. Pick a tool or search for what you want to do, drop your files, check the preview and save.
-
-Drop one file, many files or a folder on any page. Files that belong to the open page are added there, and everything else goes to the tools that open it. The bar at the top shows what is chosen, and lets you add files, take one off or clear them all.
-
-A tool keeps its settings while you look at another page. When you close Filewirl, it forgets the chosen files, the tool settings and any passwords. It remembers your theme and other preferences, favourite and recent tools, the layout of Combine images and Split image, saved signatures and image looks, and History if that is on.
-
-<p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="website/assets/shots/studio-editor-dark-1600.webp">
-  <img src="website/assets/shots/studio-editor-light-1600.webp" alt="Converting an image in Studio, with the preview on the left and the settings on the right" width="92%">
-</picture>
-</p>
-
-**Wirl** is a small wheel of quick actions for the files you have selected. On macOS it lives in the menu bar. On Windows and Linux, hold Shift while you drag files, or use the file manager's menu. Actions that need settings open in Studio with the files already loaded.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/wirl-dark.png">
-    <img src="assets/screenshots/wirl-light.png" width="320" alt="The Wirl wheel, offering WebP, Compress, PNG, Make PDF, Resize and More tools for a photo">
-  </picture>
-</p>
 
 ## Keyboard
 
@@ -215,6 +220,7 @@ cargo test --workspace --locked
 | [Platforms](docs/platforms.md) | [Releasing](docs/releasing.md) |
 | [Updates](docs/updates.md) | [Code signing](docs/code-signing-policy.md) |
 | [Roadmap](docs/roadmap.md) | [Licensing](docs/licensing.md) |
+| [Getting help](SUPPORT.md) | [The website](website/README.md) |
 
 ## Contributing
 

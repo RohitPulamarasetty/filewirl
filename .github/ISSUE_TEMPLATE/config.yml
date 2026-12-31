@@ -1,5 +1,11 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Documentation and troubleshooting
+    url: https://filewirl.app/docs
+    about: Installing, first steps and fixes for common problems.
+  - name: Questions people ask
+    url: https://filewirl.app/faq
+    about: Formats, limits, privacy and supported systems.
   - name: Report a security vulnerability
     url: https://github.com/RohitPulamarasetty/filewirl/security/policy
     about: Please do not open a public issue for vulnerabilities.

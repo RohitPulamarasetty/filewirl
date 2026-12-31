@@ -14,13 +14,26 @@ python3 -m http.server 4173
 | --- | --- |
 | `*.html` (home, features, download, about, privacy) | Written by hand. Title and description in each `<head>` feed the social tags, structured data and sitemap |
 | `guides.json` | The task pages, such as `/merge-pdf` |
-| `pages.json` | FAQ, comparisons, changelog and documentation |
+| `pages.json` | Wirl, Studio, support, FAQ, comparisons, changelog and documentation |
+| `blog-posts/*.md` | The blog: `/blog`, each article and `feed.xml` |
+| `site-config.json` | The site name, tagline and description used in structured data |
 | `tool-pages/*.txt` | The page for each tool under `/tools/` |
 | `features.json` | The tool list, synced from the app's registry |
 | `downloads.json` | Versions, sizes, checksums and installer links |
 | `upcoming-tools.json` | Tools that are in the source but not in a release yet |
 
 Run `node scripts/prepare-site.mjs` after editing any of the data files. It rewrites the generated pages in place, and those are committed. `python3 ../scripts/sync-website-tools.py` updates the tool directory.
+
+The header and footer of every generated page are copied from `about.html`. The other hand-written pages carry their own copy, so change those too.
+
+### Writing an article
+
+Copy a file in `blog-posts/` and change the lines at the top. The file name is the address. Leave out version numbers, because release jobs don't update articles. Then draw its link preview and rebuild:
+
+```sh
+node scripts/social-cards.mjs my-article
+node scripts/prepare-site.mjs
+```
 
 Page addresses have no `.html`. `palette.css`, `appearance-reveal.js` and the Mona Sans font are shared with Studio, so don't move them.
 
