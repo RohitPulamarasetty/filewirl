@@ -191,6 +191,12 @@ for (const sample of [samples.source, ...Object.values(samples.actions)]) {
   assert.equal(createHash("sha256").update(bytes).digest("hex"), sample.sha256);
 }
 assert(samples.actions.compress.bytes <= 100000);
+assert.equal(
+  createHash("sha256")
+    .update(await readFile(resolve(root, "assets/brand/filewirl-logo-source.png")))
+    .digest("hex"),
+  "a33c16e81f252f027c095b4e94c1ce6c4d911aaf514966c720da3af6335ce16a",
+);
 console.log(
-  `Website checked: ${pages.length} pages, ${count} asset/navigation references, ${names.size} unique tools, release registry, and sample sizes/hashes.`,
+  `Website checked: ${pages.length} pages, ${count} asset/navigation references, ${names.size} unique tools, release registry, sample sizes/hashes and unchanged official logo.`,
 );

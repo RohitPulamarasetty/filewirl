@@ -6,6 +6,9 @@ Notable changes to Filewirl. The format follows [Keep a Changelog](https://keepa
 
 The published release is 1.3.0.
 
+### Changed
+- The app and website icons show the Filewirl logo on a pale lavender background instead of a near-black one.
+
 ## [1.3.0] - 2026-12-31
 
 ### Added
